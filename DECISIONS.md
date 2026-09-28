@@ -79,6 +79,20 @@ Never shown to implementation workers.
   runs before assignment; Docker/image time is setup, not implementation.
   Follows from D1. (2026-09-28)
 
+- **D10 — Ports and databases.**
+
+  | Stack | API | Web | Retained DB | Disposable DBs |
+  |---|---|---|---|---|
+  | Adonis | 8101 | 5201 | `todo_adonis` on :5432 | `todo_adonis_t_*` |
+  | Encore | 8102 | 5202 | Encore-managed (Docker; Encore names it) | Encore's test DBs |
+  | Elysia | 8103 | 5203 | `todo_elysia` on :5432 | `todo_elysia_t_*` |
+
+  Adonis and Elysia each get their own Postgres login with CREATEDB, owning
+  only their databases, created by the coordinator before assignment and
+  handed over as `DATABASE_URL` (never committed). The retained DB persists
+  across changes 01→05; destructive tests only ever use disposable DBs.
+  (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
