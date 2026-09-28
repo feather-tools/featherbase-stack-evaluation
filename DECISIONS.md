@@ -332,6 +332,11 @@ Never shown to implementation workers.
   change 03 into 01. One "MUST" per requirement keeps strict OpenSpec
   validation passing. (Owner, 2026-09-28)
 
+- **D43 — Later changes rewritten just in time.** Changes 02–05 are
+  rewritten in the plain style before each one starts, using what the
+  previous change taught; until then workers see them as they stand.
+  Change 01 filters show a count each (TodoMVC-like). (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
