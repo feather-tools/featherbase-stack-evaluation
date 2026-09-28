@@ -284,6 +284,23 @@ Never shown to implementation workers.
   decisions with the owner. Not a blind independent test. Owner discussion
   time is recorded as its own span. (Owner, 2026-09-28)
 
+- **D35 — Spec revisions are owner-approved and shared.** Agents propose
+  spec clarifications; the owner approves; approved changes go into a
+  canonical spec (`spec/` here) that later stacks start from; earlier stacks
+  are checked against it. (Owner, 2026-09-28)
+- **D36 — Realistic guided project (supersedes D21, D23, D28; revises D14).**
+  All five change proposals are visible to the agent from the start; the
+  agent works one change at a time in one desktop session per stack,
+  `/clear` between changes, re-prompted with the generic per-change prompt
+  (`templates/CHANGE-PROMPT.md`). The agent discusses design with the owner,
+  fills `design.md`, writes its own tests and code, and proposes spec edits.
+  The coordinator coordinates and helps: after each change it runs
+  independent checks for misses and returns misses to the agent as
+  behaviour; the suite grows through the Adonis run and is reused for Elysia
+  and Encore. No headless workers. Adonis 01 (already running with only
+  change 01 visible) continues; changes 02–05 become visible from its next
+  change. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
