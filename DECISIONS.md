@@ -165,6 +165,25 @@ Never shown to implementation workers.
   Other libraries: the worker's choice of latest stable, locked by lockfile
   and recorded in `FRAMEWORK-USAGE.md`. (2026-09-28)
 
+- **D21 — Workers see only the current change.** Each clone uses a sparse
+  checkout omitting later `openspec/changes/0N-*` folders; widened by the
+  coordinator when the next change is assigned. No product-repo commits for
+  this. ENGINEERING.md stays whole (already staged by change). Reason: 02 and
+  05 measure how each stack absorbs unforeseen change; foresight would erase
+  that signal and invite building the framework early. Digging later changes
+  out of git history is recorded by the transcript audit. (Delegated to
+  coordinator, 2026-09-28)
+- **D22 — Review gates (supersedes the brief's "stop before change 2").**
+  Owner reviews after change 04 (functionally complete) and after change 05
+  (final). Coordinator gates 01, 02 and 03: each change's suite is built and
+  validated (reference app + injected faults) before workers see the change,
+  and a stack advances only when its suite passes on the coordinator's rerun.
+  Coordinator escalates, rather than settles, anything that changes what is
+  graded, suite challenges it cannot resolve from the spec, and requirement
+  ambiguities. Changes 02–04 are approved in advance on that basis. Report at
+  each owner gate: private artifact page + `REPORT-0N.md` here; per-change
+  records for 01–03 are kept here as they happen. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
