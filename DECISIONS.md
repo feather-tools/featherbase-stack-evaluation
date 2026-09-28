@@ -116,6 +116,12 @@ Never shown to implementation workers.
   framework-provided vs custom assessment. No per-stack facility list is
   given. (2026-09-28)
 
+- **D13 — Framework migrations from change 01.** Where the framework ships a
+  migration tool, 01's schema is created with it. Startup
+  `CREATE TABLE IF NOT EXISTS` in that case is hand-rolling under D1 and a
+  correction cause. Using one framework feature is not "building the
+  framework early". (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
