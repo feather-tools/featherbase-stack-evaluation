@@ -152,6 +152,19 @@ Never shown to implementation workers.
   (observed and reported only): missing or non-string title, empty title —
   these belong to changes 02/03. (2026-09-28)
 
+- **D19 — Harness delivery outside the product repo.** Per stack:
+  `../featherbase-stack-implementations/<stack>-harness/` holding
+  `CONTRACT.md` (D7, D8, D12, D13, D15, D17 and only that stack's D10 row)
+  and an identical copy of the suite. The worker prompt points to it; nothing
+  harness-related is committed to product clones except the worker-written
+  `FRAMEWORK-USAGE.md`. Master copies live in this folder. (2026-09-28)
+- **D20 — Framework pins** (npm `latest` dist-tags, 2026-09-28):
+  - AdonisJS: @adonisjs/core 7.5.2, create-adonisjs 3.4.0, @adonisjs/lucid 22.4.2
+  - Elysia 1.4.30 on Bun 1.3.9 (2.0 is beta only — not used)
+  - Encore.ts: encore.dev 1.58.6 with CLI v1.58.6
+  Other libraries: the worker's choice of latest stable, locked by lockfile
+  and recorded in `FRAMEWORK-USAGE.md`. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
