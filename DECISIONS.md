@@ -93,6 +93,19 @@ Never shown to implementation workers.
   across changes 01→05; destructive tests only ever use disposable DBs.
   (2026-09-28)
 
+- **D11 — Timing and corrections.** Timestamps from transcripts and the
+  coordinator log, never worker self-report: (1) assigned — first prompt
+  sent; (2) first runnable delivery — first "done" message with commands;
+  (3) first independent result — coordinator rerun + suite finished;
+  (4) accepted — passing rerun signed off. Spans between (1) and (4) are
+  classified from tool calls as implementation (code, own tests), setup
+  (package/CLI installs, DB/Docker provisioning, image builds) or waiting
+  (permission prompts, waiting on coordinator, coordinator reruns).
+  Correction causes: spec misread, contract miss (D7/D8), genuine bug,
+  hand-rolled framework facility (D1), environment, suite defect (charged to
+  the harness). Token usage per worker is recorded as a secondary measure.
+  (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
