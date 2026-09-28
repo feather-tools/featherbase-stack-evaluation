@@ -1,3 +1,7 @@
 secrets/
 node_modules/
 *.log
+reference/node_modules/
+acceptance/node_modules/
+validation/**/artifacts/
+acceptance/results/

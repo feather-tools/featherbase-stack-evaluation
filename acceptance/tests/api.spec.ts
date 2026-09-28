@@ -84,14 +84,15 @@ test('malformed JSON is a client error, writes nothing, and the server stays usa
 
   const badCreate = await request.post('/api/todos', {
     headers: { 'content-type': 'application/json' },
-    data: '{"title": "unterminated',
+    // A Buffer is sent as-is; a string would be JSON-encoded by Playwright.
+    data: Buffer.from('{"title": "unterminated'),
   });
   expect(badCreate.status(), 'malformed JSON on create → 4xx').toBeGreaterThanOrEqual(400);
   expect(badCreate.status()).toBeLessThan(500);
 
   const badRename = await request.patch(idPath(target.id), {
     headers: { 'content-type': 'application/json' },
-    data: '{"title": ',
+    data: Buffer.from('{"title": '),
   });
   expect(badRename.status(), 'malformed JSON on rename → 4xx').toBeGreaterThanOrEqual(400);
   expect(badRename.status()).toBeLessThan(500);

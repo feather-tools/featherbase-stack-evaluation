@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Todos</title></head>
+<body>
+  <h1>Todos</h1>
+  <form id="create">
+    <input aria-label="New todo title" name="title" required>
+    <button type="submit">Add</button>
+  </form>
+  <ul id="list"></ul>
+  <script>
+    const CLIENT_ONLY = false;
+    const list = document.getElementById('list');
+    const local = () => JSON.parse(localStorage.getItem('todos') ?? '[]');
+
+    async function load() {
+      const todos = CLIENT_ONLY ? local() : await (await fetch('/api/todos')).json();
+      list.replaceChildren(...todos.map(row));
+    }
+
+    function row(t) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = t.title;
+      const rename = button('Rename', () => edit(li, t));
+      const del = button('Delete', async () => {
+        if (CLIENT_ONLY) localStorage.setItem('todos', JSON.stringify(local().filter((x) => x.id !== t.id)));
+        else await fetch(`/api/todos/${t.id}`, { method: 'DELETE' });
+        load();
+      });
+      li.append(span, ' ', rename, ' ', del);
+      return li;
+    }
+
+    function edit(li, t) {
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Todo title');
+      input.value = t.title;
+      const save = button('Save', async () => {
+        if (CLIENT_ONLY) localStorage.setItem('todos', JSON.stringify(local().map((x) => x.id === t.id ? { ...x, title: input.value } : x)));
+        else await fetch(`/api/todos/${t.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: input.value }) });
+        load();
+      });
+      const cancel = button('Cancel', load);
+      li.replaceChildren(input, ' ', save, ' ', cancel);
+      input.focus();
+    }
+
+    function button(label, onClick) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = onClick;
+      return b;
+    }
+
+    document.getElementById('create').onsubmit = async (e) => {
+      e.preventDefault();
+      const title = e.target.title.value;
+      if (CLIENT_ONLY) localStorage.setItem('todos', JSON.stringify([...local(), { id: Date.now(), title }]));
+      else await fetch('/api/todos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title }) });
+      e.target.reset();
+      load();
+    };
+    load();
+  </script>
+</body>
+</html>

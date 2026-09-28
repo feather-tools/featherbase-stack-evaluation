@@ -1,0 +1,601 @@
+{
+  "config": {
+    "argv": [
+      "/Users/siraj/.local/share/mise/installs/node/24.12.0/bin/node",
+      "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/node_modules/.bin/playwright",
+      "test"
+    ],
+    "configFile": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/playwright.config.ts",
+    "rootDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/lib/global-setup.ts",
+    "globalTeardown": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/lib/global-teardown.ts",
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "api",
+        "name": "api",
+        "testDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/api\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "browser",
+        "name": "browser",
+        "testDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/browser\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "restart",
+        "name": "restart",
+        "testDir": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/restart\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "api.spec.ts",
+      "file": "api.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "health answers 200",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 31,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.280Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-bcf39008ae8470c300bc",
+          "file": "api.spec.ts",
+          "line": 6,
+          "column": 1
+        },
+        {
+          "title": "create, list and read a Todo",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 33,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.326Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-1a9eb769dbb42886de0e",
+          "file": "api.spec.ts",
+          "line": 11,
+          "column": 1
+        },
+        {
+          "title": "spec scenario: duplicates, rename keeps identity, delete removes only its target",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 14,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.364Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-f3630686b5d4d3f099e3",
+          "file": "api.spec.ts",
+          "line": 22,
+          "column": 1
+        },
+        {
+          "title": "delete removes exactly one record",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 9,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.383Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-6739e4405a0b60034e82",
+          "file": "api.spec.ts",
+          "line": 46,
+          "column": 1
+        },
+        {
+          "title": "a missing record answers 404 on read, rename and delete",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 11,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.397Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-82e4389267997a6e3897",
+          "file": "api.spec.ts",
+          "line": 55,
+          "column": 1
+        },
+        {
+          "title": "titles are stored verbatim — markup and SQL are data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 20,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.413Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-d8c3d0cfbcfbd16bdb17",
+          "file": "api.spec.ts",
+          "line": 65,
+          "column": 1
+        },
+        {
+          "title": "malformed JSON is a client error, writes nothing, and the server stays usable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 16,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.437Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-d3b83edac951ed8c6d14",
+          "file": "api.spec.ts",
+          "line": 81,
+          "column": 1
+        },
+        {
+          "title": "responses are JSON",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.457Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-319c695b19954c361adb",
+          "file": "api.spec.ts",
+          "line": 104,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "browser.spec.ts",
+      "file": "browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "spec scenario in the browser: add two, rename one, delete the other",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 448,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:18.668Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-c0df4434e44fd355c330",
+          "file": "browser.spec.ts",
+          "line": 26,
+          "column": 1
+        },
+        {
+          "title": "cancelling a rename saves nothing",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 198,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:19.212Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-d0236dcd839f5ff46268",
+          "file": "browser.spec.ts",
+          "line": 55,
+          "column": 1
+        },
+        {
+          "title": "titles render as literal text, never markup",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 10187,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\u001b[22m\n\u001b[2m    24 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\u001b[22m\n\u001b[2m    24 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n\n    at add (/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts:15:35)\n    at /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts:69:3",
+                    "location": {
+                      "file": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts",
+                      "column": 35,
+                      "line": 15
+                    },
+                    "snippet": "  13 |   await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(title);\n  14 |   await page.getByRole('button', { name: 'Add', exact: true }).click();\n> 15 |   await expect(item(page, title)).toHaveCount(1);\n     |                                   ^\n  16 | }\n  17 |\n  18 | async function rename(page: Page, from: string, to: string, confirm: 'Save' | 'Cancel' = 'Save') {"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts",
+                        "column": 35,
+                        "line": 15
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  10000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' }) with timeout 10000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem').filter({ hasText: '<img src=x onerror=\"window.__pwned=1\"><b>bold</b><script>window.__pwned=2</script> typed 3uhp3l' })\u001b[22m\n\u001b[2m    24 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n\n\n  13 |   await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(title);\n  14 |   await page.getByRole('button', { name: 'Add', exact: true }).click();\n> 15 |   await expect(item(page, title)).toHaveCount(1);\n     |                                   ^\n  16 | }\n  17 |\n  18 | async function rename(page: Page, from: string, to: string, confirm: 'Save' | 'Cancel' = 'Save') {\n    at add (/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts:15:35)\n    at /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts:69:3"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:19.416Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts/browser-titles-render-as-literal-text-never-markup-browser/test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts/browser-titles-render-as-literal-text-never-markup-browser/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/validation/fault-html_render/artifacts/browser-titles-render-as-literal-text-never-markup-browser/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/acceptance/tests/browser.spec.ts",
+                    "column": 35,
+                    "line": 15
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-ac7065c3a17304142ad9",
+          "file": "browser.spec.ts",
+          "line": 64,
+          "column": 1
+        },
+        {
+          "title": "saved work survives a reload and appears in another browser session",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 575,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:29.851Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-6453dc28ed9073cd528a",
+          "file": "browser.spec.ts",
+          "line": 79,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "restart.spec.ts",
+      "file": "restart.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "restart preserves saved identities, titles and deletions",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "restart",
+              "projectName": "restart",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "62be28aa61e216d7fcc8-faf2ff0691e0d43c158d",
+          "file": "restart.spec.ts",
+          "line": 9,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-09-28T06:52:17.163Z",
+    "duration": 13955.751999999999,
+    "expected": 11,
+    "skipped": 1,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

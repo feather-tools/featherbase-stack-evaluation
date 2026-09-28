@@ -1,0 +1,11 @@
+rename_changes_id  1failed   spec scenario: duplicates, rename keeps identity, delete removes only its target 
+delete_wrong_row   2failed   spec scenario: duplicates, rename keeps identity, delete removes only its target ;a missing record answers 404 on read, rename and delete ───────
+html_render        1failed   titles render as literal text, never markup ───────────
+in_memory          1failed   restart preserves saved identities, titles and deletions 
+startup_wipe       1failed   restart preserves saved identities, titles and deletions 
+startup_seed       1failed   restart preserves saved identities, titles and deletions 
+wrong_status       6failed   create, list and read a Todo ──────────────────────────────────;spec scenario: duplicates, rename keeps identity, delete removes only its target ;delete removes exactly one record ─────────────────────────────
+missing_labels     3failed   spec scenario in the browser: add two, rename one, delete the other ;titles render as literal text, never markup ───────────;saved work survives a reload and appears in another browser session 
+malformed_500      1failed   malformed JSON is a client error, writes nothing, and the server stays usable 
+client_only        4failed   spec scenario in the browser: add two, rename one, delete the other ;cancelling a rename saves nothing ─────────────────────;titles render as literal text, never markup ───────────
+no_404             1failed   a missing record answers 404 on read, rename and delete ───────

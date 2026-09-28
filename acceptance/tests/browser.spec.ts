@@ -10,25 +10,25 @@ import { byId, createTodo, listTodos, unique } from '../lib/todos';
 const item = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title });
 
 async function add(page: Page, title: string) {
-  await page.getByRole('textbox', { name: 'New todo title' }).fill(title);
-  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(title);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(item(page, title)).toHaveCount(1);
 }
 
 async function rename(page: Page, from: string, to: string, confirm: 'Save' | 'Cancel' = 'Save') {
-  await item(page, from).first().getByRole('button', { name: 'Rename' }).click();
-  const input = page.getByRole('textbox', { name: 'Todo title' });
+  await item(page, from).first().getByRole('button', { name: 'Rename', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'Todo title', exact: true });
   await expect(input).toBeVisible();
   await input.fill(to);
-  await page.getByRole('button', { name: confirm }).click();
+  await page.getByRole('button', { name: confirm, exact: true }).click();
 }
 
 test('spec scenario in the browser: add two, rename one, delete the other', async ({ page, request }) => {
   const u = unique();
   await page.goto('/');
   await add(page, `Buy milk ${u}`);
-  await page.getByRole('textbox', { name: 'New todo title' }).fill(`Buy milk ${u}`);
-  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(`Buy milk ${u}`);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(item(page, `Buy milk ${u}`)).toHaveCount(2);
 
   const created = (await listTodos(request)).filter((t) => t.title === `Buy milk ${u}`);
@@ -38,7 +38,7 @@ test('spec scenario in the browser: add two, rename one, delete the other', asyn
   await expect(item(page, `Buy bread ${u}`)).toHaveCount(1);
   await expect(item(page, `Buy milk ${u}`)).toHaveCount(1);
 
-  await item(page, `Buy milk ${u}`).getByRole('button', { name: 'Delete' }).click();
+  await item(page, `Buy milk ${u}`).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(item(page, `Buy milk ${u}`)).toHaveCount(0);
   await expect(item(page, `Buy bread ${u}`)).toHaveCount(1);
 
@@ -84,7 +84,7 @@ test('saved work survives a reload and appears in another browser session', asyn
   await add(page, `Removed ${u}`);
   await rename(page, `Renamed ${u}`, `Renamed again ${u}`);
   await expect(item(page, `Renamed again ${u}`)).toHaveCount(1);
-  await item(page, `Removed ${u}`).getByRole('button', { name: 'Delete' }).click();
+  await item(page, `Removed ${u}`).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(item(page, `Removed ${u}`)).toHaveCount(0);
 
   await page.reload();
