@@ -129,6 +129,17 @@ Never shown to implementation workers.
   HTML, in-memory storage, startup wipes data, wrong status codes, missing
   labels. (2026-09-28)
 
+- **D15 — Command contract.** Root `package.json` scripts with fixed names,
+  run by the stack's own runner (`npm run` / `bun run`): `setup` (lockfile
+  install), `migrate` (apply schema, never resets data), `build`, `check`
+  (typecheck + lint), `test` (worker's own tests), `start` (production, D10
+  ports, foreground, clean stop on SIGTERM; Encore wraps its Docker image),
+  `dev`. Also documented in the README. (2026-09-28)
+- **D16 — Correction messages are behaviour-only.** Failing check name, exact
+  commands run, observed output (HTTP exchange / screenshot / log excerpt),
+  and the spec or contract line violated. No diagnosis or fix hints.
+  (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
