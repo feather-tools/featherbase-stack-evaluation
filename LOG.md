@@ -14,3 +14,7 @@
   `claude-opus-5-5`; launch.sh uses the `opus` alias and its preflight refuses
   to launch unless the alias resolves to Opus 5.5.
   No worker has been assigned; no timing clock has started.
+
+## 2026-09-28T09:37:03Z — Adonis 01 chip offered (task_e591aee1)
+
+Assignment time = when the owner starts the chip (session creation time).
