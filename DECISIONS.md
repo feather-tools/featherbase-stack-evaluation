@@ -337,6 +337,10 @@ Never shown to implementation workers.
   previous change taught; until then workers see them as they stand.
   Change 01 filters show a count each (TodoMVC-like). (Owner, 2026-09-28)
 
+- **D44 — No bulk actions in 01** ("Clear done", "Mark all" left out).
+  Accessible names extended: per-item checkbox "Done"; filters "All",
+  "Open", "Done" with counts. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

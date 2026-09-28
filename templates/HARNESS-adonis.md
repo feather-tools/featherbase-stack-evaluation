@@ -37,8 +37,10 @@ reader would find it:
 
 - textbox **New todo title** and button **Add**
 - a list with one list item per Todo, showing its title as text
-- in each item: buttons **Rename** and **Delete**
+- in each item: a checkbox **Done**, and buttons **Rename** and **Delete**
 - while renaming: textbox **Todo title** and buttons **Save** and **Cancel**
+- filters: controls named **All**, **Open** and **Done**, each showing its
+  count (the count may be part of the name, e.g. "Open 3")
 
 ## Ports
 
