@@ -1,0 +1,23 @@
+# Stack evaluation — design decisions
+
+Management record for comparing AdonisJS/Node, Encore.ts and Elysia/Bun
+implementations of the project-management product
+(`siraj-samsudeen/featherbase` @ `a32c359` on `benchmark/todo-stacks`).
+Never shown to implementation workers.
+
+## Settled
+
+- **D1 — Framework-native first (principle, wording TBD).** Implementations
+  may differ in architecture; what must not happen is a worker hand-rolling a
+  capability its framework (or official ecosystem) already provides —
+  migrations, typed requests/responses, validation, etc. Hand-rolling needs a
+  written reason. (2026-09-28)
+- **D2 — Management location.** This folder, local git repo, no remote.
+  First submissions, failures and corrections are committed here. (2026-09-28)
+
+## Shared prerequisites (pinned)
+
+- Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
+- PostgreSQL 17.9 (Homebrew) on localhost:5432
+- Docker server 24.0.5 (6 CPU / 8 GB VM)
+- Encore CLI v1.58.6 (brew encoredev/tap) — local-only login requirement not yet verified
