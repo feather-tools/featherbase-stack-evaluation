@@ -301,6 +301,12 @@ Never shown to implementation workers.
   change 01 visible) continues; changes 02–05 become visible from its next
   change. (Owner, 2026-09-28)
 
+- **D37 — Timing kept (revises D11).** Derived afterwards from each
+  session's transcript, split into implementation, setup, waiting and
+  discussion with the owner (owner messages and the replies to them). Report
+  compares implementation time; raw totals shown alongside. (Owner,
+  2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
