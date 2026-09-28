@@ -22,4 +22,4 @@ None; existing Todo and Project requirements remain in force.
 
 ## Impact
 
-Depends on `04-keyboard-and-ui-polish`. The framework replaces duplicated implementation responsibilities, not the running application's data or behavior. Milestones are a bounded next feature; accounts, assignments, dependencies, calendars and broader project-management features need separate product changes.
+Depends on `05-keyboard-and-ui-polish`. The framework replaces duplicated implementation responsibilities, not the running application's data or behavior. Milestones are a bounded next feature; accounts, assignments, dependencies, calendars and broader project-management features need separate product changes.
