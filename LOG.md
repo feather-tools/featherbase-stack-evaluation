@@ -18,3 +18,16 @@
 ## 2026-09-28T09:37:03Z — Adonis 01 chip offered (task_e591aee1)
 
 Assignment time = when the owner starts the chip (session creation time).
+
+## 2026-09-28 — Adonis 01 running
+
+- Session local_17144bba… created 09:37:01Z (= assigned). Model claude-opus-5-5,
+  effort **medium** — Elysia and Encore sessions must match.
+- Owner asked the worker one question mid-run ("explain" its Inertia remark) —
+  an owner interaction; its span counts as waiting, not implementation.
+- Harness friction observed (findings, pathfinder): TS 7 pin forced a second
+  compiler (backend on tsc 6.0.3); bare `{id,title}` contract fights Adonis 7
+  transformers' `{data:…}` wrapper; kit choice = API kit with auth stripped,
+  own Vite+React frontend added; Inertia and api-monorepo not taken.
+- Owner decision: let this run finish as is (Q34a). Q33 (strict vs relaxed
+  contract for later stacks) still open.
