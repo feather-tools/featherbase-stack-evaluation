@@ -23,6 +23,11 @@ Never shown to implementation workers.
   outside the worker's own clone; any access is recorded as a finding.
   (2026-09-28)
 
+- **D4 — Workers.** Three separate Claude Code desktop sessions, one per
+  clone, launched by the coordinator. Model Opus 5.5 for all; identical
+  effort and permission mode. Correction rounds go to the same session.
+  Timestamps come from transcripts. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
