@@ -35,12 +35,15 @@ Never shown to implementation workers.
   TS is recorded as a finding). No starter is committed; frontend scaffolding
   time counts as implementation time. (2026-09-28)
 
-- **D6 — Acceptance suite is visible to workers.** Owner's choice (2026-09-28),
-  deliberately widening the original brief ("only requirements, stack and
-  current change") to include the suite. Workers may run it and iterate.
-  The coordinator's independent rerun always uses the master copy kept here,
-  never the worker's copy. "First runnable delivery" = the worker's first
-  reported delivery, whatever its own suite result.
+- **D6 — Acceptance suite is visible to workers.** Owner's intent
+  (2026-09-28): state expectations as precisely as possible, as in real work,
+  and let workers' contact with the suite expose mistakes in the acceptance
+  criteria. Workers may run it and iterate. A worker challenge to a test
+  (contradicts the spec, ambiguous, over-specified) is logged as a finding
+  against the suite; if upheld, the fix is a harness correction applied to all
+  three stacks equally. The coordinator's independent rerun always uses the
+  master copy kept here, never the worker's copy. "First runnable delivery" =
+  the worker's first reported delivery, whatever its own suite result.
 
 ## Shared prerequisites (pinned)
 
