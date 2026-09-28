@@ -259,6 +259,31 @@ Never shown to implementation workers.
   to learn how each framework copes with evolution, not only compare.
   (Owner, 2026-09-28)
 
+- **D32 — Behaviour-only harness (supersedes D5 and D20 pins, D7, D15 fixed
+  names, D17; revises D18/D29).** Each framework chooses versions, packages,
+  API shape, status codes, project layout and serving. Still required
+  because the product requires it: a JSON HTTP API (change 01 spec) and
+  documented reproducible commands (ENGINEERING.md). The worker's README
+  documents API operations and how to migrate/start/stop against a given
+  database; the coordinator writes a per-stack adapter from those docs, so
+  the same behavioural checks run everywhere. Graded 01 checks: create/list/
+  read; spec scenario (duplicates, rename keeps id, delete only target,
+  unrelated untouched); delete removes exactly one; missing record → any 4xx,
+  not recreated; titles verbatim (markup, SQL, quotes, emoji); malformed JSON
+  → 4xx, no write, server usable; browser scenario; cancel saves nothing;
+  literal rendering; reload + second session; restart ×2 preserves exactly,
+  no reseed. Dropped from grading (reported as pluses/minuses): health
+  endpoint, exact status codes, bare bodies, JSON content-type, script
+  names, single origin. The Adonis 01 run continues under the old contract
+  and is graded through an adapter like the others. (Owner, 2026-09-28)
+- **D33 — Accessible names kept (D8 stands).** The only UI convention: "New
+  todo title", "Add", list items, "Rename", "Todo title", "Save", "Cancel",
+  "Delete". (Owner, 2026-09-28)
+- **D34 — Guided, follow-along evaluation (supersedes D25; revises D6/D16).**
+  The owner follows each session live; workers may stop and discuss
+  decisions with the owner. Not a blind independent test. Owner discussion
+  time is recorded as its own span. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
