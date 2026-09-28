@@ -184,6 +184,15 @@ Never shown to implementation workers.
   each owner gate: private artifact page + `REPORT-0N.md` here; per-change
   records for 01–03 are kept here as they happen. (Owner, 2026-09-28)
 
+- **D23 — Fresh worker session per change.** Each change gets a new Opus 5.5
+  session per stack that learns the existing code from the repo, its README
+  and `FRAMEWORK-USAGE.md`. Correction rounds within a change stay in that
+  change's session. Orientation time at the start of each change is recorded
+  as a measure of how understandable the codebase is. (2026-09-28)
+- **D24 — Lockstep.** No stack starts change N+1 until all three pass change
+  N on the coordinator's rerun. Harness corrections land for all stacks at
+  once. Time between changes counts toward no stack. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
