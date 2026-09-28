@@ -312,6 +312,19 @@ Never shown to implementation workers.
   reports the stored title. Recorded in `spec/CHANGELOG.md`. (Owner,
   2026-09-28)
 
+- **D39 — Coordinator decides peripheral edge cases.** The owner is asked only
+  about key user-facing behaviour. Whitespace around titles in 01:
+  unspecified; each stack's behaviour recorded, not graded. Empty titles in
+  01: allowed (interpretation). (Owner, 2026-09-28)
+- **D40 — JSON HTTP API stays a product requirement** from change 01 (spec
+  as written); change 02 hardens it. (Owner, 2026-09-28)
+- **D41 — Spec S2 approved; fresh Adonis run.** S2: newest first, add
+  unavailable while empty, one rename at a time, failed save keeps text.
+  Adonis run 1 is archived as pathfinder evidence (`runs/01/adonis/`); a new
+  Adonis worker starts from the canonical spec with all five proposals
+  visible, a behaviour-only harness note and a separate dev database.
+  (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
