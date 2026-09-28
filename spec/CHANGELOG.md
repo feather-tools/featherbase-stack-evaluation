@@ -27,3 +27,7 @@ Owner: specs should be simple, user-facing and brief. Change 01 rewritten as
 six plain requirements (add, rename, delete, done/not done, filter, keep).
 S1 (Unicode/NUL) and S2 (UI details) are superseded; "newest at the top"
 survives in the Add scenario. Completion and filtering removed from change 03.
+
+## S4 — README: users planned; keep starter sign-in scaffolding (2026-09-28)
+
+Owner: users will come later. Where a starter kit ships sign-in, keep it dormant; the list stays shared, no sign-in, no user on todos.

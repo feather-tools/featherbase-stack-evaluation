@@ -16,7 +16,7 @@ These changes are ordered and cumulative. Each introduces only its own scope; la
 
 Each change contains a proposal, behavior specifications, technical design and implementation tasks. [Engineering requirements](ENGINEERING.md) describe shared constraints and when they begin to apply. The numbered changes describe planned product increments, not an already implemented application. `openspec/specs/` receives the implemented specifications through the normal OpenSpec lifecycle.
 
-This scope ends with Milestones. Accounts, users, guests, permissions, assignments, scheduling and task dependencies are not included. They can be introduced through subsequent product changes.
+This scope ends with Milestones. Users and accounts are planned for a later change: where a framework's starter kit provides sign-in scaffolding, keep it in place but unused until then — the list stays shared and needs no sign-in. Guests, permissions, assignments, scheduling and task dependencies are not included; they can be introduced through subsequent product changes.
 
 ## Validate the documents
 

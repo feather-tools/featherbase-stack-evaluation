@@ -341,6 +341,13 @@ Never shown to implementation workers.
   Accessible names extended: per-item checkbox "Done"; filters "All",
   "Open", "Done" with counts. (Owner, 2026-09-28)
 
+- **D45 — Keep starter sign-in scaffolding, dormant.** Users are planned
+  after the current changes. Where a framework's starter ships sign-in
+  (Adonis API kit), keep it as shipped; todos don't depend on it (no login,
+  no user on todos). Stacks whose starters have none add nothing; the
+  difference is a finding. README scope line updated (S4). (Owner,
+  2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
