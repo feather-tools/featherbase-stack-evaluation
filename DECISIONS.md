@@ -353,6 +353,12 @@ Never shown to implementation workers.
   planned as a final change after Milestones. Change 01 keeps any starter
   sign-in dormant (D45); change 02 turns it on. (Owner, 2026-09-28)
 
+- **D47 — Coordinator edits the spec; agents pull it.** Agents propose spec
+  wording; the owner passes it to the coordinator, who edits the canonical
+  spec and `impl/<stack>`; the agent then merges `impl/<stack>` into its
+  branch. Agents don't edit spec files themselves. S6 applied this way.
+  (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

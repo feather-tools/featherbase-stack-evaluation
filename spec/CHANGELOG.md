@@ -35,3 +35,7 @@ Owner: users will come later. Where a starter kit ships sign-in, keep it dormant
 ## S5 — New change 02 Users; old 02–05 renumbered 03–06 (2026-09-28)
 
 Owner: users come early; shared list with attribution for now; personal lists as a final change after Milestones. Change 02: sign up / in / out, sign-in required, each todo shows creator and last changer; pre-account todos show no creator. Cross-references and README table updated.
+
+## S6 — 01: blank titles and order (2026-09-28)
+
+Proposed by the Adonis run-2 agent, simplified by the coordinator, approved by the owner. "Add a todo": titles are trimmed and cannot be blank; newest first; rename/done does not move a todo. Two scenarios. Editor behaviour for a blank rename is left to design.md.
