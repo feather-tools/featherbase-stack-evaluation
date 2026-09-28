@@ -106,6 +106,16 @@ Never shown to implementation workers.
   the harness). Token usage per worker is recorded as a secondary measure.
   (2026-09-28)
 
+- **D12 — Enforcing D1.** Worker prompt rule: "Before building any
+  capability, use what your framework or its official ecosystem provides;
+  hand-roll only when it doesn't, and say why." Each worker maintains
+  `FRAMEWORK-USAGE.md` listing every capability the app needs (routing,
+  request parsing, typing, DB access, schema creation, config, serving the
+  frontend, tests) as native (which facility) or custom (why). The
+  coordinator verifies it against the code; it is the evidence for the
+  framework-provided vs custom assessment. No per-stack facility list is
+  given. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
