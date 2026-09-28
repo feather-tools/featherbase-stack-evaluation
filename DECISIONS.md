@@ -307,6 +307,11 @@ Never shown to implementation workers.
   compares implementation time; raw totals shown alongside. (Owner,
   2026-09-28)
 
+- **D38 — Spec S1 approved.** Change 01 titles must be valid Unicode with no
+  NUL; otherwise client error, no internals exposed, nothing saved; success
+  reports the stored title. Recorded in `spec/CHANGELOG.md`. (Owner,
+  2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
