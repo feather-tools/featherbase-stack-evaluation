@@ -1,43 +1,49 @@
-# Basic Todos
+# Todos
 
 ## Purpose
 
-Give people a shared, persistent list of work that they can create, read, rename and delete without signing in.
+A simple shared todo list.
 
 ## ADDED Requirements
 
-### Requirement: Manage a shared Todo list
+### Requirement: Add a todo
+The app MUST let me add a todo by typing a title.
 
-The application MUST let users create, list, read, rename and delete Todos through a browser and JSON HTTP API. Each Todo MUST have a stable identity and a text title. Duplicate titles MUST be allowed with separate identities. Renaming MUST preserve identity; deletion MUST remove only the selected record. Titles MUST display as text, never executable markup.
+#### Scenario: Add
+- **WHEN** I type "Buy milk" and add it
+- **THEN** "Buy milk" appears at the top of my list
 
-A title MUST be valid Unicode text containing no U+0000 (NUL) character. A title that is not — for example one containing NUL or an unpaired surrogate — MUST be rejected with a client error and nothing saved; the error MUST NOT expose internal details such as SQL. A successful response MUST report the title exactly as stored.
+### Requirement: Rename a todo
+The app MUST let me change a todo's title.
 
-This release does not introduce custom title rules, priorities, completion, Projects, conflict handling or retry workflows. Native request parsing and safe data access remain necessary.
+#### Scenario: Rename
+- **WHEN** I rename "Buy milk" to "Buy bread"
+- **THEN** the list shows "Buy bread" instead
 
-#### Scenario: Reject a title that is not storable text
-- **WHEN** I create or rename a Todo with a title containing NUL or an unpaired surrogate
-- **THEN** I receive a client error that reveals no internal details, and no Todo is created or changed.
+### Requirement: Delete a todo
+The app MUST let me remove a todo.
 
-#### Scenario: Create and edit work
-- **WHEN** I add two Todos titled `Buy milk`, rename one to `Buy bread`, and delete the other
-- **THEN** only the renamed Todo remains, with its original identity, and unrelated Todos are unchanged.
+#### Scenario: Delete
+- **WHEN** I delete "Buy bread"
+- **THEN** it is gone from the list
 
-### Requirement: Use the list in the browser
+### Requirement: Mark a todo done
+The app MUST let me mark a todo done, and mark it not done again.
 
-The browser MUST show Todos newest first, with the control for adding a Todo above the list. The add control MUST be unavailable while its title field is empty. Only one Todo MUST be in rename mode at a time; starting a rename on another Todo ends the current one without saving it. When a create or rename fails, the typed text MUST remain in its field so it can be retried without retyping.
+#### Scenario: Toggle done
+- **WHEN** I mark "Buy milk" done
+- **THEN** it shows as done, and I can mark it not done again
 
-#### Scenario: Add and keep my place
-- **WHEN** I add `First` and then `Second`
-- **THEN** `Second` appears above `First`, and the add control is unavailable until I type a new title.
+### Requirement: Filter the list
+The app MUST let me show all todos, only open ones, or only done ones.
 
-#### Scenario: A save fails
-- **WHEN** I rename a Todo and the save fails
-- **THEN** the rename field still holds my text, the saved title is unchanged, and I can retry.
+#### Scenario: Filter
+- **WHEN** I choose "Done"
+- **THEN** I see only the todos I've marked done
 
-### Requirement: Keep saved work
+### Requirement: Keep my todos
+My todos MUST still be there after I reload the page or the app restarts.
 
-PostgreSQL MUST hold saved Todos. Success MUST mean the database write has completed. Reloading, opening another browser session or restarting the application against the same database MUST preserve saved identities, titles and deletions. Startup MUST NOT reset or overwrite user data.
-
-#### Scenario: Return to the list
-- **WHEN** I save changes, delete a Todo, reload and restart the application
-- **THEN** the same saved changes remain and the deleted Todo does not return.
+#### Scenario: Come back later
+- **WHEN** I add, rename, delete or complete todos, then reload or restart the app
+- **THEN** my list is exactly as I left it

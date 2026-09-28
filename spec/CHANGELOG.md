@@ -20,3 +20,10 @@ add control above the list; add unavailable while the title is empty; one
 rename at a time (starting another ends the current one without saving); a
 failed create or rename keeps the typed text. Two scenarios. Owner chose
 newest first.
+
+## S3 — Plain rewrite of change 01; done and filter moved from 03 (2026-09-28)
+
+Owner: specs should be simple, user-facing and brief. Change 01 rewritten as
+six plain requirements (add, rename, delete, done/not done, filter, keep).
+S1 (Unicode/NUL) and S2 (UI details) are superseded; "newest at the top"
+survives in the Add scenario. Completion and filtering removed from change 03.

@@ -325,6 +325,13 @@ Never shown to implementation workers.
   visible, a behaviour-only harness note and a separate dev database.
   (Owner, 2026-09-28)
 
+- **D42 — Plain user-facing specs (supersedes S1, S2 wording).** Specs say
+  what a user does, briefly; technical constraints stay in ENGINEERING.md.
+  Change 01 = add, rename, delete, mark done/not done, filter all/open/done,
+  keep todos across reload/restart. Completion and filtering moved from
+  change 03 into 01. One "MUST" per requirement keeps strict OpenSpec
+  validation passing. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
