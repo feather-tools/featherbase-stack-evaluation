@@ -244,6 +244,21 @@ Never shown to implementation workers.
   no encore.dev login: `encore run`, DB write, `encore db conn-uri`,
   namespaces. (2026-09-28)
 
+- **D31 — Sequential, one stack end to end (supersedes D24 lockstep, D22
+  gates and the launch mechanics of D28).** Owner is present and watching.
+  Order: Adonis 01→05 (pathfinder), then Elysia 01→05, then Encore 01→05.
+  Per change: coordinator writes and validates that change's suite (reused
+  unchanged by later stacks), loads/snapshots carry-forward data, opens a
+  chip → fresh desktop session in its own git worktree of the stack's clone
+  (sparse checkout verified to carry over); owner watches; coordinator reruns
+  independently; owner reviews after every change and approves the next.
+  Corrections caused by suite defects are tagged and excluded from the
+  stack's count; every later suite fix is rerun on stacks already done and
+  each result records the suite version that graded it. Worker model is
+  confirmed as Opus 5.5 on the session before real work. Reason: owner wants
+  to learn how each framework copes with evolution, not only compare.
+  (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
