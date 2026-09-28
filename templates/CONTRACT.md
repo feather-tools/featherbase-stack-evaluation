@@ -17,7 +17,11 @@ with the requirements, say so.
 | Dev web port (Vite) | {{WEB_PORT}} |
 | Database | {{DATABASE_LINE}} |
 
-Keep credentials out of source and logs.
+`db.env` in this folder holds `DATABASE_URL` for your own PostgreSQL login.
+Its database is the application's real database: never drop, reset or
+reseed it. Your login may create other databases; use disposable ones,
+prefixed with your login name and `_t_`, for anything destructive, and drop
+them when done. Keep credentials out of source and logs.
 
 ## Use your framework first
 
@@ -59,22 +63,31 @@ Root `package.json` scripts, run with {{RUNNER}}:
 | Script | Does |
 |---|---|
 | `setup` | Install from the lockfile |
-| `migrate` | Apply the schema; never resets data |
+| `migrate` | Apply the schema to the database in `DATABASE_URL`; never resets data |
 | `build` | Production build |
 | `check` | Typecheck and lint |
 | `test` | Your own tests |
-| `start` | Production start: API and built frontend (at `/`) on port {{API_PORT}}, in the foreground, stopping cleanly on SIGTERM |
+| `start` | Production start against the database in `DATABASE_URL`: API and built frontend (at `/`) on port {{API_PORT}}, in the foreground, stopping cleanly on SIGTERM |
 | `dev` | Development mode |
 
 Document them in your README with setup and ordinary HTTP usage.
 
 ## Acceptance suite
 
-`./acceptance/` in this folder. Run it against your running `start`:
+`./acceptance/` in this folder checks the behaviour above. It manages the
+application itself: it creates a disposable database with your login, runs
+your `migrate` and then `start` with `DATABASE_URL` pointing at it, stops the
+process group with SIGTERM and starts it again to check persistence, and
+drops the database at the end. So run `setup` and `build` first, and make
+sure nothing else is listening on port {{API_PORT}}.
 
 ```sh
-cd {{HARNESS_DIR}}/acceptance && npm ci && npm test
+cd {{HARNESS_DIR}}/acceptance
+npm ci && npx playwright install chromium
+APP_DIR={{CLONE_DIR}} RUNNER={{RUNNER_BIN}} PORT={{API_PORT}} npm test
 ```
+
+Results and logs land in `acceptance/results/`.
 
 If you believe a check contradicts the requirements, or is ambiguous, say so
 in your delivery message rather than working around it.

@@ -12,10 +12,12 @@ Read its README and FRAMEWORK-USAGE.md first. Existing data in the retained
 database must survive your change.
 {{/if}}
 
-Your stack and delivery conventions are in {{HARNESS_DIR}}/CONTRACT.md.
+Your stack and delivery conventions are in {{HARNESS_DIR}}/CONTRACT.md;
+your database login is in {{HARNESS_DIR}}/db.env.
 
-Where the requirements leave a product question open, choose, and record the
-choice under "Interpretations" in your README.
+No one is available to answer questions while you work: make the decisions
+yourself. Where the requirements leave a product question open, choose, and
+record the choice under "Interpretations" in your README.
 
 Commit at stable points on {{BRANCH}}. Do not push.
 

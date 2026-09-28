@@ -233,9 +233,21 @@ Never shown to implementation workers.
   only touched by the coordinator's carry-forward dataset (D27) and by owner
   previews. (2026-09-28)
 
+- **D30 — Docker client config for everyone (environment).** Docker
+  Desktop's credential helper blocks on a Keychain prompt on this machine, so
+  every pull hung. Public images are pulled anonymously through a separate
+  client config (`secrets/docker-anon`, no credential store); the user's own
+  Docker config and Keychain are untouched. All three workers and all suite
+  runs get the same `DOCKER_CONFIG`/`DOCKER_HOST`, so no stack is told
+  anything the others aren't. Pre-pulled: `encoredotdev/postgres:18`
+  (Encore 1.58.6's dev DB image), `node:slim`. Encore verified locally with
+  no encore.dev login: `encore run`, DB write, `encore db conn-uri`,
+  namespaces. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
 - PostgreSQL 17.9 (Homebrew) on localhost:5432
 - Docker server 24.0.5 (6 CPU / 8 GB VM)
-- Encore CLI v1.58.6 (brew encoredev/tap) — local-only login requirement not yet verified
+- Encore CLI v1.58.6 (brew encoredev/tap) — works locally without login
+- Playwright 1.63.0 with Chromium headless shell v1243 (acceptance suite)

@@ -1,0 +1,16 @@
+# Coordinator log
+
+## 2026-09-28 — harness build
+
+- Clones created (single commit a32c359, no remote, sparse: 02–05 hidden).
+- Postgres logins todo_adonis / todo_encore / todo_elysia, retained DBs, CREATEDB.
+- Change-01 suite written and validated (validation/README.md): 13/13 clean,
+  11/11 injected faults caught; two suite defects fixed pre-launch.
+- Per-stack harness folders rendered; suites identical; no cross-stack mentions.
+- Docker pulls hung (credential helper → Keychain prompt). Fixed with an
+  anonymous client config for everyone (D30). Encore verified without login.
+- **BLOCKED before launch:** the Claude Code CLI is signed out ("OAuth session
+  expired and could not be refreshed"). Also, CLI 2.1.251 rejects the full id
+  `claude-opus-5-5`; launch.sh uses the `opus` alias and its preflight refuses
+  to launch unless the alias resolves to Opus 5.5.
+  No worker has been assigned; no timing clock has started.
