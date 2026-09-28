@@ -31,3 +31,7 @@ survives in the Add scenario. Completion and filtering removed from change 03.
 ## S4 — README: users planned; keep starter sign-in scaffolding (2026-09-28)
 
 Owner: users will come later. Where a starter kit ships sign-in, keep it dormant; the list stays shared, no sign-in, no user on todos.
+
+## S5 — New change 02 Users; old 02–05 renumbered 03–06 (2026-09-28)
+
+Owner: users come early; shared list with attribution for now; personal lists as a final change after Milestones. Change 02: sign up / in / out, sign-in required, each todo shows creator and last changer; pre-account todos show no creator. Cross-references and README table updated.

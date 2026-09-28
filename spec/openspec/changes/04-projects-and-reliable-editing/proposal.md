@@ -22,4 +22,4 @@ None; the new capabilities add constraints and operations to existing Todos.
 
 ## Impact
 
-Depends on `02-task-priority-and-contracts`. Existing Todos become unassigned. Scheduling, accounts, membership and permissions are outside this release.
+Depends on `03-task-priority-and-contracts`. Existing Todos become unassigned. Scheduling, membership and permissions are outside this release.

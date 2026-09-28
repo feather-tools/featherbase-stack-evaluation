@@ -21,4 +21,4 @@ None; these capabilities extend `basic-todos` additively.
 
 ## Impact
 
-Depends on `01-basic-todos`. Requires two ordered schema revisions and the engineering constraints introduced for this release. IDs, titles and deletions remain intact.
+Depends on `02-users`. Requires two ordered schema revisions and the engineering constraints introduced for this release. IDs, titles and deletions remain intact.

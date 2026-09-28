@@ -348,6 +348,11 @@ Never shown to implementation workers.
   difference is a finding. README scope line updated (S4). (Owner,
   2026-09-28)
 
+- **D46 — Users as change 02 (renumbers old 02–05 to 03–06).** Shared list
+  with attribution (creator, last changer); sign-in required; personal lists
+  planned as a final change after Milestones. Change 01 keeps any starter
+  sign-in dormant (D45); change 02 turns it on. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

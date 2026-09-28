@@ -7,7 +7,7 @@ These constraints support the product behavior; they do not prescribe a particul
 - Persist data in PostgreSQL and access it only through the server. Use safe parameterized data access and render user text literally.
 - Provide reproducible install, build, check, test and production-start commands with locked dependencies. Document the HTTP operations and database setup.
 - Keep credentials outside source and logs. Normal startup never resets or reseeds user data.
-- Keep the implementation specific to the current product needs. Generic application extraction belongs to change 5.
+- Keep the implementation specific to the current product needs. Generic application extraction belongs to change 6.
 
 ## From priority and API contracts
 
