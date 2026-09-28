@@ -122,6 +122,13 @@ Never shown to implementation workers.
   correction cause. Using one framework feature is not "building the
   framework early". (2026-09-28)
 
+- **D14 — Suite validation.** Before any worker sees the suite: a throwaway
+  reference implementation (plain Node + `postgres` + bare Vite page, meeting
+  D7/D8) kept only in this folder must pass it, and each injected fault must
+  be caught — id changes on rename, wrong row deleted, title rendered as
+  HTML, in-memory storage, startup wipes data, wrong status codes, missing
+  labels. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
