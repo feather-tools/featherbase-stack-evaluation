@@ -140,6 +140,18 @@ Never shown to implementation workers.
   and the spec or contract line violated. No diagnosis or fix hints.
   (2026-09-28)
 
+- **D17 — One origin in production.** `start` serves the API and the built
+  frontend (at `/`) from the API port (8101/8102/8103). Web ports are for
+  `dev` only. The suite and owner previews use one URL per stack. How the
+  frontend is served is a D12 native-vs-custom line. (2026-09-28)
+- **D18 — 01 suite scope.** Graded: full lifecycle with duplicate titles;
+  rename keeps id; delete removes only its target; 404 on missing id; `<script>`
+  / `<b>` titles render literally; SQL-ish titles stored verbatim; persistence
+  across reload, a second browser context and a `start` restart; startup never
+  reseeds; malformed JSON → 4xx, no write, server stays usable. Not graded
+  (observed and reported only): missing or non-string title, empty title —
+  these belong to changes 02/03. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
