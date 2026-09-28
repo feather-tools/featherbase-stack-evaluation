@@ -28,6 +28,13 @@ Never shown to implementation workers.
   effort and permission mode. Correction rounds go to the same session.
   Timestamps come from transcripts. (2026-09-28)
 
+- **D5 — Frontend baseline = pinned versions; each worker scaffolds its own.**
+  Frontend pins: react 19.3.0, react-dom 19.3.0, vite 8.3.1,
+  @vitejs/plugin-react 6.1.1, typescript 7.0.2 (frontend only — backends use
+  whatever TypeScript their framework supports; a framework needing an older
+  TS is recorded as a finding). No starter is committed; frontend scaffolding
+  time counts as implementation time. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
