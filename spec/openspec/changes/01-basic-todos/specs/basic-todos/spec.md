@@ -35,11 +35,15 @@ The app MUST let me mark a todo done, and mark it not done again.
 - **THEN** it shows as done, and I can mark it not done again
 
 ### Requirement: Filter the list
-The app MUST let me show all todos, only open ones, or only done ones.
+The app MUST let me show all todos, only open ones, or only done ones, and show how many todos each filter holds.
 
 #### Scenario: Filter
 - **WHEN** I choose "Done"
 - **THEN** I see only the todos I've marked done
+
+#### Scenario: Counts follow my changes
+- **WHEN** I'm viewing "Done" with 2 done and 3 open todos, and I mark one not done
+- **THEN** it leaves the view straight away, "Done" shows 1 and "Open" shows 4
 
 ### Requirement: Keep my todos
 My todos MUST still be there after I reload the page or the app restarts.

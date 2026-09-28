@@ -6,7 +6,7 @@ People need one shared place to note work and tick it off.
 
 ## What Changes
 
-- Add, rename, delete and complete todos; filter by all, open or done.
+- Add, rename, delete and complete todos; filter by all, open or done, with a count for each — much like TodoMVC.
 - Todos are saved and survive reloads and restarts.
 
 ## Capabilities
