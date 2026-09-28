@@ -72,6 +72,13 @@ Never shown to implementation workers.
   Keyboard submission (Enter/Escape) is change 04 scope and is not tested in
   01; the suite clicks buttons. (2026-09-28)
 
+- **D9 — Each stack on its framework's official database path.** Encore:
+  Docker-managed Postgres in dev, Docker image for production start (Encore
+  self-hosted builds do not apply migrations — recorded as a finding, not a
+  penalty). Adonis and Elysia: shared Homebrew Postgres 17 directly. Docker
+  runs before assignment; Docker/image time is setup, not implementation.
+  Follows from D1. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
