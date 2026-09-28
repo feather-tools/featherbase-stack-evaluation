@@ -221,6 +221,18 @@ Never shown to implementation workers.
   open any with `claude --resume <id>`. Permission denials by the auto
   classifier are logged as waiting/blocked events. (Owner, 2026-09-28)
 
+- **D29 — Suite owns the app lifecycle on a disposable DB (refines D9, D10,
+  D15; pre-launch).** The suite creates a disposable database
+  (`todo_<stack>_t_<timestamp>`) with the stack's own login, runs the app's
+  `migrate` then `start` with `DATABASE_URL` pointing at it, stops it with
+  SIGTERM to the process group and restarts it for persistence checks, then
+  drops the database. So `migrate` and `start` must honour `DATABASE_URL`.
+  Encore keeps its Docker-managed database for `dev` (D9); its production
+  image uses the host Postgres like the others, so Encore also gets a host
+  login `todo_encore` and retained DB `todo_encore`. The retained DBs are
+  only touched by the coordinator's carry-forward dataset (D27) and by owner
+  previews. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
