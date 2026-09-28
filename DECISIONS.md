@@ -193,6 +193,24 @@ Never shown to implementation workers.
   N on the coordinator's rerun. Harness corrections land for all stacks at
   once. Time between changes counts toward no stack. (2026-09-28)
 
+- **D25 — Mid-change ambiguity.** Product-requirement ambiguity: the
+  coordinator answers only from spec text; if the spec does not settle it,
+  the worker chooses, records it under "Interpretations" in its README, and
+  the coordinator logs it as an open question for the next owner gate. Not
+  graded. Pause all stacks only if the ambiguity blocks the graded scope.
+  Harness-contract ambiguity (routes, labels, commands): the coordinator
+  rules, applies the ruling to all three at once, logs a harness correction.
+  (2026-09-28)
+- **D26 — Failure cap.** Per change: 5 correction rounds or 3 hours of
+  implementation time, whichever first. Then the stack is recorded as
+  "failed at change N" with full evidence, and everything pauses for the
+  owner (continue, drop the stack, or accept partial). (2026-09-28)
+- **D27 — Carrying data forward.** Before each change, the coordinator loads
+  a fixed dataset into each retained DB through the stack's API (duplicates,
+  markup titles, deletions; later priorities/Projects), takes a `pg_dump`
+  (Encore via `encore db conn-uri`), and after upgrade verifies identities,
+  values and deletions survived. Dumps are kept here. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
