@@ -31,3 +31,8 @@ Assignment time = when the owner starts the chip (session creation time).
   own Vite+React frontend added; Inertia and api-monorepo not taken.
 - Owner decision: let this run finish as is (Q34a). Q33 (strict vs relaxed
   contract for later stacks) still open.
+
+## 2026-09-28 — Adonis run 1 archived; run 2 chip offered (task_bf991340)
+
+Run 1 (local_17144bba…, branch claude/suspicious-wing-e59bb1) kept as pathfinder evidence.
+Run 2 starts from impl/adonis @ f8cc3a3 (canonical spec with S1–S2), all five proposals visible.
