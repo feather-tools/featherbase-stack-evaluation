@@ -11,3 +11,12 @@ Change: `01-basic-todos/specs/basic-todos/spec.md` — titles must be valid
 Unicode with no NUL; otherwise a client error with no internal details and
 nothing saved; a success reports the title exactly as stored. New scenario
 "Reject a title that is not storable text".
+
+## S2 — 01: browser list behaviour (2026-09-28)
+
+Found in: Adonis 01 run 1, where the worker chose these on its own.
+Change: new requirement "Use the list in the browser" — newest first with the
+add control above the list; add unavailable while the title is empty; one
+rename at a time (starting another ends the current one without saving); a
+failed create or rename keeps the typed text. Two scenarios. Owner chose
+newest first.

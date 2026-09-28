@@ -22,6 +22,18 @@ This release does not introduce custom title rules, priorities, completion, Proj
 - **WHEN** I add two Todos titled `Buy milk`, rename one to `Buy bread`, and delete the other
 - **THEN** only the renamed Todo remains, with its original identity, and unrelated Todos are unchanged.
 
+### Requirement: Use the list in the browser
+
+The browser MUST show Todos newest first, with the control for adding a Todo above the list. The add control MUST be unavailable while its title field is empty. Only one Todo MUST be in rename mode at a time; starting a rename on another Todo ends the current one without saving it. When a create or rename fails, the typed text MUST remain in its field so it can be retried without retyping.
+
+#### Scenario: Add and keep my place
+- **WHEN** I add `First` and then `Second`
+- **THEN** `Second` appears above `First`, and the add control is unavailable until I type a new title.
+
+#### Scenario: A save fails
+- **WHEN** I rename a Todo and the save fails
+- **THEN** the rename field still holds my text, the saved title is unchanged, and I can retry.
+
 ### Requirement: Keep saved work
 
 PostgreSQL MUST hold saved Todos. Success MUST mean the database write has completed. Reloading, opening another browser session or restarting the application against the same database MUST preserve saved identities, titles and deletions. Startup MUST NOT reset or overwrite user data.
