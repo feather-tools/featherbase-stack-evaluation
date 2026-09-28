@@ -211,6 +211,16 @@ Never shown to implementation workers.
   (Encore via `encore db conn-uri`), and after upgrade verifies identities,
   values and deletions survived. Dumps are kept here. (2026-09-28)
 
+- **D28 — Headless workers (amends D4).** No tool can open desktop sessions
+  unattended and changes 02–05 run while the owner is away, so every worker
+  session (3 stacks × 5 changes) is a headless Claude Code CLI session:
+  `claude -p --model claude-opus-5-5 --effort high --permission-mode auto
+  --output-format stream-json --verbose`, working directory = the stack's
+  clone, `--add-dir` = its harness folder. Correction rounds use
+  `--resume <session-id>`. Session ids are logged in `runs/`; the owner can
+  open any with `claude --resume <id>`. Permission denials by the auto
+  classifier are logged as waiting/blocked events. (Owner, 2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
