@@ -62,6 +62,16 @@ Never shown to implementation workers.
   shape is not prescribed (ENGINEERING: no mandated error envelope); the
   suite checks status codes only. (2026-09-28)
 
+- **D8 — Browser contract = accessible roles and names.** Suite uses
+  Playwright `getByRole` only:
+  - textbox "New todo title" + button "Add"
+  - a `list` with one `listitem` per Todo, title rendered as text
+  - per item: buttons "Rename" and "Delete"
+  - rename mode: textbox "Todo title" + buttons "Save" and "Cancel"
+
+  Keyboard submission (Enter/Escape) is change 04 scope and is not tested in
+  01; the suite clicks buttons. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
