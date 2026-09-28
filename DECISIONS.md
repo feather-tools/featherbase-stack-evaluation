@@ -15,6 +15,14 @@ Never shown to implementation workers.
 - **D2 — Management location.** This folder, local git repo, no remote.
   First submissions, failures and corrections are committed here. (2026-09-28)
 
+- **D3 — Isolation.** Three separate local clones holding only `a32c359`,
+  one branch each (`impl/adonis`, `impl/encore`, `impl/elysia`), in the
+  sibling folder `../featherbase-stack-implementations/{adonis,encore,elysia}/`
+  — nothing hidden sits above or beside a worker. No push until owner review,
+  and only with owner approval. Worker transcripts are audited for any read
+  outside the worker's own clone; any access is recorded as a finding.
+  (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
