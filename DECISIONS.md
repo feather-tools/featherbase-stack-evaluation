@@ -45,6 +45,23 @@ Never shown to implementation workers.
   master copy kept here, never the worker's copy. "First runnable delivery" =
   the worker's first reported delivery, whatever its own suite result.
 
+- **D7 — Fixed HTTP contract (harness constraint).** Overrides change 01's
+  "routes are implementation choices" so one suite runs unchanged on all
+  three. Adds no behaviour beyond the spec.
+
+  | Operation | Request | Success | Missing record |
+  |---|---|---|---|
+  | Health | `GET /api/health` | 200 | – |
+  | List | `GET /api/todos` | 200 `[{id, title}]` | – |
+  | Create | `POST /api/todos {title}` | 201 `{id, title}` | – |
+  | Read | `GET /api/todos/:id` | 200 `{id, title}` | 404 |
+  | Rename | `PATCH /api/todos/:id {title}` | 200 `{id, title}` | 404 |
+  | Delete | `DELETE /api/todos/:id` | 204 | 404 |
+
+  Id type is the worker's choice (suite treats it as opaque). Error body
+  shape is not prescribed (ENGINEERING: no mandated error envelope); the
+  suite checks status codes only. (2026-09-28)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
