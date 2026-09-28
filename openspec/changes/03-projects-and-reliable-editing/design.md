@@ -20,4 +20,4 @@ A lost reply differs from a rejected request: the database may already have chan
 
 ## Migration Plan
 
-Add Projects, nullable Project references and open completion state without resetting existing records. Preflight existing title validity and request correction of invalid records instead of silently changing them.
+Add Projects, nullable Project references without resetting existing records. Preflight existing title validity and request correction of invalid records instead of silently changing them.
