@@ -8,6 +8,7 @@ People need one shared place to note work and tick it off.
 
 - Add, rename, delete and complete todos; filter by all, open or done, with a count for each — much like TodoMVC.
 - Todos are saved and survive reloads and restarts.
+- Not included: TodoMVC's "clear completed", "toggle all" and filters kept in the URL. The list opens on All.
 
 ## Capabilities
 
