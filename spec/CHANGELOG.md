@@ -47,3 +47,7 @@ Proposed by the Adonis run-2 agent (TodoMVC convention), approved by the owner a
 ## S8 — ENGINEERING: errors never expose internals (2026-09-29)
 
 Found in: Adonis run-2 verification (NUL in a title → 500 whose body shows the SQL). Coordinator call (D39): engineering constraint, not a user-facing spec rule.
+
+## S9 — 01: Add unavailable while blank (2026-09-29)
+
+Restores a rule from S2 that the plain rewrite (S3) dropped by mistake; owner confirmed. New scenario "Add is unavailable while blank".
