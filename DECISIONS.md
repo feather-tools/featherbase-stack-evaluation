@@ -517,6 +517,11 @@ Never shown to implementation workers.
   animations that help usability, respecting reduced motion. (Owner,
   2026-09-29)
 
+- **D70 — Encore stops after change 06.** From change 07 onward (tables, then
+  rebuild on tables) only Elysia and AdonisJS continue. Encore finishes its
+  two open items from the 03–05 re-check and change 06, gets verified, and
+  its 01–06 record stands in the final report. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

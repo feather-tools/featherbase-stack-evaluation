@@ -24,7 +24,7 @@ Rules at a glance; runs/02-05/*/SPEC-GAPS.md) is still to do with the owner.
 |---|---|---|---|
 | Elysia | 01–06 (impl a489828) | 07 built at 068b982; verifier running → runs/07/elysia/VERIFY.md | elysia-tables / claude/elysia-tables |
 | AdonisJS | 01–06 (impl 105b71e) | building 07 (builder sub-agent) | adonis-tables / claude/adonis-tables |
-| Encore | 01–02 (impl fc914db) | 03–05 fixes at 6222380; re-check running → runs/02-05/encore/VERIFY-FIXES.md; then 06 in the same worktree | encore-fix05 / claude/encore-fix05 |
+| Encore | 01–05 (impl 6222380; VERIFY-FIXES ACCEPT) | two open items + 06 in encore-fix05, then verify 06 and **STOP (D70: no 07/08)** | encore-fix05 / claude/encore-fix05 |
 
 **Running sub-agents (resume with SendMessage by id):**
 - Elysia builder `af41c004bffdf580e`: finished 07; next is change 08 once 07 is accepted.
