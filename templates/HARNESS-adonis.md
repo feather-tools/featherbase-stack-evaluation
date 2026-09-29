@@ -18,6 +18,11 @@ framework ships a migration tool, create the schema with it.
 Keep `FRAMEWORK-USAGE.md` at the repository root: for every capability the
 application needs, say **native** (which facility) or **custom** (and why).
 
+## Tests trace to the spec
+
+Name each test after the spec scenario it proves. Don't build or test
+behaviour that isn't in the spec; propose a spec edit instead.
+
 ## Databases
 
 PostgreSQL 17 on localhost:5432. Your own login can create databases.

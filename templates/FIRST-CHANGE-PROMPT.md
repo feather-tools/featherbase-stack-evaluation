@@ -18,7 +18,9 @@ I'm following along and want to discuss decisions with you:
    template and facilities you intend to use, anything you would hand-roll and why, and
    the trade-offs. Record what we agree in the change's design.md.
 3. Then write tests for the change's behaviour, implement it, and make
-   everything pass. Keep FRAMEWORK-USAGE.md current.
+   everything pass. Name each test after the spec scenario it proves, and
+   don't build or test behaviour the spec doesn't ask for — propose a spec
+   edit instead. Keep FRAMEWORK-USAGE.md current.
 4. Update the README (setup, commands, HTTP operations) and tick tasks.md.
    Commit at stable points on your current branch. Do not push.
 

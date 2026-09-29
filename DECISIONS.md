@@ -367,6 +367,12 @@ Never shown to implementation workers.
   previous version and anything dropped is listed for the owner (S3 lost
   "Add unavailable while blank"; restored as S9). (Coordinator, 2026-09-29)
 
+- **D50 — Tests trace to the spec.** Agents name each test after the spec
+  scenario it proves and don't build or test unspecified behaviour; extras
+  become spec proposals. Every verification includes a two-way traceability
+  audit (spec→tests, tests→spec, implemented-but-unspecified). (Owner,
+  2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
