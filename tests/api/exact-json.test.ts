@@ -5,12 +5,13 @@ import { parseExactJson } from '../../src/server/tables/exact-json'
 // Change 07: request bodies are read without rounding their numbers.
 
 describe('Rules at a glance: never lose or silently change a value', () => {
-	test('Rules at a glance — a number literal with more than 15 significant digits is kept as its text', () => {
+	test('Rules at a glance — a number literal with more than 15 significant digits, or an exponent, is kept as its text', () => {
 		expect(parseExactJson('{"a":9007199254740991,"b":0.1,"c":-12345678901234567.5,"d":[1e3,123456789012345678e-2]}')).toEqual({
 			a: '9007199254740991',
 			b: 0.1,
 			c: '-12345678901234567.5',
-			d: [1000, '123456789012345678e-2']
+			// An exponent is written out exactly by the column's type (1e-400 would otherwise be 0).
+			d: ['1e3', '123456789012345678e-2']
 		})
 		// Digits inside strings, escaped quotes included, are left alone.
 		expect(parseExactJson('{"t":"9007199254740991 \\" 12345678901234567","n":123456789012345}')).toEqual({ t: '9007199254740991 " 12345678901234567', n: 123456789012345 })

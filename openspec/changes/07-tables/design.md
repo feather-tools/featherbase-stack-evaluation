@@ -365,6 +365,24 @@ The verifier found values changed without a word (F1, F2, F3, F6), focus lost
   convert"). A double-click on Add row adds one row and keeps its editor.
   Undoing a paste removes the rows it added.
 
+## Decisions from the third check (2026-09-29)
+
+- **A value's JSON shape must match its type (F9).** Every registry `parse`
+  is wrapped by one shape check: an object or a list is refused for every
+  type except Multiple choice, which takes a flat list. So nothing becomes
+  "[object Object]", "a,b" or a flattened list; each is a 422 naming the
+  column. A JSON number with an exponent is kept as its text and written
+  out exactly; a number that overflows, underflows to 0 or goes subnormal
+  is refused.
+- **A write's body is a JSON object,** and so are its `values` and
+  `flagged`. Checked in Elysia's `transform` hook, before the schema, since
+  an error thrown inside a body parser is reported as a parse error.
+- **Size.** Text holds at most 10,000 characters, and Long text 1,000,000.
+  A request declared over 64 MB is a 413 with a message, and a body sent
+  without its length (chunked) is a 411: its size can't be checked first,
+  and Bun 1.3.9 was seen to stall at full CPU reading large chunked bodies,
+  even in a bare `Bun.serve`. Bun's own limit (128 MB) is only a backstop.
+
 ## Built beyond the spec
 
 - A request id on grid-created rows, so a retried add can't duplicate.

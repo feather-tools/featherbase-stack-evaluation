@@ -266,6 +266,88 @@ describe('Rules at a glance: never lose or silently change a value (the API)', (
 	})
 })
 
+describe('Rules at a glance: a value of the wrong shape is refused, never changed (F9)', () => {
+	const sendText = async (method: string, path: string, text: string) => {
+		const response = await app.handle(new Request(`http://localhost${path}`, { method, headers: { 'content-type': 'application/json', cookie: me.cookie }, body: text }))
+		return { status: response.status, body: (await response.json()) as Json }
+	}
+
+	test('Rules at a glance — a JSON value that its column can\'t hold as sent is a 422 naming the column', async () => {
+		const table = await newTable([
+			{ name: 'Name', type: 'text' },
+			{ name: 'Share', type: 'number' },
+			{ name: 'Tags', type: 'multipleChoice', settings: { options: [{ value: 'a' }, { value: 'b' }] } },
+			{ name: 'Active', type: 'yesNo' },
+			{ name: 'Since', type: 'date' }
+		])
+		const cases = await Promise.all([
+			sendText('POST', table.path, '{"values":{"name":{"a":1}}}'),
+			sendText('POST', table.path, '{"values":{"name":["a","b"]}}'),
+			sendText('POST', table.path, '{"values":{"share":[1]}}'),
+			sendText('POST', table.path, '{"values":{"tags":[["a"],"b"]}}'),
+			sendText('POST', table.path, '{"values":{"share":1e-400}}'),
+			sendText('POST', table.path, '{"values":{"share":1e400}}'),
+			sendText('POST', table.path, '{"values":{"active":{"yes":true}}}'),
+			sendText('POST', table.path, '{"values":{"since":[2026,3,15]}}'),
+			sendText('POST', table.path, `{"values":{"name":"${'x'.repeat(10001)}"}}`)
+		])
+		expect(cases.map(({ status, body }) => [status, body.error, body.column])).toEqual([
+			[422, 'Name is an object, not text', 'name'],
+			[422, 'Name is a list, not text', 'name'],
+			[422, 'Share is a list, not a number', 'share'],
+			[422, 'Tags has a list inside the list', 'tags'],
+			[422, 'Share is too small to keep exactly', 'share'],
+			[422, 'Share is too large', 'share'],
+			[422, 'Active is an object, not yes or no', 'active'],
+			[422, 'Since is a list, not a date', 'since'],
+			[422, 'Name is too long (at most 10,000 characters)', 'name']
+		])
+		// Exponents are read exactly; a list of options is still fine.
+		const fine = await sendText('POST', table.path, '{"values":{"name":"A","share":1.5e3,"tags":["b","a"]}}')
+		expect([fine.status, fine.body.values]).toEqual([201, { name: 'A', share: 1500, tags: ['b', 'a'], active: null, since: null }])
+		expect((await list(table)).total).toBe(1)
+	})
+
+	test('Technical — the body of a write is a JSON object', async () => {
+		const table = await newTable([{ name: 'Name', type: 'text' }])
+		const created = await add(table, { name: 'A' })
+		const cases = await Promise.all([
+			sendText('POST', table.path, '[1,2]'),
+			sendText('POST', table.path, '"hello"'),
+			sendText('POST', table.path, '42'),
+			sendText('POST', table.path, 'null'),
+			sendText('POST', table.path, '{"values":["A"]}'),
+			sendText('POST', table.path, '{"values":{"name":"B"},"flagged":["x"]}'),
+			sendText('PATCH', `${table.path}/${created.body.id}`, '[1]'),
+			sendText('POST', '/api/tables', '[]')
+		])
+		for (const { status, body } of cases) expect([status, body.error]).toEqual([422, 'The request body, and its values, must be JSON objects'])
+		expect((await list(table)).total).toBe(1)
+	})
+
+	test('Technical — a request over 64 MB is a 413 with a plain message', async () => {
+		const response = await app.handle(
+			new Request('http://localhost/api/tables', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'content-length': String(64 * 1024 * 1024 + 1), cookie: me.cookie },
+				body: '{}'
+			})
+		)
+		expect([response.status, (await response.json()).error]).toEqual([413, 'The request is too large: at most 64 MB'])
+	})
+
+	test('Technical — a body sent without its length is a 411 (its size can\'t be checked first)', async () => {
+		const response = await app.handle(
+			new Request('http://localhost/api/tables', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'transfer-encoding': 'chunked', cookie: me.cookie },
+				body: '{}'
+			})
+		)
+		expect([response.status, (await response.json()).error]).toEqual([411, 'Send the request body with its length (Content-Length)'])
+	})
+})
+
 describe('Technical — bad input is a 4xx', () => {
 	test('Technical — an unknown time zone is a 422', async () => {
 		const table = await newTable([...suppliers, { name: 'Visit', type: 'dateTime' }])

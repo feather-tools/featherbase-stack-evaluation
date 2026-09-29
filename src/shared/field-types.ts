@@ -139,6 +139,15 @@ export const parseDecimal = (raw: unknown, { symbols = [] as string[] } = {}): s
 		s = s.slice(1)
 	} else if (s.startsWith('+')) s = s.slice(1)
 	if (!s) return null
+	// An exponent ("1.5e3", "1e-400"), written out exactly.
+	const exponent = /^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(s)
+	if (exponent) {
+		const power = Number(exponent[3])
+		if (Math.abs(power) > 1000) return null
+		const digits = exponent[1] + (exponent[2] ?? '')
+		const point = exponent[1].length + power
+		s = point <= 0 ? `0.${'0'.repeat(-point)}${digits}` : point >= digits.length ? digits + '0'.repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`
+	}
 	// A comma as the decimal separator when there's no dot and it isn't a thousands group ("1,5" or "12,75").
 	if (!s.includes('.') && /^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.')
 	// Thousands separators: Western (1,234,567) and Indian (12,34,567) groupings.
@@ -182,6 +191,10 @@ const parseNumber = (raw: unknown, reason: string, { symbols = [] as string[], p
 	let decimal = parseDecimal(raw, { symbols })
 	if (decimal === null) return fail(reason)
 	if (places !== undefined && (decimal.split('.')[1] ?? '').replace(/0+$/, '').length > places) return fail(`has more than ${places} decimal places`)
+	const n = Number(decimal)
+	if (!Number.isFinite(n)) return fail('is too large')
+	// Below the smallest normal number, digits are lost; at zero, all of them.
+	if (/[1-9]/.test(decimal) && Math.abs(n) < 2.2250738585072014e-308) return fail('is too small to keep exactly')
 	if (significantDigits(decimal) > MAX_DIGITS) return fail(tooPrecise)
 	return ok(Number(decimal))
 }
@@ -641,3 +654,43 @@ export const inferType = (raw: unknown[]): Inference => {
 
 // Choice colours offered in the designer (pill backgrounds with readable text).
 export const choiceColours = ['sky', 'green', 'amber', 'rose', 'violet', 'teal', 'orange', 'slate'] as const
+
+// ── The shape a value arrives in ────────────────────────────────────────────
+
+// Each type holds one kind of JSON value. Anything else (an object, a list, a
+// list inside Multiple choice's list) is refused before parsing, so nothing is
+// turned into text or flattened on the way in. Text has a length limit too.
+const shapeOf = (raw: unknown) =>
+	Array.isArray(raw) ? 'a list' : raw !== null && typeof raw === 'object' && !(raw instanceof Date) ? 'an object' : null
+const nounOf: Record<FieldType, string> = {
+	text: 'text',
+	longText: 'text',
+	number: 'a number',
+	wholeNumber: 'a whole number',
+	currency: 'an amount',
+	percent: 'a percentage',
+	yesNo: 'yes or no',
+	date: 'a date',
+	dateTime: 'a date and time',
+	singleChoice: 'one option',
+	multipleChoice: 'options',
+	email: 'an email address',
+	phone: 'a phone number',
+	url: 'a web address',
+	link: 'a record',
+	attachment: 'a file'
+}
+export const maxLength = (type: FieldType) => (type === 'longText' ? 1_000_000 : 10_000)
+for (const type of fieldTypes) {
+	const parseValue = registry[type].parse
+	registry[type].parse = (raw, settings, context) => {
+		if (type === 'multipleChoice' && Array.isArray(raw)) {
+			if (raw.some((item) => shapeOf(item))) return fail('has a list inside the list')
+			return parseValue(raw, settings, context)
+		}
+		const shape = shapeOf(raw)
+		if (shape) return fail(`is ${shape}, not ${nounOf[type]}`)
+		if (typeof raw === 'string' && raw.length > maxLength(type)) return fail(`is too long (at most ${maxLength(type).toLocaleString('en-US')} characters)`)
+		return parseValue(raw, settings, context)
+	}
+}

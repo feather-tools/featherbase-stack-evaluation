@@ -5,7 +5,7 @@ import { authGuard } from '../auth'
 import { Id, idParams } from '../contract'
 import type { Db } from '../db'
 import { recordComments, recordFiles, recordHistory, tableModules, users, viewSettings } from '../schema'
-import { exactJson } from './exact-json'
+import { exactJson, isObject, notAnObject } from './exact-json'
 import { addColumn, changeColumn, createTable, moveColumn, mustLoad, removeColumn, renameColumn, setTitleColumn, TableError } from './ddl'
 import { importRows } from './import'
 import { findTableByPath, listTables, loadTable, type TableMeta } from './meta'
@@ -87,7 +87,7 @@ const ViewSettings = t.Object({
 	widths: t.Optional(t.Record(t.String(), t.Number({ minimum: 40, maximum: 1200 }))),
 	search: t.Optional(t.String())
 })
-const errors = { 400: ErrorBody, 401: ErrorBody, 404: ErrorBody, 409: ErrorBody, 422: ErrorBody, 500: ErrorBody, 503: ErrorBody }
+const errors = { 400: ErrorBody, 401: ErrorBody, 404: ErrorBody, 409: ErrorBody, 411: ErrorBody, 413: ErrorBody, 422: ErrorBody, 500: ErrorBody, 503: ErrorBody }
 
 const withPath = (table: TableMeta) => ({ ...table, path: `/api/data/${table.module.schemaName}/${table.dbName}` })
 
@@ -110,7 +110,6 @@ const zoneParam = (zone: string | undefined) => {
 	return zone
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 // The list query's filter and sort: JSON lists, checked for shape before they reach the query builder.
 const filtersParam = (raw: string | undefined): Filter[] | undefined => {
@@ -158,6 +157,13 @@ const hasNul = (value: unknown): boolean => {
 export const tableRoutes = (db: Db) =>
 	new Elysia({ detail: { tags: ['Tables'] } })
 		.use(authGuard(db))
+		// Before the schema is checked: a JSON body is an object, and so are its
+		// values and flagged values (keyed by column), so nothing lands as an empty write.
+		.onTransform(({ request, body }) => {
+			if (body === undefined || !(request.headers.get('content-type') ?? '').startsWith('application/json')) return
+			if (!isObject(body) || (body.values !== undefined && !isObject(body.values)) || (body.flagged !== undefined && !isObject(body.flagged)))
+				throw new TableError(422, notAnObject)
+		})
 		.onBeforeHandle(({ request, params, query, body }) => {
 			// The raw path too: on a listening server the hook can see route params
 			// still encoded ("%00") that are decoded later for the handler.

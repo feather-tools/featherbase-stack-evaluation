@@ -1,11 +1,15 @@
 import { ParseError } from 'elysia'
 import { significantDigits } from '../../shared/field-types'
 
+export const notAnObject = "The request body, and its values, must be JSON objects"
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
 // JSON exactly as it was sent. JSON.parse turns every number literal into a
 // JavaScript number, which keeps about 15 significant digits: 9007199254740991
 // would arrive as 9007199254740990 and be saved changed. A literal with more
-// digits is kept as its text instead, so the column's type decides: a whole
-// number that fits is saved exactly, and anything else is refused (never rounded).
+// digits, or an exponent (1e-400 would arrive as 0), is kept as its text
+// instead, so the column's type decides: a value it holds exactly is saved,
+// anything else is refused (never rounded).
 const numberLiteral = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 
 export const parseExactJson = (text: string): unknown => {
@@ -25,7 +29,7 @@ export const parseExactJson = (text: string): unknown => {
 			numberLiteral.lastIndex = at
 			const literal = numberLiteral.exec(text)?.[0]
 			if (literal) {
-				if (significantDigits(literal.replace(/[eE].*$/, '')) > 15) {
+				if (/[eE]/.test(literal) || significantDigits(literal) > 15) {
 					out += text.slice(copied, at) + JSON.stringify(literal)
 					copied = at + literal.length
 				}

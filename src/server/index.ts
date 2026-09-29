@@ -1,4 +1,5 @@
 import { createDb } from './db'
+import { MAX_REQUEST_BYTES } from './limits'
 import { createServer } from './server'
 
 const url = process.env.DATABASE_URL
@@ -9,7 +10,9 @@ const db = createDb(url)
 // In production the built UI in dist/ is served alongside the API.
 const server = await createServer(db, { ui: process.env.NODE_ENV === 'production' ? 'dist' : undefined })
 
-server.listen(port)
+// The app answers a request over the limit with a 413 and a message; Bun's own
+// limit, twice as high, only stops what the app never gets to read.
+server.listen({ port, maxRequestBodySize: MAX_REQUEST_BYTES * 2 })
 console.log(`Listening on http://localhost:${port}`)
 
 // Stopping never waits forever: requests get 5 seconds to finish, and the

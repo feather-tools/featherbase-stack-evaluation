@@ -324,6 +324,10 @@ types: `/api/data/<module>/<table>` and `/api/data/<module>/<table>/{id}`
 are keyed by column database name; each is checked by its column's type, the
 same rules as typing in the grid. Numbers are JSON numbers; one with more than 15 significant digits is read exactly as sent (never rounded), so it is saved only if its column holds it exactly, and is otherwise refused (422). A date and time is an ISO instant (one without a zone is
 UTC). Text anywhere in a request can't contain the NUL character (422).
+A value must have its column's JSON shape: an object or a list is refused
+(422), except a list of options for Multiple choice. The body of a write is
+a JSON object. Text holds at most 10,000 characters (Long text 1,000,000); a
+request over 64 MB is 413, and one sent without its length (chunked) is 411.
 
 | Operation | Request | Success | Errors |
 |---|---|---|---|

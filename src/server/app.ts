@@ -1,6 +1,7 @@
 import { Elysia } from 'elysia'
 import { showTimesIn } from '../shared/field-types'
 import { apiDocs } from './api-docs'
+import { MAX_REQUEST_BYTES, tooLargeMessage } from './limits'
 import { authRoutes } from './auth'
 import type { Db } from './db'
 import { isDatabaseUnavailable } from './errors'
@@ -20,8 +21,17 @@ const somethingWentWrong = { error: 'Something went wrong' }
 const logCause = (error: unknown) =>
 	console.error('Unhandled error:', error instanceof Error ? (error.cause ?? error).toString() : error)
 
+
 export const createApp = (db: Db) =>
 	new Elysia({ prefix: '/api' })
+		// A request declared too large is refused before its body is read. A body
+		// sent without its length (chunked) is refused too: its size can't be known
+		// first, and Bun 1.3.9 stalls reading large ones.
+		.onRequest(({ request, status }) => {
+			if (Number(request.headers.get('content-length') ?? 0) > MAX_REQUEST_BYTES) return status(413, { error: tooLargeMessage })
+			if (request.headers.get('transfer-encoding')?.toLowerCase().includes('chunked'))
+				return status(411, { error: 'Send the request body with its length (Content-Length)' })
+		})
 		// Global, so unknown routes outside /api also answer with {error}.
 		.onError({ as: 'global' }, ({ code, error, status }) => {
 			switch (code) {
