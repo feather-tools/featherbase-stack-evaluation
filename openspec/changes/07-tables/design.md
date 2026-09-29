@@ -6,7 +6,7 @@ Change 07 lets a business user create real database tables (on screen, from
 a pasted header row, or from an Excel/CSV file) and work in them like a
 spreadsheet, with forms, comments, history, filters and export. Every table
 gets an API described in the published OpenAPI document. It sits beside
-todos and projects (untouched); change 08 moves the product onto it.
+todos and projects (untouched); change 10 moves the product onto it.
 
 Nothing is merged from the paused framework branch (`claude/elysia-06`).
 Two of its ideas are reused: build a table's schema at runtime from
