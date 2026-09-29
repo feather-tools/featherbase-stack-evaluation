@@ -79,3 +79,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Owner: new 08 = schema changes after creation, 09 = schema history; old 08 (rebuild on tables) becomes 10. Options in research/schema-changes.md. Q75 (rename semantics) pending.
 - Adonis 07 ready at 0bed47b (252/252 tests on a fresh clone, by the builder's own account; spec gaps 34–46). Verifier launched, told to re-run Elysia's F1–F7 probes too → runs/07/adonis/VERIFY.md.
 - Encore 06 + two open items ready at c03109e (its final change, D70). Verifier launched → runs/06/encore/VERIFY.md.
+- Encore 06 verify: NOT YET (b7d421b). F1 focus lands on BODY in 4 paths; F2 sidebar stars 20×20 (target-size); F3 Back trapped after a deleted project. Sent back with 3 small extras (duplicate after an edit following a lost add; My tasks subtitle; stale README table).
