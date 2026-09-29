@@ -4,19 +4,22 @@ These constraints support the product behavior; they do not prescribe a particul
 
 ## From the initial Todo application
 
-Checked by review, not by tests. Anything observable lives in the specs
-(`basic-todos`, `ui`, `security`, `operations`).
+Checked by review. Each rule is here because an agent broke it, misread it or
+flagged it as missing.
 
-- Use what the framework and its official ecosystem provide before writing
-  your own; record each capability as native or custom in FRAMEWORK-USAGE.md.
-- Store data in PostgreSQL, reached only through the server, with
-  parameterized queries.
-- Create the schema with the framework's migration tool where it has one.
-- Lock dependencies and commit the lockfile. Document the HTTP operations
-  and database setup in the README.
-- Keep credentials out of source and logs.
-- Keep the implementation specific to the current product needs. Generic
-  application extraction belongs to change 6.
+- Use what the framework and its official ecosystem provide (migrations,
+  typed requests and responses, validation) before writing your own; record
+  each capability as native or custom in FRAMEWORK-USAGE.md.
+  *Why: agents in earlier projects hand-rolled migrations and skipped the
+  framework's typed contracts.*
+- The README's steps work in order on a fresh checkout. Prove it from a fresh
+  clone, not your working copy.
+  *Why: AdonisJS change 01 — `npm test` failed on a fresh clone because a test
+  needed a build the README hadn't run yet; it passed only in the agent's own
+  worktree.*
+
+> The sections below are the original text. Each is reviewed under the
+> same evidence rule when its change starts.
 
 ## From priority and API contracts
 
