@@ -74,8 +74,8 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 |---|---|---|---|
 | **AdonisJS** run 2 | Five fixes done at 1ab74ba (fresh clone: 45/45 with nothing built; oversized id → 404; missing tests added; extras listed). It merged the spec before S15–S17, so three queued messages (drop `operations`, ENGINEERING sections, `technical`) run next — verify only after that round. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` in `adonis/.claude/worktrees/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
-| **Elysia** | Building (guided). Has queued messages: merge impl/elysia for S10–S17, traceability rule, prove README from a fresh clone. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
-| **Encore** | **Not prepared yet.** Its repo still has the sparse checkout and old spec; its harness folder still has the retired CONTRACT.md + acceptance/. | — | `impl/encore` @ a32c359 |
+| **Elysia** | Ready at 0633c08; its 5 owner-agreed spec edits carried as S18. Verification sub-agent running (runs/01/elysia/VERIFY.md). | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
+| **Encore** | Prepared (impl/encore 9e3c2cc = canonical spec; dev DB; HARNESS.md with Docker notes; prompt at runs/01/encore/prompt.md). Chip to launch after Elysia's verification (owner). | — | `impl/encore` |
 
 ### Next steps
 
