@@ -60,17 +60,22 @@ export const headings = (row: Sheet['rows'][number], count: number) => {
 
 type Column = { name: string; type: FieldType; settings: Parameters<(typeof registry)[FieldType]['format']>[1] }
 
+// A row to export: values, the link titles, and values kept as typed (flagged) by column.
+type Row = { values: Value[]; links?: (string | undefined)[]; flags?: (string | undefined)[] }
+
 // A workbook of rows with each value formatted by its type, as SheetJS cells.
-export const workbookOf = async (sheetName: string, columns: Column[], rows: { values: Value[]; links?: (string | undefined)[] }[], extra?: string[]) => {
+// A flagged value is written exactly as it was typed, as text.
+export const workbookOf = async (sheetName: string, columns: Column[], rows: Row[], extra?: string[]) => {
 	const XLSX = await sheetjs()
 	const sheet: XLSXTypes.WorkSheet = {}
 	const header = [...columns.map(({ name }) => name), ...(extra ?? [])]
 	header.forEach((name, col) => (sheet[XLSX.utils.encode_cell({ r: 0, c: col })] = { t: 's', v: name }))
-	rows.forEach(({ values, links }, index) => {
+	rows.forEach(({ values, links, flags }, index) => {
 		values.forEach((value, col) => {
 			const column = columns[col]
 			let cell: XLSXTypes.CellObject | null
-			if (!column) cell = value === null || value === undefined ? null : { t: 's', v: String(value) }
+			if (flags?.[col] !== undefined) cell = { t: 's', v: flags[col]! }
+			else if (!column) cell = value === null || value === undefined ? null : { t: 's', v: String(value) }
 			else if (column.type === 'link' && links?.[col]) cell = { t: 's', v: links[col]! }
 			else cell = registry[column.type].excel(value, column.settings) as XLSXTypes.CellObject | null
 			if (cell) sheet[XLSX.utils.encode_cell({ r: index + 1, c: col })] = cell
@@ -83,15 +88,16 @@ export const workbookOf = async (sheetName: string, columns: Column[], rows: { v
 	return workbook
 }
 
-// CSV with each value formatted as the grid shows it.
-export const csvOf = (columns: Column[], rows: { values: Value[]; links?: (string | undefined)[] }[]) => {
+// CSV with each value formatted as the grid shows it (a flagged value as typed).
+export const csvOf = (columns: Column[], rows: Row[]) => {
 	const quote = (text: string) => (/[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text)
 	const lines = [columns.map(({ name }) => quote(name)).join(',')]
-	for (const { values, links } of rows)
+	for (const { values, links, flags } of rows)
 		lines.push(
 			values
 				.map((value, col) => {
 					const column = columns[col]
+					if (flags?.[col] !== undefined) return quote(flags[col]!)
 					if (column.type === 'link' && links?.[col]) return quote(links[col]!)
 					return quote(value === null || value === undefined ? '' : registry[column.type].format(value, column.settings))
 				})

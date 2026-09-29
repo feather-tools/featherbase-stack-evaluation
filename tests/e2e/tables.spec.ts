@@ -616,6 +616,35 @@ test.describe('Requirement: Export', () => {
 			'Name,Rating,Active,Since,Price\r\nSalem,3,Yes,,₹10.00\r\nAcme,4,Yes,12/03/2019,"₹1,200.50"\r\n'
 		)
 	})
+
+	test('Requirement: Export — a kept value is exported exactly as the grid shows it', async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
+			...suppliers,
+			{ name: 'Since', type: 'date' },
+			{ name: 'Share', type: 'number' }
+		])
+		const response = await page.request.post(table.path, {
+			data: { values: { name: 'Acme', share: 0.123456789012345 }, flagged: { rating: 'four', active: 'maybe', since: 'soon' } }
+		})
+		expect(response.status()).toBe(201)
+		await openTable(page, table)
+		await expect(cell(page, 1, 2)).toHaveText('four')
+
+		await page.getByRole('button', { name: 'Export' }).click()
+		const downloading = page.waitForEvent('download')
+		await page.getByRole('menuitem', { name: 'Excel (.xlsx)' }).click()
+		const sheet = (await readDownload(await (await downloading).path())).Sheets.Suppliers
+		expect(XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null })).toEqual([
+			['Name', 'Rating', 'Active', 'Since', 'Share'],
+			['Acme', 'four', 'maybe', 'soon', 0.123456789012345]
+		])
+		expect([sheet.B2.t, sheet.C2.t, sheet.D2.t]).toEqual(['s', 's', 's'])
+
+		await page.getByRole('button', { name: 'Export' }).click()
+		const csvDownloading = page.waitForEvent('download')
+		await page.getByRole('menuitem', { name: 'CSV (.csv)' }).click()
+		expect(readFileSync(await (await csvDownloading).path(), 'utf8')).toBe('Name,Rating,Active,Since,Share\r\nAcme,four,maybe,soon,0.123456789012345\r\n')
+	})
 })
 
 test.describe('Requirement: Screen readers can follow — tables', () => {

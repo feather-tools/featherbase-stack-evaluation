@@ -154,8 +154,9 @@ export function TablePage({ table, tables, view, go, onStatus }: Props) {
 		}
 		const columns = visible.map(({ name, type, settings: columnSettings }) => ({ name, type, settings: columnSettings }))
 		const data = rows.map((record) => ({
-			values: visible.map((column) => (record.flagged[column.dbName] ?? record.values[column.dbName] ?? null) as never),
-			links: visible.map((column) => record.links[column.dbName])
+			values: visible.map((column) => (record.values[column.dbName] ?? null) as never),
+			links: visible.map((column) => record.links[column.dbName]),
+			flags: visible.map((column) => record.flagged[column.dbName])
 		}))
 		const name = `${table.name} ${new Date().toISOString().slice(0, 10)}`
 		if (format === 'xlsx') downloadWorkbook(`${name}.xlsx`, workbookOf(table.name, columns, data))
