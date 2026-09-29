@@ -121,6 +121,17 @@ and dirty-real-DB notes, both already handled), Elysia ~23. Reconcile with the
 owner after all three reach 05: one question at a time, grouped by change.
 Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
 
+### Change 06 = app layout (D63), framework = 07
+
+- Spec: openspec/changes/06-app-layout (+ prototype.html). Synced to all impl branches.
+- Elysia: layout builder (sub-agent af41c004…) in worktree elysia-layout
+  (branch claude/elysia-layout). Framework WIP stays on claude/elysia-06 @ 30f9f9a.
+- Adonis: 02–04 accepted, 05 NOT YET (runs/02-05/adonis/VERIFY.md); fix builder
+  sub-agent in worktree adonis-fix05; then re-verify, then layout.
+- Encore: 02–05 chip running with MCP; then verify, then layout.
+- TODO after builders idle: rotate the todo_adonis DB password (printed once in a
+  verifier's tool output).
+
 ### Next steps
 
 1. When Adonis says ready: sub-agent re-check of just the fixes (fresh clone,
