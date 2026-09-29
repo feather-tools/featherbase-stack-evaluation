@@ -79,10 +79,11 @@ Rules that are testable from outside and felt by users live in the
 
 ## From priority and API contracts
 
-- There is a production start that runs against the real database in
-  `DATABASE_URL`, and a migration command separate from starting the app.
-  *Why: change 01 — Encore ran only through its dev runner against its own
-  database; the real database was never used.*
+> Production hardening (a self-hosted production start, a migration step
+> separate from starting the app) is deferred until a framework is chosen;
+> the evaluation runs in a development setup. (Owner, 2026-09-29)
+
+
 - Browser code takes its API types from the server's contract, never from
   hand-written copies; an incompatible server change breaks the browser's
   type check.
