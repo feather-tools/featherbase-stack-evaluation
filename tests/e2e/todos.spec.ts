@@ -1,45 +1,24 @@
-import { expect, type Page, test } from '@playwright/test'
-import { createTestDatabase, dropTestDatabase, startServer, stopServer } from './server'
+import { expect, test } from '@playwright/test'
+import { createTestDatabase, dropTestDatabase, freePort, startServer, stopServer } from './server'
+import {
+	add,
+	addButton,
+	deleteAllTodos,
+	filter,
+	holdRequests,
+	item,
+	items,
+	newTitle,
+	shownTitles,
+	signUp
+} from './ui'
 
-// Each test starts from an empty shared list.
-test.beforeEach(async ({ page, request }) => {
-	const todos: { id: number }[] = await (await request.get('/api/todos')).json()
-	for (const { id } of todos) await request.delete(`/api/todos/${id}`)
+// Each test signs up a fresh account and starts from an empty shared list.
+test.beforeEach(async ({ page }) => {
+	await signUp(page)
+	await deleteAllTodos(page)
 	await page.goto('/')
 })
-
-const newTitle = (page: Page) => page.getByRole('textbox', { name: 'New todo title' })
-const addButton = (page: Page) => page.getByRole('button', { name: 'Add' })
-const items = (page: Page) => page.getByRole('list').getByRole('listitem')
-// The row whose title is exactly `title` (not merely containing it).
-const item = (page: Page, title: string) =>
-	items(page).filter({ has: page.getByText(title, { exact: true }) })
-// The titles as displayed. toHaveText on this is an exact match: with an array,
-// the titles must be exactly those, in that order, and no others.
-const shownTitles = (page: Page) => items(page).locator('.title')
-const filter = (page: Page, name: 'All' | 'Open' | 'Done') =>
-	page.getByRole('button', { name: new RegExp(`^${name}\\b`) })
-
-const add = async (page: Page, ...titles: string[]) => {
-	for (const title of titles) {
-		await newTitle(page).fill(title)
-		await addButton(page).click()
-		await expect(items(page).first()).toHaveText(new RegExp(escape(title.trim())))
-	}
-}
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-// Holds requests with the given method until release(), so a test can look at
-// the page before the server has replied.
-const holdRequests = async (page: Page, method: string) => {
-	let release!: () => void
-	const held = new Promise<void>((resolve) => (release = resolve))
-	await page.route('**/api/todos**', async (route) => {
-		if (route.request().method() === method) await held
-		await route.continue()
-	})
-	return release
-}
 
 test.describe('Requirement: Add a todo', () => {
 	test('Scenario: Add — choosing Add', async ({ page }) => {
@@ -72,8 +51,9 @@ test.describe('Requirement: Add a todo', () => {
 		await expect(items(page)).toHaveCount(1)
 	})
 
-	test('The list is shared: changes made elsewhere appear when I reload', async ({ page, request }) => {
+	test('The list is shared: changes made elsewhere appear when I reload', async ({ page }) => {
 		await add(page, 'Buy milk')
+		const request = page.request
 		const [milk]: { id: number }[] = await (await request.get('/api/todos')).json()
 
 		await request.post('/api/todos', { data: { title: 'Added elsewhere' } })
@@ -356,10 +336,11 @@ test.describe('Requirement: Keep my todos', () => {
 	})
 
 	test('Scenario: Come back later — restart', async ({ page }) => {
-		const port = 8114
+		const port = await freePort()
 		const databaseUrl = createTestDatabase()
 		let server = await startServer(databaseUrl, port)
 		try {
+			await signUp(page, undefined, `http://localhost:${port}`)
 			await page.goto(`http://localhost:${port}/`)
 			await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
 			await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()

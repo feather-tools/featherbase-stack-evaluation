@@ -1,10 +1,12 @@
 import { migrate } from 'drizzle-orm/bun-sql/migrator'
 import { createDb } from './db'
 
-export const runMigrations = async (url: string) => {
+export const migrationsFolder = `${import.meta.dir}/../../drizzle`
+
+export const runMigrations = async (url: string, folder = migrationsFolder) => {
 	const db = createDb(url)
 	try {
-		await migrate(db, { migrationsFolder: `${import.meta.dir}/../../drizzle` })
+		await migrate(db, { migrationsFolder: folder })
 	} finally {
 		await db.$client.close()
 	}

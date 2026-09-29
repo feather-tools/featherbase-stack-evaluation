@@ -16,10 +16,17 @@ official ecosystem, and which facility) or **custom** (and why).
 | Browser UI and build | native | React + Vite (`@vitejs/plugin-react`); Vite dev server on 5203 proxies `/api` to 8103 |
 | Browser state, filters, counts | native | React `useState`; filters and counts are derived from the loaded list |
 | Enter to add/save, Escape to cancel | native + one handler | Enter is native `<form>` submission; Escape is a single `onKeyDown` on the rename field |
+| Password hashing | native (runtime) | `Bun.password.hash`/`verify`, argon2id — `src/server/auth.ts` |
+| Session cookie | native | Elysia's reactive `cookie` with a `t.Cookie` schema; `set({ httpOnly, sameSite: 'lax', path, expires })` and `remove()` |
+| "Signed in" guard on routes | native | An Elysia `macro` (`auth: true`) whose `resolve` returns 401 or adds a typed `user` to the handler |
+| Sessions (store, expiry, sign-out) | custom | Elysia has no session store and no authentication. A `sessions` table holds the SHA-256 of a random token. Better Auth (Elysia's recommended integration) was not used: it is mounted outside Elysia's schemas, so Eden, response checking and the OpenAPI contract of change 03 wouldn't cover it — see change 02 design |
+| Email taken | native (ecosystem) | Drizzle `onConflictDoNothing` on the unique email; no row back means 409 |
+| Who created / last changed a todo | native (ecosystem) | Drizzle `alias(users, …)` twice with `leftJoin`; nested selections become `null` when there is no user |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
 | Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
 | Showing a failed Add | plain React | the server's `{error}` message in a `role="alert"` paragraph |
 | Browser tests | ecosystem | Playwright, driving the UI by accessible names against the production build |
-| Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this |
+| Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this. `migrateUpTo` applies only the first N migrations (a database as an older release left it) by giving Drizzle's migrator a copy of the journal cut short |
+| Free ports for browser tests | custom | `freePort()` asks the OS for one (`listen(0)`); `global-setup.ts` passes the URL to Playwright through `E2E_BASE_URL` |
 | Starting/stopping the server in browser tests | custom | `tests/e2e/server.ts`: the restart scenario needs to stop and restart the real server, which Playwright's `webServer` can't do mid-test |

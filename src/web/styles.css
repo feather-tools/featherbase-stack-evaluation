@@ -50,8 +50,21 @@ button:disabled {
 .todo form {
 	flex: 1;
 }
-.todo .title {
+.todo .text {
 	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.todo .title {
+	overflow-wrap: anywhere;
+}
+.todo .who {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+	font-size: 0.8rem;
+	color: #57606a;
 	overflow-wrap: anywhere;
 }
 .todo.done .title {
@@ -64,4 +77,29 @@ button:disabled {
 .error {
 	color: #cf222e;
 	margin: 0.5rem 0 0;
+}
+.account {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	color: #57606a;
+	overflow-wrap: anywhere;
+}
+.sign-in {
+	flex-direction: column;
+	align-items: stretch;
+}
+.sign-in label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+button.link {
+	background: none;
+	border: none;
+	padding: 0;
+	color: #0969da;
+	text-decoration: underline;
 }

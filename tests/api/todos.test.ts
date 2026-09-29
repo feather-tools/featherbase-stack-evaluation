@@ -3,16 +3,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createApp } from '../../src/server/app'
 import { createDb, type Db } from '../../src/server/db'
 import { todos } from '../../src/server/schema'
+import { signUp } from '../support/accounts'
 import { createTestDb } from '../support/test-db'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
 let db: Db
-let api: ReturnType<typeof treaty<ReturnType<typeof createApp>>>
+let api: Awaited<ReturnType<typeof signUp>>['client']
+let cookie: string
 
+// Change 01's scenarios, now as a signed-in person.
 beforeAll(async () => {
 	testDb = await createTestDb()
 	db = createDb(testDb.url)
-	api = treaty(createApp(db))
+	;({ client: api, cookie } = await signUp(createApp(db)))
 })
 
 afterAll(async () => {
@@ -120,7 +123,7 @@ describe('Requirement: Keep my todos', () => {
 		const before = (await api.api.todos.get()).data
 
 		const restartedDb = createDb(testDb.url)
-		const restarted = treaty(createApp(restartedDb))
+		const restarted = treaty(createApp(restartedDb), { headers: { cookie } })
 		const after = (await restarted.api.todos.get()).data
 		await restartedDb.$client.close()
 
@@ -154,14 +157,16 @@ describe("Technical — Requirement: Errors don't reveal internals", () => {
 	test('Requirement: a database failure shows nothing about the database', async () => {
 		const brokenDb = createDb(testDb.url)
 		await brokenDb.$client.close()
-		const broken = treaty(createApp(brokenDb))
+		// With a session cookie, so the request gets as far as the database.
+		const broken = treaty(createApp(brokenDb), { headers: { cookie } })
 		const originalError = console.error
 		console.error = () => {}
 
 		const { status, error } = await broken.api.todos.get()
 		console.error = originalError
 
+		const body: unknown = error?.value
 		expect(status).toBe(500)
-		expect(error?.value).toEqual({ error: 'Something went wrong' })
+		expect(body).toEqual({ error: 'Something went wrong' })
 	})
 })

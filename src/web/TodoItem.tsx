@@ -49,9 +49,17 @@ export function TodoItem({ todo, onRename, onToggle, onDelete }: Props) {
 					onChange={(event) => onToggle(event.target.checked)}
 				/>
 			</label>
-			<span className="title" onDoubleClick={() => setDraft(todo.title)}>
-				{todo.title}
-			</span>
+			<div className="text">
+				<span className="title" onDoubleClick={() => setDraft(todo.title)}>
+					{todo.title}
+				</span>
+				{(todo.createdBy || todo.updatedBy) && (
+					<span className="who">
+						{todo.createdBy && <span>Created by {todo.createdBy.email}</span>}
+						{todo.updatedBy && <span>Last changed by {todo.updatedBy.email}</span>}
+					</span>
+				)}
+			</div>
 			<button type="button" onClick={() => setDraft(todo.title)}>
 				Rename
 			</button>

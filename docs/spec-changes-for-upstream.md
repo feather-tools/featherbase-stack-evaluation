@@ -33,3 +33,29 @@ are on top of it.
 6. **`specs/basic-todos/spec.md` — Show an empty list clearly.** Added
    *Scenario: No todos yet*. *Why:* the requirement covers the whole list too,
    but its only scenario covered the Done filter.
+
+## Changes 02–05 — questions decided without the owner
+
+Each entry: the change, the question, the choice built, and a proposed wording.
+None of these edits were made to the spec files.
+
+### Change 02 — users
+
+1. **Password rules.** The spec says "an email and a password" with no rules.
+   *Built:* 8 to 1000 characters; the email must look like an email and is
+   matched case-insensitively. *Proposed wording* (Sign up): "A password has
+   at least 8 characters. Emails are matched without regard to case."
+2. **How a person is shown.** "Shows who created it" doesn't say by what;
+   accounts have only an email. *Built:* the email ("Created by
+   sam@example.com"). *Proposed wording* (Show who did what): "People are
+   shown by their email."
+3. **Is adding a change?** For a todo nobody has touched since it was added,
+   is there a "last changed by"? *Built:* yes, the creator. *Proposed
+   wording:* "Adding a todo counts as its first change."
+4. **Signing out has no scenario.** *Built and tested* as "signing out ends
+   the session: the list and API refuse until I sign in again". *Proposed
+   scenario:* "WHEN I sign out THEN I see the sign-in form, and reloading
+   doesn't show the list."
+5. **How long a sign-in lasts.** Not specified. *Built:* 30 days, then sign in
+   again. *Proposed wording:* "I stay signed in on this browser for 30 days
+   unless I sign out."
