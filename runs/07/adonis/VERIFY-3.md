@@ -157,12 +157,12 @@ The fixes are in hand-rolled code: the registry (`inexactReason`, `exactNumber`,
 |---|---|
 | First change-07 commit (8385d2e) | 18:52:53 |
 | First ready 0bed47b / VERIFY (NOT YET) | 20:16:26 / 20:58:07 |
-| Second ready 9b9403e / VERIFY-2 (NOT YET) | 22:00:34 / 22:28 approx. (3391837) |
+| Second ready 9b9403e / VERIFY-2 (NOT YET) | 22:00:34 / 22:25:30 (3391837) |
 | 930f814 underflow (A) → 85ff20d dark destructive (D) | 22:28:20 – 22:33:24 |
 | 37e38f9 spec sync; 896ac6c docs; 81365bd lint | 22:34:03 – 22:35:14 |
 | **0149e64** third ready | 22:39:19 |
 
-The fixes took about 11 min of commits after VERIFY-2. Total from the first change-07 commit: about 3 h 46 min. No builder transcript was consulted.
+The fixes took about 14 min from VERIFY-2 (22:25:30) to third ready. Total from the first change-07 commit: about 3 h 46 min. No builder transcript was consulted.
 
 ## Files and cleanup
 
