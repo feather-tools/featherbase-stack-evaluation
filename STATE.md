@@ -86,8 +86,11 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
   spec/CHANGELOG.md). Agents get: repo spec + ENGINEERING.md, harness
   HARNESS.md (environment only) and CHECKLIST.md (self-check = mirror of
   VERIFY-CHECKLIST.md). Prompts: runs/02-05/<stack>-prompt.md.
-- Chips offered: Adonis task_b027fa29, Elysia task_7d8e1feb. Encore's run
-  launches only after its change-01 follow-up is verified and merged.
+- D58: builders are now **sub-agents** I coordinate. Adonis/Elysia 02–05 chips
+  (local_39f174b9…, local_db6e4b2d…) asked to finish change 02, commit, stop;
+  then a sub-agent continues 03–05 in a new worktree from that commit.
+  Encore's change-01 session died mid follow-up; a sub-agent is finishing it in
+  worktree sharp-almeida-6962d0, then continues 02–05 after verification.
 - Agents stop after 05 and report. Then: coordinator verifies each stack
   (sub-agent, VERIFY-CHECKLIST.md), owner tests by hand, spec gaps from
   docs/spec-changes-for-upstream.md reconciled into spec/, then change 06

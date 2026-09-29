@@ -425,6 +425,16 @@ Never shown to implementation workers.
   change 06 (framework extraction) runs later in a separate session per
   stack. No review of the rewrite before launch (owner). (Owner, 2026-09-29)
 
+- **D58 — Sub-agents, not chips, for the rest of the build (amends D57).**
+  The owner doesn't want to manage sessions. The coordinator runs one builder
+  sub-agent per stack and talks to it directly (continue, fix, stop). Chips
+  already running (Adonis, Elysia 02–05) finish change 02, commit and stop;
+  a sub-agent takes over from that commit in a new worktree. Encore's
+  change-01 session died mid follow-up (exit 143); a sub-agent took over its
+  worktree. Builders report after each change; the coordinator verifies at
+  05, reports to the owner, then the same builders do change 06; the owner
+  then adds tasks to test which framework scales. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
