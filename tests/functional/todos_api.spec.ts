@@ -32,7 +32,7 @@ async function titles(client: ApiClient, filter = 'all') {
 test.group('Add a todo', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('adds "Buy milk" at the top of the list', async ({ client, assert }) => {
+  test('Add: "Buy milk" appears at the top of my list', async ({ client, assert }) => {
     await add(client, 'Walk the dog')
     const todo = await add(client, 'Buy milk')
 
@@ -40,12 +40,12 @@ test.group('Add a todo', (group) => {
     assert.deepEqual(await titles(client), ['Buy milk', 'Walk the dog'])
   })
 
-  test('removes spaces at either end of a title', async ({ client, assert }) => {
+  test('Add a todo: spaces at either end of a title are removed', async ({ client, assert }) => {
     const todo = await add(client, '  Buy  milk  ')
     assert.equal(todo.title, 'Buy  milk')
   })
 
-  test('saves nothing when the title is only spaces', async ({ client, assert }) => {
+  test('Blank title: adding a title of only spaces saves nothing', async ({ client, assert }) => {
     const response = await client.post('/api/todos').withCsrfToken().json({ title: '   ' })
 
     response.assertStatus(422)
@@ -79,7 +79,7 @@ test.group('Add a todo', (group) => {
 test.group('Rename a todo', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('renames "Buy milk" to "Buy bread"', async ({ client, assert }) => {
+  test('Rename a todo: the list shows "Buy bread" instead', async ({ client, assert }) => {
     const todo = await add(client, 'Buy milk')
 
     const response = await change(client, todo.id, { title: 'Buy bread' })
@@ -89,7 +89,7 @@ test.group('Rename a todo', (group) => {
     assert.deepEqual(await titles(client), ['Buy bread'])
   })
 
-  test('keeps the old title when renamed to only spaces', async ({ client, assert }) => {
+  test('Blank title: renaming to only spaces keeps the old title', async ({ client, assert }) => {
     const todo = await add(client, 'Buy milk')
 
     const response = await change(client, todo.id, { title: '   ' })
@@ -110,7 +110,7 @@ test.group('Rename a todo', (group) => {
 test.group('Delete a todo', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('deletes "Buy bread"', async ({ client, assert }) => {
+  test('Delete: "Buy bread" is gone from the list', async ({ client, assert }) => {
     const bread = await add(client, 'Buy bread')
     await add(client, 'Buy milk')
 
@@ -129,7 +129,7 @@ test.group('Delete a todo', (group) => {
 test.group('Mark a todo done', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('marks "Buy milk" done and not done again', async ({ client }) => {
+  test('Toggle done: "Buy milk" is done, and can be marked not done again', async ({ client }) => {
     const todo = await add(client, 'Buy milk')
 
     const done = await change(client, todo.id, { done: true })
@@ -155,7 +155,7 @@ test.group('Mark a todo done', (group) => {
 test.group('Order stays put', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('renaming or marking done a todo lower in the list does not move it', async ({
+  test("Order stays put: renaming or marking done a todo lower in the list doesn't move it", async ({
     client,
     assert,
   }) => {
@@ -173,10 +173,7 @@ test.group('Order stays put', (group) => {
 test.group('Filter the list', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('"Done" shows only the todos marked done; "Open" only the others', async ({
-    client,
-    assert,
-  }) => {
+  test('Filter: "Done" shows only the todos marked done', async ({ client, assert }) => {
     const milk = await add(client, 'Buy milk')
     await add(client, 'Buy bread')
     await change(client, milk.id, { done: true })
@@ -186,7 +183,7 @@ test.group('Filter the list', (group) => {
     assert.deepEqual(await titles(client, 'all'), ['Buy bread', 'Buy milk'])
   })
 
-  test('counts follow my changes', async ({ client, assert }) => {
+  test('Counts follow my changes: Done shows 1 and Open shows 4', async ({ client, assert }) => {
     const todos = []
     for (const title of ['A', 'B', 'C', 'D', 'E']) todos.push(await add(client, title))
     await change(client, todos[0].id, { done: true })
@@ -210,5 +207,42 @@ test.group('Filter the list', (group) => {
 
     response.assertStatus(422)
     response.assertBodyContains({ errors: [{ field: 'filter' }] })
+  })
+})
+
+test.group('Error responses never expose internal details', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('Error responses never expose internals: a title containing a NUL character is a client error', async ({
+    client,
+    assert,
+  }) => {
+    const added = await client.post('/api/todos').withCsrfToken().json({ title: 'Buy\u0000milk' })
+
+    added.assertStatus(422)
+    added.assertBodyContains({ errors: [{ field: 'title' }] })
+    assert.notMatch(added.text(), /insert|select|todos/i)
+    assert.equal(await savedCount(), 0)
+
+    const todo = await add(client, 'Buy milk')
+    const renamed = await change(client, todo.id, { title: 'Buy\u0000bread' })
+
+    renamed.assertStatus(422)
+    assert.notMatch(renamed.text(), /update|select|todos/i)
+    const saved = await Todo.findOrFail(todo.id)
+    assert.equal(saved.title, 'Buy milk')
+  })
+
+  test('Error responses never expose internals: a server error answers with a generic message only', async ({
+    client,
+  }) => {
+    /**
+     * An id beyond Postgres's integer range makes the lookup fail inside the
+     * database: a genuine server error whose raw message contains the SQL.
+     */
+    const response = await change(client, 99_999_999_999, { done: true })
+
+    response.assertStatus(500)
+    response.assertBody({ errors: [{ message: 'Internal server error' }] })
   })
 })

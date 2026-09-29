@@ -121,20 +121,21 @@ Stop it with Ctrl+C or `SIGTERM`; it shuts down gracefully.
 
 The browser UI is at `/` (`/?filter=open`, `/?filter=done` for the filtered views). All changes go through this JSON API, which the page also uses:
 
-| Operation              | Request                                                              | Success                                                                   | Errors                                                      |
-| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| List                   | `GET /api/todos?filter=all\|open\|done` (default `all`)              | `200 { "data": Todo[], "meta": { "counts": { "all", "open", "done" } } }` | `422` unknown filter                                        |
-| Add                    | `POST /api/todos` with `{ "title": string }`                         | `201 { "data": Todo }`                                                    | `422` blank or missing title                                |
-| Rename and/or complete | `PATCH /api/todos/:id` with `{ "title"?: string, "done"?: boolean }` | `200 { "data": Todo }`                                                    | `404` no such todo, `422` blank title or non-boolean `done` |
-| Delete                 | `DELETE /api/todos/:id`                                              | `204`                                                                     | `404` no such todo                                          |
+| Operation              | Request                                                              | Success                                                                   | Errors                                                                     |
+| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| List                   | `GET /api/todos?filter=all\|open\|done` (default `all`)              | `200 { "data": Todo[], "meta": { "counts": { "all", "open", "done" } } }` | `422` unknown filter                                                       |
+| Add                    | `POST /api/todos` with `{ "title": string }`                         | `201 { "data": Todo }`                                                    | `422` blank or missing title, or a NUL character                           |
+| Rename and/or complete | `PATCH /api/todos/:id` with `{ "title"?: string, "done"?: boolean }` | `200 { "data": Todo }`                                                    | `404` no such todo, `422` blank title, NUL character or non-boolean `done` |
+| Delete                 | `DELETE /api/todos/:id`                                              | `204`                                                                     | `404` no such todo                                                         |
 
 - `Todo` is `{ "id": number, "title": string, "done": boolean, "createdAt": string, "updatedAt": string }`, with timestamps in ISO 8601.
 - The list is newest first (`createdAt` descending). Renaming or completing a todo doesn't move it.
-- Titles are trimmed; a title with nothing left is rejected.
-- Errors are JSON:
+- Titles are trimmed; a title with nothing left, or containing a NUL character, is rejected (`422`).
+- Errors are JSON and never include internals such as SQL or stack traces:
   - validation errors: `{ "errors": [{ "message", "rule", "field" }] }`
   - other client errors: `{ "errors": [{ "message", "code" }] }`, e.g. `E_ROW_NOT_FOUND` or `E_BAD_CSRF_TOKEN`
   - malformed JSON: `400`
+  - server errors: `500 { "errors": [{ "message": "Internal server error" }] }`; the details go to the server log
 
 **CSRF.** Requests that change data (`POST`, `PATCH`, `DELETE`) need a CSRF token, as in the browser. Fetch any page once to receive the `XSRF-TOKEN` cookie and a session cookie. Then send the cookies back, with the URL-decoded token in an `X-XSRF-TOKEN` header:
 

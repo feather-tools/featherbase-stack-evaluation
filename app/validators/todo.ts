@@ -3,14 +3,23 @@ import { TODO_FILTERS } from '#models/todo'
 
 /**
  * A title can't be blank: spaces at either end are removed, and a title
- * with nothing left is rejected.
+ * with nothing left is rejected. A NUL character can't be stored in a
+ * PostgreSQL text column, so it is rejected here as a client error rather
+ * than failing inside the database.
  */
-const title = () => vine.string().trim().minLength(1)
+const title = () =>
+  vine
+    .string()
+    .trim()
+    .minLength(1)
+    // eslint-disable-next-line no-control-regex -- matching NUL is the point
+    .regex(/^[^\u0000]*$/)
 
 const messages = new SimpleMessagesProvider({
   'title.required': "Title can't be blank",
   'title.minLength': "Title can't be blank",
   'title.string': 'Title must be text',
+  'title.regex': "Title contains a character that can't be saved",
   'done.boolean': 'Done must be true or false',
   'filter.enum': 'Filter must be one of: {{ choices }}',
 })

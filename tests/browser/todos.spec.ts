@@ -52,7 +52,7 @@ function filterLink(page: Page, label: string, count: number) {
 test.group('Todos page', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('add: "Buy milk" appears at the top of my list', async ({ visit }) => {
+  test('Add: "Buy milk" appears at the top of my list', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Walk the dog')
     await add(page, 'Buy milk')
@@ -71,17 +71,26 @@ test.group('Todos page', (group) => {
     await page.assertInputValue(input, '')
   })
 
-  test('blank title: nothing is added', async ({ visit }) => {
+  test("Add is unavailable while blank: I can't choose Add until I type a title", async ({
+    visit,
+  }) => {
     const page = await visit('/')
-    await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill('   ')
-    await page.getByRole('button', { name: 'Add' }).click()
+    const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
+    const addButton = page.getByRole('button', { name: 'Add', exact: true })
 
-    await page.getByText("Title can't be blank").waitFor()
-    await page.assertNotExists(list(page))
+    await page.assertDisabled(addButton)
+
+    await input.fill('   ')
+    await page.assertDisabled(addButton)
+    await input.press('Enter')
     await filterLink(page, 'All', 0).waitFor()
+    await page.assertNotExists(list(page))
+
+    await input.fill('Buy milk')
+    await page.assertNotDisabled(addButton)
   })
 
-  test('rename with the button: "Buy milk" to "Buy bread"', async ({ visit }) => {
+  test('Rename with the button: the list shows "Buy bread" instead', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -92,7 +101,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('rename by double-clicking: "Buy milk" to "Buy bread"', async ({ visit }) => {
+  test('Rename by double-clicking: the list shows "Buy bread" instead', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -105,7 +114,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('blank rename keeps the editor open and the old title saved', async ({ visit }) => {
+  test('Blank title: renaming to only spaces keeps the old title', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -137,7 +146,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('delete "Buy bread"', async ({ visit }) => {
+  test('Delete: "Buy bread" is gone from the list', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -147,7 +156,9 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('mark "Buy milk" done, and not done again', async ({ visit }) => {
+  test('Toggle done: "Buy milk" shows as done, and I can mark it not done again', async ({
+    visit,
+  }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
     const checkbox = item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
@@ -161,7 +172,9 @@ test.group('Todos page', (group) => {
     await page.assertNotChecked(checkbox)
   })
 
-  test('order stays put when I rename or mark done a todo lower in the list', async ({ visit }) => {
+  test("Order stays put: renaming or marking done a todo lower in the list doesn't move it", async ({
+    visit,
+  }) => {
     const page = await visit('/')
     await add(page, 'First')
     await add(page, 'Second')
@@ -177,7 +190,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Third', 'Second', 'First, renamed'])
   })
 
-  test('filter: choosing "Done" shows only the todos marked done', async ({ visit }) => {
+  test('Filter: choosing "Done" shows only the todos I\'ve marked done', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -190,7 +203,9 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('counts follow my changes', async ({ visit }) => {
+  test('Counts follow my changes: it leaves the Done view, Done shows 1 and Open shows 4', async ({
+    visit,
+  }) => {
     const page = await visit('/')
     for (const title of ['A', 'B', 'C', 'D', 'E']) await add(page, title)
     await toggleDone(page, 'A', true)
@@ -210,7 +225,7 @@ test.group('Todos page', (group) => {
     await filterLink(page, 'All', 5).waitFor()
   })
 
-  test('come back later: the list is exactly as I left it after a reload', async ({ visit }) => {
+  test('Come back later: after a reload my list is exactly as I left it', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Walk the dog')

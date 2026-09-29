@@ -75,13 +75,19 @@ as the save returns. An unknown filter in the page URL shows All. The API
 rejects an unknown filter with a 422.
 
 **Titles.** VineJS trims the title and rejects one with nothing left (422),
-on add and rename. Full title rules come in change 04.
+on add and rename. A title containing a NUL character (`\u0000`) is also
+rejected with a 422 ("Title contains a character that can't be saved"):
+PostgreSQL text can't store it, and letting it through made the insert fail
+inside the database as a 500. Full title rules come in change 04.
 
 **Blank title in the rename editor.** Save with a blank title keeps the
 editor open with the typed text and shows "Title can't be blank" tied to the
 field. The saved title doesn't change. Cancel closes the editor and shows the
-saved title. Adding a blank title shows the same message under the new-todo
-field, and nothing is added.
+saved title.
+
+**Add is unavailable while blank.** The Add button is disabled while the
+new-todo field is empty or holds only spaces, and Enter does nothing then.
+The API still rejects a blank title with a 422 for other clients.
 
 **Double-click to rename.** Double-clicking a todo's title opens the same
 editor as its Rename button, as in TodoMVC. We chose double-click over a
@@ -92,6 +98,18 @@ button is the keyboard and screen-reader way to do the same, and its tooltip
 mentions the shortcut. The title shows a text cursor on hover. Unlike
 TodoMVC, a blank title keeps the old one (see above) and clicking away doesn't
 save.
+
+**Error responses never show internals** (ENGINEERING.md), in every mode,
+development included. `app/exceptions/handler.ts` turns the kit's debug
+rendering off (`debug = false`) and always uses the status pages:
+
+- server errors (5xx) answer `{ errors: [{ message: "Internal server error" }] }`
+  to API and JSON requests, and the kit's server-error page to page requests;
+- API client errors (4xx) answer `{ errors: [{ message, code }] }`, validation
+  errors keep VineJS's `{ errors: [{ message, rule, field }] }`.
+
+The trade-off: no stack-trace page in development. The full error is still
+logged to the terminal by `report`.
 
 **Accessible names** follow HARNESS.md: textbox "New todo title", button
 "Add"; one list item per todo; checkbox "Done", buttons "Rename" and

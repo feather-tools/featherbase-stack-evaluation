@@ -95,7 +95,7 @@ test.group('Keep my todos', (group) => {
     }
   })
 
-  test('come back later: the list is exactly as I left it after a restart', async ({ assert }) => {
+  test('Come back later: after a restart my list is exactly as I left it', async ({ assert }) => {
     await server.start()
 
     const add = async (title: string) =>

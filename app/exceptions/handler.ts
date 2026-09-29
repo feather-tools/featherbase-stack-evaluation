@@ -1,21 +1,29 @@
-import app from '@adonisjs/core/services/app'
 import { errors as vineErrors } from '@vinejs/vine'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
+/**
+ * ENGINEERING.md: error responses never expose internal details such as SQL
+ * statements or stack traces. So, in every mode (development included):
+ *
+ * - server errors (5xx) answer a generic message: JSON for API and JSON
+ *   clients, the kit's server-error page for pages. The details still go to
+ *   the log through `report`.
+ * - API client errors (4xx) answer { errors: [{ message, code }] }, the shape
+ *   VineJS uses for validation errors (which keep VineJS's own rendering).
+ */
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
-   * In debug mode, the exception handler will display verbose errors
-   * with pretty printed stack traces.
+   * Never render stack traces or error internals in a response. The kit
+   * turns this on outside production; the rule above says never.
    */
-  protected debug = !app.inProduction
+  protected debug = false
 
   /**
-   * Status pages are used to display a custom HTML pages for certain error
-   * codes. You might want to enable them in production only, but feel
-   * free to enable them in development as well.
+   * Always answer pages with the status pages below, so a page never shows a
+   * raw error message.
    */
-  protected renderStatusPages = app.inProduction
+  protected renderStatusPages = true
 
   /**
    * Status pages is a collection of error code range and a callback
@@ -31,25 +39,18 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
-    if (ctx.request.url().startsWith('/api/') && this.#isClientError(error)) {
-      return ctx.response.status(error.status).send({
-        errors: [{ message: error.message, code: error.code }],
-      })
-    }
-    return super.handle(error, ctx)
-  }
+    const status = statusOf(error)
 
-  /**
-   * API client errors (bad CSRF token, missing todo, malformed JSON, …) are
-   * answered as { errors: [{ message, code }] }, the same shape VineJS uses
-   * for validation errors, without debug frames. Shield would otherwise
-   * redirect on a bad CSRF token. Validation errors and 5xx errors keep the
-   * framework's own handling.
-   */
-  #isClientError(error: unknown): error is { status: number; message: string; code?: string } {
-    if (error instanceof vineErrors.E_VALIDATION_ERROR) return false
-    const status = (error as { status?: unknown })?.status
-    return typeof status === 'number' && status >= 400 && status < 500
+    if (status >= 500 && wantsJson(ctx)) {
+      return ctx.response.status(status).send({ errors: [{ message: 'Internal server error' }] })
+    }
+
+    if (isApiRequest(ctx) && status < 500 && !(error instanceof vineErrors.E_VALIDATION_ERROR)) {
+      const { message, code } = error as { message: string; code?: string }
+      return ctx.response.status(status).send({ errors: [{ message, code }] })
+    }
+
+    return super.handle(error, ctx)
   }
 
   /**
@@ -61,4 +62,25 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   async report(error: unknown, ctx: HttpContext) {
     return super.report(error, ctx)
   }
+}
+
+/**
+ * The HTTP status an error carries; errors without one (e.g. a failed
+ * database query) are server errors.
+ */
+function statusOf(error: unknown) {
+  const status = (error as { status?: unknown })?.status
+  return typeof status === 'number' && status >= 400 ? status : 500
+}
+
+function isApiRequest(ctx: HttpContext) {
+  return ctx.request.url().startsWith('/api/')
+}
+
+/**
+ * API requests always get JSON; elsewhere, whoever asks for JSON rather
+ * than a page (Inertia visits ask for HTML).
+ */
+function wantsJson(ctx: HttpContext) {
+  return isApiRequest(ctx) || ctx.request.accepts(['html', 'json']) === 'json'
 }

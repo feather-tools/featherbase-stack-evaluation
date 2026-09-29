@@ -4,8 +4,8 @@ import ThemeToggle from '~/components/theme_toggle'
 
 /**
  * The frame for the shared list: logo and theme toggle only. The kit's app
- * and marketing layouts link to sign-in routes, which stay unregistered
- * until change 02 (Users).
+ * and marketing layouts link to sign-in routes, which answer 404 until
+ * change 02 (Users).
  */
 export default function SharedListLayout({ children }: { children: ReactNode }) {
   return (

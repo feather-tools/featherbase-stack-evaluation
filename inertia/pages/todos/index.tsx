@@ -95,9 +95,14 @@ function NewTodoForm() {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  /**
+   * Add is unavailable while the field is empty or holds only spaces.
+   */
+  const blank = title.trim() === ''
+
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (saving) return
+    if (saving || blank) return
 
     setSaving(true)
     try {
@@ -137,7 +142,7 @@ function NewTodoForm() {
           </span>
         )}
       </div>
-      <button type="submit" className="btn btn--primary" disabled={saving}>
+      <button type="submit" className="btn btn--primary" disabled={saving || blank}>
         Add
       </button>
     </form>
