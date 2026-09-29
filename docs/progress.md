@@ -412,3 +412,24 @@ unsaved one waits".
 Checklist: fresh clone, README in order: 42 server, 4 migration, 115
 browser tests pass; git status clean. No schema change. Clone and its
 containers removed; no servers left running.
+
+## F5 and F6, the Unsaved todo card (commit b2147fe, 2026-09-29)
+
+- F5: the card sits on the plain card background with a red left edge, so
+  its error text keeps 4.5:1 in light mode. The axe test checks a screen
+  with a pending card, light and dark.
+- F6: a card I didn't change only resends the add, so someone else's later
+  rename stays. A correction is saved against the version my add created,
+  with a key that Retry reuses: a correction that landed but lost its reply
+  is recognised as mine, and a change someone else made is a conflict. The
+  card then shows their title and offers Save mine anyway, as the rename
+  editor does.
+- Tests: "Retrying an unsaved todo I didn't change keeps someone else's
+  later rename", "Someone renamed the unsaved todo I corrected: I see their
+  title and can save mine anyway", "A correction whose reply was lost is
+  recognised as mine on Retry", plus the axe screens. All four failed
+  against the previous UI.
+
+Checklist: fresh clone, README in order: 42 server, 4 migration, 118
+browser tests pass; git status clean. No schema change. Clones and their
+containers removed; no servers running.
