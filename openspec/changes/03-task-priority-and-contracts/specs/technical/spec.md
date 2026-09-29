@@ -25,8 +25,8 @@ Every request MUST be checked against the contract, and a bad one rejected with 
 - **THEN** the client gets a server error, not the broken todo
 
 ### Requirement: Upgrades keep existing data
-Schema changes MUST run as a separate migration step, never as a side effect of starting the app, and MUST keep every existing record. Running it again changes nothing; a failed run can be retried after the cause is fixed.
+Schema changes MUST keep every existing record. Running the migrations again changes nothing; a failed run can be retried after the cause is fixed.
 
 #### Scenario: Upgrade a populated database
-- **WHEN** the migration runs against the real database with existing todos, and then runs again
+- **WHEN** the migrations run against a database with existing todos, and then run again
 - **THEN** every todo is kept, and the second run changes nothing
