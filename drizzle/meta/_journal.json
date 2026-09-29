@@ -8,6 +8,27 @@
       "when": 1790660713763,
       "tag": "0000_create_todos",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790671225667,
+      "tag": "0001_add_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790672190945,
+      "tag": "0002_add_priority",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790672746271,
+      "tag": "0003_add_projects_and_versions",
+      "breakpoints": true
     }
   ]
 }

@@ -3,16 +3,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { createApp } from '../../src/server/app'
 import { createDb, type Db } from '../../src/server/db'
 import { todos } from '../../src/server/schema'
+import { signUp } from '../support/accounts'
 import { createTestDb } from '../support/test-db'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
 let db: Db
-let api: ReturnType<typeof treaty<ReturnType<typeof createApp>>>
+let api: Awaited<ReturnType<typeof signUp>>['client']
+let cookie: string
 
+// Change 01's scenarios, now as a signed-in person.
 beforeAll(async () => {
 	testDb = await createTestDb()
 	db = createDb(testDb.url)
-	api = treaty(createApp(db))
+	;({ client: api, cookie } = await signUp(createApp(db)))
 })
 
 afterAll(async () => {
@@ -56,7 +59,7 @@ describe('Requirement: Add a todo', () => {
 	test('Scenario: Blank title — renaming', async () => {
 		const todo = await add('Buy milk')
 
-		const { status } = await api.api.todos({ id: todo.id }).patch({ title: '   ' })
+		const { status } = await api.api.todos({ id: todo.id }).patch({ title: '   ', version: todo.version })
 
 		expect(status).toBe(422)
 		expect(await titles()).toEqual(['Buy milk'])
@@ -66,7 +69,7 @@ describe('Requirement: Add a todo', () => {
 		const lower = await add('Buy milk')
 		await add('Buy bread')
 
-		await api.api.todos({ id: lower.id }).patch({ title: 'Buy oat milk' })
+		await api.api.todos({ id: lower.id }).patch({ title: 'Buy oat milk', version: lower.version })
 		await api.api.todos({ id: lower.id }).patch({ done: true })
 
 		expect(await titles()).toEqual(['Buy bread', 'Buy oat milk'])
@@ -77,7 +80,7 @@ describe('Requirement: Rename a todo', () => {
 	test('Scenario: Rename with the button', async () => {
 		const todo = await add('Buy milk')
 
-		const { data, status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy bread' })
+		const { data, status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy bread', version: todo.version })
 
 		expect(status).toBe(200)
 		expect(data).toMatchObject({ id: todo.id, title: 'Buy bread', done: false })
@@ -114,13 +117,13 @@ describe('Requirement: Keep my todos', () => {
 		const milk = await add('Buy milk')
 		const bread = await add('Buy bread')
 		const eggs = await add('Buy eggs')
-		await api.api.todos({ id: milk.id }).patch({ title: 'Buy oat milk' })
+		await api.api.todos({ id: milk.id }).patch({ title: 'Buy oat milk', version: milk.version })
 		await api.api.todos({ id: bread.id }).patch({ done: true })
 		await api.api.todos({ id: eggs.id }).delete()
 		const before = (await api.api.todos.get()).data
 
 		const restartedDb = createDb(testDb.url)
-		const restarted = treaty(createApp(restartedDb))
+		const restarted = treaty(createApp(restartedDb), { headers: { cookie } })
 		const after = (await restarted.api.todos.get()).data
 		await restartedDb.$client.close()
 
@@ -145,7 +148,7 @@ describe("Technical — Requirement: Errors don't reveal internals", () => {
 	test("Scenario: A title the database can't store — renaming", async () => {
 		const todo = await add('Buy milk')
 
-		const { status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy\u0000bread' })
+		const { status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy\u0000bread', version: todo.version })
 
 		expect(status).toBe(422)
 		expect(await titles()).toEqual(['Buy milk'])
@@ -154,14 +157,17 @@ describe("Technical — Requirement: Errors don't reveal internals", () => {
 	test('Requirement: a database failure shows nothing about the database', async () => {
 		const brokenDb = createDb(testDb.url)
 		await brokenDb.$client.close()
-		const broken = treaty(createApp(brokenDb))
+		// With a session cookie, so the request gets as far as the database.
+		const broken = treaty(createApp(brokenDb), { headers: { cookie } })
 		const originalError = console.error
 		console.error = () => {}
 
 		const { status, error } = await broken.api.todos.get()
 		console.error = originalError
 
-		expect(status).toBe(500)
-		expect(error?.value).toEqual({ error: 'Something went wrong' })
+		// A closed connection counts as the database being unavailable (change 04).
+		const body: unknown = error?.value
+		expect(status).toBe(503)
+		expect(body).toEqual({ error: "Can't save right now: the database is unavailable. Try again shortly." })
 	})
 })

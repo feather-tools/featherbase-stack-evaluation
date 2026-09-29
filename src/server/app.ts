@@ -1,31 +1,17 @@
-import { desc, eq } from 'drizzle-orm'
-import { Elysia, t } from 'elysia'
+import { Elysia } from 'elysia'
+import { apiDocs } from './api-docs'
+import { authRoutes } from './auth'
 import type { Db } from './db'
-import { todos } from './schema'
+import { isDatabaseUnavailable } from './errors'
+import { healthRoutes } from './health'
+import { projectRoutes } from './projects'
+import { todoRoutes } from './todos'
 
-// Why a title was rejected. `found` is the request body: it is the only detail
-// Elysia passes to a schema's error function in production.
-const titleError = ({ found }: { found: unknown }) => {
-	const title = typeof found === 'object' && found !== null && 'title' in found ? found.title : undefined
-	if (title === undefined) return 'Title is required'
-	if (typeof title !== 'string') return 'Title must be text'
-	if (title.includes('\0')) return "Title can't be saved: it contains a character that isn't allowed"
-	return "Title can't be blank"
-}
+const somethingWentWrong = { error: 'Something went wrong' }
 
-// A title must contain something other than whitespace, and no NUL character
-// (PostgreSQL text can't store one). It is trimmed before saving.
-const titleSchema = t.String({ pattern: '^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$', error: titleError })
-const doneSchema = t.Boolean({ error: 'Done must be true or false' })
-
-const publicColumns = {
-	id: todos.id,
-	title: todos.title,
-	done: todos.done,
-	createdAt: todos.createdAt
-}
-
-const todoNotFound = { error: 'Todo not found' } as const
+// Log the underlying cause, not the failed query and its parameters.
+const logCause = (error: unknown) =>
+	console.error('Unhandled error:', error instanceof Error ? (error.cause ?? error).toString() : error)
 
 export const createApp = (db: Db) =>
 	new Elysia({ prefix: '/api' })
@@ -33,60 +19,30 @@ export const createApp = (db: Db) =>
 		.onError({ as: 'global' }, ({ code, error, status }) => {
 			switch (code) {
 				case 'VALIDATION':
+					// The server built a response that breaks the contract: a server error, not bad data.
+					if (error.type === 'response') {
+						// Where and why, not the response itself: it may hold people's data.
+						console.error(`Response broke the contract at ${error.valueError?.path}: ${error.valueError?.message}`)
+						return status(500, somethingWentWrong)
+					}
 					return status(422, { error: error.customError ?? 'Invalid request' })
 				case 'PARSE':
-					return status(400, { error: 'Request body is not valid JSON' })
+					return status(400, { error: 'Request body must be valid JSON' })
 				case 'NOT_FOUND':
 					return status(404, { error: 'Not found' })
 				default:
-					// Log the underlying cause, not the failed query and its parameters.
-					console.error('Unhandled error:', error instanceof Error ? (error.cause ?? error).toString() : error)
-					return status(500, { error: 'Something went wrong' })
+					// Nothing was saved; say so plainly. Bun's client reconnects once the database is back.
+					if (isDatabaseUnavailable(error)) {
+						return status(503, { error: "Can't save right now: the database is unavailable. Try again shortly." })
+					}
+					logCause(error)
+					return status(500, somethingWentWrong)
 			}
 		})
-		.get('/todos', () =>
-			db.select(publicColumns).from(todos).orderBy(desc(todos.createdAt), desc(todos.id))
-		)
-		.post(
-			'/todos',
-			async ({ body, status }) => {
-				const [todo] = await db
-					.insert(todos)
-					.values({ title: body.title.trim() })
-					.returning(publicColumns)
-				return status(201, todo)
-			},
-			{ body: t.Object({ title: titleSchema }) }
-		)
-		.patch(
-			'/todos/:id',
-			async ({ params, body, status }) => {
-				const [todo] = await db
-					.update(todos)
-					.set({
-						...(body.title !== undefined && { title: body.title.trim() }),
-						...(body.done !== undefined && { done: body.done }),
-						updatedAt: new Date()
-					})
-					.where(eq(todos.id, params.id))
-					.returning(publicColumns)
-				return todo ?? status(404, todoNotFound)
-			},
-			{
-				params: t.Object({ id: t.Number() }),
-				body: t.Object({ title: t.Optional(titleSchema), done: t.Optional(doneSchema) })
-			}
-		)
-		.delete(
-			'/todos/:id',
-			async ({ params, status }) => {
-				const deleted = await db
-					.delete(todos)
-					.where(eq(todos.id, params.id))
-					.returning({ id: todos.id })
-				return deleted.length ? status(204) : status(404, todoNotFound)
-			},
-			{ params: t.Object({ id: t.Number() }) }
-		)
+		.use(apiDocs)
+		.use(authRoutes(db))
+		.use(todoRoutes(db))
+		.use(projectRoutes(db))
+		.use(healthRoutes(db))
 
 export type App = ReturnType<typeof createApp>

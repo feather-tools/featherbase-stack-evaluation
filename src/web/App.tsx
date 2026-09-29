@@ -1,151 +1,78 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, type Todo } from './api'
-import { TodoItem } from './TodoItem'
+import { useEffect, useState } from 'react'
+import { api, type User } from './api'
+import { SignIn } from './SignIn'
+import { TodoList } from './TodoList'
 
-const filters = {
-	All: () => true,
-	Open: (todo: Todo) => !todo.done,
-	Done: (todo: Todo) => todo.done
-}
-type Filter = keyof typeof filters
-
-const emptyMessages: Record<Filter, string> = {
-	All: 'No todos yet',
-	Open: 'No open todos',
-	Done: 'No done todos'
-}
-
-// The server's {error} message, or a fallback when there is none (e.g. no connection).
-const errorMessage = (body: unknown) =>
-	typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
-		? body.error
-		: "Couldn't add the todo"
+// Why we couldn't tell whether this browser is signed in. Only a 401 means
+// "signed out"; anything else is shown as it is, never as the sign-in form.
+const whyUnknown = (result: { status: number; response?: Response }) =>
+	!result.response
+		? "Couldn't reach the server."
+		: result.status === 503
+			? 'The database is unavailable, so the app can’t load your todos right now. Nothing is lost.'
+			: 'Something went wrong on the server, so the app can’t load right now.'
 
 export function App() {
-	const [todos, setTodos] = useState<Todo[]>([])
-	// The list is only known to be empty once it has loaded.
-	const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading')
-	const [newTitle, setNewTitle] = useState('')
-	const [filter, setFilter] = useState<Filter>('All')
-	const [addError, setAddError] = useState<string | null>(null)
-	// One add at a time: a second Enter before the reply must not add it again.
-	// A ref, because two key presses can arrive before React re-renders.
-	const adding = useRef(false)
-	const [isAdding, setIsAdding] = useState(false)
+	// undefined while we ask the server whether this browser is signed in.
+	const [user, setUser] = useState<User | null | undefined>(undefined)
+	const [unavailable, setUnavailable] = useState<string | null>(null)
 
-	useEffect(() => {
-		api.todos
-			.get()
-			.then(({ data }) => {
-				if (!data) return setLoadState('failed')
-				setTodos(data)
-				setLoadState('ready')
-			})
-			.catch(() => setLoadState('failed'))
-	}, [])
-
-	const add = async (event: FormEvent) => {
-		event.preventDefault()
-		if (!newTitle.trim() || adding.current) return
-		adding.current = true
-		setIsAdding(true)
+	const checkSession = async () => {
+		setUnavailable(null)
 		try {
-			const { data, error } = await api.todos.post({ title: newTitle })
-			if (data) {
-				setTodos((current) => [data, ...current])
-				setNewTitle('')
-				setAddError(null)
-			} else {
-				setAddError(errorMessage(error?.value))
-			}
-		} finally {
-			adding.current = false
-			setIsAdding(false)
+			const result = await api.auth.me.get()
+			if (result.data) return setUser(result.data.user)
+			if (result.status === 401) return setUser(null)
+			setUnavailable(whyUnknown(result))
+		} catch {
+			setUnavailable("Couldn't reach the server.")
 		}
 	}
 
-	const replace = (id: number, next: (todo: Todo) => Todo) =>
-		setTodos((current) => current.map((todo) => (todo.id === id ? next(todo) : todo)))
+	useEffect(() => {
+		checkSession()
+	}, [])
 
-	const rename = async (id: number, title: string) => {
-		const { data } = await api.todos({ id }).patch({ title })
-		if (data) replace(id, () => data)
-		return Boolean(data)
+	const signOut = async () => {
+		await api.auth['sign-out'].post()
+		setUser(null)
 	}
 
-	// The checkbox follows the click at once; if saving fails it goes back.
-	const toggle = async (id: number, done: boolean) => {
-		replace(id, (todo) => ({ ...todo, done }))
-		const { data } = await api.todos({ id }).patch({ done })
-		replace(id, (todo) => data ?? { ...todo, done: !done })
+	if (unavailable) {
+		return (
+			<main>
+				<h1>Todos</h1>
+				<div className="error" role="alert">
+					<span>{unavailable} Try again shortly.</span>{' '}
+					<button type="button" onClick={checkSession}>
+						Try again
+					</button>
+				</div>
+			</main>
+		)
 	}
 
-	const remove = async (id: number) => {
-		const { status } = await api.todos({ id }).delete()
-		if (status === 204) setTodos((current) => current.filter((todo) => todo.id !== id))
+	if (user === undefined) {
+		return (
+			<main>
+				<p className="empty" role="status">
+					Loading…
+				</p>
+			</main>
+		)
 	}
 
-	const visible = todos.filter(filters[filter])
+	if (user === null) return <SignIn onSignedIn={setUser} />
 
 	return (
 		<main>
-			<h1>Todos</h1>
-			<form className="new-todo" onSubmit={add}>
-				<input
-					aria-label="New todo title"
-					placeholder="What needs doing?"
-					value={newTitle}
-					onChange={(event) => {
-						setNewTitle(event.target.value)
-						setAddError(null)
-					}}
-				/>
-				<button type="submit" disabled={!newTitle.trim() || isAdding}>
-					Add
+			<header className="account">
+				<span>Signed in as {user.email}</span>
+				<button type="button" onClick={signOut}>
+					Sign out
 				</button>
-			</form>
-			{addError && (
-				<p className="error" role="alert">
-					{addError}
-				</p>
-			)}
-
-			<nav className="filters" aria-label="Filter todos">
-				{(Object.keys(filters) as Filter[]).map((name) => (
-					<button
-						key={name}
-						type="button"
-						aria-pressed={filter === name}
-						onClick={() => setFilter(name)}
-					>
-						{name} <span className="count">{todos.filter(filters[name]).length}</span>
-					</button>
-				))}
-			</nav>
-
-			{loadState === 'loading' ? (
-				<p className="empty" role="status">
-					Loading todos…
-				</p>
-			) : loadState === 'failed' ? (
-				<p className="error" role="alert">
-					Couldn't load the todos. Reload the page to try again.
-				</p>
-			) : visible.length ? (
-				<ul className="todos">
-					{visible.map((todo) => (
-						<TodoItem
-							key={todo.id}
-							todo={todo}
-							onRename={(title) => rename(todo.id, title)}
-							onToggle={(done) => toggle(todo.id, done)}
-							onDelete={() => remove(todo.id)}
-						/>
-					))}
-				</ul>
-			) : (
-				<p className="empty">{emptyMessages[filter]}</p>
-			)}
+			</header>
+			<TodoList onSignedOut={() => setUser(null)} />
 		</main>
 	)
 }

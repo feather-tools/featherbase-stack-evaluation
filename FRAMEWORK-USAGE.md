@@ -8,18 +8,44 @@ official ecosystem, and which facility) or **custom** (and why).
 | HTTP server and routing | native | Elysia on Bun (`new Elysia({ prefix: '/api' })`, `.get/.post/.patch/.delete`) — `src/server/app.ts` |
 | Request validation (body, path params) | native | Elysia `t` schemas; a blank title or one containing NUL fails the title `pattern`, and the schema's `error` function picks the message |
 | Title trimming | custom | One `.trim()` in the handler: `t` validates but has no built-in trim transform |
-| Error responses (422, 400, 404, 500) | native + small custom mapping | Elysia `onError` lifecycle hook; the mapping to `{error}` bodies and the generic 500 message is ours, so no SQL or stack trace reaches clients |
+| Error responses (400, 401, 404, 409, 422, 500) | native + small custom mapping | Elysia `onError` lifecycle hook; the mapping to `{error}` bodies and the generic 500 message is ours, so no SQL or stack trace reaches clients |
 | Database access | native (ecosystem) | Drizzle ORM (Elysia's documented database integration) over Bun's built-in Postgres client, `drizzle-orm/bun-sql`; all queries parameterized |
 | Schema and migrations | native (ecosystem) | `drizzle-kit generate` writes committed SQL in `drizzle/`; `bun run db:migrate` applies it with Drizzle's migrator. Never run on startup |
-| Typed browser API client | native | Eden Treaty `treaty<App>()` — types come from the server routes, no hand-written interfaces |
-| Serving the built UI | native | `@elysiajs/static` over `dist/`, production only |
+| Typed browser API client | native | Eden Treaty `treaty<App>()`: types come from the same route schemas as the OpenAPI document, with no hand-written interfaces; an incompatible server change fails `tsc` for the browser |
+| Serving the built UI | native | `@elysiajs/static` over `dist/`, production only — `createServer` in `src/server/server.ts` |
 | Browser UI and build | native | React + Vite (`@vitejs/plugin-react`); Vite dev server on 5203 proxies `/api` to 8103 |
 | Browser state, filters, counts | native | React `useState`; filters and counts are derived from the loaded list |
 | Enter to add/save, Escape to cancel | native + one handler | Enter is native `<form>` submission; Escape is a single `onKeyDown` on the rename field |
+| Password hashing | native (runtime) | `Bun.password.hash`/`verify`, argon2id — `src/server/auth.ts` |
+| Session cookie | native | Elysia's reactive `cookie` with a `t.Cookie` schema; `set({ httpOnly, sameSite: 'lax', path, expires })` and `remove()` |
+| "Signed in" guard on routes | native | An Elysia `macro` (`auth: true`) whose `resolve` returns 401 or adds a typed `user` to the handler |
+| Sessions (store, expiry, sign-out) | custom | Elysia has no session store and no authentication. A `sessions` table holds the SHA-256 of a random token. Better Auth (Elysia's recommended integration) was not used: it is mounted outside Elysia's schemas, so Eden, response checking and the OpenAPI contract of change 03 wouldn't cover it — see change 02 design |
+| Email taken | native (ecosystem) | Drizzle `onConflictDoNothing` on the unique email; no row back means 409 |
+| Who created / last changed a todo | native (ecosystem) | Drizzle `alias(users, …)` twice with `leftJoin`; nested selections become `null` when there is no user |
+| Published API contract (OpenAPI 3.1) | native (official plugin) + custom repair | `@elysiajs/openapi` generates `/api/openapi/json` (3.1.2) and a Scalar UI at `/api/openapi` from the route schemas; shared shapes registered with `.model()` appear under `components.schemas`; the session cookie is an `apiKey` security scheme, added to guarded routes by the `auth` macro's `detail`; its `exclude.paths` option keeps the production UI's routes out. Custom: the plugin's output isn't valid 3.1 (fragment `$id`s from `.model()`, bare `$ref: "Todo"` inside arrays, 3.0 `nullable`, `content: {type: "void"}` on 204s) and it has no option for these, so a local `onAfterHandle` returns a repaired copy — `src/server/api-docs.ts`. The plugin is not patched |
+| OpenAPI validity check | ecosystem (test only) | `@hyperjump/json-schema` (the official OpenAPI 3.1 `schema-base` dialect) and `@readme/openapi-parser` (resolves every `$ref`) validate the served document in the API tests |
+| Ids and versions | native | `t.Integer` with `minimum`/`maximum` (1 to `Number.MAX_SAFE_INTEGER` for the `bigint` ids read as numbers, 1 to 2147483647 for `version`); Elysia coerces path params to integers and refuses the rest with 422 |
+| Response checking | native + small custom mapping | A `response` schema per status on every route; Elysia validates each response. Its `VALIDATION` error with `type: 'response'` is mapped to 500 in `onError` (Elysia's default would be 422) |
+| JSON-only bodies | native | `parse: 'json'` on each route that takes a body (a group-wide `guard` also rejected the empty bodies of DELETE and sign-out) |
+| Priority values | native (ecosystem + framework) | Drizzle `pgEnum` with database default `normal`; Elysia `t.UnionEnum` with `default: undefined`. UnionEnum otherwise sets its first value as the default, and Elysia fills defaults into request bodies, so every change would have reset the priority |
+| Safe concurrent migrations | custom | `pg_advisory_lock` on a one-connection client before Drizzle's migrator, which reads applied migrations outside its transaction |
+| Title rules (1–200 characters, no line breaks) | native format + shared rule | A TypeBox format registered through Elysia's `elysia/type-system` `FormatRegistry`, so it runs with request validation; the rule itself (`src/shared/title.ts`, also used by the browser) counts graphemes with `Intl.Segmenter`, since TypeBox's `maxLength` counts UTF-16 units |
+| Competing edits | native (ecosystem) | A `version` column and one conditional Drizzle `update … where id and version`; no row back means gone (404) or changed (409 with the current todo) |
+| No duplicate adds | native (ecosystem) | A unique `request_id` and Drizzle `onConflictDoNothing({ target })`; a repeat reads back the first row |
+| Busy projects can't be deleted | native (database) | Foreign key `ON DELETE RESTRICT` (Drizzle `references`), with a count first for the message |
+| Database outage | native client + custom mapping | Bun's Postgres client fails fast and reconnects by itself; `onError` maps its connection error codes to 503 |
+| Readiness | custom | `GET /api/health/ready` compares `drizzle.__drizzle_migrations` with Drizzle's `readMigrationFiles`; Elysia has no health-check facility |
+| Focus after actions | native (library) + small custom hook | React refs and effects; `useFocusAfterRender` (`src/web/focus.ts`) focuses a selector once React has rendered, for controls that disappear (closed editor, deleted row) |
+| Announcements and error ties | native (platform) | ARIA: one `role="status"` line for outcomes, `role="alert"` per error, `aria-describedby` + `aria-invalid` on the field |
+| Layout 320–1440 px, 200% zoom | native (platform) | CSS flex-wrap, `overflow-wrap: anywhere`, `max-width: 100%` on controls, `:focus-visible` outline; no CSS framework |
+| Accessibility check | ecosystem | `@axe-core/playwright` in the browser tests |
+| Screenshots | ecosystem | A separate Playwright config (`playwright.screenshots.config.ts`), run by `bun run screenshots` |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
 | Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
 | Showing a failed Add | plain React | the server's `{error}` message in a `role="alert"` paragraph |
 | Browser tests | ecosystem | Playwright, driving the UI by accessible names against the production build |
-| Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this |
+| Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this. `migrateUpTo` applies only the first N migrations (a database as an older release left it) by giving Drizzle's migrator a copy of the journal cut short |
+| Taking the database away in tests | custom | `tests/support/db-proxy.ts`, a `node:net` TCP proxy in front of PostgreSQL that can stop and start; stopping the shared server would also stop the real database |
+| Free ports for browser tests | custom | `freePort()` asks the OS for one (`listen(0)`); `global-setup.ts` passes the URL to Playwright through `E2E_BASE_URL` |
 | Starting/stopping the server in browser tests | custom | `tests/e2e/server.ts`: the restart scenario needs to stop and restart the real server, which Playwright's `webServer` can't do mid-test |

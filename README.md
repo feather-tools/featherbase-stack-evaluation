@@ -22,6 +22,215 @@ Personal lists — each person seeing only their own todos — are planned as a 
 ## Validate the documents
 
 ```sh
-npm ci
-npm run spec:check
+bun install --frozen-lockfile
+bun run spec:check
+```
+
+## The application (Elysia on Bun, React with Vite)
+
+Changes 1 to 5 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, and everyday usability. Change 6 is not. The server is Elysia on
+Bun; the UI is React built with Vite; data lives in PostgreSQL. See
+[FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which framework facilities are
+used, and each change's `design.md` for its decisions.
+
+### Requirements
+
+- Bun 1.3 or later
+- PostgreSQL 17 on localhost:5432, with a login that can create databases
+  (the tests create and drop disposable `todo_elysia_t_*` databases)
+
+### Setup
+
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium
+```
+
+Configuration comes from the environment: `DATABASE_URL` (required) and `PORT`
+(default `8103`). Bun also reads a `.env` file in the repository root, which is
+git-ignored; for development, put the development database's `DATABASE_URL`
+there. Variables set in the environment take precedence over `.env`, so point
+the production start at the real database explicitly, for example
+`bun --env-file=/path/to/db.env run start`. The tests use `DATABASE_URL` only to
+create and drop their own disposable databases; never point them at the real
+database.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `bun run db:migrate` | Applies the committed migrations in `drizzle/` to `DATABASE_URL`. Run before the first start and after every upgrade; the server never migrates, resets or reseeds on startup. Safe to run again (it changes nothing when up to date) or twice at once (a lock makes one wait); a failed run changes nothing and can be rerun once the cause is fixed. |
+| `bun run build` | Builds the UI into `dist/`. |
+| `bun run check` | Type-checks server, UI and tests, and validates the OpenSpec documents. |
+| `bun run test` | Runs the API tests, then builds and runs the browser tests (they start the production server on free ports). Each run uses disposable databases. |
+| `bun run test:api` / `bun run test:e2e` | Just one of the two. |
+| `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
+| `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
+| `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
+| `bun run screenshots` | Rewrites `docs/screenshots/phone-390.png` and `desktop-1440.png` from a throwaway database. Not part of `test`, so tests never change committed files. |
+
+### Upgrading the real database and starting in production
+
+The app never changes its database on startup. To upgrade and start against
+the real database (its `DATABASE_URL` in a file such as `db.env`):
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun --env-file=/path/to/db.env run db:migrate
+bun --env-file=/path/to/db.env run start
+```
+
+Every existing todo is kept. Change 3's migration gives each one priority
+`normal`; change 4's puts none in a project and leaves every title as it
+was, even ones that break the new title rules (the app lists those under
+**Titles to fix**).
+
+A full check from a clean clone:
+
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run db:migrate
+bun run build
+bun run check
+bun run test
+bun run start
+```
+
+### Using the app
+
+Open the app and choose **Create an account**: an email and a password of at
+least 8 characters. You are then signed in and see the shared list; everyone
+signed in sees every todo, with who created it and who last changed it. Todos
+from before accounts existed show no creator. **Sign out** is at the top.
+There is no password reset or email verification.
+
+- **Priority.** Each todo is Low, Normal or High, changed from its row; new
+  todos are Normal unless you pick another next to the title field.
+- **Projects.** Create one with **Create project**; choose **All projects**,
+  **No project** or a project to see just those todos (the All / Open / Done
+  filters and counts follow). A todo added while a project is chosen goes into
+  it; each row's **Project** select moves it or takes it out. **Rename
+  project** and **Delete project** appear when a project is chosen; a project
+  that still has todos can't be deleted.
+- **Title rules.** Todo titles and project names are 1 to 200 characters after
+  trimming (an emoji counts as one) with no line breaks. Todos saved before
+  these rules that break them are listed under **Titles to fix**, unchanged,
+  until someone renames them.
+- **Competing edits.** If someone else saved the todo while you were renaming
+  it, your save is refused and you see their title next to yours; **Save mine
+  anyway** saves yours deliberately. If it was deleted, you're told, and your
+  text stays in the field.
+- **Failures.** If a save can't reach the server or the database is down,
+  you're told it wasn't saved, your text stays, and **Retry** sends it again
+  (an add is never made twice). If the database is down when you open the
+  app, it says so (not the sign-in form), with **Try again**.
+- **Typing ahead.** You can type the next todo while one is still being
+  added; the reply doesn't erase it.
+
+### Keyboard, screen readers and small screens
+
+- **Keyboard.** Everything works with Tab, Shift+Tab, Enter, Space and
+  Escape, in page order, with a visible focus outline. After adding, focus
+  stays in the new todo field. After saving, cancelling, retrying or
+  resolving a rename, it returns to that todo's Rename button. After a
+  delete, it goes to the next todo (or the new todo field when none is left).
+  After deleting a project, it goes to All projects.
+- **Feedback.** A status line under the heading says what is happening now
+  ("Saving…", then "Saved “Buy bread”"); anything newer replaces it, and a
+  failure clears it. Errors sit next to their field and are tied to it
+  (`aria-describedby`, `aria-invalid`).
+- **Screen readers.** Every control has a name; Done is a checkbox, the
+  chosen filter and project are "pressed", and each row's controls are
+  described by the todo's title. Errors are announced once (one `alert`
+  each) and outcomes through the status line.
+- **Screens.** Usable from 320 to 1440 pixels wide and at 200% zoom, with long
+  titles and long project names, without sideways scrolling. See
+  `docs/screenshots/`.
+
+**What was checked, and how.** Automated, in Chromium through Playwright:
+keyboard-only flows with real key presses and focus checked after each
+action; layout at 320, 390, 720 and 1440 pixels (720 is how 1440 lays out at
+200% zoom) with no sideways scroll and every row action on screen; errors
+tied to their fields and in exactly one live region; and an axe-core scan
+(`@axe-core/playwright`) of the sign-in page, the list, and a rename with an
+error, which reported no violations. Also looked at by the implementer, in
+Chromium only: the two screenshots, and the keyboard flow and focus outline.
+**Not checked:** a real screen reader (VoiceOver, NVDA, JAWS, TalkBack), real
+phones or tablets, real browser zoom (Ctrl/Cmd +), Firefox and Safari,
+Windows high-contrast mode, and reduced motion. Automated checks find some
+problems, not all; this is not an accessibility certification.
+
+### HTTP operations
+
+The API is published as an OpenAPI 3.1 document at
+[`/api/openapi/json`](http://localhost:8103/api/openapi/json), with a browsable
+version at [`/api/openapi`](http://localhost:8103/api/openapi). The document
+is generated from the same route schemas that check every request and
+response, so it can't drift from the server, and the tests validate it as
+OpenAPI 3.1. A response that would break it becomes a 500 instead.
+
+All under `/api`, JSON in and out (other body types get 400). Every error,
+including an unknown route, is `{"error": "<message>"}` and never includes
+SQL, stack traces or passwords. **503** means the database is unavailable:
+nothing was saved; send the same request again later.
+
+Signing in sets an HttpOnly cookie named `session` (valid 30 days); send it
+with every todo and project request. Without it they answer
+401 `{"error": "Sign in first"}`.
+
+| Operation | Request | Success | Errors |
+|---|---|---|---|
+| Sign up | `POST /api/auth/sign-up` with `{"email", "password"}` | 201 `{"user": {"id", "email"}}`, sets the cookie | 409 email taken; 422 invalid email or password under 8 characters |
+| Sign in | `POST /api/auth/sign-in` with `{"email", "password"}` | 200 `{"user"}`, sets the cookie | 401 email or password is wrong; 422 |
+| Who am I | `GET /api/auth/me` | 200 `{"user"}` | 401 |
+| Sign out | `POST /api/auth/sign-out` | 204, clears the cookie | — |
+| List todos, newest first | `GET /api/todos` | 200, array of todos | 401 |
+| Add a todo | `POST /api/todos` with `{"title", "priority"?, "projectId"?, "requestId"?}` | 201, the todo | 401; 422 title breaks the rules, unknown priority or project; 400 malformed JSON |
+| Change a todo | `PATCH /api/todos/:id` with any of `{"title", "done", "priority", "projectId", "version"}`; `version` is required with `title` | 200, the todo | 401; 404 no such todo; **409** `{"error", "current"}` someone changed it since `version`; 422 as above |
+| Delete a todo | `DELETE /api/todos/:id` | 204, no body | 401; 404 no such todo |
+| List projects by name | `GET /api/projects` | 200, array of `{"id", "name", "createdAt"}` | 401 |
+| Create a project | `POST /api/projects` with `{"name", "requestId"?}` | 201, the project | 401; 422 name breaks the title rules |
+| Rename a project | `PATCH /api/projects/:id` with `{"name"}` | 200, the project | 401; 404; 422 |
+| Delete a project | `DELETE /api/projects/:id` | 204 | 401; 404; **409** it still has todos |
+| Readiness | `GET /api/health/ready` (no sign-in) | 200 `{"ready": true}` | 503 `{"ready": false, "reason"}`: database unreachable or not fully migrated |
+
+A todo is:
+
+```json
+{"id": 1, "title": "Buy milk", "done": false, "priority": "normal", "projectId": null,
+ "version": 1, "titleProblem": null, "createdAt": "2026-09-29T05:50:30.051Z",
+ "createdBy": {"id": 1, "email": "sam@example.com"}, "updatedBy": {"id": 1, "email": "sam@example.com"}}
+```
+
+- `createdBy` and `updatedBy` are `null` for todos from before accounts.
+- `titleProblem` says why a title saved before the title rules breaks them,
+  or is `null`.
+- `version` goes up by one on every change. To rename, send the version you
+  started from: if someone changed the todo since, nothing is saved and you
+  get 409 with `current`, the todo as it is now. Sending the same change again
+  (a retry after a lost reply) succeeds rather than conflicting.
+- `requestId` (a UUID you choose once per add) makes an add safe to retry: a
+  repeat returns the todo or project the first attempt created.
+- Ids (`:id`, `projectId`) are whole numbers from 1 to 9007199254740991 and
+  `version` a whole number from 1; anything else, such as `2.6` or `1e30`, is
+  422 and changes nothing.
+- Priority is `low`, `normal` (the default) or `high`. Titles are trimmed;
+  renaming or completing never changes a todo's place in the list.
+
+With curl, keep the session in a cookie jar:
+
+```sh
+curl -c jar.txt -X POST localhost:8103/api/auth/sign-up -H 'content-type: application/json' -d '{"email":"sam@example.com","password":"correct horse"}'
+curl -c jar.txt -X POST localhost:8103/api/auth/sign-in -H 'content-type: application/json' -d '{"email":"sam@example.com","password":"correct horse"}'
+curl -b jar.txt -X POST localhost:8103/api/projects -H 'content-type: application/json' -d '{"name":"Errands"}'
+curl -b jar.txt -X POST localhost:8103/api/todos -H 'content-type: application/json' -d '{"title":"Buy milk","projectId":1,"requestId":"0b6f7c1e-4c1a-4d8e-9a57-2f0c1d2e3f4a"}'
+curl -b jar.txt localhost:8103/api/todos
+curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"done":true,"priority":"high"}'
+curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"title":"Buy oat milk","version":2}'
+curl -b jar.txt -X DELETE localhost:8103/api/todos/1
+curl -b jar.txt -X DELETE localhost:8103/api/projects/1
+curl localhost:8103/api/health/ready
+curl -b jar.txt -c jar.txt -X POST localhost:8103/api/auth/sign-out
 ```
