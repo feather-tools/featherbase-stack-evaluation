@@ -171,6 +171,23 @@ test.describe('Requirement: Rename a todo', () => {
 		await expect(items(page).first()).toContainText('Buy milk')
 	})
 
+	test('Scenario: Cancel a rename — double-click, type, then Escape', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await item(page, 'Buy milk').getByText('Buy milk').dblclick()
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await expect(editor).toBeFocused()
+		// Keys go to whatever has focus, as when a person types.
+		await page.keyboard.type('222')
+		await expect(editor).toHaveValue('Buy milk222')
+		await page.keyboard.press('Escape')
+
+		await expect(editor).toHaveCount(0)
+		await expect(items(page).first()).toContainText('Buy milk')
+		await page.reload()
+		await expect(items(page).first()).toContainText('Buy milk')
+	})
+
 	test('Scenario: Rename by double-clicking', async ({ page }) => {
 		await add(page, 'Buy milk')
 
