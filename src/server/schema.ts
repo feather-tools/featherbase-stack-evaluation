@@ -1,4 +1,4 @@
-import { bigint, boolean, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { priorities } from './contract'
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity()
@@ -51,3 +51,19 @@ export const todos = pgTable('todos', {
 	// Chosen by the client once per add, so a retried add can't create a second todo.
 	requestId: uuid('request_id').unique()
 })
+
+// A person's starred projects, shown as tabs (change 06). Stars are personal;
+// projects stay shared.
+export const projectStars = pgTable(
+	'project_stars',
+	{
+		userId: bigint('user_id', { mode: 'number' })
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		projectId: bigint('project_id', { mode: 'number' })
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		createdAt: createdAt()
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.projectId] })]
+)
