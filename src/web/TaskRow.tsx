@@ -66,8 +66,9 @@ export function TaskRow(props: Props) {
 	// When the editor closes, focus goes back to this todo's Task actions button.
 	const actionsButton = useRef<HTMLButtonElement>(null)
 	const returnFocus = useRef(false)
-	// Rename was chosen from the menu: the editor takes focus, not the menu's button.
-	const openingEditor = useRef(false)
+	// Rename, Move to or Delete was chosen: the editor or the list places focus,
+	// not the menu's own return to its button (which may be gone).
+	const handingOffFocus = useRef(false)
 
 	useEffect(() => {
 		if (draft === null && returnFocus.current) {
@@ -220,11 +221,12 @@ export function TaskRow(props: Props) {
 					{todo.title}
 				</span>
 				{todo.titleProblem && <span className="text-xs text-amber-700">{todo.titleProblem}</span>}
+				{/* One compact, muted line; who created and changed it is left out on phones. */}
 				{(showWhere || todo.createdBy || todo.updatedBy) && (
-					<span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-						{showWhere && <span className="where font-medium">{project?.name ?? MY_TASKS}</span>}
-						{todo.createdBy && <span>Created by {todo.createdBy.email}</span>}
-						{todo.updatedBy && <span>Last changed by {todo.updatedBy.email}</span>}
+					<span className="flex min-w-0 gap-x-2 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+						{showWhere && <span className="where max-w-[45%] shrink-0 truncate font-medium">{project?.name ?? MY_TASKS}</span>}
+						{todo.createdBy && <span className="truncate max-sm:hidden">Created by {todo.createdBy.email}</span>}
+						{todo.updatedBy && <span className="truncate max-sm:hidden">Last changed by {todo.updatedBy.email}</span>}
 					</span>
 				)}
 				{rowError && (
@@ -250,15 +252,15 @@ export function TaskRow(props: Props) {
 						align="end"
 						className="min-w-44"
 						onCloseAutoFocus={(event) => {
-							if (openingEditor.current) {
-								openingEditor.current = false
+							if (handingOffFocus.current) {
+								handingOffFocus.current = false
 								event.preventDefault()
 							}
 						}}
 					>
 						<DropdownMenuItem
 							onSelect={() => {
-								openingEditor.current = true
+								handingOffFocus.current = true
 								open()
 							}}
 						>
@@ -281,7 +283,13 @@ export function TaskRow(props: Props) {
 							<DropdownMenuSubContent className="max-w-72">
 								<DropdownMenuLabel className="sr-only">Move to</DropdownMenuLabel>
 								{destinations.map(({ id, name }) => (
-									<DropdownMenuItem key={id ?? 'mine'} onSelect={() => onMove(id)}>
+									<DropdownMenuItem
+										key={id ?? 'mine'}
+										onSelect={() => {
+											handingOffFocus.current = true
+											onMove(id)
+										}}
+									>
 										{id === null ? <User aria-hidden="true" /> : <Folder aria-hidden="true" />}
 										<span className="[overflow-wrap:anywhere]">{name}</span>
 									</DropdownMenuItem>
@@ -289,7 +297,13 @@ export function TaskRow(props: Props) {
 							</DropdownMenuSubContent>
 						</DropdownMenuSub>
 						<DropdownMenuSeparator />
-						<DropdownMenuItem variant="destructive" onSelect={onDelete}>
+						<DropdownMenuItem
+							variant="destructive"
+							onSelect={() => {
+								handingOffFocus.current = true
+								onDelete()
+							}}
+						>
 							<Trash2 aria-hidden="true" /> Delete
 						</DropdownMenuItem>
 					</DropdownMenuContent>

@@ -292,6 +292,11 @@ test.describe('Requirement: Screen readers can follow', () => {
 		await context.close()
 
 		await page.request.post('/api/projects', { data: { name: 'Errands' } })
+		// Done tasks of every priority, so their muted badges are checked too.
+		for (const priority of ['high', 'normal', 'low']) {
+			const { id } = await (await page.request.post('/api/todos', { data: { title: `Done ${priority}`, priority } })).json()
+			await page.request.patch(`/api/todos/${id}`, { data: { done: true } })
+		}
 		runSql(`insert into todos (title) values ('${'z'.repeat(210)}')`)
 		await page.reload()
 		await add(page, 'Buy milk')

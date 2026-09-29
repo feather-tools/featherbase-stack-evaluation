@@ -1,9 +1,11 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
+	accountButton,
 	actionsButton,
 	add,
 	chooseAction,
 	deleteAllTodos,
+	expectFocusSettled,
 	filter,
 	item,
 	moveTo,
@@ -14,6 +16,7 @@ import {
 	priorityBadge,
 	shownTitles,
 	sidebar,
+	signOut,
 	signUp,
 	uniqueEmail,
 	viewHeading
@@ -59,8 +62,7 @@ test.describe('Requirement: The app shell', () => {
 		await page.reload()
 
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Todos')
-		await expect(page.getByText(/^Signed in as /)).toBeVisible()
-		await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+		await expect(accountButton(page)).toHaveText('PE')
 		// Placement: the sidebar runs the full height with the app name at its top; the
 		// top bar sits beside it; the tabs are at the top of the body, then the title, filters, add box, list.
 		const box = async (locator: ReturnType<Page['getByRole']>) => (await locator.boundingBox())!
@@ -70,18 +72,20 @@ test.describe('Requirement: The app shell', () => {
 		const appName = await box(page.getByRole('heading', { level: 1 }))
 		expect(appName.x + appName.width).toBeLessThanOrEqual(bar.x + bar.width)
 		expect(appName.y).toBeLessThan((await box(sidebarEntries(page).first())).y)
-		const signOut = await box(page.getByRole('button', { name: 'Sign out' }))
-		expect(signOut.x).toBeGreaterThanOrEqual(bar.x + bar.width)
+		const account = await box(accountButton(page))
+		expect(account.x).toBeGreaterThanOrEqual(bar.x + bar.width)
 		const tabStrip = await box(page.getByRole('navigation', { name: 'Starred projects' }))
 		expect(tabStrip.x).toBeGreaterThanOrEqual(bar.x + bar.width)
-		expect(tabStrip.y).toBeGreaterThan(signOut.y + signOut.height)
+		expect(tabStrip.y).toBeGreaterThan(account.y + account.height)
 		const title = await box(viewHeading(page))
 		const chips = await box(page.getByRole('navigation', { name: 'Filter todos' }))
 		const addBox = await box(newTitle(page))
 		const list = await box(page.getByRole('list', { name: 'Todos' }))
 		expect(tabStrip.y + tabStrip.height).toBeLessThanOrEqual(title.y)
-		expect(title.y).toBeLessThan(chips.y)
-		expect(chips.y).toBeLessThan(addBox.y)
+		// The filters sit with the title (on its row at this width), before the add box.
+		expect(chips.y).toBeLessThan(title.y + title.height)
+		expect(chips.x).toBeGreaterThan(title.x)
+		expect(chips.y + chips.height).toBeLessThanOrEqual(addBox.y)
 		expect(addBox.y).toBeLessThan(list.y)
 		await expect(sidebarEntries(page)).toHaveText([/My tasks/, /All tasks/, /Projects/, /Errands/, /Home/])
 		const names = await sidebarEntries(page).evaluateAll((links) => links.map((link) => link.getAttribute('href')))
@@ -188,7 +192,7 @@ test.describe('Requirement: Star projects as tabs', () => {
 
 		await expect(tabs(page)).toHaveText(['Home'])
 		await expect(sidebar(page).getByRole('button', { name: 'Unstar Home' })).toBeVisible()
-		await page.getByRole('button', { name: 'Sign out' }).click()
+		await signOut(page)
 		await page.getByRole('textbox', { name: 'Email' }).fill(email)
 		await page.getByLabel('Password').fill(PASSWORD)
 		await page.getByRole('button', { name: 'Sign in' }).click()
@@ -224,6 +228,15 @@ test.describe('Requirement: Star projects as tabs', () => {
 
 		await expect(tabs(page)).toHaveText(['Garden', 'Errands'])
 		await expect(sidebar(page).getByRole('link', { name: 'Home', exact: true })).toBeVisible()
+		// Closed from the keyboard: focus goes to the next tab, then (none left) the new todo field.
+		const tabStrip = page.getByRole('navigation', { name: 'Starred projects' })
+		await tabStrip.getByRole('button', { name: 'Unstar Garden' }).focus()
+		await page.keyboard.press('Enter')
+		await expectFocusSettled(page, tabStrip.getByRole('link', { name: 'Errands' }))
+		await tabStrip.getByRole('button', { name: 'Unstar Errands' }).focus()
+		await page.keyboard.press('Enter')
+		await expectFocusSettled(page, newTitle(page))
+		for (const name of ['Garden', 'Errands']) await sidebar(page).getByRole('button', { name: `Star ${name}` }).click()
 		await page.reload()
 		await expect(tabs(page)).toHaveText(['Garden', 'Errands'])
 	})
@@ -327,6 +340,43 @@ test.describe('Requirement: Move tasks easily', () => {
 
 		await expect(page.getByRole('status')).toHaveText('Moved “Buy milk” to Home')
 		expect((await todoNamed(page, 'Buy milk')).projectId).toBe(home)
+		// Still in All tasks: focus is back on its Task actions button.
+		await expectFocusSettled(page, actionsButton(page, 'Buy milk'))
+	})
+
+	test('Requirement: Move tasks easily — focus stays useful when moved tasks leave the view', async ({ page }) => {
+		await createProject(page, 'Home')
+		await createTodo(page, { title: 'Buy bread' })
+		await createTodo(page, { title: 'Buy milk' })
+		await page.reload()
+		await openView(page, 'My tasks')
+
+		// One task by keyboard: focus goes to the next task.
+		await actionsButton(page, 'Buy milk').focus()
+		await openActionsByKeyboard(page)
+		await page.keyboard.press('ArrowDown')
+		await expect(page.getByRole('menuitem', { name: 'Priority' })).toBeFocused()
+		await page.keyboard.press('ArrowDown')
+		await expect(page.getByRole('menuitem', { name: 'Move to' })).toBeFocused()
+		await page.keyboard.press('ArrowRight')
+		await expect(page.getByRole('menuitem', { name: 'Home', exact: true })).toBeFocused()
+		await page.keyboard.press('Enter')
+		await expect(shownTitles(page)).toHaveText(['Buy bread'])
+		await expectFocusSettled(page, item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }))
+
+		// Several, with Move selected to: none left, so the new todo field.
+		await page.keyboard.press('Shift+Tab')
+		await expect(item(page, 'Buy bread').getByRole('checkbox', { name: 'Select' })).toBeFocused()
+		await page.keyboard.press('Space')
+		const moveSelected = page.getByRole('button', { name: 'Move selected to' })
+		await moveSelected.focus()
+		await page.keyboard.press('Enter')
+		await expect(page.getByRole('menuitem', { name: 'My tasks', exact: true })).toBeFocused()
+		await page.keyboard.press('ArrowDown')
+		await expect(page.getByRole('menuitem', { name: 'Home', exact: true })).toBeFocused()
+		await page.keyboard.press('Enter')
+		await expect(shownTitles(page)).toHaveText([])
+		await expectFocusSettled(page, newTitle(page))
 	})
 
 	test('Scenario: Move several', async ({ page }) => {
@@ -394,6 +444,52 @@ test.describe('Requirement: A calm task row', () => {
 		await expect.poll(() => select.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
 		await page.keyboard.press('Space')
 		await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
+	})
+})
+
+test.describe('Requirement: Account menu and theme', () => {
+	test('Scenario: Switch to dark', async ({ page, browser }) => {
+		const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+		const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'))
+		expect(await isDark()).toBe(false)
+		const light = await background()
+
+		await accountButton(page).click()
+		await expect(page.getByRole('menu').locator('.account-email')).toHaveText(/@example\.com$/)
+		await expect(page.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
+		await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+
+		// At once, while the menu is still open.
+		expect(await isDark()).toBe(true)
+		await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+		expect(await background()).not.toBe(light)
+		await page.keyboard.press('Escape')
+
+		// Remembered: the server renders the page dark, so it is dark before any script runs.
+		const html = await (await page.request.get('/')).text()
+		expect(html).toContain('<html lang="en" class="dark" style="color-scheme: dark">')
+		await page.reload()
+		expect(await isDark()).toBe(true)
+		await page.goto('/projects')
+		expect(await isDark()).toBe(true)
+
+		// Another browser starts light.
+		const other = await browser.newContext({ baseURL: process.env.E2E_BASE_URL })
+		const fresh = await other.newPage()
+		await fresh.goto('/')
+		expect(await fresh.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false)
+		expect((await (await fresh.request.get('/')).text())).toContain('<html lang="en">')
+		await other.close()
+	})
+
+	test('Requirement: Account menu and theme — the avatar shows initials from the email', async ({ page }) => {
+		await signUp(page, `real-owner-${Date.now()}@example.com`)
+		await page.reload()
+
+		await expect(accountButton(page)).toHaveText('RO')
+		await accountButton(page).click()
+		await page.getByRole('menuitem', { name: 'Sign out' }).click()
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in')
 	})
 })
 

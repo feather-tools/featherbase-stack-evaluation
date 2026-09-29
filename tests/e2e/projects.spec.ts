@@ -11,6 +11,7 @@ import {
 	moveTo,
 	newTitle,
 	openView,
+	projectAction,
 	priorityBadge,
 	shownTitles,
 	sidebar,
@@ -66,12 +67,12 @@ test.describe('Requirement: Manage projects', () => {
 		await page.reload()
 
 		await projectView(page, 'Home').click()
-		await page.getByRole('button', { name: 'Rename project' }).click()
+		await projectAction(page, 'Rename project')
 		await page.getByRole('textbox', { name: 'Project name', exact: true }).fill('House')
 		await page.getByRole('button', { name: 'Save name' }).click()
 		await expect(projectView(page, 'House')).toBeVisible()
 
-		await page.getByRole('button', { name: 'Delete project' }).click()
+		await projectAction(page, 'Delete project')
 		await expect(projectView(page, 'House')).toHaveCount(0)
 		// Change 06: back to All tasks.
 		await expect(viewHeading(page)).toHaveText('All tasks')
@@ -147,7 +148,7 @@ test.describe('Requirement: Keep projects that still have todos', () => {
 		await page.reload()
 
 		await projectView(page, 'Errands').click()
-		await page.getByRole('button', { name: 'Delete project' }).click()
+		await projectAction(page, 'Delete project')
 
 		await expect(page.getByRole('alert')).toHaveText('This project still has todos: move or delete them first')
 		await page.reload()

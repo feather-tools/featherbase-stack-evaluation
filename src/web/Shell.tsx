@@ -1,10 +1,22 @@
-import { FolderClosed, Folders, ListChecks, ListTodo, Menu, Star, User, X } from 'lucide-react'
+import { FolderClosed, Folders, ListChecks, ListTodo, LogOut, Menu, Moon, Star, Sun, User, X } from 'lucide-react'
 import { type DragEvent, type MouseEvent, type ReactNode, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { MY_TASKS, type Project, type User as Person } from './api'
+import { useFocusAfterRender } from './focus'
 import { TODO_DRAG_TYPE } from './TaskRow'
+import { applyTheme, currentTheme, type Theme } from './theme'
 import { pathOf, sameView, type View } from './view'
 
 // A link to a view that changes the view in place (a modified click still opens a new tab).
@@ -135,9 +147,12 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 						>
 							<FolderClosed aria-hidden="true" className="size-4 shrink-0" />
 							<span className="min-w-0 [overflow-wrap:anywhere]">{project.name}</span>
-							{count(`${uid}-count-project-${project.id}`, openCounts.byProject.get(project.id) ?? 0)}
 						</ViewLink>
+						{/* As in the prototype: name, star, then the open count. */}
 						<StarButton project={project} onToggle={onToggleStar} />
+						<span className="w-8 shrink-0 pr-2 text-right">
+							{count(`${uid}-count-project-${project.id}`, openCounts.byProject.get(project.id) ?? 0)}
+						</span>
 					</li>
 				))}
 			</ul>
@@ -183,12 +198,7 @@ export function TopBar({ user, onSignOut, sidebar }: TopBarProps) {
 				</SheetContent>
 			</Sheet>
 			<AppName className="flex md:hidden" />
-			<div className="ml-auto flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-				<span className="min-w-0 [overflow-wrap:anywhere]">Signed in as {user.email}</span>
-				<Button type="button" variant="outline" size="sm" onClick={onSignOut}>
-					Sign out
-				</Button>
-			</div>
+			<AccountMenu user={user} onSignOut={onSignOut} />
 		</header>
 	)
 }
@@ -203,7 +213,19 @@ type TabsProps = {
 
 // My starred projects as tabs, at the top of the body.
 export function StarredTabs({ view, go, projects, onUnstar }: TabsProps) {
+	const focusLater = useFocusAfterRender()
 	if (!projects.length) return null
+	// Closing a tab: focus goes to the next tab, else the previous, else the view's first control.
+	const close = (project: Project) => {
+		const index = projects.findIndex(({ id }) => id === project.id)
+		const neighbour = projects[index + 1] ?? projects[index - 1]
+		focusLater([
+			...(neighbour ? [`[data-tab="${neighbour.id}"] a`] : []),
+			'#new-todo-title',
+			'main button:not([disabled])'
+		])
+		onUnstar(project)
+	}
 	return (
 		<nav aria-label="Starred projects" className="min-w-0 overflow-x-auto border-b">
 			<ul className="flex gap-0.5">
@@ -212,6 +234,7 @@ export function StarredTabs({ view, go, projects, onUnstar }: TabsProps) {
 					return (
 						<li
 							key={project.id}
+							data-tab={project.id}
 							className={cn(
 								'-mb-px flex shrink-0 items-center gap-1 rounded-t-lg border border-transparent px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
 								current && 'border-border border-b-background bg-background font-medium text-foreground hover:bg-background'
@@ -221,7 +244,7 @@ export function StarredTabs({ view, go, projects, onUnstar }: TabsProps) {
 							<ViewLink view={{ kind: 'project', id: project.id }} current={view} go={go} className="max-w-48 truncate py-1">
 								{project.name}
 							</ViewLink>
-							<Button type="button" variant="ghost" size="icon-xs" aria-label={`Unstar ${project.name}`} onClick={() => onUnstar(project)}>
+							<Button type="button" variant="ghost" size="icon-xs" aria-label={`Unstar ${project.name}`} onClick={() => close(project)}>
 								<X aria-hidden="true" />
 							</Button>
 						</li>
@@ -229,5 +252,56 @@ export function StarredTabs({ view, go, projects, onUnstar }: TabsProps) {
 				})}
 			</ul>
 		</nav>
+	)
+}
+
+// "real-owner@example.com" → "RO"; "sam@example.com" → "SA". Words without letters are skipped.
+export const initialsOf = (email: string) => {
+	const words = email.split('@')[0].split(/[._+-]+/).filter((word) => /\p{L}/u.test(word))
+	const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2)
+	return letters.toUpperCase()
+}
+
+// The round avatar with my initials; its menu has my email, the theme and Sign out.
+export function AccountMenu({ user, onSignOut }: { user: Person; onSignOut: () => void }) {
+	const [theme, setTheme] = useState<Theme>(currentTheme)
+	const choose = (next: string) => {
+		applyTheme(next as Theme)
+		setTheme(next as Theme)
+	}
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					type="button"
+					variant="ghost"
+					aria-label="Account"
+					title={user.email}
+					className="ml-auto size-8 rounded-full bg-sky-100 p-0 text-xs font-semibold text-sky-900 hover:bg-sky-200 dark:bg-sky-900 dark:text-sky-100"
+				>
+					<span aria-hidden="true">{initialsOf(user.email)}</span>
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-64">
+				<DropdownMenuLabel className="font-normal">
+					<span className="block text-xs text-muted-foreground">Signed in as</span>
+					<span className="account-email block [overflow-wrap:anywhere]">{user.email}</span>
+				</DropdownMenuLabel>
+				<DropdownMenuSeparator />
+				<DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Theme</DropdownMenuLabel>
+				<DropdownMenuRadioGroup value={theme} onValueChange={choose}>
+					<DropdownMenuRadioItem value="light" onSelect={(event) => event.preventDefault()}>
+						<Sun aria-hidden="true" /> Light
+					</DropdownMenuRadioItem>
+					<DropdownMenuRadioItem value="dark" onSelect={(event) => event.preventDefault()}>
+						<Moon aria-hidden="true" /> Dark
+					</DropdownMenuRadioItem>
+				</DropdownMenuRadioGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuItem onSelect={onSignOut}>
+					<LogOut aria-hidden="true" /> Sign out
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	)
 }

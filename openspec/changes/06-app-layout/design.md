@@ -114,6 +114,53 @@ else on the server is unchanged.
   targets, and the keyboard route is a menu rather than a keyboard drag, which
   is easier to follow with a screen reader.
 
+### Feedback round (owner and verifier, 2026-09-29)
+
+- **Placement.** The sidebar runs the full height with the app name (the
+  page's `h1`) at its top. To its right, a top bar over the body only holds
+  the account button. Inside the body, from the top: the starred-project
+  tabs, the view's title with its filter chips on one row, the status line,
+  the add box and the list. The body fills its width; nothing is centred
+  with a gap beside the sidebar. On a phone the top bar also holds Open menu
+  and the app name, so there is still exactly one visible `h1`.
+- **A calm row.** One visible checkbox per row: Done, drawn round. Select is
+  transparent (`opacity: 0`), not hidden, until the row is hovered or
+  focused, or while anything is selected. Transparent keeps it in the tab
+  order, and reaching it by keyboard shows it. Who created and last changed a
+  task sit on one muted, single-line row after its project, left out below
+  640 px.
+- **Sidebar entries** read name, star, count, as in the prototype. The count
+  is outside the link but still its description.
+- **Project actions.** Rename project and Delete project are in a ⋯ menu on
+  the project's heading ("Project actions"). Choosing Rename moves focus to
+  the name field, and closing it returns focus to the menu button.
+- **Account menu and theme.** A round avatar ("Account", initials from the
+  email's first two lettered words) opens a menu: the email, Theme (Light /
+  Dark radio items) and Sign out. The theme is the `dark` class on `<html>`
+  (shadcn's `.dark` variables) and a `theme` cookie (path `/`, one year).
+  Choosing applies at once. No flash: the Elysia routes that serve the page
+  render `class="dark"` into `index.html` from the cookie; under the Vite dev
+  server a two-line script in `<head>` does the same before first paint.
+  Light by default. `@elysiajs/static` now serves assets only
+  (`indexHTML: false`), so every page address goes through the rendering
+  route.
+- **Focus (change 05's rule) after actions that remove their own control.**
+  - Move to, when the task leaves the view: the next task's Done, like a
+    delete. When it stays in view, back to its Task actions button.
+  - Move selected to and Clear: the first task in the view, else the new
+    todo field.
+  - Closing a tab: the next tab, else the previous one, else the new todo
+    field (or the view's first button).
+  - The menus' own focus return is suppressed in these cases, and the tests
+    check focus again after the page settles.
+- **Contrast.** Done tasks' badges are grey (neutral 600 on 50) instead of
+  faded with opacity, which failed 4.5:1. The axe scan now includes done
+  tasks of every priority. Badges have dark-mode colours too.
+- **Motion.** Colour transitions on hover (rows, chips, sidebar, tabs,
+  badges), the Select box fading in, and rows fading in when they appear, all
+  150 ms or less. Under `prefers-reduced-motion: reduce` every transition and
+  animation is cut to nothing.
+
 ## What the frameworks provide, and what is hand-rolled
 
 | Capability | Provided by | Hand-rolled |
@@ -126,6 +173,10 @@ else on the server is unchanged.
 | Views and addresses | the History API | `useView` (≈30 lines); the four server paths for `index.html` |
 | Stars, bulk move | Elysia routes and `t` schemas, Drizzle (`onConflictDoNothing`, one transaction) | — |
 | API types in the browser | Eden Treaty, as before | — |
+| Account menu, theme radio items | Radix via shadcn DropdownMenu | initials, the cookie |
+| Dark colours | shadcn's `.dark` theme variables, Tailwind `dark:` variant | badge dark colours |
+| No flash of the wrong theme | Elysia route reading the `theme` cookie | the `index.html` rewrite; the dev-server head script |
+| Reduced motion | the `prefers-reduced-motion` media query | one CSS rule |
 
 ## Earlier tests changed because the spec changed
 
@@ -158,3 +209,5 @@ Only where change 06 replaces the old controls; each is listed in
   Home"). Polish.
 - The view after sign-in is All tasks (unspecified; logged).
 - The phone sidebar closes after choosing a view. Polish.
+- Rows fade in when they appear; hover colour transitions. Polish (allowed
+  by ENGINEERING.md's motion rule).

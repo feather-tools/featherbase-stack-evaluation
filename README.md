@@ -67,7 +67,7 @@ database.
 | `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
-| `bun run screenshots` | Rewrites `docs/screenshots/phone-390.png`, `phone-390-menu.png` and `desktop-1440.png` from a throwaway database. Not part of `test`, so tests never change committed files. |
+| `bun run screenshots` | Rewrites `docs/screenshots/` (desktop 1440 and phone 390, light and dark, and the phone menu) from a throwaway database. Not part of `test`, so tests never change committed files. |
 
 ### Upgrading the real database and starting in production
 
@@ -106,16 +106,26 @@ signed in sees every todo, with who created it and who last changed it. Todos
 from before accounts existed show no creator. **Sign out** is at the top.
 There is no password reset or email verification.
 
-- **The shell.** The top bar has the app name, your starred projects as tabs,
-  who is signed in and Sign out. The sidebar has **My tasks** (tasks in no
-  project), **All tasks** (everything, each labelled with its project or "My
-  tasks"), **Projects**, and every project with its number of open tasks.
+- **The shell.** The sidebar runs the full height: the app name, then **My
+  tasks** (tasks in no project), **All tasks** (everything, each labelled
+  with its project or "My tasks"), **Projects**, and every project with its
+  number of open tasks. Beside it, the top bar holds your account button (a
+  round avatar with your initials). The body starts with your starred
+  projects as tabs, then the view's title and its All / Open / Done filters,
+  the add box and the list.
+- **Account and theme.** The account button's menu shows your email, a Light
+  / Dark theme choice and **Sign out**. The theme starts light, changes at
+  once and is remembered on this browser (a cookie); the page loads in it
+  with no flash.
   Each view has an address (`/my-tasks`, `/`, `/projects`, `/projects/3`), so
   reloading keeps it. On a phone the sidebar is behind **Open menu**.
 - **Adding.** A task added in My tasks or All tasks has no project; one added
   while viewing a project goes into it. New tasks are Normal unless you pick
   another next to the title field.
-- **Filters.** All, Open and Done, with counts, sit above every list.
+- **Filters.** All, Open and Done, with counts, sit beside every view's title.
+- **Rows.** One round check marks a task done. The **Select** box appears when
+  you hover or focus a task, and stays on every row while anything is
+  selected.
 - **Priority.** Each task shows a badge: High (flag), Normal (dash), Low (down
   arrow). Choosing it goes Low → Normal → High → Low and saves. Open
   high-priority tasks have a red bar and a bold title; done tasks are struck
@@ -126,8 +136,9 @@ There is no password reset or email verification.
   sidebar, or tick **Select** on several tasks and use **Move selected to**
   (they all move, or none do).
 - **Projects.** **Projects** lists every project with its open and done
-  counts, and **New project**. A project's own view has **Rename project** and
-  **Delete project**; a project that still has tasks can't be deleted.
+  counts, and **New project**. A project's own view has a ⋯ **Project
+  actions** menu with **Rename project** and **Delete project**; a project
+  that still has tasks can't be deleted.
 - **Stars.** The star next to a project (sidebar, Projects page, its heading)
   pins it as a tab. Stars are yours alone and stay across sign-ins; the ✕ on
   a tab unstars it. Tabs are in the order you starred them.
@@ -155,7 +166,10 @@ There is no password reset or email verification.
   cancelling, retrying or resolving a rename, focus returns to that task's
   Task actions button. After a delete, it goes to the next task (or the new
   todo field when none is left). After deleting a project, it goes to the All
-  tasks heading. Dragging is mouse-only; its keyboard route is Move to, or
+  tasks heading. When a task leaves the view (Move to, Move selected to),
+  focus goes to the next task, else the add box; closing a tab moves it to
+  the next tab. Motion is brief and is switched off when your system asks
+  for reduced motion. Dragging is mouse-only; its keyboard route is Move to, or
   Select and Move selected to.
 - **Feedback.** A status line under the heading says what is happening now
   ("Saving…", then "Saved “Buy bread”"); anything newer replaces it, and a

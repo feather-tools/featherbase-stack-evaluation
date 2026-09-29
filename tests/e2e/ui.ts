@@ -76,3 +76,27 @@ export const openActionsByKeyboard = async (page: Page) => {
 	await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map(({ finished }) => finished)))
 	await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused()
 }
+
+// Change 06: who is signed in, and Sign out, are in the account menu.
+export const accountButton = (page: Page) => page.getByRole('button', { name: 'Account', exact: true })
+export const accountEmail = async (page: Page) => {
+	await accountButton(page).click()
+	const email = await page.getByRole('menu').locator('.account-email').textContent()
+	await page.keyboard.press('Escape')
+	return email
+}
+export const signOut = async (page: Page) => {
+	await accountButton(page).click()
+	await page.getByRole('menuitem', { name: 'Sign out' }).click()
+}
+// Change 06 (feedback round): a project's Rename and Delete are in its "Project actions" menu.
+export const projectAction = async (page: Page, action: 'Rename project' | 'Delete project') => {
+	await page.getByRole('button', { name: 'Project actions' }).click()
+	await page.getByRole('menuitem', { name: action }).click()
+}
+// Focus is judged once the page has settled: menus closed, animations over.
+export const expectFocusSettled = async (page: Page, target: ReturnType<Page['getByRole']>) => {
+	await expect(target).toBeFocused()
+	await page.waitForTimeout(400)
+	await expect(target).toBeFocused()
+}

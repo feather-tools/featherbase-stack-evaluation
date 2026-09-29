@@ -1,6 +1,12 @@
-import { ChevronRight, FolderClosed, Plus } from 'lucide-react'
+import { ChevronRight, Ellipsis, FolderClosed, Pencil, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import type { Project } from './api'
 import { errorIdFor } from './focus'
@@ -143,8 +149,11 @@ type HeaderProps = {
 export function ProjectHeader({ project, onToggleStar, onRename, onDelete, activity }: HeaderProps) {
 	const [renaming, setRenaming] = useState<string | null>(null)
 	const [error, setError] = useState<string | null>(null)
+	// Focus returns to the Project actions button when the rename closes.
 	const renameButton = useRef<HTMLButtonElement>(null)
 	const returnFocus = useRef(false)
+	// Rename was chosen from the menu: the name field takes focus, not the menu's button.
+	const openingEditor = useRef(false)
 
 	useEffect(() => setError(null), [activity])
 	// A different project: its own heading, nothing half-done.
@@ -181,23 +190,45 @@ export function ProjectHeader({ project, onToggleStar, onRename, onDelete, activ
 				</h2>
 				<StarButton project={project} onToggle={onToggleStar} />
 				<span className="text-xs text-muted-foreground">Project</span>
+				{renaming === null && (
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								ref={renameButton}
+								aria-label="Project actions"
+								aria-describedby={error ? errorIdFor('project') : undefined}
+							>
+								<Ellipsis aria-hidden="true" />
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent
+							align="start"
+							onCloseAutoFocus={(event) => {
+								if (openingEditor.current) {
+									openingEditor.current = false
+									event.preventDefault()
+								}
+							}}
+						>
+							<DropdownMenuItem
+								onSelect={() => {
+									openingEditor.current = true
+									setRenaming(project.name)
+								}}
+							>
+								<Pencil aria-hidden="true" /> Rename project
+							</DropdownMenuItem>
+							<DropdownMenuItem variant="destructive" onSelect={async () => setError(await onDelete())}>
+								<Trash2 aria-hidden="true" /> Delete project
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 			</div>
-			{renaming === null ? (
-				<div className="flex flex-wrap gap-2">
-					<Button type="button" variant="outline" size="sm" ref={renameButton} onClick={() => setRenaming(project.name)}>
-						Rename project
-					</Button>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						aria-describedby={error ? errorIdFor('project') : undefined}
-						onClick={async () => setError(await onDelete())}
-					>
-						Delete project
-					</Button>
-				</div>
-			) : (
+			{renaming !== null && (
 				<form className="flex flex-wrap gap-2" onSubmit={save}>
 					<Input
 						className="min-w-0 flex-[1_1_12rem]"

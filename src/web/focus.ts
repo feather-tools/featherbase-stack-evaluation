@@ -5,15 +5,18 @@ import { useEffect, useRef } from 'react'
 // with a CSS selector before the state change; the element is focused once
 // React has rendered it.
 export const useFocusAfterRender = () => {
-	const pending = useRef<string | null>(null)
+	const pending = useRef<string[] | null>(null)
 	useEffect(() => {
 		if (!pending.current) return
-		const element = document.querySelector<HTMLElement>(pending.current)
+		// The first selector that finds an enabled, visible element wins.
+		const element = pending.current
+			.map((selector) => document.querySelector<HTMLElement>(selector))
+			.find((found) => found && !(found as HTMLButtonElement).disabled && found.getClientRects().length > 0)
 		pending.current = null
 		element?.focus()
 	})
-	return (selector: string) => {
-		pending.current = selector
+	return (selector: string | string[]) => {
+		pending.current = Array.isArray(selector) ? selector : [selector]
 	}
 }
 

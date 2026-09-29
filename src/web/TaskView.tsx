@@ -1,17 +1,12 @@
 import { ChevronDown, Folder, User } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { MY_TASKS, newRequestId, type Priority, type Project, priorities, priorityLabels, sentence, type Todo } from './api'
-import { errorIdFor } from './focus'
+import { errorIdFor, useFocusAfterRender } from './focus'
 import { type RenameResult, TaskRow } from './TaskRow'
 import { pathOf, type View } from './view'
 
@@ -28,10 +23,7 @@ const emptyMessages: Record<Filter, string> = {
 	Done: 'No done todos'
 }
 
-export type AddResult =
-	| { kind: 'added' }
-	| { kind: 'signed-out' }
-	| { kind: 'failed'; message: string; retryable: boolean }
+export type AddResult = { kind: 'added' } | { kind: 'signed-out' } | { kind: 'failed'; message: string; retryable: boolean }
 
 type Props = {
 	view: View
@@ -69,6 +61,9 @@ export function TaskView(props: Props) {
 	const [isAdding, setIsAdding] = useState(false)
 	// Kept across retries of the same add, so a lost reply can't make a duplicate.
 	const addRequestId = useRef<string | null>(null)
+	const focusLater = useFocusAfterRender()
+	// Move selected to was chosen: the list places focus, not the menu.
+	const handingOffFocus = useRef(false)
 
 	// A new view starts on All with nothing selected.
 	useEffect(() => {
@@ -115,32 +110,39 @@ export function TaskView(props: Props) {
 			else next.delete(id)
 			return next
 		})
+	// The bar and its button go away with the selection: focus goes to the
+	// first task still in this view, else the new todo field.
 	const moveChosen = async (projectId: number | null) => {
-		if (await props.onMoveMany(chosen, projectId)) setSelected(new Set())
+		if (await props.onMoveMany(chosen, projectId)) {
+			setSelected(new Set())
+			focusLater(['[data-todo-id] [aria-label="Done"]', '#new-todo-title'])
+		}
 	}
 	const destinations = [{ id: null, name: MY_TASKS }, ...projects.map(({ id, name }) => ({ id, name }))]
 
 	return (
 		<section aria-labelledby="view-heading" className="flex flex-col gap-3">
-			{heading}
+			{/* The view's title with its filters, then what is happening now. */}
+			<div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+				<div className="min-w-0">{heading}</div>
+				<nav className="flex flex-wrap gap-1.5" aria-label="Filter todos">
+					{(Object.keys(filters) as Filter[]).map((name) => (
+						<button
+							key={name}
+							type="button"
+							aria-pressed={filter === name}
+							onClick={() => setFilter(name)}
+							className={cn(
+								'rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+								filter === name && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
+							)}
+						>
+							{name} <span className="count">{todos.filter(filters[name]).length}</span>
+						</button>
+					))}
+				</nav>
+			</div>
 			{statusLine}
-
-			<nav className="flex flex-wrap gap-1.5" aria-label="Filter todos">
-				{(Object.keys(filters) as Filter[]).map((name) => (
-					<button
-						key={name}
-						type="button"
-						aria-pressed={filter === name}
-						onClick={() => setFilter(name)}
-						className={cn(
-							'rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground hover:bg-muted',
-							filter === name && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
-						)}
-					>
-						{name} <span className="count">{todos.filter(filters[name]).length}</span>
-					</button>
-				))}
-			</nav>
 
 			<form className="flex flex-wrap gap-2" onSubmit={add}>
 				<Input
@@ -159,7 +161,11 @@ export function TaskView(props: Props) {
 						addRequestId.current = null
 					}}
 				/>
-				<NativeSelect aria-label="New todo priority" value={newPriority} onChange={(event) => setNewPriority(event.target.value as Priority)}>
+				<NativeSelect
+					aria-label="New todo priority"
+					value={newPriority}
+					onChange={(event) => setNewPriority(event.target.value as Priority)}
+				>
 					{priorities.map((priority) => (
 						<NativeSelectOption key={priority} value={priority}>
 							{priorityLabels[priority]}
@@ -194,16 +200,39 @@ export function TaskView(props: Props) {
 									Move selected to <ChevronDown aria-hidden="true" />
 								</Button>
 							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="max-w-72">
+							<DropdownMenuContent
+								align="end"
+								className="max-w-72"
+								onCloseAutoFocus={(event) => {
+									if (handingOffFocus.current) {
+										handingOffFocus.current = false
+										event.preventDefault()
+									}
+								}}
+							>
 								{destinations.map(({ id, name }) => (
-									<DropdownMenuItem key={id ?? 'mine'} onSelect={() => moveChosen(id)}>
+									<DropdownMenuItem
+										key={id ?? 'mine'}
+										onSelect={() => {
+											handingOffFocus.current = true
+											void moveChosen(id)
+										}}
+									>
 										{id === null ? <User aria-hidden="true" /> : <Folder aria-hidden="true" />}
 										<span className="[overflow-wrap:anywhere]">{name}</span>
 									</DropdownMenuItem>
 								))}
 							</DropdownMenuContent>
 						</DropdownMenu>
-						<Button type="button" variant="outline" size="sm" onClick={() => setSelected(new Set())}>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => {
+								setSelected(new Set())
+								focusLater(['[data-todo-id] [aria-label="Done"]', '#new-todo-title'])
+							}}
+						>
 							Clear
 						</Button>
 					</span>
@@ -215,7 +244,9 @@ export function TaskView(props: Props) {
 					<h3 id="to-fix-heading" className="font-semibold">
 						Titles to fix
 					</h3>
-					<p className="text-muted-foreground">These titles were saved before today's title rules. Rename them to fix them; nothing was changed.</p>
+					<p className="text-muted-foreground">
+						These titles were saved before today's title rules. Rename them to fix them; nothing was changed.
+					</p>
 					<ul aria-label="Titles to fix" className="mt-1 flex flex-col gap-1">
 						{toFix.map((todo) => (
 							<li key={todo.id} className="[overflow-wrap:anywhere]">

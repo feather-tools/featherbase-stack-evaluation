@@ -1,11 +1,10 @@
 import { expect, type Page, test } from '@playwright/test'
 import { runSql } from './server'
-import { add, deleteAllTodos, item, items, PASSWORD, signUp, uniqueEmail, chooseAction } from './ui'
+import { add, deleteAllTodos, item, items, PASSWORD, signUp, uniqueEmail, accountButton, accountEmail, chooseAction, signOut } from './ui'
 
 const email = (page: Page) => page.getByRole('textbox', { name: 'Email' })
 const password = (page: Page) => page.getByLabel('Password')
 const heading = (page: Page) => page.getByRole('heading', { level: 1 })
-const signedInAs = (page: Page) => page.getByText(/^Signed in as /)
 
 const fillCredentials = async (page: Page, address: string, secret: string) => {
 	await email(page).fill(address)
@@ -22,7 +21,7 @@ test.describe('Requirement: Sign up', () => {
 		await page.getByRole('button', { name: 'Sign up' }).click()
 
 		await expect(heading(page)).toHaveText('Todos')
-		await expect(signedInAs(page)).toHaveText(`Signed in as ${address}`)
+		expect(await accountEmail(page)).toBe(address)
 		await expect(page.getByRole('textbox', { name: 'New todo title' })).toBeVisible()
 	})
 
@@ -37,7 +36,7 @@ test.describe('Requirement: Sign up', () => {
 
 		await expect(page.getByRole('alert')).toHaveText('That email is already taken')
 		await expect(heading(page)).toHaveText('Create an account')
-		await expect(signedInAs(page)).toHaveCount(0)
+		await expect(accountButton(page)).toHaveCount(0)
 		// The first account still signs in with its own password: nothing was replaced.
 		const signIn = await request.post('/api/auth/sign-in', { data: { email: address, password: PASSWORD } })
 		expect(signIn.status()).toBe(200)
@@ -56,7 +55,7 @@ test.describe('Requirement: Sign up', () => {
 		await password(page).press('Enter')
 		await password(page).press('Enter').catch(() => {})
 
-		await expect(signedInAs(page)).toHaveText(`Signed in as ${address}`)
+		expect(await accountEmail(page)).toBe(address)
 		expect(signUps).toEqual([201])
 	})
 })
@@ -71,7 +70,7 @@ test.describe('Requirement: Sign in and out', () => {
 		await page.getByRole('button', { name: 'Sign in' }).click()
 
 		await expect(heading(page)).toHaveText('Todos')
-		await expect(signedInAs(page)).toHaveText(`Signed in as ${address}`)
+		expect(await accountEmail(page)).toBe(address)
 	})
 
 	test('Scenario: Wrong password', async ({ page, request }) => {
@@ -92,7 +91,7 @@ test.describe('Requirement: Sign in and out', () => {
 		await signUp(page)
 		await page.goto('/')
 
-		await page.getByRole('button', { name: 'Sign out' }).click()
+		await signOut(page)
 
 		await expect(heading(page)).toHaveText('Sign in')
 		await page.reload()
@@ -176,7 +175,7 @@ test.describe('Technical — Requirement: Passwords are never exposed', () => {
 		await add(page, 'Buy milk')
 		await page.reload()
 		await expect(item(page, 'Buy milk')).toHaveCount(1)
-		await page.getByRole('button', { name: 'Sign out' }).click()
+		await signOut(page)
 		await expect(heading(page)).toHaveText('Sign in')
 
 		const texts = await Promise.all(bodies)

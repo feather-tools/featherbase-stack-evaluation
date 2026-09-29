@@ -54,7 +54,9 @@ official ecosystem, and which facility) or **custom** (and why).
 | Phone sidebar | ecosystem (Radix Dialog via shadcn Sheet) | focus trap, Escape, focus return |
 | Select and Done checkboxes | ecosystem (Radix via shadcn Checkbox) | `role="checkbox"`, Space to toggle |
 | Priority badge | ecosystem + small custom | shadcn `badgeVariants` on a `<button>`; the cycle and colours are ours |
-| Views and addresses | custom (browser) + native (server) | `useView` (`src/web/view.ts`, History API); the server answers `/my-tasks`, `/projects`, `/projects/:id` with the built `index.html` through three Elysia routes, since `@elysiajs/static` serves files only |
+| Views and addresses | custom (browser) + native (server) | `useView` (`src/web/view.ts`, History API); the server answers `/`, `/my-tasks`, `/projects` and `/projects/:id` with the built `index.html` (themed from the cookie) through Elysia routes; `@elysiajs/static` serves the assets only |
 | Drag and drop to the sidebar | native (platform) | the HTML drag-and-drop API; keyboard route is the Move to menu |
 | Stars (per person) | native (framework + ecosystem) | Elysia routes with `t` schemas; Drizzle table `project_stars` (composite primary key, cascading foreign keys), `onConflictDoNothing` for a repeated star, `leftJoin` for `starred`/`starredAt` |
 | Moving several at once | native (ecosystem) | one Drizzle transaction; `tx.rollback()` when any todo is gone, so all move or none |
+| Light / dark theme | ecosystem + small custom | shadcn's `.dark` variables and Tailwind's `dark:` variant; the choice is a Radix radio group in the account menu, kept in a `theme` cookie; Elysia's page route reads the cookie and renders `class="dark"` into `index.html` (no flash); a two-line head script covers the Vite dev server |
+| Reduced motion | native (platform) | one `prefers-reduced-motion` rule in `styles.css` cuts every transition and animation |

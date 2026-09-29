@@ -134,7 +134,7 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 		const rows = [...document.querySelectorAll<HTMLElement>('[data-todo-id]')].map((row) => Number(row.dataset.todoId))
 		const index = rows.indexOf(id)
 		const neighbour = rows[index + 1] ?? rows[index - 1]
-		focusLater(neighbour ? `[data-todo-id="${neighbour}"] [aria-label="Done"]` : '#new-todo-title')
+		focusLater([...(neighbour ? [`[data-todo-id="${neighbour}"] [aria-label="Done"]`] : []), '#new-todo-title', '#view-heading'])
 	}
 
 	// Done, priority and project show at once; if saving fails they go back and the row says so.
@@ -170,8 +170,14 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 		}
 	}
 
-	const move = (id: number, projectId: number | null) =>
-		change(id, { projectId }, (todo) => `Moved “${todo.title}” to ${projectName(projectId)}`)
+	// Moving it out of the current view is like deleting it from here: focus goes
+	// to the next task. Otherwise back to its Task actions button.
+	const move = (id: number, projectId: number | null) => {
+		const leaves = (view.kind === 'mine' && projectId !== null) || (view.kind === 'project' && projectId !== view.id)
+		if (leaves) focusAfterRemoving(id)
+		else focusLater(`[data-todo-id="${id}"] [aria-label="Task actions"]`)
+		return change(id, { projectId }, (todo) => `Moved “${todo.title}” to ${projectName(projectId)}`)
+	}
 
 	// Several at once, in one request: all move or none do.
 	const moveMany = async (ids: number[], projectId: number | null): Promise<boolean> => {
@@ -450,7 +456,7 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 			<div className="flex min-w-0 flex-col">
 				<TopBar user={user} onSignOut={onSignOut} sidebar={sidebar} />
 				<main className="min-w-0 px-4 pb-6 md:px-6">
-					<div className="mx-auto flex max-w-3xl flex-col gap-3 pt-3">
+					<div className="flex flex-col gap-3 pt-3">
 						<StarredTabs view={view} go={go} projects={tabs} onUnstar={toggleStar} />
 						{content}
 					</div>
