@@ -45,4 +45,4 @@ and Milestones is added with no code — just a table.
 
 ## Impact
 
-Depends on `07-tables`. Existing data migrates into the engine's tables.
+Depends on `07-tables`, `08-change-tables` and `09-table-history`. Existing data migrates into the engine's tables.

@@ -553,6 +553,21 @@ Never shown to implementation workers.
   remove it" converts side by side instead. The title column can be removed
   only after another is chosen. (Owner, 2026-09-29)
 
+- **D76 — Remaining 08/09 choices taken on the coordinator's recommendation
+  (owner: "go with all your recommendations").** The smaller changes as drafted
+  (default change offers to fill blanks; required uses D73's choices; unique
+  shows duplicates first; choice option rename, merge and remove; table
+  rename, move, title column, delete to trash). A save against an old design
+  is refused with an explanation, the grid picks up the new design, and the
+  typed value is kept (flagged if it no longer fits). 09: history per table,
+  module and all; design changes shown in record history; undo for reversible
+  changes, recorded as new entries. Deferred: replaying or exporting history as
+  migrations (belongs with change 10's definition files). Owner will review the
+  built result rather than the prototype. **Open for the owner:** they'd call
+  the title column a "key column". Kept "title column" for now, because the
+  hidden auto-generated id is the real key and the title needn't be unique.
+  (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
