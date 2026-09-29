@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "encore-local": {
+      "command": "encore",
+      "args": ["mcp", "run"],
+      "env": { "DOCKER_CONFIG": "/Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-evaluation/secrets/docker-anon" }
+    }
+  }
+}
