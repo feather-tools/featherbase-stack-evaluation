@@ -8,6 +8,19 @@ FRAMEWORK-USAGE.md and `openspec/changes/` to see where things stand, then
 build changes **02, 03, 04 and 05, in that order, one at a time**. Do not
 start change 06.
 
+This repository ships Encore's official agent tooling: `.claude/CLAUDE.md`
+(Encore's rules), skills in `.claude/skills/encore-*`, and the `encore-local`
+MCP server (`.mcp.json`). Use them the way Encore intends — for example, keep
+`encore run` going while you work and use the MCP tools to call endpoints,
+query the database and read traces. In docs/progress.md, note what the tooling
+helped with and where it didn't.
+
+Three small items left over from change 01's verification, to fold into
+change 02: list in change 01's design.md "Built beyond the spec" the field
+clearing after add, rename autofocus and the list opening on All; add a test
+that fails if the middleware hiding internal errors is removed; and pin with a
+test that marking a todo done in the Done view removes it straight away.
+
 Your environment is in /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-implementations/encore-harness/HARNESS.md. Before each commit, run
 /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-implementations/encore-harness/CHECKLIST.md.
 

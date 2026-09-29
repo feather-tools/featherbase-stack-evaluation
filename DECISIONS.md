@@ -443,6 +443,16 @@ Never shown to implementation workers.
   framework-ai-test-2026 study (Encore 6m19s vs Express 30m, single prompt,
   Claude Code) credits Encore's MCP feedback loop first. (Owner, 2026-09-29)
 
+- **D60 — Builders run as sessions in their own repos, with official agent
+  tooling committed (Q60a).** Encore: `encore llm-rules init` .claude/CLAUDE.md,
+  17 TypeScript skills from encoredev/skills, `.mcp.json` encore-local
+  (`encore mcp run`). Elysia: official skill (elysiajs/skills), Bun docs MCP
+  (http), llms.txt pointers (Elysia, Drizzle, Bun). AdonisJS: llms.txt pointer
+  only (no official MCP, rules or skills). Owner clicks chips and approves
+  project MCP servers once; coordinator drives by message. Adonis and Elysia
+  02–05 ran without the tooling (it arrived after); Encore 02–05 is the first
+  run with it — a finding in itself. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
