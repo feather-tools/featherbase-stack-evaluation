@@ -135,6 +135,14 @@ Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
 - TODO after builders idle: rotate the todo_adonis DB password (printed once in a
   verifier's tool output).
 
+### The plan after change 06 (D67)
+
+- 07 = tables from Excel or on screen (generic CRUD generator): research brief
+  → spec + UX prototypes → builders (sub-agents).
+- 08 = rebuild project management on 07 (by definition or on screen),
+  Milestones included; data carried over.
+- Purpose: pick the stack to rewrite Featherbase (memory: stack-evaluation-purpose).
+
 ### Next steps
 
 1. When Adonis says ready: sub-agent re-check of just the fixes (fresh clone,

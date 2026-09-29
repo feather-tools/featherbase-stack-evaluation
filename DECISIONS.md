@@ -496,6 +496,17 @@ Never shown to implementation workers.
   finish (already running on the relaxed rules); later Encore work goes to a
   sub-agent. (Owner, 2026-09-29)
 
+- **D67 — The generic CRUD generator becomes change 07; rebuilding the
+  product on it becomes 08.** The evaluation's real purpose is choosing the
+  stack to rewrite Featherbase (Frappe-like: declare tables, get CRUD and
+  utilities free, with much better UX). 07: tables from an Excel upload or an
+  on-screen designer, in a chosen module (= database schema), as real tables,
+  with an Excel-like grid and type-appropriate forms. 08: rebuild project
+  management (todos, projects, milestones) through it. Replaces the earlier
+  07 "declarative framework + Milestones"; Elysia's paused WIP folds in.
+  Launch after the current changes finish. Spec and prototypes drafted first,
+  from a research brief. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
