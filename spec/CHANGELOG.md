@@ -87,3 +87,7 @@ New capability `technical` for rules with evidence, testable from outside and fe
 ## S18 — 01: edits from the Elysia session (2026-09-29)
 
 Agreed by the owner in the Elysia change-01 session, carried from its docs/spec-changes-for-upstream.md: Save unavailable while the rename title is blank; "whitespace" (not "spaces") trimmed at either end; the list is shared and changes made elsewhere appear on reload; proposal names what is not included (TodoMVC clear completed, toggle all, filters kept in the URL) and that the list opens on All; new scenario "No todos yet". Its edit 5 (titles shown as typed) was withdrawn in-session.
+
+## S19 — 01: loading and failure are not "empty" (2026-09-29)
+
+Evidence: Elysia verification — "No todos yet" showed while loading, and a failed load looked empty. Restores a rule the original spec had ("empty results distinguishable from loading and failure"), lost when completion and filtering moved from change 03 into 01. Owner approved. "Show an empty list clearly" extended; new scenario "Loading or failed, not empty".
