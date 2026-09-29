@@ -14,7 +14,8 @@ These changes are ordered and cumulative. Each introduces only its own scope; la
 | [4. Projects and reliable editing](openspec/changes/04-projects-and-reliable-editing/proposal.md) | Projects and title rules; competing edits caught; failed or lost saves retried without loss or duplicates. |
 | [5. Everyday usability](openspec/changes/05-keyboard-and-ui-polish/proposal.md) | Keyboard and focus, current-only feedback, phone to desktop and 200% zoom, screen readers. |
 | [6. App layout and look](openspec/changes/06-app-layout/proposal.md) | A project-management shell: My tasks, All tasks, projects in the sidebar, starred projects as tabs, visible priority, easy moves; shadcn/ui throughout. |
-| [7. Declarative framework and Milestones](openspec/changes/07-declarative-project-framework/proposal.md) | Todos and projects rebuilt on definitions and a generic engine with named extensions; Milestones added by definition only. |
+| [7. Tables from Excel or on screen](openspec/changes/07-tables/proposal.md) | A generic CRUD generator: tables from an Excel upload or an on-screen designer, in modules as schemas; Excel-like grid, type-aware forms, filters, comments. |
+| [8. Rebuild on tables, then Milestones](openspec/changes/08-rebuild-on-tables/proposal.md) | Todos and projects move onto the table engine unchanged for users; Milestones added as a table. |
 
 Each change contains a proposal, behavior specifications, technical design and implementation tasks. [Engineering requirements](ENGINEERING.md) describe shared constraints and when they begin to apply. The numbered changes describe planned product increments, not an already implemented application. `openspec/specs/` receives the implemented specifications through the normal OpenSpec lifecycle.
 

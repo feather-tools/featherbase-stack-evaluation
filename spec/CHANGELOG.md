@@ -190,6 +190,6 @@ most of change 03 on self-hosting (Docker image, undocumented infra config).
 
 Changes 06 and 07 gain a Data block and Rules at a glance. Changes 01–05 get theirs at the spec-gap reconciliation, from the builders' logs.
 
-## S27 — DRAFT: change 07 "Tables from Excel or on screen"; 08 "Rebuild on tables" (2026-09-29)
+## S27 — change 07 "Tables from Excel or on screen"; 08 "Rebuild on tables" (2026-09-29)
 
-Drafted from research/crud-generator-brief.md for owner review (D67). Old 07 (declarative framework + Milestones) becomes 08, rebuilt around the table engine. NOT synced to stacks until approved.
+Drafted from research/crud-generator-brief.md for owner review (D67); approved by the owner. Old 07 (declarative framework + Milestones) becomes 08, rebuilt around the table engine.

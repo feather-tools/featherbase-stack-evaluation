@@ -507,6 +507,10 @@ Never shown to implementation workers.
   Launch after the current changes finish. Spec and prototypes drafted first,
   from a research brief. (Owner, 2026-09-29)
 
+- **D68 — Change 07 approved as drafted (Q73a).** "Get it working, tweak
+  later." Synced to all stacks; each stack starts 07 when its change-06
+  layout passes verification. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
