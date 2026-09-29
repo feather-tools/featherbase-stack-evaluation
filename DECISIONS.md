@@ -546,6 +546,13 @@ Never shown to implementation workers.
   emptied), and the trash offers "Delete permanently" with the count of
   values lost. (Owner, 2026-09-29)
 
+- **D75 — Type change strategy (Q78 → 1).** Safe widenings apply directly.
+  Converting changes are rehearsed (N convert, M don't, failures listed, the
+  settings a conversion needs asked). Default is in place with non-fitting
+  values kept flagged; a checkbox "Keep the original column (hidden) until I
+  remove it" converts side by side instead. The title column can be removed
+  only after another is chosen. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
