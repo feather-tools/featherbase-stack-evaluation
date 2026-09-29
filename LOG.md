@@ -77,3 +77,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Recordings delivered (previews/recordings/*.mp4); phone upload failed with 503.
 - Elysia 07 verify: NOT YET (runs/07/elysia/VERIFY.md, 257f386). F1 phone numbers become Whole numbers on import; F2 export writes NaN/#NUM!; F3 choice picker Enter-Enter empties the cell; F4 focus lost after the form; F5 NUL gives 500; F6 silent rounding past about 15 digits; F7 chip contrast 4.34:1. Sent back to the builder with 5 UX fixes; 08 on hold (being redesigned as schema changes).
 - Owner: new 08 = schema changes after creation, 09 = schema history; old 08 (rebuild on tables) becomes 10. Options in research/schema-changes.md. Q75 (rename semantics) pending.
+- Adonis 07 ready at 0bed47b (252/252 tests on a fresh clone, by the builder's own account; spec gaps 34–46). Verifier launched, told to re-run Elysia's F1–F7 probes too → runs/07/adonis/VERIFY.md.
