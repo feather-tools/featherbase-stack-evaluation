@@ -185,6 +185,27 @@ test.describe("Readiness reflects the database", () => {
   });
 });
 
+test.describe("No duplicates from lost replies: Enter again", () => {
+  test("The reply is lost and I press Enter again: one todo", async ({ page, request }) => {
+    await open(page);
+    let lost = false;
+    await page.route("**/todos", async (route) => {
+      if (route.request().method() !== "POST" || lost) return route.continue();
+      lost = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+    await expect(newTitle(page)).toHaveValue("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(titles(page)).toHaveText(["Buy milk"]);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
+  });
+});
+
 test.describe("No duplicates from lost replies: a lost rename", () => {
   // The first rename reaches the server and is saved as "Buy bread"; its
   // reply never arrives. Returns the Idempotency-Key of every rename sent.

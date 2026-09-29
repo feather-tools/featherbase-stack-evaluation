@@ -60,9 +60,11 @@ interface Attempt {
 interface Props {
   user: todo.User;
   onSignedOut: () => void;
+  // The sign-in form just went away: without this, focus is left on nothing.
+  justSignedIn?: boolean;
 }
 
-export default function TodoList({ user, onSignedOut }: Props) {
+export default function TodoList({ user, onSignedOut, justSignedIn }: Props) {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [projects, setProjects] = useState<todo.Project[]>([]);
   const [titleIssues, setTitleIssues] = useState<todo.TitleProblem[]>([]);
@@ -88,6 +90,10 @@ export default function TodoList({ user, onSignedOut }: Props) {
   useEffect(() => {
     if (focusRequest) document.querySelector<HTMLElement>(focusRequest.selector)?.focus();
   }, [focusRequest]);
+
+  useEffect(() => {
+    if (justSignedIn) document.querySelector<HTMLElement>(NEW_TODO)?.focus();
+  }, [justSignedIn]);
 
   useEffect(() => {
     Promise.all([client.todo.list(), client.todo.listProjects(), client.todo.titleProblems()])
@@ -143,11 +149,18 @@ export default function TodoList({ user, onSignedOut }: Props) {
     projectId: number | null;
   }
 
+  // An add whose reply never came: it may have been saved. Adding the same
+  // thing again reuses its key, so it can't make a second todo.
+  const unsureAdd = useRef<AddAttempt>();
+
   function add(e: FormEvent) {
     e.preventDefault();
     const title = newTitle.trim();
     if (!title || adding.current) return;
-    runAdd({ key: newKey(), title, priority: newPriority, projectId: typeof view === "number" ? view : null });
+    const attempt = { title, priority: newPriority, projectId: typeof view === "number" ? view : null };
+    const u = unsureAdd.current;
+    const same = u && u.title === title && u.priority === attempt.priority && u.projectId === attempt.projectId;
+    runAdd({ ...attempt, key: same ? u.key : newKey() });
   }
 
   async function runAdd(attempt: AddAttempt) {
@@ -157,6 +170,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
     setFeedback({ kind: "saving" });
     try {
       const created = await client.todo.create(attempt);
+      unsureAdd.current = undefined;
       setTodos((ts) => (ts.some((t) => t.id === created.id) ? ts : [created, ...ts]));
       // Keep anything typed while the add was on its way.
       setNewTitle((typed) => (typed.trim() === attempt.title ? "" : typed));
@@ -165,6 +179,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
     } catch (err) {
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
+      unsureAdd.current = o.kind === "failed" ? attempt : undefined;
       setFeedback(
         o.kind === "conflict" || o.kind === "gone"
           ? { kind: "error", where: "new-todo", message: "Your todo wasn't saved." }

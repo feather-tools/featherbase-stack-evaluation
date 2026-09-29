@@ -8,7 +8,8 @@ type Session =
   | { state: "checking" }
   | { state: "failed" }
   | { state: "signed-out" }
-  | { state: "signed-in"; user: todo.User };
+  // justSignedIn: focus goes to the add box once the list shows.
+  | { state: "signed-in"; user: todo.User; justSignedIn?: boolean };
 
 // Shows the list to a signed-in person, and the sign-in form to anyone else.
 function App() {
@@ -37,9 +38,9 @@ function App() {
         </p>
       );
     case "signed-out":
-      return <SignIn onSignedIn={(user) => setSession({ state: "signed-in", user })} />;
+      return <SignIn onSignedIn={(user) => setSession({ state: "signed-in", user, justSignedIn: true })} />;
     case "signed-in":
-      return <TodoList user={session.user} onSignedOut={signedOut} />;
+      return <TodoList user={session.user} onSignedOut={signedOut} justSignedIn={session.justSignedIn} />;
   }
 }
 

@@ -59,6 +59,18 @@ test.describe("Sign up", () => {
     await expectList(page, who.email);
   });
 
+  test("After creating an account, focus is on the new todo title", async ({ page }) => {
+    const who = { email: newEmail(), password: "new-password" };
+    await page.goto("/");
+    await fillCredentials(page, who);
+    await page.getByRole("button", { name: "Create account" }).focus();
+    await page.keyboard.press("Enter");
+    await expectList(page, who.email);
+    await expect(newTitle(page)).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(newTitle(page)).toBeFocused();
+  });
+
   test("Email already used", async ({ page }) => {
     await page.goto("/");
     await fillCredentials(page, { email: OWNER.email, password: "someone-else" });
