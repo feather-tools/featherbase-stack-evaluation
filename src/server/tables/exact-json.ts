@@ -29,7 +29,10 @@ export const parseExactJson = (text: string): unknown => {
 			numberLiteral.lastIndex = at
 			const literal = numberLiteral.exec(text)?.[0]
 			if (literal) {
-				if (/[eE]/.test(literal) || significantDigits(literal) > 15) {
+				// Also any literal with a non-zero digit that a JavaScript number would
+				// make 0 or lose digits of (below the smallest normal number).
+				const value = Number(literal)
+				if (/[eE]/.test(literal) || significantDigits(literal) > 15 || (/[1-9]/.test(literal) && Math.abs(value) < 2.2250738585072014e-308)) {
 					out += text.slice(copied, at) + JSON.stringify(literal)
 					copied = at + literal.length
 				}

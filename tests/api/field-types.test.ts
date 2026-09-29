@@ -78,6 +78,11 @@ describe('Rules at a glance: never lose or silently change a value', () => {
 		expect(parse('percent', '1e-400%')).toBe('✗ is too small to keep exactly')
 		expect(parse('number', 5e-324)).toBe('✗ is too small to keep exactly')
 		expect(parse('number', '1e-20')).toBe(1e-20)
+		expect(parse('number', `0.${'0'.repeat(330)}1`)).toBe('✗ is too small to keep exactly')
+		expect(parse('wholeNumber', `0.${'0'.repeat(330)}1`)).toBe('✗ is not a whole number')
+		// Text limits count characters, not UTF-16 units: an emoji is one.
+		expect(parse('text', '😀'.repeat(10000))).toBe('😀'.repeat(10000))
+		expect(parse('text', '😀'.repeat(10001))).toBe('✗ is too long (at most 10,000 characters)')
 		expect(registry.number.format(1e-20, {})).toBe('0.00000000000000000001')
 		// Shown with every digit that was kept.
 		expect(registry.number.format(0.123456789012345, {})).toBe('0.123456789012345')

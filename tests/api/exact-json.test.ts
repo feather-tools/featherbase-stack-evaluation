@@ -18,6 +18,9 @@ describe('Rules at a glance: never lose or silently change a value', () => {
 		// Leading zeros aren't significant; trailing ones in a whole number are counted (as for text).
 		expect(parseExactJson('[0.000123456789012345, 100000000000000000000]')).toEqual([0.000123456789012345, '100000000000000000000'])
 		expect(() => parseExactJson('{"a":')).toThrow()
+		// F12: a plain literal that underflows keeps its digits (JSON.parse would make it 0).
+		const tiny = `0.${'0'.repeat(330)}1`
+		expect(parseExactJson(`[${tiny}, -${tiny}, 0.000, 1e-300]`)).toEqual([tiny, `-${tiny}`, 0, '1e-300'])
 	})
 
 	test('Technical — a table route still answers 400 to malformed JSON or a body that is not JSON', async () => {
