@@ -18,7 +18,13 @@ export const projectRoutes = (db: Db) => {
 				id: projects.id,
 				name: projects.name,
 				createdAt: projects.createdAt,
-				starred: sql<boolean>`${projectStars.userId} is not null`
+				starred: sql<boolean>`${projectStars.userId} is not null`,
+				// Stars made in the same instant are ordered by project, so tabs never swap places.
+				tab: sql<number | null>`(select count(*)::int from ${projectStars} earlier
+					where earlier.user_id = ${userId}
+					and (earlier.created_at, earlier.project_id) <= (${projectStars.createdAt}, ${projectStars.projectId}))`.mapWith(
+					(value: number | null) => (value === null || value === 0 ? null : Number(value))
+				)
 			})
 			.from(projects)
 			.leftJoin(projectStars, and(eq(projectStars.projectId, projects.id), eq(projectStars.userId, userId)))

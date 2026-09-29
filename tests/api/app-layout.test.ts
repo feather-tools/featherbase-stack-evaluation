@@ -81,6 +81,23 @@ describe('Requirement: Star projects as tabs', () => {
 		expect(gone.status).toBe(404)
 		expect(gone.error?.value as unknown).toEqual({ error: 'Project not found' })
 	})
+
+	test('Requirement: Star projects as tabs — tabs are in the order I starred them', async () => {
+		const home = await createProject('Home')
+		const errands = await createProject('Errands')
+		const garden = await createProject('Garden')
+		for (const project of [garden, home, errands]) await me.client.api.projects({ id: project.id }).star.put()
+
+		const listed = (await me.client.api.projects.get()).data!
+		const tabs = listed
+			.filter(({ starred }) => starred)
+			.sort((a, b) => a.tab! - b.tab!)
+			.map(({ name }) => name)
+
+		expect(listed.map(({ name }) => name)).toEqual(['Errands', 'Garden', 'Home'])
+		expect(tabs).toEqual(['Garden', 'Home', 'Errands'])
+		expect(listed.map(({ tab }) => tab)).toEqual([3, 1, 2])
+	})
 })
 
 describe('Requirement: Move tasks easily', () => {

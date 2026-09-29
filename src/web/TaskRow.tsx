@@ -200,10 +200,10 @@ export function TaskRow(props: Props) {
 				>
 					{todo.title}
 				</span>
-				{showWhere && <span className="where text-xs text-muted-foreground [overflow-wrap:anywhere]">{project?.name ?? MY_TASKS}</span>}
 				{todo.titleProblem && <span className="text-xs text-amber-700">{todo.titleProblem}</span>}
-				{(todo.createdBy || todo.updatedBy) && (
+				{(showWhere || todo.createdBy || todo.updatedBy) && (
 					<span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+						{showWhere && <span className="where font-medium">{project?.name ?? MY_TASKS}</span>}
 						{todo.createdBy && <span>Created by {todo.createdBy.email}</span>}
 						{todo.updatedBy && <span>Last changed by {todo.updatedBy.email}</span>}
 					</span>

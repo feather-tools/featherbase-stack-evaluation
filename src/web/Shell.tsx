@@ -1,5 +1,5 @@
 import { FolderClosed, Folders, ListChecks, ListTodo, Menu, Star, User, X } from 'lucide-react'
-import { type DragEvent, type MouseEvent, type ReactNode, useState } from 'react'
+import { type DragEvent, type MouseEvent, type ReactNode, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -66,6 +66,8 @@ const entry =
 
 export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTodo }: SidebarProps) {
 	const [dropTarget, setDropTarget] = useState<string | null>(null)
+	// The sidebar is drawn twice (beside the page, and in the phone menu): ids must differ.
+	const uid = useId()
 
 	// My tasks and each project accept a dragged todo.
 	const dropProps = (key: string, projectId: number | null) => ({
@@ -87,7 +89,7 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 	})
 
 	const count = (id: string, open: number) => (
-		<span id={id} className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
+		<span id={id} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
 			{open}
 			<span className="sr-only"> open</span>
 		</span>
@@ -97,23 +99,23 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 		<nav aria-label="Sidebar" className="flex flex-col gap-1 p-2">
 			<ul className="flex flex-col gap-0.5">
 				<li {...dropProps('mine', null)}>
-					<ViewLink view={{ kind: 'mine' }} current={view} go={go} className={entry} aria-describedby="count-mine" data-view="mine">
+					<ViewLink view={{ kind: 'mine' }} current={view} go={go} className={entry} aria-describedby={`${uid}-count-mine`} data-view="mine">
 						<User aria-hidden="true" className="size-4" /> {MY_TASKS}
-						{count('count-mine', openCounts.mine)}
+						{count(`${uid}-count-mine`, openCounts.mine)}
 					</ViewLink>
 				</li>
 				<li className="flex">
-					<ViewLink view={{ kind: 'all' }} current={view} go={go} className={entry} aria-describedby="count-all" data-view="all">
+					<ViewLink view={{ kind: 'all' }} current={view} go={go} className={entry} aria-describedby={`${uid}-count-all`} data-view="all">
 						<ListChecks aria-hidden="true" className="size-4" /> All tasks
-						{count('count-all', openCounts.all)}
+						{count(`${uid}-count-all`, openCounts.all)}
 					</ViewLink>
 				</li>
 			</ul>
 			<ul className="mt-3 flex flex-col gap-0.5">
 				<li className="flex">
-					<ViewLink view={{ kind: 'projects' }} current={view} go={go} className={entry} aria-describedby="count-projects" data-view="projects">
+					<ViewLink view={{ kind: 'projects' }} current={view} go={go} className={entry} aria-describedby={`${uid}-count-projects`} data-view="projects">
 						<Folders aria-hidden="true" className="size-4" /> Projects
-						<span id="count-projects" className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
+						<span id={`${uid}-count-projects`} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
 							{projects.length}
 							<span className="sr-only"> projects</span>
 						</span>
@@ -126,11 +128,11 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 							current={view}
 							go={go}
 							className={cn(entry, 'pl-6')}
-							aria-describedby={`count-project-${project.id}`}
+							aria-describedby={`${uid}-count-project-${project.id}`}
 						>
 							<FolderClosed aria-hidden="true" className="size-4 shrink-0" />
 							<span className="min-w-0 [overflow-wrap:anywhere]">{project.name}</span>
-							{count(`count-project-${project.id}`, openCounts.byProject.get(project.id) ?? 0)}
+							{count(`${uid}-count-project-${project.id}`, openCounts.byProject.get(project.id) ?? 0)}
 						</ViewLink>
 						<StarButton project={project} onToggle={onToggleStar} />
 					</li>

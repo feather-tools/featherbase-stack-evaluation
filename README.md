@@ -28,8 +28,8 @@ bun run spec:check
 
 ## The application (Elysia on Bun, React with Vite)
 
-Changes 1 to 5 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, and everyday usability. Change 6 is not. The server is Elysia on
-Bun; the UI is React built with Vite; data lives in PostgreSQL. See
+Changes 1 to 6 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, everyday usability, and the app layout. Change 7 is not. The server is Elysia on
+Bun; the UI is React built with Vite, styled with shadcn/ui components on Tailwind CSS; data lives in PostgreSQL. See
 [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which framework facilities are
 used, and each change's `design.md` for its decisions.
 
@@ -67,7 +67,7 @@ database.
 | `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
-| `bun run screenshots` | Rewrites `docs/screenshots/phone-390.png` and `desktop-1440.png` from a throwaway database. Not part of `test`, so tests never change committed files. |
+| `bun run screenshots` | Rewrites `docs/screenshots/phone-390.png`, `phone-390-menu.png` and `desktop-1440.png` from a throwaway database. Not part of `test`, so tests never change committed files. |
 
 ### Upgrading the real database and starting in production
 
@@ -101,19 +101,36 @@ bun run start
 ### Using the app
 
 Open the app and choose **Create an account**: an email and a password of at
-least 8 characters. You are then signed in and see the shared list; everyone
+least 8 characters. You are then signed in and see **All tasks**; everyone
 signed in sees every todo, with who created it and who last changed it. Todos
 from before accounts existed show no creator. **Sign out** is at the top.
 There is no password reset or email verification.
 
-- **Priority.** Each todo is Low, Normal or High, changed from its row; new
-  todos are Normal unless you pick another next to the title field.
-- **Projects.** Create one with **Create project**; choose **All projects**,
-  **No project** or a project to see just those todos (the All / Open / Done
-  filters and counts follow). A todo added while a project is chosen goes into
-  it; each row's **Project** select moves it or takes it out. **Rename
-  project** and **Delete project** appear when a project is chosen; a project
-  that still has todos can't be deleted.
+- **The shell.** The top bar has the app name, your starred projects as tabs,
+  who is signed in and Sign out. The sidebar has **My tasks** (tasks in no
+  project), **All tasks** (everything, each labelled with its project or "My
+  tasks"), **Projects**, and every project with its number of open tasks.
+  Each view has an address (`/my-tasks`, `/`, `/projects`, `/projects/3`), so
+  reloading keeps it. On a phone the sidebar is behind **Open menu**.
+- **Adding.** A task added in My tasks or All tasks has no project; one added
+  while viewing a project goes into it. New tasks are Normal unless you pick
+  another next to the title field.
+- **Filters.** All, Open and Done, with counts, sit above every list.
+- **Priority.** Each task shows a badge: High (flag), Normal (dash), Low (down
+  arrow). Choosing it goes Low → Normal → High → Low and saves. Open
+  high-priority tasks have a red bar and a bold title; done tasks are struck
+  through.
+- **Task actions** (⋯ on each task): Rename, Priority, Move to (My tasks or a
+  project) and Delete. Double-clicking a title also renames it.
+- **Moving.** Use Move to, drag a task onto My tasks or a project in the
+  sidebar, or tick **Select** on several tasks and use **Move selected to**
+  (they all move, or none do).
+- **Projects.** **Projects** lists every project with its open and done
+  counts, and **New project**. A project's own view has **Rename project** and
+  **Delete project**; a project that still has tasks can't be deleted.
+- **Stars.** The star next to a project (sidebar, Projects page, its heading)
+  pins it as a tab. Stars are yours alone and stay across sign-ins; the ✕ on
+  a tab unstars it. Tabs are in the order you starred them.
 - **Title rules.** Todo titles and project names are 1 to 200 characters after
   trimming (an emoji counts as one) with no line breaks. Todos saved before
   these rules that break them are listed under **Titles to fix**, unchanged,
@@ -133,17 +150,22 @@ There is no password reset or email verification.
 
 - **Keyboard.** Everything works with Tab, Shift+Tab, Enter, Space and
   Escape, in page order, with a visible focus outline. After adding, focus
-  stays in the new todo field. After saving, cancelling, retrying or
-  resolving a rename, it returns to that todo's Rename button. After a
-  delete, it goes to the next todo (or the new todo field when none is left).
-  After deleting a project, it goes to All projects.
+  stays in the new todo field. A task's actions menu opens with Enter and is
+  walked with the arrow keys (→ opens Priority and Move to). After saving,
+  cancelling, retrying or resolving a rename, focus returns to that task's
+  Task actions button. After a delete, it goes to the next task (or the new
+  todo field when none is left). After deleting a project, it goes to the All
+  tasks heading. Dragging is mouse-only; its keyboard route is Move to, or
+  Select and Move selected to.
 - **Feedback.** A status line under the heading says what is happening now
   ("Saving…", then "Saved “Buy bread”"); anything newer replaces it, and a
   failure clears it. Errors sit next to their field and are tied to it
   (`aria-describedby`, `aria-invalid`).
-- **Screen readers.** Every control has a name; Done is a checkbox, the
-  chosen filter and project are "pressed", and each row's controls are
-  described by the todo's title. Errors are announced once (one `alert`
+- **Screen readers.** Every control has a name; Select and Done are
+  checkboxes, the chosen filter is "pressed", the current view's sidebar link
+  is the current page, sidebar counts are read as each entry's description
+  ("2 open"), priority badges are named "Priority: High", and each row's
+  controls are described by the task's title. Errors are announced once (one `alert`
   each) and outcomes through the status line.
 - **Screens.** Usable from 320 to 1440 pixels wide and at 200% zoom, with long
   titles and long project names, without sideways scrolling. See
@@ -155,8 +177,9 @@ action; layout at 320, 390, 720 and 1440 pixels (720 is how 1440 lays out at
 200% zoom) with no sideways scroll and every row action on screen; errors
 tied to their fields and in exactly one live region; and an axe-core scan
 (`@axe-core/playwright`) of the sign-in page, the list, and a rename with an
-error, which reported no violations. Also looked at by the implementer, in
-Chromium only: the two screenshots, and the keyboard flow and focus outline.
+error, which reported no violations; the actions menu and moving by keyboard;
+the phone sidebar at 390 pixels. Also looked at by the implementer, in
+Chromium only: the screenshots, and the keyboard flow and focus outline.
 **Not checked:** a real screen reader (VoiceOver, NVDA, JAWS, TalkBack), real
 phones or tablets, real browser zoom (Ctrl/Cmd +), Firefox and Safari,
 Windows high-contrast mode, and reduced motion. Automated checks find some
@@ -190,10 +213,12 @@ with every todo and project request. Without it they answer
 | Add a todo | `POST /api/todos` with `{"title", "priority"?, "projectId"?, "requestId"?}` | 201, the todo | 401; 422 title breaks the rules, unknown priority or project; 400 malformed JSON |
 | Change a todo | `PATCH /api/todos/:id` with any of `{"title", "done", "priority", "projectId", "version"}`; `version` is required with `title` | 200, the todo | 401; 404 no such todo; **409** `{"error", "current"}` someone changed it since `version`; 422 as above |
 | Delete a todo | `DELETE /api/todos/:id` | 204, no body | 401; 404 no such todo |
-| List projects by name | `GET /api/projects` | 200, array of `{"id", "name", "createdAt"}` | 401 |
+| List projects by name | `GET /api/projects` | 200, array of `{"id", "name", "createdAt", "starred", "tab"}` (stars are yours; `tab` is its place among your tabs) | 401 |
 | Create a project | `POST /api/projects` with `{"name", "requestId"?}` | 201, the project | 401; 422 name breaks the title rules |
 | Rename a project | `PATCH /api/projects/:id` with `{"name"}` | 200, the project | 401; 404; 422 |
-| Delete a project | `DELETE /api/projects/:id` | 204 | 401; 404; **409** it still has todos |
+| Delete a project | `DELETE /api/projects/:id` | 204 (its stars go too) | 401; 404; **409** it still has todos |
+| Star / unstar a project | `PUT` / `DELETE /api/projects/:id/star` | 204; a repeat changes nothing | 401; 404 |
+| Move several todos | `POST /api/todos/move` with `{"ids", "projectId"}` (`null` for none) | 200, the moved todos | 401; 404 any of them is gone (nothing moves); 422 no such project |
 | Readiness | `GET /api/health/ready` (no sign-in) | 200 `{"ready": true}` | 503 `{"ready": false, "reason"}`: database unreachable or not fully migrated |
 
 A todo is:

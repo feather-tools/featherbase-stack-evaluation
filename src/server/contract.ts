@@ -76,7 +76,10 @@ export const Project = t.Object({
 	id: Id(),
 	name: t.String(),
 	createdAt: t.Date(),
-	starred: t.Boolean({ description: 'Whether you starred it (stars are per person, shown as tabs)' })
+	starred: t.Boolean({ description: 'Whether you starred it (stars are per person, shown as tabs)' }),
+	tab: t.Nullable(t.Integer({ minimum: 1 }), {
+		description: 'Its place among your tabs, in the order you starred them (1 is first), or null when not starred'
+	})
 })
 
 export const ErrorBody = t.Object({ error: t.String() }, { description: 'What went wrong, in plain words' })

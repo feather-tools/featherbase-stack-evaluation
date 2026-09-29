@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, type User } from './api'
 import { SignIn } from './SignIn'
-import { TodoList } from './TodoList'
+import { Button } from '@/components/ui/button'
+import { Workspace } from './Workspace'
 
 // Why we couldn't tell whether this browser is signed in. Only a 401 means
 // "signed out"; anything else is shown as it is, never as the sign-in form.
@@ -40,13 +41,13 @@ export function App() {
 
 	if (unavailable) {
 		return (
-			<main>
-				<h1>Todos</h1>
-				<div className="error" role="alert">
+			<main className="mx-auto flex max-w-xl flex-col gap-3 p-6">
+				<h1 className="text-xl font-semibold">Todos</h1>
+				<div className="text-sm text-destructive" role="alert">
 					<span>{unavailable} Try again shortly.</span>{' '}
-					<button type="button" onClick={checkSession}>
+					<Button type="button" variant="outline" size="sm" onClick={checkSession}>
 						Try again
-					</button>
+					</Button>
 				</div>
 			</main>
 		)
@@ -54,8 +55,8 @@ export function App() {
 
 	if (user === undefined) {
 		return (
-			<main>
-				<p className="empty" role="status">
+			<main className="p-6">
+				<p className="text-sm text-muted-foreground" role="status">
 					Loading…
 				</p>
 			</main>
@@ -64,15 +65,5 @@ export function App() {
 
 	if (user === null) return <SignIn onSignedIn={setUser} />
 
-	return (
-		<main>
-			<header className="account">
-				<span>Signed in as {user.email}</span>
-				<button type="button" onClick={signOut}>
-					Sign out
-				</button>
-			</header>
-			<TodoList onSignedOut={() => setUser(null)} />
-		</main>
-	)
+	return <Workspace user={user} onSignOut={signOut} onSignedOut={() => setUser(null)} />
 }

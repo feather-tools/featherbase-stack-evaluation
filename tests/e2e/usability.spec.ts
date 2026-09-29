@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { runSql } from './server'
-import { add, addButton, deleteAllTodos, filter, item, items, newTitle, shownTitles, signUp } from './ui'
+import { add, addButton, deleteAllTodos, filter, item, items, newTitle, shownTitles, signUp, actionsButton, chooseAction, openActionsByKeyboard, openView, priorityBadge } from './ui'
 
 const editor = (page: Page) => page.getByRole('textbox', { name: 'Todo title', exact: true })
 const status = (page: Page) => page.getByRole('status')
@@ -55,26 +55,31 @@ test.describe('Requirement: Everything by keyboard', () => {
 			await expect(newTitle(page)).toBeFocused()
 		}
 
-		// Renaming: focus returns to that todo's Rename button.
-		await tabTo(page, item(page, 'Buy bread').getByRole('button', { name: 'Rename' }))
+		// Renaming (change 06: from the Task actions menu): focus returns to that todo's Task actions button.
+		await tabTo(page, actionsButton(page, 'Buy bread'))
 		await expectUsefulFocus(page)
+		await openActionsByKeyboard(page)
 		await page.keyboard.press('Enter')
 		await expect(editor(page)).toBeFocused()
 		await page.keyboard.press('ControlOrMeta+a')
 		await page.keyboard.type('Buy rye bread')
 		await page.keyboard.press('Enter')
-		await expect(item(page, 'Buy rye bread').getByRole('button', { name: 'Rename' })).toBeFocused()
+		await expect(actionsButton(page, 'Buy rye bread')).toBeFocused()
 		await expectUsefulFocus(page)
 
-		// Cancelling a rename: nothing changes, focus returns to Rename.
-		await tabTo(page, item(page, 'Buy milk').getByRole('button', { name: 'Rename' }))
+		// Cancelling a rename: nothing changes, focus returns to Task actions.
+		await tabTo(page, actionsButton(page, 'Buy milk'))
+		await openActionsByKeyboard(page)
 		await page.keyboard.press('Enter')
 		await page.keyboard.type(' and cheese')
 		await page.keyboard.press('Escape')
-		await expect(item(page, 'Buy milk').getByRole('button', { name: 'Rename' })).toBeFocused()
+		await expect(actionsButton(page, 'Buy milk')).toBeFocused()
 
-		// Deleting: focus moves to the next todo, which Space then ticks.
-		await tabTo(page, item(page, 'Buy eggs').getByRole('button', { name: 'Delete' }))
+		// Deleting (the menu's last item): focus moves to the next todo, which Space then ticks.
+		await tabTo(page, actionsButton(page, 'Buy eggs'))
+		await openActionsByKeyboard(page)
+		await page.keyboard.press('End')
+		await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeFocused()
 		await page.keyboard.press('Enter')
 		await expect(item(page, 'Buy eggs')).toHaveCount(0)
 		await expect(item(page, 'Buy rye bread').getByRole('checkbox', { name: 'Done' })).toBeFocused()
@@ -91,7 +96,10 @@ test.describe('Requirement: Everything by keyboard', () => {
 	test('Requirement: Everything by keyboard — deleting the last todo returns to the new todo field', async ({ page }) => {
 		await add(page, 'Buy milk')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Delete' }).focus()
+		await actionsButton(page, 'Buy milk').focus()
+		await openActionsByKeyboard(page)
+		await page.keyboard.press('End')
+		await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeFocused()
 		await page.keyboard.press('Enter')
 
 		await expect(items(page)).toHaveCount(0)
@@ -112,7 +120,8 @@ test.describe('Requirement: Everything by keyboard', () => {
 
 		// Retrying after a failed save.
 		await page.route('**/api/todos/*', (route) => (route.request().method() === 'PATCH' ? route.abort() : route.continue()))
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).focus()
+		await actionsButton(page, 'Buy milk').focus()
+		await openActionsByKeyboard(page)
 		await page.keyboard.press('Enter')
 		await page.keyboard.press('ControlOrMeta+a')
 		await page.keyboard.type('Buy oat milk')
@@ -120,9 +129,10 @@ test.describe('Requirement: Everything by keyboard', () => {
 		await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
 		await page.unroute('**/api/todos/*')
 		await page.keyboard.press('Enter')
-		await expect(item(page, 'Buy oat milk').getByRole('button', { name: 'Rename' })).toBeFocused()
+		await expect(actionsButton(page, 'Buy oat milk')).toBeFocused()
 
 		// Resolving a conflict.
+		await openActionsByKeyboard(page)
 		await page.keyboard.press('Enter')
 		await page.keyboard.press('ControlOrMeta+a')
 		await page.keyboard.type('Buy soy milk')
@@ -135,20 +145,20 @@ test.describe('Requirement: Everything by keyboard', () => {
 		await expect(page.getByRole('button', { name: 'Save mine anyway' })).toBeVisible()
 		await expect(editor(page)).toBeFocused()
 		await page.keyboard.press('Enter')
-		await expect(item(page, 'Buy soy milk').getByRole('button', { name: 'Rename' })).toBeFocused()
+		await expect(actionsButton(page, 'Buy soy milk')).toBeFocused()
 	})
 })
 
 test.describe("Requirement: Feedback says what's happening now", () => {
 	test('Scenario: A success, then a problem', async ({ page }) => {
 		await add(page, 'Buy milk')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('Buy bread')
 		await page.getByRole('button', { name: 'Save' }).click()
 		await expect(status(page)).toHaveText('Saved “Buy bread”')
 
 		await page.route('**/api/todos/*', (route) => (route.request().method() === 'PATCH' ? route.abort() : route.continue()))
-		await item(page, 'Buy bread').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy bread', 'Rename')
 		await editor(page).fill('Buy rye bread')
 		await page.getByRole('button', { name: 'Save' }).click()
 
@@ -209,11 +219,11 @@ test.describe('Requirement: Works on any screen', () => {
 			for (const title of [longTitle, longWords, 'Buy milk']) {
 				const row = item(page, title)
 				for (const control of [
+					// Change 06: the rest are in Task actions.
+					row.getByRole('checkbox', { name: 'Select' }),
 					row.getByRole('checkbox', { name: 'Done' }),
-					row.getByRole('combobox', { name: 'Priority' }),
-					row.getByRole('combobox', { name: 'Project' }),
-					row.getByRole('button', { name: 'Rename' }),
-					row.getByRole('button', { name: 'Delete' })
+					row.getByRole('button', { name: /^Priority: / }),
+					row.getByRole('button', { name: 'Task actions' })
 				]) {
 					await expect(control).toBeVisible()
 					const box = (await control.boundingBox())!
@@ -223,12 +233,12 @@ test.describe('Requirement: Works on any screen', () => {
 			}
 
 			// …and works.
-			await item(page, longTitle).getByRole('combobox', { name: 'Priority' }).selectOption({ label: 'High' })
+			await priorityBadge(page, longTitle).click()
 			await item(page, longWords).getByRole('checkbox', { name: 'Done' }).check()
-			await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+			await chooseAction(page, 'Buy milk', 'Rename')
 			await editor(page).fill('Buy oat milk')
 			await page.getByRole('button', { name: 'Save' }).click()
-			await item(page, longTitle).getByRole('button', { name: 'Delete' }).click()
+			await chooseAction(page, longTitle, 'Delete')
 			await expect(shownTitles(page)).toHaveText(['Buy oat milk', longWords])
 			await expect(item(page, longWords).getByRole('checkbox', { name: 'Done' })).toBeChecked()
 			expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
@@ -239,7 +249,7 @@ test.describe('Requirement: Works on any screen', () => {
 test.describe('Requirement: Screen readers can follow', () => {
 	test('Scenario: Hear an error', async ({ page }) => {
 		await add(page, 'Buy milk')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('y'.repeat(201))
 		await editor(page).press('Enter')
 
@@ -263,7 +273,7 @@ test.describe('Requirement: Screen readers can follow', () => {
 		await expect(filter(page, 'Done')).toHaveAttribute('aria-pressed', 'true')
 		await expect(filter(page, 'All')).toHaveAttribute('aria-pressed', 'false')
 		// Row controls say which todo they are for.
-		await expect(row.getByRole('button', { name: 'Rename' })).toHaveAccessibleDescription('Buy milk')
+		await expect(row.getByRole('button', { name: 'Task actions' })).toHaveAccessibleDescription('Buy milk')
 		await expect(status(page)).toHaveText('Saved “Buy milk”')
 	})
 
@@ -285,11 +295,11 @@ test.describe('Requirement: Screen readers can follow', () => {
 		runSql(`insert into todos (title) values ('${'z'.repeat(210)}')`)
 		await page.reload()
 		await add(page, 'Buy milk')
-		await page.getByRole('navigation', { name: 'Show projects' }).getByRole('button', { name: 'Errands' }).click()
+		await openView(page, 'Errands')
 		await check(page, 'list')
 
-		await page.getByRole('navigation', { name: 'Show projects' }).getByRole('button', { name: 'All projects' }).click()
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await openView(page, 'All tasks')
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('y'.repeat(201))
 		await editor(page).press('Enter')
 		await expect(page.getByRole('alert')).toBeVisible()

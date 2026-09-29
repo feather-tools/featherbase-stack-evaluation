@@ -1,27 +1,45 @@
 import { expect, test } from '@playwright/test'
-import { runSql } from '../e2e/server'
 import { signUp } from '../e2e/ui'
 
+// The prototype's data, in the app's layout (change 06).
 test('Screenshots at phone and desktop widths', async ({ page }) => {
 	await signUp(page, 'sam@example.com')
 	const project = async (name: string) => (await (await page.request.post('/api/projects', { data: { name } })).json()).id
 	const home = await project('Home')
 	const errands = await project('Errands')
-	const todo = async (data: Record<string, unknown>) => (await (await page.request.post('/api/todos', { data })).json()).id
-	runSql(`insert into todos (title) values ('${'Notes from the planning meeting about the budget, hiring and the billing move, '.repeat(3).trim()}')`)
-	await todo({ title: 'Call the plumber about the leak under the kitchen sink', projectId: home, priority: 'high' })
-	const done = await todo({ title: 'Buy milk', projectId: errands })
-	await page.request.patch(`/api/todos/${done}`, { data: { done: true } })
-	await todo({ title: 'Post the birthday card', projectId: errands, priority: 'low' })
-	await todo({ title: 'Book the dentist 🦷' })
+	const launch = await project('Website launch')
+	await page.request.put(`/api/projects/${home}/star`)
+	await page.request.put(`/api/projects/${errands}/star`)
+	const todos: [string, number | null, string, boolean][] = [
+		['Write launch post', launch, 'normal', false],
+		['Reply to Sam', null, 'normal', true],
+		['Read that article', null, 'low', false],
+		['Book dentist', null, 'high', false],
+		['Pay electricity bill', home, 'normal', true],
+		['Sort old photos', home, 'low', false],
+		['Buy milk', errands, 'normal', false],
+		['Call the plumber', home, 'high', false],
+		['Renew passport', errands, 'high', false]
+	]
+	for (const [title, projectId, priority, done] of todos) {
+		const { id } = await (await page.request.post('/api/todos', { data: { title, projectId, priority } })).json()
+		if (done) await page.request.patch(`/api/todos/${id}`, { data: { done: true } })
+	}
 
-	for (const [name, width] of [
-		['phone-390', 390],
-		['desktop-1440', 1440]
+	for (const [name, width, height] of [
+		['phone-390', 390, 844],
+		['desktop-1440', 1440, 900]
 	] as const) {
-		await page.setViewportSize({ width, height: 900 })
+		await page.setViewportSize({ width, height })
 		await page.goto('/')
 		await expect(page.getByRole('list', { name: 'Todos' })).toBeVisible()
 		await page.screenshot({ path: `docs/screenshots/${name}.png`, fullPage: true })
 	}
+
+	// The phone's sidebar, opened from the menu button.
+	await page.setViewportSize({ width: 390, height: 844 })
+	await page.getByRole('button', { name: 'Open menu' }).click()
+	await expect(page.getByRole('navigation', { name: 'Sidebar' })).toBeVisible()
+	await page.waitForTimeout(500)
+	await page.screenshot({ path: 'docs/screenshots/phone-390-menu.png' })
 })

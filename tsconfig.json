@@ -15,7 +15,6 @@
     "types": [
       "bun"
     ],
-    "baseUrl": ".",
     "paths": {
       "@/*": [
         "./src/web/*"

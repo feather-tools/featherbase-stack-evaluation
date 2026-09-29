@@ -1,6 +1,8 @@
 import { type FormEvent, useRef, useState } from 'react'
 import { api, failure, type User } from './api'
 import { errorIdFor } from './focus'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 type Mode = 'sign-in' | 'sign-up'
 
@@ -45,12 +47,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 	const action = mode === 'sign-in' ? 'Sign in' : 'Sign up'
 
 	return (
-		<main>
-			<h1>{mode === 'sign-in' ? 'Sign in' : 'Create an account'}</h1>
-			<form className="sign-in" onSubmit={submit}>
-				<label>
+		<main className="mx-auto mt-16 flex max-w-sm flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm">
+			<p className="text-sm font-semibold text-muted-foreground">Todos</p>
+			<h1 className="text-xl font-semibold">{mode === 'sign-in' ? 'Sign in' : 'Create an account'}</h1>
+			<form className="flex flex-col gap-3" onSubmit={submit}>
+				<label className="flex flex-col gap-1 text-sm font-medium">
 					Email
-					<input
+					<Input
 						type="email"
 						ref={emailField}
 						autoFocus
@@ -65,9 +68,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 						}}
 					/>
 				</label>
-				<label>
+				<label className="flex flex-col gap-1 text-sm font-medium">
 					Password
-					<input
+					<Input
 						type="password"
 						aria-invalid={error ? true : undefined}
 						aria-describedby={error ? errorIdFor('sign-in') : undefined}
@@ -80,24 +83,24 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 						}}
 					/>
 				</label>
-				<button type="submit" disabled={busy}>
+				<Button type="submit" disabled={busy}>
 					{action}
-				</button>
+				</Button>
 			</form>
 			{error && (
-				<p className="error" role="alert" id={errorIdFor('sign-in')}>
+				<p className="text-sm text-destructive" role="alert" id={errorIdFor('sign-in')}>
 					{error}
 				</p>
 			)}
 			<p>
 				{mode === 'sign-in' ? (
-					<button type="button" className="link" onClick={() => switchTo('sign-up')}>
+					<Button type="button" variant="link" className="px-0" onClick={() => switchTo('sign-up')}>
 						Create an account
-					</button>
+					</Button>
 				) : (
-					<button type="button" className="link" onClick={() => switchTo('sign-in')}>
+					<Button type="button" variant="link" className="px-0" onClick={() => switchTo('sign-in')}>
 						I already have an account
-					</button>
+					</Button>
 				)}
 			</p>
 		</main>

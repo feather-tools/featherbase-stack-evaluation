@@ -7,7 +7,7 @@ import { type Priority, priorityLabels } from './api'
 const icons = { high: Flag, normal: Minus, low: ArrowDown }
 const colours: Record<Priority, string> = {
 	high: 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100',
-	normal: 'border-border bg-muted text-muted-foreground hover:bg-accent',
+	normal: 'border-neutral-300 bg-neutral-100 text-neutral-700 hover:bg-neutral-200',
 	low: 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
 }
 

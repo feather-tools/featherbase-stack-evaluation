@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { runSql } from './server'
-import { add, deleteAllTodos, item, items, PASSWORD, signUp, uniqueEmail } from './ui'
+import { add, deleteAllTodos, item, items, PASSWORD, signUp, uniqueEmail, chooseAction } from './ui'
 
 const email = (page: Page) => page.getByRole('textbox', { name: 'Email' })
 const password = (page: Page) => page.getByLabel('Password')
@@ -131,7 +131,7 @@ test.describe('Requirement: Show who did what', () => {
 		const them = await browser.newPage()
 		const theirEmail = await signUp(them, uniqueEmail('them'))
 		await them.goto('/')
-		await item(them, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(them, 'Buy milk', 'Rename')
 		await them.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
 		await them.getByRole('button', { name: 'Save' }).click()
 		await expect(item(them, 'Buy oat milk')).toHaveCount(1)
