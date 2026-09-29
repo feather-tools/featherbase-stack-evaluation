@@ -7,7 +7,7 @@ A simple shared todo list.
 ## ADDED Requirements
 
 ### Requirement: Add a todo
-The app MUST let me add a todo by typing a title and choosing Add or pressing Enter. A title can't be blank: whitespace at either end is removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it. Titles are shown exactly as typed, never interpreted as markup. The list is shared: changes made elsewhere appear when I reload.
+The app MUST let me add a todo by typing a title and choosing Add or pressing Enter. A title can't be blank: whitespace at either end is removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it. The list is shared: changes made elsewhere appear when I reload.
 
 #### Scenario: Add
 - **WHEN** I type "Buy milk" and add it
@@ -24,10 +24,6 @@ The app MUST let me add a todo by typing a title and choosing Add or pressing En
 #### Scenario: Order stays put
 - **WHEN** I rename or mark done a todo lower in the list
 - **THEN** it stays where it was
-
-#### Scenario: Titles show exactly as typed
-- **WHEN** I add "<b>milk</b>"
-- **THEN** the list shows the text "<b>milk</b>", not bold "milk"
 
 ### Requirement: Rename a todo
 The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title. Save or Enter saves the new title; Cancel or Escape leaves it unchanged. Save is unavailable while the title is blank.

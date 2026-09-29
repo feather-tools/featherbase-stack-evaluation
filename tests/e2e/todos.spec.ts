@@ -81,13 +81,6 @@ test.describe('Requirement: Add a todo', () => {
 		await page.reload()
 		await expect(items(page)).toContainText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
 	})
-
-	test('Scenario: Titles show exactly as typed', async ({ page }) => {
-		await add(page, '<b>milk</b>')
-
-		await expect(items(page).first()).toContainText('<b>milk</b>')
-		await expect(items(page).first().locator('b')).toHaveCount(0)
-	})
 })
 
 test.describe('Requirement: Rename a todo', () => {

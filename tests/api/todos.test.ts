@@ -77,12 +77,6 @@ describe('Requirement: Add a todo', () => {
 
 		expect(await titles()).toEqual(['Buy bread', 'Buy oat milk'])
 	})
-
-	test('Scenario: Titles show exactly as typed', async () => {
-		await add('<b>milk</b>')
-
-		expect(await titles()).toEqual(['<b>milk</b>'])
-	})
 })
 
 describe('Requirement: Rename a todo', () => {

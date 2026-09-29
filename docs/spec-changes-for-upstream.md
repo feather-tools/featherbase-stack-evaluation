@@ -27,6 +27,9 @@ are on top of it.
    exactly as typed* ("<b>milk</b>"). *Why:* ENGINEERING.md requires rendering
    user text literally; without a scenario it could not be tested under the
    "tests trace to the spec" rule.
+   **Withdrawn 2026-09-29** (owner's decision): the shared spec dropped its
+   "text shown as text" requirement, so this scenario was removed to match.
+   Nothing to carry upstream.
 6. **`specs/basic-todos/spec.md` — Show an empty list clearly.** Added
    *Scenario: No todos yet*. *Why:* the requirement covers the whole list too,
    but its only scenario covered the Done filter.
