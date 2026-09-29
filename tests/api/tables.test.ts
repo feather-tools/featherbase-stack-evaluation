@@ -162,6 +162,8 @@ describe('Technical — Requirement: Every table has an API', () => {
 		expect(Object.keys(input.properties)).toEqual(['name', 'rating', 'active'])
 		expect(input.required).toEqual(['name'])
 		expect(input.properties.rating.type).toEqual(['integer', 'null'])
+		// Every list parameter the server takes is published.
+		expect(listOp.parameters.map(({ name }: Json) => name)).toEqual(['filter', 'sort', 'q', 'timeZone', 'limit', 'offset'])
 
 		const added = await call('POST', base, { values: { name: 'Acme Traders', rating: 4, active: true } })
 		const listed = await call('GET', base)
@@ -260,9 +262,15 @@ describe('Technical — bad input is a 4xx', () => {
 			call('POST', `/api/tables/${table.id}/records/${created.body.id}/comments`, { body: nul }),
 			call('GET', `${table.path}?q=${encodeURIComponent(nul)}`),
 			call('GET', `${table.path}?filter=${encodeURIComponent(JSON.stringify([{ column: 'name', op: 'is', value: nul }]))}`),
-			call('GET', `/api/data/${encodeURIComponent(nul)}/suppliers`)
+			call('GET', `/api/data/${encodeURIComponent(nul)}/suppliers`),
+			call('GET', `/api/data/purch%00asing/suppliers`),
+			call('GET', `${table.path.replace(/\/[^/]+$/, '/sup%00pliers')}`),
+			call('POST', `/api/data/purch%00asing/suppliers`, { values: { name: 'X' } }),
 		])
 		for (const { status, body } of cases) expect([status, body.error]).toEqual([422, "Text can't contain the NUL character (\\0)"])
+		// A record id is a number first of all.
+		const id = await call('GET', `${table.path}/1%00`)
+		expect([id.status, id.body.error]).toEqual([422, 'Record id must be a whole number'])
 		// Nothing was written.
 		expect((await list(table)).total).toBe(1)
 	})

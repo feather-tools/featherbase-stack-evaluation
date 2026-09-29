@@ -157,8 +157,11 @@ const hasNul = (value: unknown): boolean => {
 export const tableRoutes = (db: Db) =>
 	new Elysia({ detail: { tags: ['Tables'] } })
 		.use(authGuard(db))
-		.onBeforeHandle(({ params, query, body }) => {
-			if (hasNul(params) || hasNul(query) || hasNul(body)) throw new TableError(422, nulMessage)
+		.onBeforeHandle(({ request, params, query, body }) => {
+			// The raw path too: on a listening server the hook can see route params
+			// still encoded ("%00") that are decoded later for the handler.
+			const path = new URL(request.url).pathname
+			if (/%00/i.test(path) || hasNul(params) || hasNul(query) || hasNul(body)) throw new TableError(422, nulMessage)
 		})
 		.model({ DataTable: TableModel, DataRecord: RecordModel })
 		// ── Tables and columns ───────────────────────────────────────────────

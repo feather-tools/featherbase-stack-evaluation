@@ -253,6 +253,17 @@ test.describe("Date & time in the viewer's time zone", () => {
 	})
 })
 
+test.describe('Technical — bad input is a 4xx (the running server)', () => {
+	test("Technical — a NUL in a table's address is a 422, never a 500", async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [{ name: 'Name', type: 'text' }])
+		const [, , module, name] = (table.path as string).split('/').filter(Boolean)
+		for (const path of [`/api/data/${module.slice(0, 3)}%00${module.slice(3)}/${name}`, `/api/data/${module}/${name.slice(0, 3)}%00${name.slice(3)}`, `/api/data/%00/${name}`]) {
+			const response = await page.request.get(path)
+			expect([path, response.status(), (await response.json()).error]).toEqual([path, 422, "Text can't contain the NUL character (\\0)"])
+		}
+	})
+})
+
 test.describe('Requirement: Import into an existing table', () => {
 	test('Scenario: Update prices', async ({ page }) => {
 		const table = await createTable(page, 'Products', `Stores ${unique()}`, [

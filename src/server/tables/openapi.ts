@@ -101,6 +101,13 @@ export const tableDocuments = (tables: TableMeta[]) => {
 					},
 					{ name: 'sort', in: 'query', required: false, description: 'JSON: [{"column", "direction": "asc"|"desc"}] (also id, createdAt, modifiedAt)', schema: { type: 'string' } },
 					{ name: 'q', in: 'query', required: false, description: 'Search every column', schema: { type: 'string' } },
+					{
+						name: 'timeZone',
+						in: 'query',
+						required: false,
+						description: 'Your time zone (an IANA name such as Asia/Kolkata): which day "is" means for a date and time, and the zone of a date and time written without one. UTC if absent.',
+						schema: { type: 'string', examples: ['Asia/Kolkata'] }
+					},
 					{ name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 5000, default: 100 } },
 					{ name: 'offset', in: 'query', required: false, schema: { type: 'integer', minimum: 0, default: 0 } }
 				],
