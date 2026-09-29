@@ -933,6 +933,73 @@ test.describe('Requirement: Export', () => {
 	})
 })
 
+test.describe('D78: exports and entry keep exact values', () => {
+	test('Requirement: Export — numbers are exported exactly, not at display precision (D78)', async ({ page }) => {
+		const table = await createTable(page, 'Figures', `Finance ${unique()}`, [
+			{ name: 'Name', type: 'text' },
+			{ name: 'Value', type: 'number' },
+			{ name: 'Rate', type: 'percent' }
+		])
+		for (const [name, value, rate] of [
+			['a', '0.123456789012345', '12.3456789012345'],
+			['b', '1e-20', '0.000000001'],
+			['c', '1234567890123.45', '100']
+		])
+			expect((await page.request.post(table.path, { data: { values: { name, value, rate } } })).status()).toBe(201)
+		await openTable(page, table)
+
+		await page.getByRole('button', { name: 'Export' }).click()
+		const csvDownloading = page.waitForEvent('download')
+		await page.getByRole('menuitem', { name: 'CSV (.csv)' }).click()
+		expect(readFileSync(await (await csvDownloading).path(), 'utf8')).toBe(
+			'Name,Value,Rate\r\na,0.123456789012345,12.3456789012345%\r\nb,0.00000000000000000001,0.000000001%\r\nc,"12,34,56,78,90,123.45",100%\r\n'
+		)
+		await page.getByRole('button', { name: 'Export' }).click()
+		const downloading = page.waitForEvent('download')
+		await page.getByRole('menuitem', { name: 'Excel (.xlsx)' }).click()
+		const sheet = (await readDownload(await (await downloading).path())).Sheets.Figures
+		// The cells hold the exact values; formats only change how Excel shows them.
+		expect([sheet.B2.v, sheet.B3.v, sheet.B4.v, sheet.C2.v, sheet.C3.v]).toEqual([0.123456789012345, 1e-20, 1234567890123.45, 0.123456789012345, 1e-11])
+	})
+
+	test('Rules at a glance — a number too small to keep is flagged when typed, pasted or entered in the form (D78)', async ({ page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+		const table = await createTable(page, 'Figures', `Finance ${unique()}`, [
+			{ name: 'Name', type: 'text' },
+			{ name: 'Value', type: 'number' }
+		])
+		await addRecord(page, table, { name: 'a' })
+		await addRecord(page, table, { name: 'b' })
+		await addRecord(page, table, { name: 'c' })
+		await openTable(page, table)
+		// Typed.
+		await cell(page, 1, 2).click()
+		await page.keyboard.type('1e-400')
+		await page.keyboard.press('Enter')
+		// Pasted.
+		await page.evaluate(() => navigator.clipboard.writeText('1e-400'))
+		await cell(page, 2, 2).click()
+		await page.keyboard.press('ControlOrMeta+v')
+		// In the form.
+		await row(page, 3).getByRole('rowheader').click()
+		const form = page.getByRole('dialog', { name: 'c' })
+		await form.getByRole('textbox', { name: 'Value' }).fill('1e-400')
+		await form.getByRole('button', { name: 'Save' }).click()
+		await expect(form.getByRole('textbox', { name: 'Value' })).toHaveAccessibleDescription('“1e-400” is too small to keep exactly')
+		await page.keyboard.press('Escape')
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Discard changes' }).click()
+
+		await expect
+			.poll(async () => (await recordsOf(page, table)).map(({ values, flagged }) => [values.value, flagged.value ?? null]))
+			.toEqual([
+				[null, '1e-400'],
+				[null, '1e-400'],
+				[null, null]
+			])
+		await expect(cell(page, 1, 2)).toHaveAttribute('aria-invalid', 'true')
+	})
+})
+
 test.describe('Requirement: Screen readers can follow — tables', () => {
 	for (const theme of ['light', 'dark'] as const)
 		test(`Requirement: Screen readers can follow — automated accessibility check of tables (WCAG 2.2 AA, ${theme})`, async ({ browser }) => {

@@ -383,6 +383,14 @@ The verifier found values changed without a word (F1, F2, F3, F6), focus lost
   and Bun 1.3.9 was seen to stall at full CPU reading large chunked bodies,
   even in a bare `Bun.serve`. Bun's own limit (128 MB) is only a backstop.
 
+- **D78: exports keep exact values.** CSV writes every digit a number has
+  (at most 15 significant, never an exponent: 1e-20 is
+  0.00000000000000000001). An .xlsx cell stores the exact value and only its
+  format rounds the display. A percentage is divided by 100 on the decimal
+  text, since 0.000000001 / 100 in floating point is 1.0000000000000001e-11.
+  Underflow (1e-400) is refused by the shared parser, so it is flagged
+  whether typed, pasted, entered in the form or imported.
+
 ## Built beyond the spec
 
 - A request id on grid-created rows, so a retried add can't duplicate.

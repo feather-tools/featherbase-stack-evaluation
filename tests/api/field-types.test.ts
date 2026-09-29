@@ -72,6 +72,13 @@ describe('Rules at a glance: never lose or silently change a value', () => {
 		expect(parse('number', '123456789012345')).toBe(123456789012345)
 		expect(parse('number', '0.000123456789012345')).toBe(0.000123456789012345)
 		expect(parse('number', '1500.000')).toBe(1500)
+		// D78: underflow is refused wherever a value comes from; tiny normal numbers are kept.
+		expect(parse('number', '1e-400')).toBe('✗ is too small to keep exactly')
+		expect(parse('number', '1E-320')).toBe('✗ is too small to keep exactly')
+		expect(parse('percent', '1e-400%')).toBe('✗ is too small to keep exactly')
+		expect(parse('number', 5e-324)).toBe('✗ is too small to keep exactly')
+		expect(parse('number', '1e-20')).toBe(1e-20)
+		expect(registry.number.format(1e-20, {})).toBe('0.00000000000000000001')
 		// Shown with every digit that was kept.
 		expect(registry.number.format(0.123456789012345, {})).toBe('0.123456789012345')
 		// D77: more decimals than the currency has is kept and flagged, never rounded.
@@ -168,6 +175,8 @@ describe('Requirement: Edit like a spreadsheet', () => {
 		expect(registry.yesNo.format(true, {})).toBe('Yes')
 		expect(registry.multipleChoice.format(['A', 'B'], {})).toBe('A, B')
 		expect(registry.percent.excel(12, {})).toEqual({ t: 'n', v: 0.12, z: '0.##%' })
+		// D78: divided exactly, not in floating point.
+		expect([0.000000001, 12.3456789012345, -7, 1e-20].map((n) => registry.percent.excel(n, {})?.v)).toEqual([1e-11, 0.123456789012345, -0.07, 1e-22])
 		// Excel's own day number, so no time zone can shift the date.
 		expect(registry.date.excel('2019-03-12', {})).toEqual({ t: 'n', v: 43536, z: 'dd-mmm-yyyy' })
 		expect(registry.dateTime.excel('2019-03-12T14:30:00.000Z', {})).toEqual({ t: 'n', v: 43536 + 870 / 1440, z: 'dd-mmm-yyyy hh:mm' })

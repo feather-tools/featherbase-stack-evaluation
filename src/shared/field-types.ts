@@ -183,6 +183,16 @@ export const significantDigits = (decimal: string) => {
 const MAX_DIGITS = 15
 const tooPrecise = `has more than ${MAX_DIGITS} significant digits, so it can't be kept exactly`
 
+// A percentage as Excel stores it (12 → 0.12), divided on the decimal text:
+// in floating point 0.000000001 / 100 is 1.0000000000000001e-11 (D78).
+const hundredth = (n: number) => {
+	const decimal = plainDigits.format(n)
+	const negative = decimal.startsWith('-')
+	const [whole, fraction = ''] = decimal.replace('-', '').split('.')
+	const padded = whole.padStart(3, '0')
+	return Number(`${negative ? '-' : ''}${padded.slice(0, -2)}.${padded.slice(-2)}${fraction}`)
+}
+
 // A number column's value: refused when it would read differently or lose digits.
 // `places`: the most decimal places the column holds (a currency's 2); more is refused, not rounded (D77).
 const parseNumber = (raw: unknown, reason: string, { symbols = [] as string[], places }: { symbols?: string[]; places?: number } = {}): Parsed => {
@@ -443,7 +453,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			return parseNumber(typeof raw === 'string' ? raw.replace(/%\s*$/, '') : raw, 'is not a percentage')
 		},
 		format: (value) => (value === null ? '' : `${numberFormatter.format(Number(value))}%`),
-		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) / 100, z: '0.##%' }),
+		excel: (value) => (value === null ? null : { t: 'n', v: hundredth(Number(value)), z: '0.##%' }),
 		jsonSchema: () => ({ type: ['number', 'null'], description: '12 means 12%' }),
 		operators: numberOperators,
 		numeric: true
