@@ -6,7 +6,7 @@ Every new kind of record so far meant hand-written tables, endpoints, forms
 and lists. Let a business user create a real table — by uploading an Excel
 file or designing it on screen — and immediately get a spreadsheet-like grid,
 proper forms, filtering, sorting and comments, with no code. This is the
-engine the product will be rebuilt on (change 08).
+engine the product will be rebuilt on (change 10).
 
 ## What Changes
 
@@ -67,6 +67,6 @@ the grid, realtime co-editing.
 ## Impact
 
 Depends on `06-app-layout`. Tables appear in the app shell's sidebar under
-their module. Nothing existing changes; change 08 moves the product onto it.
+their module. Nothing existing changes; change 10 moves the product onto it.
 Research behind this change: `research.md` in this folder (ideas, not final
 design). The clickable prototype the owner approved: `prototype.html`.
