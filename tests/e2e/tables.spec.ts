@@ -439,8 +439,8 @@ test.describe('Requirement: Edit like a spreadsheet', () => {
 
 		// It runs past the last row: I'm asked first.
 		const dialog = page.getByRole('alertdialog')
-		await expect(dialog.getByRole('heading')).toHaveText('Add 1 rows?')
-		await dialog.getByRole('button', { name: 'Add 1 rows' }).click()
+		await expect(dialog.getByRole('heading')).toHaveText('Add 1 row?')
+		await dialog.getByRole('button', { name: 'Add 1 row' }).click()
 
 		await expect.poll(() => shown(page)).toEqual([
 			['Acme Traders', '4', 'Yes', 'Chennai'],
@@ -455,6 +455,30 @@ test.describe('Requirement: Edit like a spreadsheet', () => {
 				['Sri Balaji Steels', null, 'lots'],
 				['Kovai Pumps', 5, null]
 			])
+	})
+
+	test('Scenario: Undo — undoing a paste removes the rows it added', async ({ page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
+		await addRecord(page, table, { name: 'Acme', rating: 1 })
+		await openTable(page, table)
+		// Three rows from row 1: one existing, one new and complete, one new without its required Name.
+		await page.evaluate(() => navigator.clipboard.writeText('Acme Traders\t4\r\nKovai Pumps\t5\r\n\t7\r\n'))
+		await cell(page, 1, 1).click()
+		await page.keyboard.press('ControlOrMeta+v')
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Add 2 rows' }).click()
+		await expect.poll(async () => (await recordsOf(page, table)).map(({ values }) => [values.name, values.rating])).toEqual([
+			['Acme Traders', 4],
+			['Kovai Pumps', 5]
+		])
+		await expect(grid(page).getByRole('row')).toHaveCount(4)
+
+		await cell(page, 1, 1).click()
+		await page.keyboard.press('ControlOrMeta+z')
+		// Back as it was: the existing row's values, and neither added row.
+		await expect(grid(page).getByRole('row')).toHaveCount(2)
+		await expect.poll(() => shown(page)).toEqual([['Acme', '1', '']])
+		await expect.poll(async () => (await recordsOf(page, table)).map(({ values }) => [values.name, values.rating])).toEqual([['Acme', 1]])
 	})
 
 	test('Scenario: Paste from Excel — copying a range gives Excel its cells', async ({ page, context }) => {

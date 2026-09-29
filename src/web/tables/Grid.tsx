@@ -37,6 +37,8 @@ type Position = { row: number; col: number }
 // A row not yet created: it becomes a record once its required cells have values.
 type Draft = { key: number; cells: Record<string, Cell>; requestId: string; saving: boolean; missing: string[] }
 type Change = { recordId: number; column: DataColumn; before: Cell; after: Cell }
+// One undo step: cells changed, and rows it added (by draft key), which undo removes.
+type Step = { changes: Change[]; added: number[] }
 type Conflict = { recordId: number; column: DataColumn; mine: Cell; theirs: Cell; by: string | null; title: string | null }
 
 export type GridProps = {
@@ -50,6 +52,7 @@ export type GridProps = {
 	onLoadMore: () => void
 	onRecord: (record: DataRecord) => void
 	onRecordAdded: (record: DataRecord) => void
+	onRecordRemoved: (id: number) => void
 	onOpen: (record: DataRecord) => void
 	onResize: (column: string, width: number) => void
 	onMove: (column: string, by: -1 | 1) => void
@@ -149,7 +152,9 @@ export function Grid(props: GridProps) {
 	const [conflicts, setConflicts] = useState<Conflict[]>([])
 	const [problems, setProblems] = useState<string[]>([])
 	const [pasteOverflow, setPasteOverflow] = useState<{ rows: string[][]; at: Position; extra: number } | null>(null)
-	const undo = useRef<Change[][]>([])
+	const undo = useRef<Step[]>([])
+	// Rows undone while still being created: removed as soon as they exist.
+	const undoneDrafts = useRef(new Set<number>())
 	// Each record's latest version known here, and its queue of saves.
 	const versions = useRef(new Map<number, number>())
 	const queues = useRef(new Map<number, Promise<unknown>>())
@@ -258,7 +263,7 @@ export function Grid(props: GridProps) {
 			}
 		}
 		props.onRecord(optimistic)
-		if (remember) undo.current.push(real.map(({ column, cell }) => ({ recordId: record.id, column, before: cellOf(record, column), after: cell })))
+		if (remember) undo.current.push({ changes: real.map(({ column, cell }) => ({ recordId: record.id, column, before: cellOf(record, column), after: cell })), added: [] })
 		setConflicts((current) => current.filter((conflict) => !(conflict.recordId === record.id && real.some(({ column }) => column.id === conflict.column.id))))
 		props.onStatus('Saving…')
 		return enqueue(record.id, async () => {
@@ -318,6 +323,12 @@ export function Grid(props: GridProps) {
 		const changes = table.columns.filter((column) => draft.cells[column.dbName]).map((column) => ({ column, cell: draft.cells[column.dbName] }))
 		const result = await outcome(() => records(table).post({ ...writeOf(changes), requestId: draft.requestId }), "Couldn't add the row")
 		if (result.ok) {
+			if (undoneDrafts.current.delete(draft.key)) {
+				// Undone while it was being created: it goes again at once.
+				setDrafts((current) => current.filter((each) => each.key !== draft.key))
+				void records(table)({ id: result.data.id }).delete()
+				return
+			}
 			// Cells typed while it was being created are saved to the new record.
 			const latest = draftsRef.current.find((each) => each.key === draft.key)
 			rowKeys.current.set(result.data.id, `d${draft.key}`)
@@ -378,8 +389,22 @@ export function Grid(props: GridProps) {
 	// ── Undo, copy, paste ───────────────────────────────────────────────────
 
 	const undoLast = () => {
-		const changes = undo.current.pop()
-		if (!changes) return
+		const step = undo.current.pop()
+		if (!step) return
+		const { changes, added } = step
+		// Rows the step added: a draft goes; a created row is deleted.
+		for (const key of added) {
+			const draft = draftsRef.current.find((each) => each.key === key)
+			if (draft?.saving) undoneDrafts.current.add(key)
+			else if (draft) setDrafts((current) => current.filter((each) => each.key !== key))
+			else {
+				const recordId = [...rowKeys.current].find(([, rowKey]) => rowKey === `d${key}`)?.[0]
+				if (recordId !== undefined) {
+					props.onRecordRemoved(recordId)
+					void records(table)({ id: recordId }).delete()
+				}
+			}
+		}
 		const byRecord = new Map<number, { column: DataColumn; cell: Cell }[]>()
 		for (const change of changes) byRecord.set(change.recordId, [...(byRecord.get(change.recordId) ?? []), { column: change.column, cell: change.before }])
 		for (const [recordId, cells] of byRecord) {
@@ -403,7 +428,8 @@ export function Grid(props: GridProps) {
 		props.onStatus(`Copied ${rows.length * (selection.right - selection.left + 1)} cell${rows.length * (selection.right - selection.left + 1) === 1 ? '' : 's'}`)
 	}
 
-	const applyPaste = (rows: string[][], at: Position, rowLimit: number) => {
+	// `added`: the draft keys of new rows this paste made, undone with it.
+	const applyPaste = (rows: string[][], at: Position, rowLimit: number, added: number[] = []) => {
 		let flagged = 0
 		const step: Change[] = []
 		for (const [offset, values] of rows.entries()) {
@@ -423,7 +449,7 @@ export function Grid(props: GridProps) {
 					if (!sameCell(cellOf(record, column), cell)) step.push({ recordId: record.id, column, before: cellOf(record, column), after: cell })
 			void setCells(row, changes, false)
 		}
-		if (step.length) undo.current.push(step)
+		if (step.length || added.length) undo.current.push({ changes: step, added })
 		props.onStatus(flagged ? `Pasted; ${flagged} value${flagged === 1 ? " doesn't" : "s don't"} fit and ${flagged === 1 ? 'is' : 'are'} flagged` : 'Pasted')
 	}
 
@@ -795,7 +821,9 @@ export function Grid(props: GridProps) {
 			<AlertDialog open={pasteOverflow !== null} onOpenChange={(open) => !open && setPasteOverflow(null)}>
 				<AlertDialogContent>
 					<AlertDialogHeader>
-						<AlertDialogTitle>Add {pasteOverflow?.extra} rows?</AlertDialogTitle>
+						<AlertDialogTitle>
+							Add {pasteOverflow?.extra} row{pasteOverflow?.extra === 1 ? '' : 's'}?
+						</AlertDialogTitle>
 						<AlertDialogDescription>
 							The pasted cells run {pasteOverflow?.extra} row{pasteOverflow?.extra === 1 ? '' : 's'} past the end of the table. Add{' '}
 							{pasteOverflow?.extra === 1 ? 'it' : 'them'}, or paste only what fits.
@@ -818,7 +846,7 @@ export function Grid(props: GridProps) {
 								pasteIntoNewRows(rows, at, extra)
 							}}
 						>
-							Add {pasteOverflow?.extra} rows
+							Add {pasteOverflow?.extra} row{pasteOverflow?.extra === 1 ? '' : 's'}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
@@ -828,7 +856,6 @@ export function Grid(props: GridProps) {
 
 	// Rows that fit go to existing rows; the rest become new rows (created when complete).
 	function pasteIntoNewRows(rows: string[][], at: Position, extra: number) {
-		applyPaste(rows.slice(0, rows.length - extra), at, rowCount)
 		const fresh = rows.slice(rows.length - extra).map((values) => {
 			const cells: Record<string, Cell> = {}
 			values.forEach((text, index) => {
@@ -838,6 +865,8 @@ export function Grid(props: GridProps) {
 			return { key: draftKey.current--, cells, requestId: newRequestId(), saving: false, missing: draftMissing(cells) }
 		})
 		setDrafts((current) => [...current, ...fresh])
+		// One undo step for the whole paste, new rows included.
+		applyPaste(rows.slice(0, rows.length - extra), at, rowCount, fresh.map(({ key }) => key))
 		for (const draft of fresh) void saveDraft(draft)
 	}
 }

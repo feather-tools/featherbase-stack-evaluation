@@ -241,6 +241,10 @@ export function TablePage({ table, tables, view, go, onStatus }: Props) {
 						setLoaded((current) => [...current, record])
 						setTotal((current) => current + 1)
 					}}
+					onRecordRemoved={(id) => {
+						setLoaded((current) => current.filter((each) => each.id !== id))
+						setTotal((current) => current - 1)
+					}}
 					onOpen={setOpen}
 					onResize={(name, width) => arrange({ widths: { ...(settings.widths ?? {}), [name]: width } })}
 					onMove={move}
