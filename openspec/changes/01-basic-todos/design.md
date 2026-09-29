@@ -166,3 +166,31 @@ nothing in this change stops it being added.
 - **An unused `users` table** exists from change 01 onwards.
 - **CSRF makes curl slightly clumsier** (fetch the token first).
 - **Browser tests need Chromium** installed once by Playwright (~150 MB).
+
+## Built beyond the spec
+
+Behaviour that exists in change 01 but isn't asked for by its spec. It stays
+(nothing working is removed); each item names the later change whose spec
+will cover it, or "polish" when none will. Tests for these keep their
+descriptive names rather than a change 01 scenario name.
+
+| Behaviour | Where | Belongs to |
+|---|---|---|
+| API rejects a missing `title` with a 422 (the spec covers only spaces) | validator; API test "saves nothing when the title is missing" | 03 (typed, validated contracts) |
+| API rejects a non-boolean `done` with a 422 | validator; API test "rejects a done value that is not true or false" | 03 |
+| API rejects an unknown filter with a 422 (the page falls back to All) | validator; API test "rejects an unknown filter" | 03 |
+| API answers malformed JSON with a 400 and saves nothing | body parser + exception handler; API test | 03 ("invalid priority or malformed JSON") |
+| API answers 404 for a todo that doesn't exist (rename, delete) | `findOrFail` + handler; two API tests | 03 (missing-record errors) |
+| API client errors share one JSON shape `{ errors: [{ message, code }] }` | exception handler | 03 |
+| CSRF protection on the API (token required for changes) | Shield, as the kit ships it; API test "rejects a request without a CSRF token" | 02 (sessions) |
+| Filter kept in the page URL (`/?filter=open`), so reload and links keep it | page controller, filter links | polish |
+| Theme toggle (light/dark) | the kit's header | polish |
+| The Done checkbox shows the new state while saving, and reverts on failure | `TodoItem` | 05 (pending state is distinguishable) |
+| Controls are disabled while their change is saving (no double submit) | `NewTodoForm`, `TodoItem`, `RenameForm` | 04 (repeated activation creates no duplicates) |
+| "Couldn't reach the server. Try again." on network failure | `describe` in the page | 04 (known failures offer retry) |
+| Field errors tied to their input (`aria-invalid`, `aria-describedby`) | new-todo field, rename editor | 05 (invalid fields expose their explanation) |
+| Errors clear as soon as you type | new-todo field, rename editor | 05 (stale feedback clears) |
+| Opening a rename focuses its title field | `RenameForm` (`autoFocus`) | 05 (opening rename focuses its input) |
+| Done shown by strike-through as well as the checkbox | `app.css` | 05 (non-colour meaning) |
+| Narrow-screen layout (rows wrap under 520px) | `app.css` | 05 (320–1440px layouts) |
+| Text cursor on a title, and the Rename tooltip mentioning double-click | page, `app.css` | polish |

@@ -60,7 +60,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk', 'Walk the dog'])
   })
 
-  test('add with Enter in the title field', async ({ visit }) => {
+  test('Add a todo: pressing Enter in the title field adds it', async ({ visit }) => {
     const page = await visit('/')
     const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
 
@@ -133,7 +133,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('cancel a rename with Escape', async ({ visit }) => {
+  test('Cancel a rename: pressing Escape leaves "Buy milk"', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -144,6 +144,31 @@ test.group('Todos page', (group) => {
 
     await page.assertNotExists(editor)
     await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Cancel a rename: choosing Cancel leaves "Buy milk"', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+    await page.getByRole('button', { name: 'Cancel' }).click()
+
+    await assertTitles(page, ['Buy milk'])
+    await page.reload()
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Rename a todo: pressing Enter saves the new title', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await editor.fill('Buy bread')
+    await editor.press('Enter')
+
+    await assertTitles(page, ['Buy bread'])
   })
 
   test('Delete: "Buy bread" is gone from the list', async ({ visit }) => {
@@ -201,6 +226,53 @@ test.group('Todos page', (group) => {
 
     await page.assertQueryString({ filter: 'done' })
     await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Filter: choosing "Open" shows only the todos not marked done', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).click()
+    await assertTitles(page, ['Buy milk'])
+
+    await filterLink(page, 'Open', 1).click()
+
+    await page.assertQueryString({ filter: 'open' })
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('Filter: choosing "All" shows every todo again', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).click()
+    await assertTitles(page, ['Buy milk'])
+
+    await filterLink(page, 'All', 2).click()
+
+    await page.assertPath('/')
+    await assertTitles(page, ['Buy bread', 'Buy milk'])
+  })
+
+  test('Show an empty list clearly: an empty list says there are no todos', async ({ visit }) => {
+    const page = await visit('/')
+
+    await page.getByText('No todos yet.').waitFor()
+    await page.assertNotExists(list(page))
+  })
+
+  test('Nothing done yet: choosing "Done" with no done todos shows a message', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await filterLink(page, 'Done', 0).click()
+
+    await page.getByText('No done todos.').waitFor()
+    await page.assertNotExists(list(page))
   })
 
   test('Counts follow my changes: it leaves the Done view, Done shows 1 and Open shows 4', async ({
