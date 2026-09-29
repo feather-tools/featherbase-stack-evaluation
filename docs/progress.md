@@ -44,3 +44,39 @@ counts as a change, sign-out has no scenario, how long a sign-in lasts.
   afterwards gives an empty body. The first version of *Look for my password*
   passed even when I broke it on purpose. The checklist's "break it" step
   caught this; the test now checks what Eden parsed.
+
+## Change 03 — priority and API contracts (commit 110cc2b)
+
+**Built.** Priority (low / normal / high) on todos, set when adding or from
+each row; existing todos become normal. The API is published as OpenAPI
+3.1.2 at `/api/openapi/json` (browsable at `/api/openapi`), generated from the
+same route schemas that check every request and response and that type the
+browser through Eden. A response breaking its schema becomes a 500.
+Migrations are repeatable, retryable (one transaction) and safe to run twice
+at once (advisory lock). The real database's todos are unchanged apart from
+priority `normal`; a second migration run changed nothing.
+
+**Decisions.**
+- One contract source: the Elysia `t` schemas. No separate OpenAPI file to
+  keep in sync. Renaming a response field on the server fails the browser's
+  `tsc` (checked while breaking things on purpose).
+- Shared shapes are Elysia `.model()`s, so the document names them.
+- JSON-only bodies with Elysia's own `parse: 'json'`, per route: a
+  group-wide guard also rejected DELETE and sign-out, which have no body.
+
+**Spec gaps logged:** where the document lives; the "bad response" scenario
+needs an injected fault; choosing a priority when adding; priority doesn't
+reorder; simultaneous migration runs.
+
+**Surprises.**
+- Elysia maps a response that fails its schema to **422**, as if the client
+  were at fault; it had to be mapped to 500 by checking
+  `error.type === 'response'`.
+- `t.UnionEnum` puts its *first* value in the schema as `default`, so the
+  document claimed priority defaults to low. An explicit `default: 'normal'`
+  fixes it.
+- Without `parse`, Elysia also accepts form-encoded and multipart bodies and
+  documents all three content types.
+- Drizzle's migrator reads the last applied migration *outside* its
+  transaction, so concurrent runs can apply the same migration twice. The
+  test failed without the lock.
