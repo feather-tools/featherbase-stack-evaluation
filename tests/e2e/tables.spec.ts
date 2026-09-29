@@ -583,6 +583,57 @@ test.describe('Requirement: A form for every record', () => {
 		await expect(timeline.nth(1)).toContainText('Set Rating 5')
 	})
 
+	test('Requirement: A form for every record — closing it returns the keyboard to what opened it', async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
+		await addRecord(page, table, { name: 'Acme', rating: 5 })
+		await openTable(page, table)
+		const settled = async (target: Locator) => {
+			await expect(target).toBeFocused()
+			await page.waitForTimeout(700)
+			await expect(target).toBeFocused()
+		}
+		const opener = row(page, 1).getByRole('rowheader')
+
+		// From the row number by keyboard, closed with Escape.
+		await opener.focus()
+		await page.keyboard.press('Enter')
+		await expect(page.getByRole('dialog', { name: 'Acme' })).toBeVisible()
+		await page.keyboard.press('Escape')
+		await settled(opener)
+		// From the row number by mouse, closed with the Close button.
+		await opener.click()
+		await page.getByRole('dialog', { name: 'Acme' }).getByRole('button', { name: 'Close', exact: true }).first().click()
+		await settled(opener)
+		// New record, then Escape.
+		const newRecord = page.getByRole('button', { name: 'New record' })
+		await newRecord.click()
+		await expect(page.getByRole('dialog', { name: /New record/ })).toBeVisible()
+		await page.keyboard.press('Escape')
+		await settled(newRecord)
+	})
+
+	test('Requirement: A form for every record — closing it with unsaved changes asks before anything is thrown away', async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
+		await addRecord(page, table, { name: 'Acme', rating: 5 })
+		await openTable(page, table)
+		await row(page, 1).getByRole('rowheader').click()
+		const form = page.getByRole('dialog', { name: 'Acme' })
+		await form.getByRole('textbox', { name: 'Rating' }).fill('lots')
+
+		await page.keyboard.press('Escape')
+		const ask = page.getByRole('alertdialog', { name: 'Discard your changes?' })
+		await expect(ask).toBeVisible()
+		await ask.getByRole('button', { name: 'Keep editing' }).click()
+		await expect(ask).toHaveCount(0)
+		await expect(form.getByRole('textbox', { name: 'Rating' })).toHaveValue('lots')
+
+		await form.getByRole('button', { name: 'Close', exact: true }).last().click()
+		await ask.getByRole('button', { name: 'Discard changes' }).click()
+		await expect(form).toHaveCount(0)
+		await expect(row(page, 1).getByRole('rowheader')).toBeFocused()
+		expect((await recordsOf(page, table))[0].values.rating).toBe(5)
+	})
+
 	test('Requirement: A form for every record — one press, one effect: a double-click creates once and comments once', async ({ page }) => {
 		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
 		await openTable(page, table)

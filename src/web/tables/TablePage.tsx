@@ -38,7 +38,13 @@ export function TablePage({ table, tables, view, go, onStatus }: Props) {
 	const [total, setTotal] = useState(0)
 	const [loading, setLoading] = useState(true)
 	const [failed, setFailed] = useState(false)
-	const [open, setOpen] = useState<DataRecord | 'new' | null>(null)
+	const [open, setOpenState] = useState<DataRecord | 'new' | null>(null)
+	// What opened the form (a row number, New record), so closing it returns the keyboard there.
+	const opener = useRef<HTMLElement | null>(null)
+	const setOpen = (next: DataRecord | 'new' | null) => {
+		if (next !== null && open === null) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+		setOpenState(next)
+	}
 	const [search, setSearch] = useState('')
 	const linkTargets = useMemo(() => new Map(tables.map((each) => [each.id, each])), [tables])
 
@@ -248,6 +254,11 @@ export function TablePage({ table, tables, view, go, onStatus }: Props) {
 				linkTargets={linkTargets}
 				record={open}
 				onClose={() => setOpen(null)}
+				returnFocus={() => {
+					const target = opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')
+					target?.focus({ preventScroll: true })
+					return target !== null && target !== undefined
+				}}
 				onSaved={(record, created) => {
 					if (created) {
 						setLoaded((current) => [...current, record])

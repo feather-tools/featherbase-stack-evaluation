@@ -1,5 +1,15 @@
 import { History, MessageSquare, Paperclip, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -19,6 +29,8 @@ type Props = {
 	// A record to edit, 'new' to create one, or null when closed.
 	record: DataRecord | 'new' | null
 	onClose: () => void
+	// Puts the keyboard back where the form was opened from; false if it couldn't.
+	returnFocus: () => boolean
 	onSaved: (record: DataRecord, created: boolean) => void
 }
 
@@ -27,10 +39,13 @@ type FileRow = { id: number; columnId: number; fileName: string; contentType: st
 const when = (iso: string) =>
 	new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 
-export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Props) {
+export function RecordSheet({ table, linkTargets, record, onClose, returnFocus, onSaved }: Props) {
 	const open = record !== null
 	const existing = record && record !== 'new' ? record : null
 	const [texts, setTexts] = useState<Record<string, string>>({})
+	// The texts the form started from, to tell whether anything would be lost on closing.
+	const [startTexts, setStartTexts] = useState<Record<string, string>>({})
+	const [askDiscard, setAskDiscard] = useState(false)
 	const [errors, setErrors] = useState<Record<string, string>>({})
 	const [problem, setProblem] = useState<string | null>(null)
 	const [conflict, setConflict] = useState<DataRecord | null>(null)
@@ -46,14 +61,14 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 	const columns = table.columns
 
 	const startFrom = (from: DataRecord | null) => {
-		setTexts(
-			Object.fromEntries(
-				columns.map((column) => {
-					const cell = from ? cellOf(from, column) : { value: null, flag: null }
-					return [column.dbName, from ? formText(column, cell.value, cell.flag) : (column.defaultValue ?? '')]
-				})
-			)
+		const start = Object.fromEntries(
+			columns.map((column) => {
+				const cell = from ? cellOf(from, column) : { value: null, flag: null }
+				return [column.dbName, from ? formText(column, cell.value, cell.flag) : (column.defaultValue ?? '')]
+			})
 		)
+		setTexts(start)
+		setStartTexts(start)
 		setErrors(
 			from
 				? Object.fromEntries(
@@ -89,6 +104,10 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 			void loadFiles(existing.id)
 		}
 	}, [open, existing?.id])
+
+	// Closing with unsaved edits (or an unsent comment) asks first; nothing is thrown away silently.
+	const unsaved = columns.some((column) => (texts[column.dbName] ?? '') !== (startTexts[column.dbName] ?? '')) || comment.trim() !== ''
+	const requestClose = () => (unsaved ? setAskDiscard(true) : onClose())
 
 	const save = async (event: FormEvent, version = existing?.version) => {
 		event.preventDefault()
@@ -165,8 +184,15 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 	}
 
 	return (
-		<Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-			<SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-md">
+		<Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
+			<SheetContent
+				side="right"
+				className="w-full gap-0 overflow-y-auto sm:max-w-md"
+				// It opens from state, not a trigger, so Radix has nowhere to return focus to.
+				onCloseAutoFocus={(event) => {
+					if (returnFocus()) event.preventDefault()
+				}}
+			>
 				<SheetHeader className="border-b">
 					<SheetTitle>{existing ? (existing.title ?? `Record ${existing.id}`) : `New record in ${table.name}`}</SheetTitle>
 					<SheetDescription>
@@ -289,7 +315,7 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 						<Button type="submit" disabled={saving}>
 							{existing ? 'Save' : 'Create'}
 						</Button>
-						<Button type="button" variant="outline" onClick={onClose}>
+						<Button type="button" variant="outline" onClick={requestClose}>
 							{existing ? 'Close' : 'Cancel'}
 						</Button>
 					</div>
@@ -370,6 +396,27 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 					</section>
 				)}
 			</SheetContent>
+			<AlertDialog open={askDiscard} onOpenChange={setAskDiscard}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{existing ? 'What you changed in this record' : 'This new record'} hasn't been saved. Keep editing to save it, or discard it.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Keep editing</AlertDialogCancel>
+						<AlertDialogAction
+							onClick={() => {
+								setAskDiscard(false)
+								onClose()
+							}}
+						>
+							Discard changes
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</Sheet>
 	)
 }
