@@ -604,3 +604,40 @@ Each fix below has a test that failed first:
   identical.
 
 **Next.** Change 08 (change tables) is not started.
+
+## Change 07 — fourth-check fixes F10–F12 (2026-09-29)
+
+The fourth check (`runs/07/elysia/VERIFY-4.md`) passed F9, the size limits,
+.xlsx exactness and the spec sync. Each fix below has a test that failed
+first:
+
+- **F10:** Percent changed by ×100 between Excel and the app.
+  - CSV now holds plain exact values (D78): no symbol, grouping or %, a
+    percentage as 12.345, and date-times with their seconds.
+  - A CSV file is read exactly as written (SheetJS's `raw`). Found on the
+    way: it had turned 00042 into 42 and read 12/03/2019 as 3 December.
+  - A cell Excel shows as 12.5% arrives as "12.5%". An .xlsx date-time keeps
+    its seconds, and a whole number past 15 digits is a text cell.
+  - Round-trip tests re-import CSV and .xlsx exports into the same table
+    for every type: "0 to update".
+- **F11:** a new table and its rows are one request and one transaction,
+  so a failed import leaves no empty table. The designer shows the
+  50,000-row limit before anything is made, and holds its button while it
+  runs.
+- **F12:** a plain decimal that underflows is refused, like every other
+  form.
+- Text limits count characters (code points).
+
+**Checked.**
+- `bun run check` (10 changes valid) and `bun run test`: 100 API tests and
+  127 browser tests.
+- A fresh clone passes and stays clean.
+- Breaks on purpose were each caught:
+  - CSV display text (caught by the export tests);
+  - SheetJS parsing CSV cells (caught by the round trip);
+  - no row-limit check (caught by the create-with-rows test);
+  - underflowing literals.
+- The real database: the migration is a no-op, and before and after are
+  identical.
+
+**Next.** Change 08 is not started.
