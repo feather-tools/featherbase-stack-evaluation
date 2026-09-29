@@ -139,3 +139,33 @@ None of these edits were made to the spec files.
    live region, so it is read once when it appears. Real screen readers
    weren't used. *Proposed wording:* "…each error or outcome is announced
    once when it appears."
+
+## Verifier findings on changes 03–04 (2026-09-29) — questions decided without the owner
+
+1. **Change 01 — typing while an add saves.** *Add a todo* doesn't say what
+   happens to the field if I start typing the next todo before the first
+   add's reply arrives. *Built:* what I typed since is kept (the reply clears
+   the field only if it still holds what was sent). *Proposed wording:* "After
+   an add, the field is cleared unless I've already started typing the next
+   todo."
+2. **Change 04 — opening the app during an outage.** *An unavailable
+   database is never hidden* has one scenario, where the database stops
+   *while I use the app*. Opening or reloading the app during the outage
+   showed the sign-in form, as if I had been signed out. *Built:* the page
+   says the database is unavailable, with Try again. *Proposed scenario:*
+   "WHEN I open the app while the database is unavailable THEN I'm told so,
+   not asked to sign in, and it loads once the database is back."
+3. **Change 03/04 — what an id is.** No requirement says ids are whole
+   numbers; `2.6` was silently rounded into another project. *Built:* ids are
+   whole numbers from 1 to 9007199254740991 and versions from 1; anything
+   else is 422 and changes nothing. In a path, Elysia reads numeric text the
+   way JavaScript's `Number()` does, so `/api/todos/1e3` names todo 1000 and
+   `0x10` names 16 (a whole number either way, never a 500). *Proposed
+   wording* (The contract is enforced both ways): "Ids are whole numbers; an
+   id that can't exist is a bad request, not a server error."
+4. **Change 03 — "valid" OpenAPI 3.1.** The requirement names OpenAPI 3.1
+   but not how validity is judged. *Built:* the served document passes the
+   official 3.1 `schema-base` schema (Hyperjump) and a `$ref`-resolving
+   parser (`@readme/openapi-parser`), checked in the tests. *Proposed
+   wording:* "…an OpenAPI 3.1 document that a standard 3.1 validator
+   accepts."

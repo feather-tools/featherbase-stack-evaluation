@@ -124,7 +124,10 @@ There is no password reset or email verification.
   text stays in the field.
 - **Failures.** If a save can't reach the server or the database is down,
   you're told it wasn't saved, your text stays, and **Retry** sends it again
-  (an add is never made twice).
+  (an add is never made twice). If the database is down when you open the
+  app, it says so (not the sign-in form), with **Try again**.
+- **Typing ahead.** You can type the next todo while one is still being
+  added; the reply doesn't erase it.
 
 ### Keyboard, screen readers and small screens
 
@@ -165,8 +168,8 @@ The API is published as an OpenAPI 3.1 document at
 [`/api/openapi/json`](http://localhost:8103/api/openapi/json), with a browsable
 version at [`/api/openapi`](http://localhost:8103/api/openapi). The document
 is generated from the same route schemas that check every request and
-response, so it can't drift from the server. A response that would break it
-becomes a 500 instead.
+response, so it can't drift from the server, and the tests validate it as
+OpenAPI 3.1. A response that would break it becomes a 500 instead.
 
 All under `/api`, JSON in and out (other body types get 400). Every error,
 including an unknown route, is `{"error": "<message>"}` and never includes
@@ -210,6 +213,9 @@ A todo is:
   (a retry after a lost reply) succeeds rather than conflicting.
 - `requestId` (a UUID you choose once per add) makes an add safe to retry: a
   repeat returns the todo or project the first attempt created.
+- Ids (`:id`, `projectId`) are whole numbers from 1 to 9007199254740991 and
+  `version` a whole number from 1; anything else, such as `2.6` or `1e30`, is
+  422 and changes nothing.
 - Priority is `low`, `normal` (the default) or `high`. Titles are trimmed;
   renaming or completing never changes a todo's place in the list.
 

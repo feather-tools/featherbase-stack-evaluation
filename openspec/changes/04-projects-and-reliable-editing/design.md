@@ -108,6 +108,30 @@ it.
   between the app and PostgreSQL. Stopping the shared PostgreSQL server would
   also stop the real database and other people's work.
 
+### Corrected after verification (2026-09-29)
+
+- **Ids are bounded whole numbers.** Every id in a path or body was a
+  `t.Number()`: `projectId: 2.6` was rounded by PostgreSQL into project 3,
+  and `9223372036854775808` or `1e30` reached the database and answered 500.
+  Ids are now `t.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })`
+  (the columns are `bigint` read as JS numbers, so larger ones can't be
+  represented) and `version` is 1 to 2147483647 (`integer`). Anything else is
+  422: "Project must be a project id or null", "Todo id / Project id must be
+  a whole number from 1 to 9007199254740991", "Version must be a whole number
+  from 1". A whole number naming no project is still 422 "That project
+  doesn't exist". Inside `t.Nullable` Elysia reports the outer schema's
+  message, so the project id's message is on both.
+- **Typing during an add is kept.** The field stays editable while an add
+  saves; the reply used to clear it, erasing the next todo being typed. It
+  now clears the title (and resets the priority) only if they still hold what
+  was sent.
+- **An outage when the page opens is shown.** The browser treated any failed
+  "who am I" check as signed out and showed the sign-in form. Now only 401
+  means signed out; a 503 says "The database is unavailable, so the app can’t
+  load your todos right now. Nothing is lost. Try again shortly." (other
+  failures and no connection say so too) with a **Try again** button that
+  checks again.
+
 ### Storage (migration `0003`)
 
 `projects`; `todos.project_id` (nullable, restrict), `todos.version` (default
@@ -152,3 +176,5 @@ version 1, no request id. No title is touched.
 - Project names can repeat; nothing in the spec forbids it (logged).
 - The 409 body includes the current todo so the browser can show "their
   version" without another request.
+- **Try again** on the "database unavailable" page, and keeping a priority
+  chosen for the next todo while an add saves. Polish.

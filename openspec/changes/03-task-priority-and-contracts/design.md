@@ -76,6 +76,43 @@ is the only thing that changes the schema; `bun run start` never does.
   waits, then finds nothing pending. Custom: ~5 lines, no Drizzle option does
   this.
 
+### Corrected after verification (2026-09-29)
+
+An independent verifier found the served document wasn't valid OpenAPI 3.1,
+and that the *bad response* test passed without the response contract.
+
+- **What `@elysiajs/openapi` 1.4.16 got wrong**, each checked in its source:
+  `.model()` stamps `$id: "#/components/schemas/Todo"` on every model and on
+  each copy nested in another (JSON Schema 2020-12 forbids a fragment in
+  `$id`); `t.Ref('Todo')` inside `t.Array` stays a bare `$ref: "Todo"` that
+  resolves to nothing (the plugin expands only top-level names); nullable
+  fields carry OpenAPI 3.0's `nullable: true` beside 3.1's
+  `type: [..., "null"]`; a `t.Void()` 204 becomes `content: {type: "void"}`.
+  In production the static plugin's routes (`""`, `/*`) were listed too.
+- **Fixed with the plugin's own option** where it has one:
+  `exclude.paths` keeps everything outside `/api/` out of the document.
+- **Repaired, not patched**, where it has none: `src/server/api-docs.ts`
+  wraps the plugin with a local `onAfterHandle` that returns a repaired copy
+  of the document (drops `$id` and `nullable`, expands bare component refs,
+  removes the fake 204 `content`). `node_modules` is untouched. Writing the
+  full pointer in `t.Ref('#/components/schemas/Todo')` also fixes the ref and
+  still validates, but Eden then types the list as `unknown[]`, so it was
+  rejected.
+- **Checked by two validators** in the API tests: Hyperjump's JSON Schema
+  (the official OpenAPI 3.1 `schema-base` dialect, which checks every Schema
+  Object against 2020-12) and `@readme/openapi-parser` (the maintained
+  swagger-parser, which also resolves every `$ref`). The test serves the
+  document the production way, with a UI folder mounted
+  (`createServer` in `src/server/server.ts`, also used by `index.ts`).
+- **The bad response test** blanked a title in the database, but the list
+  code crashed on it in `titleProblem()` before any response existed, so the
+  500 came from the crash. The list now leaves a non-text title for the
+  contract to refuse, and the test asserts the contract's own log line
+  (`Response broke the contract at /0/title: Expected string`). Removing the
+  list's `200` schema makes it fail, as does restoring the crash.
+- **Auth routes document 503** as the other routes do; they already answered
+  it when the database was down.
+
 ## Trade-offs
 
 - **Postgres enum vs. text + check.** An enum is what Drizzle models natively
@@ -100,3 +137,5 @@ is the only thing that changes the schema; `bun run start` never does.
   that.
 - A test that a failed migration run rolls back and can be retried
   (*Upgrades keep existing data* requirement text; no scenario).
+- The document repair in `api-docs.ts` (see *Corrected after verification*):
+  needed for a valid document, not asked for by name.
