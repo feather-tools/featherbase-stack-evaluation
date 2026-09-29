@@ -28,6 +28,12 @@ Rules that are testable from outside and felt by users live in the
 
 ## From the app layout
 
+- Add tasteful polish where it helps people use the app: hover and focus
+  states, mild transitions (for example rows appearing or moving, menus
+  opening, a saved check fading in). Keep them quick and subtle, and switch
+  them off when the system asks for reduced motion.
+  *Why: owner, after seeing the first built layout — the UI should feel
+  pleasant, not just correct.*
 - Build the browser UI with shadcn/ui components and Tailwind CSS.
   *Why: change 05 — the owner found every stack's UI plain and inconsistent;
   one shared library gives all three the same professional look, so the
@@ -97,14 +103,14 @@ Rules that are testable from outside and felt by users live in the
   weren't; never claim certification.
   *Why: original engineering requirement; keeps reports honest.*
 
-## From the declarative framework (change 7)
+## From rebuilding on tables (change 8)
 
 - Keep definitions, extensions and the engine separate. The engine has no
   branches on resource names ("if todo…") and no copied per-resource
   handlers, forms or lists.
   *Why: the change's purpose — moving copied code into a "framework" folder
   doesn't make it generic.*
-- Add Milestones only through the public definition and extension mechanism.
+- Add Milestones only through the table engine and named extensions.
   *Why: it is the proof that the framework works for a new resource.*
 - Say which extension points run inside the save's transaction and which
   don't; never claim an outside side effect is transactional.
