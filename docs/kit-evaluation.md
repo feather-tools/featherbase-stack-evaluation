@@ -2,7 +2,8 @@
 
 Why this file exists: the Todo app is a proving ground for a CRUD framework
 meant to build larger systems, including an ERP. The community kits and
-AdonisJS Plus below come from people close to the framework; each one
+AdonisJS Plus below come from the framework's creator, a core team member
+and an experienced outside user (who is who is noted per kit). Each one
 answers a need real projects have. This records what each offers, what we
 take now, and what we keep in reserve for later changes, so none of it is
 lost just because change 01 doesn't need it.
@@ -51,10 +52,29 @@ It is the official React kit plus:
 | Sidebar dashboard layout | Change 04 (Projects) | Navigation between resources |
 | number-field, combobox, calendar, pagination, table | Changes 03–06 | Priority select, Project picker, Milestones, long lists |
 
-## filipebraida/adonisjs-starter-kit — used for teaching and agent-driven prototyping
+## filipebraida/adonisjs-starter-kit — Filipe Braida (professor, UFRRJ, Brazil)
 
 [Repo](https://github.com/filipebraida/adonisjs-starter-kit) · 96★ (most
 starred v7 kit) · last push 2026-08-10 · MIT · pnpm + Turborepo monorepo.
+
+Who and when: Braida is an outside contributor, not on the AdonisJS team
+(the org's public members are thetutlage, Julien-R44, RomainLanz, targos).
+He has filed Lucid issues since 2022 and sent small PRs to
+`adonisjs/inertia` and the v7 docs in Jul–Aug 2026. The kit started on
+2025-02-25 (AdonisJS v6) with sign-in, simple roles and email. It then added
+i18n (Jun 2025), a server-paginated table (Oct 2025) and the v7 upgrade
+(Apr 2026). On 2026-07-03/04 it added typed-permission RBAC, the
+actions + queries refactor (the commit says "agencia-inovacao style", i.e.
+taken from another of his own projects) and the agent skills, including
+`crud`.
+
+Relation to AdonisJS Plus: none that the evidence supports. Plus is by
+Harminder Virk and launched `permission` (RBAC) and Flow AI skills on
+2026-03-18, three and a half months *before* this kit added RBAC and skills.
+Neither project mentions the other. Both follow the same 2026 needs (RBAC,
+auth flows, agent skills), but they differ where it matters for us: Plus
+sells auth/permission building blocks and says nothing about CRUD. The
+CRUD recipe exists only here.
 
 What it offers:
 
@@ -83,7 +103,8 @@ What it offers:
 |---|---|---|
 | Per-test global transaction on real Postgres | Change 01 | Clean slate per test without re-migrating |
 | Transformer variants (`forList`/`forEdit`) | Change 01 onwards | One model, several response shapes |
-| Thin controller + action class + `queries/` split | When a second resource arrives (change 04) | Keeps controllers uniform — the raw material change 06's generic framework extracts |
+| The CRUD recipe as a whole (route → thin controller → validator → policy → action → transformer variants → query → pages) | Change 06 (declarative framework) — the main reference | It is a hand-written version of what change 06 must make generic: every step is a slot a resource declaration fills or a named extension overrides |
+| Thin controller + action class + `queries/` split | When a second resource arrives (change 04) | Keeps Todo and Project controllers the same shape, so change 06 has uniform code to extract |
 | Module-per-feature folders | Change 04 (Projects) | Scales to many ERP modules; premature for one resource |
 | Data table (TanStack Table) with filters | Change 04 or 05 | ERP lists: sort, filter, paginate, column visibility |
 | Bouncer RBAC + `useCan()` | After change 02 (Users), before any ERP work | Permissions are out of scope for changes 01–06 but essential for ERP |
