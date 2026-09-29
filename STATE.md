@@ -24,8 +24,8 @@ tables + Milestones (was 08). Production hardening deferred (D64).
 | Stack | Accepted | In flight | Worktree / branch |
 |---|---|---|---|
 | Elysia | 01–06 (impl a489828) | 07 NOT YET (runs/07/elysia/VERIFY.md F1–F7 + 5 UX); builder fixing | elysia-tables |
-| AdonisJS | 01–06 (impl 105b71e) | 07 ready at 0bed47b; verifier running → runs/07/adonis/VERIFY.md | adonis-tables |
-| Encore | 01–05 (impl 6222380) | 06 + two items ready at c03109e; verifier running → runs/06/encore/VERIFY.md; then STOP | encore-fix05 |
+| AdonisJS | 01–06 (impl 105b71e) | 07 NOT YET (runs/07/adonis/VERIFY.md, 7 FAILs); builder fixing | adonis-tables |
+| Encore | 01–05 (impl 6222380) | 06 NOT YET (runs/06/encore/VERIFY.md, F1–F3); builder fixing; then re-check and STOP | encore-fix05 |
 
 **Sub-agents (SendMessage by id):** builders Elysia `af41c004bffdf580e`, AdonisJS
 `a3a4421bb6056134d`, Encore `abce99cc529fd8200` (done after 06). Verifiers: Adonis 07
@@ -41,7 +41,7 @@ merge, then done. Send screenshots and recordings as things land (the phone uplo
 with 503; they may only show in the desktop app).
 
 **Open for the owner on return:** the "key column" naming (D76); spec-gap reconciliation for
-01–05 and gaps logged in 06/07; rotate the todo_adonis DB password; clean old previews and
+01–05 and gaps logged in 06/07; rotate the todo_adonis DB password (printed again by the Adonis 07 verifier); a leftover database named after a URL (may contain a password) — ask before dropping; clean old previews and
 leftover todo_*_t_* databases.
 
 **Findings so far (for the final report):** MCP use by Encore in 02–05 was 14 calls vs 246
