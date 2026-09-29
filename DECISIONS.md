@@ -382,6 +382,14 @@ Never shown to implementation workers.
   sessions: Adonis local_cd7b1a2e-741d-41d9-aba7-58c86636aab2, Elysia
   local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55. (Owner, 2026-09-29)
 
+- **D52 — Extras: keep, classify, adopt the useful ones.** Nothing working is
+  removed. Extras belonging to a later change are recorded as "built early"
+  and confirmed by that change's check; polish with no home is allowed but
+  unspecified; only behaviour contradicting the spec is a defect. Useful
+  extras are adopted into the current spec (S10: Enter, Escape, Cancel,
+  empty-list message). Agents raise extras in the design discussion rather
+  than just building them. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

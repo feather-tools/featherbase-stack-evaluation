@@ -51,3 +51,7 @@ Found in: Adonis run-2 verification (NUL in a title → 500 whose body shows the
 ## S9 — 01: Add unavailable while blank (2026-09-29)
 
 Restores a rule from S2 that the plain rewrite (S3) dropped by mistake; owner confirmed. New scenario "Add is unavailable while blank".
+
+## S10 — 01: Enter, Escape, Cancel, empty list (2026-09-29)
+
+Adopted from the Adonis run-2 extras (owner: keep and classify extras, adopt the useful ones). "Add a todo": Add or Enter. "Rename a todo": Save/Enter saves, Cancel/Escape leaves unchanged; new scenario "Cancel a rename". New requirement "Show an empty list clearly" (whole list or current filter). Change 05 still owns focus, feedback, accessibility and layout; its Enter/Escape lines now restate 01 and will be trimmed when 05 is rewritten.
