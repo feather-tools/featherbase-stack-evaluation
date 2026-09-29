@@ -8,6 +8,10 @@ export const dropTestDatabase = (url: string) =>
 
 // Starts the production server (built UI + API) and waits until it answers.
 export const startServer = async (databaseUrl: string, port: number) => {
+	// Otherwise a server left over from another run would pass the readiness check below.
+	if (await fetch(`http://localhost:${port}/`).then(() => true, () => false)) {
+		throw new Error(`Port ${port} is already in use; stop whatever is listening there`)
+	}
 	const child = spawn('bun', ['src/server/index.ts'], {
 		env: { ...process.env, NODE_ENV: 'production', PORT: String(port), DATABASE_URL: databaseUrl },
 		stdio: ['ignore', 'ignore', 'inherit']
