@@ -13,7 +13,8 @@ These changes are ordered and cumulative. Each introduces only its own scope; la
 | [3. Priority and API contracts](openspec/changes/03-task-priority-and-contracts/proposal.md) | Priority on todos (existing become normal); a published, enforced API contract; migrations that keep existing data. |
 | [4. Projects and reliable editing](openspec/changes/04-projects-and-reliable-editing/proposal.md) | Projects and title rules; competing edits caught; failed or lost saves retried without loss or duplicates. |
 | [5. Everyday usability](openspec/changes/05-keyboard-and-ui-polish/proposal.md) | Keyboard and focus, current-only feedback, phone to desktop and 200% zoom, screen readers. |
-| [6. Declarative framework and Milestones](openspec/changes/06-declarative-project-framework/proposal.md) | Todos and projects rebuilt on definitions and a generic engine with named extensions; Milestones added by definition only. |
+| [6. App layout and look](openspec/changes/06-app-layout/proposal.md) | A project-management shell: My tasks, All tasks, projects in the sidebar, starred projects as tabs, visible priority, easy moves; shadcn/ui throughout. |
+| [7. Declarative framework and Milestones](openspec/changes/07-declarative-project-framework/proposal.md) | Todos and projects rebuilt on definitions and a generic engine with named extensions; Milestones added by definition only. |
 
 Each change contains a proposal, behavior specifications, technical design and implementation tasks. [Engineering requirements](ENGINEERING.md) describe shared constraints and when they begin to apply. The numbered changes describe planned product increments, not an already implemented application. `openspec/specs/` receives the implemented specifications through the normal OpenSpec lifecycle.
 

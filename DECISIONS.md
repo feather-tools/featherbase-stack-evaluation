@@ -470,6 +470,15 @@ Never shown to implementation workers.
   cae9b8f and seeded users, projects and todos through the app (baseline in
   runs/02-05/adonis/REAL-DB-BASELINE.md). (Owner, 2026-09-29)
 
+- **D63 — Layout before the framework (Q63a–Q69).** New change 06 "App
+  layout and look" designed with the owner via prototypes; framework moves to
+  07. Sidebar (My tasks, All tasks, Projects + each project), starred projects
+  as top-bar tabs (starred only, per person), filter chips above lists,
+  clickable cycling priority badge, move via menu / drag / multi-select,
+  shadcn/ui + Tailwind for all stacks. Elysia's paused framework WIP
+  (claude/elysia-06 @ 30f9f9a) resumes as change 07 later. (Owner,
+  2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

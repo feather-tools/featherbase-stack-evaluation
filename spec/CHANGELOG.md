@@ -160,3 +160,18 @@ the generic protocol without fabricated compile-time types"; explicit
 extension code registered at build or startup; no hot-loading or untrusted
 code" (implied); backups before schema transitions; "do not assume rollback
 can discard new user data".
+
+## S24 — New change 06 "App layout and look"; framework becomes 07 (2026-09-29)
+
+Evidence: owner testing of changes 01–05 — no project-management shell, plain
+UI, priority not visible. Designed with the owner through interactive
+prototypes (saved as 06-app-layout/prototype.html). Spec `app-layout`: shell
+(top bar with starred-project tabs; sidebar My tasks, All tasks, Projects with
+each project and open counts), My tasks = tasks without a project, All tasks
+labelled by project, Projects page with New project, stars per person as tabs,
+filter chips above every list, priority badge with icon+word that cycles on
+click and makes open high-priority tasks stand out, move via actions menu /
+drag to sidebar / move several, actions menu with double-click rename, phone
+layout. MODIFIES `projects` "View by project" (My tasks, All tasks, one
+project). ENGINEERING: shadcn/ui + Tailwind; accessible names for the shell.
+Scope note: "tasks assigned to me" needs assignments, not in the product yet.
