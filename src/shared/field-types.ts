@@ -105,6 +105,8 @@ export type FieldTypeInfo = {
 	parse: (raw: unknown, settings: ColumnSettings, context?: { timeZone?: string }) => Parsed
 	// Shown in the grid and written to CSV.
 	format: (value: Value, settings: ColumnSettings) => string
+	// The exact value as plain text, for CSV: no symbol, grouping or % (D78). Defaults to `format`.
+	csv?: (value: Value, settings: ColumnSettings) => string
 	excel: (value: Value, settings: ColumnSettings) => ExcelCell
 	jsonSchema: (settings: ColumnSettings) => Json
 	operators: Operator[]
@@ -342,14 +344,15 @@ const parseDateTime = (raw: unknown, zone: string | undefined): Parsed => {
 		const instant = instantIn({ y: +m[1], m: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] ?? 0) }, zone)
 		return ok(new Date(Date.parse(instant) + ms).toISOString())
 	}
-	m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s)
+	m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*([ap]m)?$/i.exec(s)
 	const day = parseDateText(m ? m[1] : s)
 	if (!day) return fail('is not a date and time (use DD/MM/YYYY HH:mm)')
 	let hours = m ? +m[2] : 0
-	if (m?.[5]) hours = (hours % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0)
-	if (hours > 23 || (m && +m[3] > 59)) return fail('is not a time of day')
+	if (m?.[6]) hours = (hours % 12) + (m[6].toLowerCase() === 'pm' ? 12 : 0)
+	if (hours > 23 || (m && (+m[3] > 59 || +(m[4] ?? 0) > 59))) return fail('is not a time of day')
 	const [y, mo, d] = day.split('-').map(Number)
-	return ok(instantIn({ y, m: mo, d, h: hours, mi: m ? +m[3] : 0, s: m?.[4] ? +m[4] : 0 }, zone))
+	const instant = instantIn({ y, m: mo, d, h: hours, mi: m ? +m[3] : 0, s: m?.[4] ? +m[4] : 0 }, zone)
+	return ok(new Date(Date.parse(instant) + Number((m?.[5] ?? '').padEnd(3, '0') || 0)).toISOString())
 }
 
 // Days since 1899-12-30, Excel's day 0, for a YYYY-MM-DD date.
@@ -404,6 +407,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			return parseNumber(raw, 'is not a number')
 		},
 		format: (value) => (value === null ? '' : numberFormatter.format(Number(value))),
+		csv: (value) => (value === null ? '' : plainDigits.format(Number(value))),
 		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) }),
 		jsonSchema: () => ({ type: ['number', 'null'] }),
 		operators: numberOperators,
@@ -423,7 +427,10 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			return Number.isSafeInteger(n) ? ok(n) : fail('is too large')
 		},
 		format: (value) => (value === null ? '' : wholeFormatter.format(Number(value))),
-		excel: (value) => (value === null ? null : { t: 'n', v: Number(value), z: '0' }),
+		csv: (value) => (value === null ? '' : String(value)),
+		// Excel keeps 15 digits: a longer whole number is a text cell, so it stays exact (D78).
+		excel: (value) =>
+			value === null ? null : Math.abs(Number(value)) >= 1e15 ? { t: 's', v: String(value) } : { t: 'n', v: Number(value), z: '0' },
 		jsonSchema: () => ({ type: ['integer', 'null'] }),
 		operators: numberOperators,
 		numeric: true
@@ -438,6 +445,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			return parsed.ok && Math.abs(parsed.value as number) >= 1e16 ? fail('is too large') : parsed
 		},
 		format: (value, settings) => (value === null ? '' : `${currencySymbol(settings)}${moneyFormatter.format(Number(value))}`),
+		csv: (value) => (value === null ? '' : plainDigits.format(Number(value))),
 		excel: (value, settings) =>
 			value === null ? null : { t: 'n', v: Number(value), z: `"${currencySymbol(settings)}"#,##0.00` },
 		jsonSchema: () => ({ type: ['number', 'null'], description: 'Two decimal places' }),
@@ -453,6 +461,8 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			return parseNumber(typeof raw === 'string' ? raw.replace(/%\s*$/, '') : raw, 'is not a percentage')
 		},
 		format: (value) => (value === null ? '' : `${numberFormatter.format(Number(value))}%`),
+		// The percentage itself (12.345), not a fraction: it reads back as the same value.
+		csv: (value) => (value === null ? '' : plainDigits.format(Number(value))),
 		excel: (value) => (value === null ? null : { t: 'n', v: hundredth(Number(value)), z: '0.##%' }),
 		jsonSchema: () => ({ type: ['number', 'null'], description: '12 means 12%' }),
 		operators: numberOperators,
@@ -496,16 +506,20 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'timestamptz',
 		parse: (raw, _settings, context) => (empty(raw) ? ok(null) : parseDateTime(raw, context?.timeZone ?? displayZone)),
 		// The clock where times are shown: the viewer's zone in the browser; "UTC" is said.
+		// Seconds (and milliseconds) appear when there are any, so nothing is hidden.
 		format: (value) => {
 			if (value === null) return ''
-			const { y, m, d, h, mi } = wallClockIn(Date.parse(String(value)), displayZone)
-			return `${pad(d)}/${pad(m)}/${String(y).padStart(4, '0')} ${pad(h)}:${pad(mi)}${displayZone === 'UTC' ? ' UTC' : ''}`
+			const instant = Date.parse(String(value))
+			const { y, m, d, h, mi, s } = wallClockIn(instant, displayZone)
+			const ms = ((instant % 1000) + 1000) % 1000
+			const seconds = s || ms ? `:${pad(s)}${ms ? `.${String(ms).padStart(3, '0')}` : ''}` : ''
+			return `${pad(d)}/${pad(m)}/${String(y).padStart(4, '0')} ${pad(h)}:${pad(mi)}${seconds}${displayZone === 'UTC' ? ' UTC' : ''}`
 		},
-		// Day number plus the time of day, as the grid shows it.
+		// Day number plus the time of day, to the second (the format shows minutes).
 		excel: (value) => {
 			if (value === null) return null
-			const { y, m, d, h, mi } = wallClockIn(Date.parse(String(value)), displayZone)
-			return { t: 'n', v: excelDay(`${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`) + (h * 60 + mi) / 1440, z: 'dd-mmm-yyyy hh:mm' }
+			const { y, m, d, h, mi, s } = wallClockIn(Date.parse(String(value)), displayZone)
+			return { t: 'n', v: excelDay(`${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`) + (h * 3600 + mi * 60 + s) / 86400, z: 'dd-mmm-yyyy hh:mm' }
 		},
 		jsonSchema: () => ({ type: ['string', 'null'], format: 'date-time' }),
 		operators: dateOperators

@@ -26,4 +26,26 @@ describe('Requirement: Import from Excel', () => {
 		const [sheet] = await readWorkbook(fileOf([{ t: 'n', v: 0.1 + 0.2 }, { t: 'n', v: 1234.5 }, { t: 'n', v: 9007199254740991 }]))
 		expect(sheet.rows.map(([cell]) => cell)).toEqual([0.3, 1234.5, 9007199254740990])
 	})
+
+	test('Requirement: Import from Excel — a CSV file is read exactly as written (F10)', async () => {
+		const csv = new File(['Code,Since,Amount,Rate\r\n00042,12/03/2019,"12,34,567.5",12.5%\r\n'], 'rows.csv', { type: 'text/csv' })
+		const [sheet] = await readWorkbook(csv)
+		expect(sheet.rows).toEqual([
+			['Code', 'Since', 'Amount', 'Rate'],
+			['00042', '12/03/2019', '12,34,567.5', '12.5%']
+		])
+	})
+
+	test('Requirement: Import from Excel — a cell Excel shows as a percentage arrives as that percentage (F10)', async () => {
+		const [sheet] = await readWorkbook(
+			fileOf([
+				{ t: 'n', v: 0.125, z: '0.0%' },
+				{ t: 'n', v: 1, z: '0%' },
+				{ t: 'n', v: -0.0005, z: '0.00%' },
+				{ t: 'n', v: 0.123456789012345, z: '0.##%' },
+				{ t: 'n', v: 12.5 }
+			])
+		)
+		expect(sheet.rows.map(([cell]) => cell)).toEqual(['12.5%', '100%', '-0.05%', '12.3456789012345%', 12.5])
+	})
 })

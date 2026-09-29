@@ -180,6 +180,9 @@ describe('Requirement: Edit like a spreadsheet', () => {
 		expect(registry.yesNo.format(true, {})).toBe('Yes')
 		expect(registry.multipleChoice.format(['A', 'B'], {})).toBe('A, B')
 		expect(registry.percent.excel(12, {})).toEqual({ t: 'n', v: 0.12, z: '0.##%' })
+		// D78: past Excel's 15 digits, a whole number is written as text so it stays exact.
+		expect(registry.wholeNumber.excel(9007199254740991, {})).toEqual({ t: 's', v: '9007199254740991' })
+		expect(registry.wholeNumber.excel(123456789012345, {})).toEqual({ t: 'n', v: 123456789012345, z: '0' })
 		// D78: divided exactly, not in floating point.
 		expect([0.000000001, 12.3456789012345, -7, 1e-20].map((n) => registry.percent.excel(n, {})?.v)).toEqual([1e-11, 0.123456789012345, -0.07, 1e-22])
 		// Excel's own day number, so no time zone can shift the date.

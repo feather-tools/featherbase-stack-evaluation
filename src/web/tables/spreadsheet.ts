@@ -8,19 +8,34 @@ import { type FieldType, registry, type Value } from '../../shared/field-types'
 
 export type Sheet = { name: string; hidden: boolean; rows: (string | number | boolean | null)[][] }
 
-// Every sheet of a workbook, as rows of plain cell values. A date cell becomes
-// the clock Excel shows, without a zone ("2026-03-15", or "2026-03-15T16:00:00"
-// with a time): SheetJS gives it as a local Date, and turning that into a UTC
-// instant would move a date to the day before east of Greenwich.
+// A number moved two places to the right, exactly (0.125 → "12.5").
+const percentOf = (fraction: number) => {
+	const digits = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 }).format(fraction)
+	const negative = digits.startsWith('-')
+	const [whole, part = ''] = digits.replace('-', '').split('.')
+	const moved = `${whole}${part.padEnd(2, '0').slice(0, 2)}.${part.slice(2)}`.replace(/\.$/, '').replace(/^0+(?=\d)/, '')
+	return `${negative ? '-' : ''}${moved}`
+}
+
+// Every sheet of a workbook, as rows of plain cell values, as the sheet shows them:
+// - A date cell becomes the clock Excel shows, without a zone ("2026-03-15", or
+//   "2026-03-15T16:00:00" with a time). SheetJS gives it as a local Date, and a
+//   UTC instant would move a date to the day before east of Greenwich.
+// - A cell Excel shows as a percentage (value 0.125, format 0.0%) becomes
+//   "12.5%", the percentage it shows, not the fraction behind it.
+// - A CSV file's cells stay exactly as written ("00042" stays 00042, and
+//   12/03/2019 isn't read as 3 December): each column's own parser reads them.
 export const readWorkbook = async (file: File): Promise<Sheet[]> => {
 	const XLSX = await sheetjs()
 	const data = await file.arrayBuffer()
-	const workbook = XLSX.read(data, { type: 'array', cellDates: true, dense: true, codepage: 65001 })
+	const workbook = XLSX.read(data, { type: 'array', cellDates: true, cellNF: true, dense: true, codepage: 65001, raw: true })
 	return workbook.SheetNames.map((name, index) => {
 		const sheet = workbook.Sheets[name]
 		const raw = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: null, blankrows: true })
-		const rows = raw.map((row) =>
-			row.map((cell) => {
+		const start = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).s : { r: 0, c: 0 }
+		const cells = (sheet['!data'] ?? []) as (XLSXTypes.CellObject | undefined)[][]
+		const rows = raw.map((row, r) =>
+			row.map((cell, c) => {
 				if (cell instanceof Date) {
 					// Excel's fraction of a day isn't exact in binary: 09:15 can come back as
 					// 09:14:59.999. The nearest second is what the sheet shows.
@@ -31,8 +46,13 @@ export const readWorkbook = async (file: File): Promise<Sheet[]> => {
 					return time === '00:00:00' ? day : `${day}T${time}`
 				}
 				if (cell === null || cell === undefined) return null
-				// A number as Excel keeps it: 15 significant digits (0.1 + 0.2 is 0.3).
-				if (typeof cell === 'number') return Number.isFinite(cell) ? Number(cell.toPrecision(15)) : String(cell)
+				if (typeof cell === 'number') {
+					if (!Number.isFinite(cell)) return String(cell)
+					const source = cells[start.r + r]?.[start.c + c]
+					if (source && (source.z?.toString().includes('%') || source.w?.trim().endsWith('%'))) return `${percentOf(cell)}%`
+					// A number as Excel keeps it: 15 significant digits (0.1 + 0.2 is 0.3).
+					return Number(cell.toPrecision(15))
+				}
 				return typeof cell === 'boolean' ? cell : String(cell)
 			})
 		)
@@ -97,7 +117,8 @@ export const workbookOf = async (sheetName: string, columns: Column[], rows: Row
 	return workbook
 }
 
-// CSV with each value formatted as the grid shows it (a flagged value as typed).
+// CSV with each value as text that reads back exactly: plain numbers (no symbol,
+// grouping or %), dates as the grid shows them, a flagged value as typed.
 export const csvOf = (columns: Column[], rows: Row[]) => {
 	const quote = (text: string) => (/[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text)
 	const lines = [columns.map(({ name }) => quote(name)).join(',')]
@@ -108,7 +129,9 @@ export const csvOf = (columns: Column[], rows: Row[]) => {
 					const column = columns[col]
 					if (flags?.[col] !== undefined) return quote(flags[col]!)
 					if (column.type === 'link' && links?.[col]) return quote(links[col]!)
-					return quote(value === null || value === undefined ? '' : registry[column.type].format(value, column.settings))
+					// The exact value (D78): plain numbers, so the file reads back unchanged.
+					const info = registry[column.type]
+					return quote(value === null || value === undefined ? '' : (info.csv ?? info.format)(value, column.settings))
 				})
 				.join(',')
 		)

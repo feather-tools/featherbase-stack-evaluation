@@ -279,6 +279,97 @@ test.describe('Requirement: Import from Excel — the row limit (F11)', () => {
 	})
 })
 
+test.describe('Requirement: Export — what I export imports back unchanged (F10, D78)', () => {
+	for (const format of ['csv', 'xlsx'] as const)
+		test(`Requirement: Export — a ${format} export re-imported into the same table changes nothing, for every type`, async ({ browser }) => {
+			const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, timezoneId: 'Asia/Kolkata' })
+			const page = await context.newPage()
+			await signUp(page)
+			const module = `Round ${unique()}`
+			const cities = await createTable(page, 'Cities', module, [{ name: 'City', type: 'text' }])
+			const chennai = await addRecord(page, cities, { city: 'Chennai' })
+			const options = (values: string[]) => ({ options: values.map((value) => ({ value })) })
+			const table = await createTable(page, 'Ledger', module, [
+				{ name: 'Code', type: 'text', required: true, unique: true },
+				{ name: 'Note', type: 'longText' },
+				{ name: 'Share', type: 'number' },
+				{ name: 'Count', type: 'wholeNumber' },
+				{ name: 'Price', type: 'currency' },
+				{ name: 'Rate', type: 'percent' },
+				{ name: 'Active', type: 'yesNo' },
+				{ name: 'Since', type: 'date' },
+				{ name: 'Seen', type: 'dateTime' },
+				{ name: 'Region', type: 'singleChoice', settings: options(['North', 'South']) },
+				{ name: 'Tags', type: 'multipleChoice', settings: options(['Local', 'Bulk']) },
+				{ name: 'Email', type: 'email' },
+				{ name: 'Phone', type: 'phone' },
+				{ name: 'Site', type: 'url' },
+				{ name: 'City', type: 'link', settings: { linkTableId: cities.id } }
+			])
+			await addRecord(page, table, {
+				code: '00042',
+				note: 'Line 1\nLine 2, with "quotes"',
+				share: 0.123456789012345,
+				count: 9007199254740991,
+				price: 1234567.5,
+				rate: 12.345,
+				active: true,
+				since: '2019-03-12',
+				seen: '2026-03-15T10:30:05.000Z',
+				region: 'North',
+				tags: ['Local', 'Bulk'],
+				email: 'ops@acme.in',
+				phone: '+91 98000 40000',
+				site: 'https://acme.in/a?b=1',
+				city: chennai.id
+			})
+			await addRecord(page, table, { code: 'R2', share: 1e-20, count: -12, price: 0.5, rate: 0.001, active: false, since: '2026-01-01', seen: '2026-01-01T00:00:00.000Z' })
+			await addRecord(page, table, { code: 'R3' })
+			const before = (await recordsOf(page, table)).map(({ values }) => values)
+
+			await openTable(page, table)
+			await page.getByRole('button', { name: 'Export' }).click()
+			const downloading = page.waitForEvent('download')
+			await page.getByRole('menuitem', { name: format === 'csv' ? 'CSV (.csv)' : 'Excel (.xlsx)' }).click()
+			const exported = await (await downloading).path()
+
+			await page.getByRole('link', { name: 'Import' }).click()
+			await page.getByLabel('Excel or CSV file').setInputFiles({ name: `ledger.${format}`, mimeType: format === 'csv' ? 'text/csv' : 'application/octet-stream', buffer: readFileSync(exported) })
+			await page.getByRole('radio', { name: 'Update rows that match' }).check()
+			await page.getByRole('combobox', { name: 'Match on' }).selectOption({ label: 'Code' })
+			await page.getByRole('button', { name: 'Check (dry run)' }).click()
+			await expect(page.getByRole('region', { name: 'Dry run' })).toContainText('Dry run: 0 to add, 0 to update, 3 unchanged, 0 unmatched, 0 failed')
+			await page.getByRole('button', { name: 'Import', exact: true }).click()
+			await expect(page.getByRole('region', { name: 'Import result' })).toContainText('Imported: 0 added, 0 updated, 3 unchanged')
+			expect((await recordsOf(page, table)).map(({ values }) => values)).toEqual(before)
+			await context.close()
+		})
+
+	test('Requirement: Import from Excel — a cell Excel shows as 12.5% imports as 12.5%', async ({ page }) => {
+		const table = await createTable(page, 'Rates', `Round ${unique()}`, [
+			{ name: 'Code', type: 'text' },
+			{ name: 'Rate', type: 'percent' }
+		])
+		await openTable(page, table)
+		await page.getByRole('link', { name: 'Import' }).click()
+		await page.getByLabel('Excel or CSV file').setInputFiles(
+			xlsxFile('rates.xlsx', [
+				['Code', 'Rate'],
+				['A', { t: 'n', v: 0.125, z: '0.0%' }],
+				['B', { t: 'n', v: 0.07, z: '0%' }],
+				['C', { t: 'n', v: 1, z: '0%' }]
+			])
+		)
+		await page.getByRole('button', { name: 'Import', exact: true }).click()
+		await expect(page.getByRole('region', { name: 'Import result' })).toContainText('Imported: 3 added')
+		expect((await recordsOf(page, table)).map(({ values }) => [values.code, values.rate])).toEqual([
+			['A', 12.5],
+			['B', 7],
+			['C', 100]
+		])
+	})
+})
+
 test.describe('Requirement: Import into an existing table', () => {
 	test('Scenario: Update prices', async ({ page }) => {
 		const table = await createTable(page, 'Products', `Stores ${unique()}`, [
@@ -914,7 +1005,8 @@ test.describe('Requirement: Export', () => {
 		const csvDownloading = page.waitForEvent('download')
 		await page.getByRole('menuitem', { name: 'CSV (.csv)' }).click()
 		expect(readFileSync(await (await csvDownloading).path(), 'utf8')).toBe(
-			'Name,Rating,Active,Since,Price\r\nSalem,3,Yes,,₹10.00\r\nAcme,4,Yes,12/03/2019,"₹1,200.50"\r\n'
+			// D78: plain exact numbers; the currency symbol and grouping belong to the .xlsx format.
+			'Name,Rating,Active,Since,Price\r\nSalem,3,Yes,,10\r\nAcme,4,Yes,12/03/2019,1200.5\r\n'
 		)
 	})
 
@@ -967,7 +1059,7 @@ test.describe('D78: exports and entry keep exact values', () => {
 		const csvDownloading = page.waitForEvent('download')
 		await page.getByRole('menuitem', { name: 'CSV (.csv)' }).click()
 		expect(readFileSync(await (await csvDownloading).path(), 'utf8')).toBe(
-			'Name,Value,Rate\r\na,0.123456789012345,12.3456789012345%\r\nb,0.00000000000000000001,0.000000001%\r\nc,"12,34,56,78,90,123.45",100%\r\n'
+			'Name,Value,Rate\r\na,0.123456789012345,12.3456789012345\r\nb,0.00000000000000000001,0.000000001\r\nc,1234567890123.45,100\r\n'
 		)
 		await page.getByRole('button', { name: 'Export' }).click()
 		const downloading = page.waitForEvent('download')
