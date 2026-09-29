@@ -18,13 +18,34 @@ const LISTS = ['Todos', 'Titles to fix']
 
 type Action = 'done' | 'priority' | 'project' | 'rename' | 'delete'
 
+type Change = { done?: boolean; priority?: Priority; projectId?: number | null }
+
+/**
+ * One thing to save for a todo: a change to its done state, priority or
+ * project, or deleting it.
+ */
+type Job = { action: Exclude<Action, 'rename'>; change?: Change }
+
+/**
+ * A job asked for while another is saving, folded into the one already
+ * waiting: later changes to the same field win, and a delete wins over
+ * any change.
+ */
+function queue(waiting: Job | null, job: Job): Job {
+  if (!waiting || job.action === 'delete') return job
+  if (waiting.action === 'delete') return waiting
+  return { action: job.action, change: { ...waiting.change, ...job.change } }
+}
+
 /**
  * One todo: done, title (with who added and last changed it, and what's
  * wrong with its title if it predates the title rules), priority, project,
  * Rename and Delete.
  *
  * Change 05: the controls stay enabled while a change saves (a disabled
- * control drops focus); a second activation meanwhile is ignored. An error
+ * control drops focus). A change made meanwhile waits and is saved right
+ * after, so it is never dropped; "Saved" shows only once everything has
+ * been saved, and a failure says what wasn't. An error
  * about the row shows inside it, tied to its controls. Afterwards focus
  * stays on the control used, or moves to the same control on the next (or
  * previous) todo if this one left the view, or to "New todo title".
@@ -43,6 +64,7 @@ export function TodoItem({
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const busy = useRef(false)
+  const waiting = useRef<Job | null>(null)
   const row = useRef<HTMLLIElement>(null)
   /**
    * The checkbox and selects show the requested value while it is being
@@ -67,24 +89,59 @@ export function TodoItem({
     ])
   }
 
-  async function run(action: Action, request: () => Promise<unknown>, { goneIsDone = false } = {}) {
-    if (busy.current) return
+  function send(job: Job) {
+    if (job.change) {
+      return client.request('todos.update', { params: { id: todo.id }, body: job.change })
+    }
+    /**
+     * Deleting a todo that is already gone has the outcome asked for.
+     */
+    return client.request('todos.destroy', { params: { id: todo.id } }).catch((failure) => {
+      if (statusOf(failure) !== 404) throw failure
+    })
+  }
+
+  function takeWaiting() {
+    const job = waiting.current
+    waiting.current = null
+    return job
+  }
+
+  /**
+   * Saves `job`, then any job asked for meanwhile, one after another, and
+   * reloads the list once all are saved. If one fails, the ones after it
+   * aren't sent and the row says it wasn't saved.
+   */
+  async function run(job: Job) {
+    if (busy.current) {
+      waiting.current = queue(waiting.current, job)
+      return
+    }
     busy.current = true
     const near = neighbours(row.current)
+    let last: Action = job.action
+    let savedAny = false
     setError(null)
     feedback.saving()
     try {
-      try {
-        await request()
-      } catch (failure) {
-        if (!(goneIsDone && statusOf(failure) === 404)) throw failure
+      let next: Job | null = job
+      while (next) {
+        await send(next)
+        savedAny = true
+        last = next.action
+        next = takeWaiting()
+        if (!next) {
+          await reloadList()
+          next = takeWaiting()
+        }
       }
       feedback.saved()
-      await reloadList()
-      focusAfter(action, near)
+      focusAfter(last, near)
     } catch (failure) {
+      waiting.current = null
       feedback.clear()
       setError(describe(failure))
+      if (savedAny) await reloadList()
     } finally {
       busy.current = false
       setPendingDone(null)
@@ -93,20 +150,21 @@ export function TodoItem({
     }
   }
 
-  function change(
-    action: Action,
-    body: { done?: boolean; priority?: Priority; projectId?: number | null }
-  ) {
-    return run(action, () => client.request('todos.update', { params: { id: todo.id }, body }))
+  function change(action: Job['action'], body: Change) {
+    return run({ action, change: body })
   }
 
-  function stopEditing() {
+  /**
+   * Closes the editor. Focus goes back to this todo's Rename, or, if the
+   * todo has gone from the view (reloading showed it was deleted), to a
+   * neighbour's Rename, else "New todo title". The neighbours are read
+   * before reloading, while the row is still there.
+   */
+  async function stopEditing({ reload }: { reload: boolean }) {
+    const near = neighbours(row.current)
+    if (reload) await reloadList()
     setEditing(false)
-    focusFirst([
-      rowControl(list, todo.id, 'rename'),
-      ...LISTS.map((each) => rowControl(each, todo.id, 'rename')),
-      NEW_TODO_FIELD,
-    ])
+    focusAfter('rename', near)
   }
 
   if (editing) {
@@ -129,7 +187,6 @@ export function TodoItem({
         aria-describedby={describedBy}
         checked={pendingDone ?? todo.done}
         onChange={(event) => {
-          if (busy.current) return
           setPendingDone(event.target.checked)
           change('done', { done: event.target.checked })
         }}
@@ -153,7 +210,6 @@ export function TodoItem({
           describedBy={describedBy}
           value={pendingPriority ?? todo.priority}
           onChange={(priority) => {
-            if (busy.current) return
             setPendingPriority(priority)
             change('priority', { priority })
           }}
@@ -163,7 +219,6 @@ export function TodoItem({
           describedBy={describedBy}
           value={pendingProject === undefined ? todo.projectId : pendingProject}
           onChange={(projectId) => {
-            if (busy.current) return
             setPendingProject(projectId)
             change('project', { projectId })
           }}
@@ -187,11 +242,7 @@ export function TodoItem({
           className="btn btn--ghost btn--sm"
           data-action="delete"
           aria-describedby={describedBy}
-          onClick={() =>
-            run('delete', () => client.request('todos.destroy', { params: { id: todo.id } }), {
-              goneIsDone: true,
-            })
-          }
+          onClick={() => run({ action: 'delete' })}
         >
           Delete
         </button>
@@ -293,11 +344,19 @@ type Failure = { message: string; retry: boolean }
  *   text stays, and Retry sends it again.
  *
  * Cancel (or Escape) closes the editor and shows the saved title. When the
- * editor closes, focus returns to the todo's Rename button; when a save
+ * editor closes, focus returns to the todo's Rename button (or, if someone
+ * deleted the todo, to a neighbour's, else "New todo title"); when a save
  * doesn't go through, focus goes to the title field, which the message is
  * tied to (change 05).
  */
-function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
+function RenameForm({
+  todo,
+  onDone,
+}: {
+  todo: Data.Todo
+  /** Close the editor, reloading the list first when it may be out of date. */
+  onDone: (options: { reload: boolean }) => Promise<void>
+}) {
   const feedback = useFeedback()
   const [title, setTitle] = useState(todo.title)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -349,14 +408,16 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
 
   async function finish() {
     feedback.saved()
-    await reloadList()
-    onDone()
+    await onDone({ reload: true })
   }
 
+  /**
+   * After a conflict or a deletion the list on screen is out of date, so
+   * it is reloaded before the editor closes and focus is placed.
+   */
   async function cancel() {
     feedback.clear()
-    onDone()
-    if (theirs || gone) await reloadList()
+    await onDone({ reload: Boolean(theirs || gone) })
   }
 
   function submit(event: FormEvent) {

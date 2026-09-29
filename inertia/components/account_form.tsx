@@ -11,10 +11,18 @@ type Props = {
   passwordAutoComplete: 'new-password' | 'current-password'
 }
 
+const FIELDS = ['email', 'password'] as const
+
 /**
  * Email and password, sent to the accounts API. On success the person lands
  * on the list. Errors about one field sit under that field; others (wrong
  * email or password, no connection) above the button.
+ *
+ * Every error is one alert, so a screen reader announces it once, and a
+ * field's error is tied to that field (aria-describedby). Each submit
+ * clears the previous errors first, so the same error after another try is
+ * announced again. After a field error, focus moves to the first field
+ * with one, so it can be corrected straight away (change 05).
  */
 export default function AccountForm({ route, submitLabel, passwordAutoComplete }: Props) {
   const [email, setEmail] = useState('')
@@ -28,6 +36,8 @@ export default function AccountForm({ route, submitLabel, passwordAutoComplete }
     if (sending) return
 
     setSending(true)
+    setErrors({})
+    setFormError(null)
     try {
       await client.request(route, { body: { email, password } })
       router.visit('/')
@@ -36,6 +46,8 @@ export default function AccountForm({ route, submitLabel, passwordAutoComplete }
       setErrors(byField)
       setFormError(Object.keys(byField).length ? null : describe(failure))
       setSending(false)
+      const first = FIELDS.find((field) => byField[field])
+      if (first) document.getElementById(first)?.focus()
     }
   }
 
@@ -108,7 +120,7 @@ function Field(props: {
         aria-describedby={props.error ? errorId : undefined}
       />
       {props.error && (
-        <span className="field__error" id={errorId}>
+        <span className="field__error" id={errorId} role="alert">
           {props.error}
         </span>
       )}

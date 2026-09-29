@@ -29,6 +29,11 @@ async function titles(page: Page) {
   return list(page).locator('.todo__title').allTextContents()
 }
 
+async function storedTitles() {
+  const stored = await Todo.query().orderBy('id')
+  return stored.map(({ title }) => title)
+}
+
 async function isFocused(locator: Locator) {
   return locator.evaluate((element) => element === document.activeElement)
 }
@@ -54,6 +59,37 @@ async function focusLandsOn(target: Locator) {
   await target
     .page()
     .waitForFunction((element) => element === document.activeElement, await target.elementHandle())
+}
+
+/**
+ * Wait until focus is on `target`, then until the page has settled (no
+ * requests in flight, a moment for React to render), and check focus is
+ * still there: focus that lands and is then lost with a re-rendered control
+ * fails this.
+ */
+async function focusSettlesOn(target: Locator, assert: { isTrue(v: boolean, m?: string): void }) {
+  await focusLandsOn(target)
+  await target.page().waitForLoadState('networkidle')
+  await target.page().waitForTimeout(300)
+  assert.isTrue(await isFocused(target), `focus stays on ${target}`)
+}
+
+/**
+ * Hold back the requests `matches` picks until `release()` is called, as a
+ * slow server would; others pass straight through.
+ */
+async function holdRequests(page: Page, url: string, matches: (method: string) => boolean) {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let held = 0
+  await page.route(url, async (route) => {
+    if (matches(route.request().method())) {
+      held++
+      await released
+    }
+    await route.continue()
+  })
+  return { release, held: () => held }
 }
 
 test.group('Everything by keyboard', (group) => {
@@ -202,6 +238,123 @@ test.group('Everything by keyboard', (group) => {
     assert.lengthOf(await Todo.all(), 1)
   })
 
+  test("Focus never on nothing: someone deletes the todo I am renaming; after Save, Escape puts focus on the next todo's Rename", async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const buyMilk = await Todo.create({ title: 'Buy milk', done: false })
+    const walkDog = await Todo.create({ title: 'Walk the dog', done: false })
+    const page = await visit('/')
+    await row(page, 'Buy milk').waitFor()
+    assert.deepEqual(await titles(page), ['Walk the dog', 'Buy milk'])
+
+    await tabTo(page, row(page, 'Walk the dog').getByRole('button', { name: 'Rename' }))
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type('Walk the cat')
+    await walkDog.delete()
+    await page.keyboard.press('Enter')
+    await page
+      .getByRole('alert')
+      .getByText("This todo was deleted by someone else, so it can't be saved.", { exact: true })
+      .waitFor()
+
+    await page.keyboard.press('Escape')
+
+    await focusSettlesOn(row(page, 'Buy milk').getByRole('button', { name: 'Rename' }), assert)
+    assert.deepEqual(await titles(page), ['Buy milk'])
+    const stored = await Todo.all()
+    assert.deepEqual(
+      stored.map(({ id, title }) => ({ id, title })),
+      [{ id: buyMilk.id, title: 'Buy milk' }]
+    )
+  })
+
+  test('Focus never on nothing: someone deletes the only todo I am renaming; after Save, Cancel puts focus on "New todo title"', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const todo = await Todo.create({ title: 'Buy milk', done: false })
+    const page = await visit('/')
+
+    await tabTo(page, row(page, 'Buy milk').getByRole('button', { name: 'Rename' }))
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type('Buy bread')
+    await todo.delete()
+    await page.keyboard.press('Enter')
+    await page
+      .getByRole('alert')
+      .getByText("This todo was deleted by someone else, so it can't be saved.", { exact: true })
+      .waitFor()
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    await tabTo(page, cancel)
+    await page.keyboard.press('Enter')
+
+    await page.getByText('No todos yet.', { exact: true }).waitFor()
+    await focusSettlesOn(page.getByRole('textbox', { name: 'New todo title', exact: true }), assert)
+    assert.lengthOf(await Todo.all(), 0)
+  })
+
+  test('Work without a mouse: what I type while an add is still saving is kept when the reply arrives', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const page = await visit('/')
+    const adds = await holdRequests(page, '**/api/todos', (method) => method === 'POST')
+    const newTitle = page.getByRole('textbox', { name: 'New todo title', exact: true })
+
+    await tabTo(page, newTitle)
+    await page.keyboard.type('Buy milk')
+    await page.keyboard.press('Enter')
+    await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
+    assert.equal(adds.held(), 1)
+    await page.keyboard.type(' Walk the dog')
+    adds.release()
+
+    await row(page, 'Buy milk').waitFor()
+    await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
+    assert.equal(await newTitle.inputValue(), ' Walk the dog')
+    assert.deepEqual(await titles(page), ['Buy milk'])
+    assert.deepEqual(await storedTitles(), ['Buy milk'])
+
+    // The kept text is a todo of its own: adding it adds it once.
+    await page.keyboard.press('Enter')
+    await row(page, 'Walk the dog').waitFor()
+    assert.equal(await newTitle.inputValue(), '')
+    assert.deepEqual(await titles(page), ['Walk the dog', 'Buy milk'])
+  })
+
+  test('Work without a mouse: text that replaces the title while an add is saving is kept as typed', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const page = await visit('/')
+    const adds = await holdRequests(page, '**/api/todos', (method) => method === 'POST')
+    const newTitle = page.getByRole('textbox', { name: 'New todo title', exact: true })
+
+    await tabTo(page, newTitle)
+    await page.keyboard.type('Buy milk')
+    await page.keyboard.press('Enter')
+    await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type('Walk the dog')
+    adds.release()
+
+    await row(page, 'Buy milk').waitFor()
+    await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
+    assert.equal(await newTitle.inputValue(), 'Walk the dog')
+    assert.deepEqual(await storedTitles(), ['Buy milk'])
+  })
+
   test('focus is always visible: every kind of control shows an outline when reached by Tab', async ({
     visit,
     browserContext,
@@ -259,6 +412,74 @@ test.group('Feedback says what is happening now', (group) => {
     assert.equal(await page.getByText('Saved', { exact: true }).count(), 0)
     const describedBy = await field.getAttribute('aria-describedby')
     assert.equal(await page.locator(`#${describedBy}`).textContent(), message)
+  })
+
+  test('No false "Saved": a second change to a todo while the first is still saving is saved after it, and only then does it say "Saved"', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const todo = await Todo.create({ title: 'Buy milk', done: false })
+    const page = await visit('/')
+    const changes = await holdRequests(page, '**/api/todos/*', (method) => method === 'PATCH')
+    const checkbox = row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
+    const priority = row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' })
+
+    await checkbox.check()
+    await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
+    await priority.selectOption('High')
+    assert.equal(changes.held(), 1)
+    assert.equal(await page.getByText('Saved', { exact: true }).count(), 0)
+    changes.release()
+
+    await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
+    assert.equal(changes.held(), 2)
+    await todo.refresh()
+    assert.deepEqual({ done: todo.done, priority: todo.priority }, { done: true, priority: 'high' })
+    await page.assertChecked(checkbox)
+    assert.equal(await priority.inputValue(), 'high')
+    await page.getByRole('link', { name: 'Done 1', exact: true }).waitFor()
+  })
+
+  test('No false "Saved": when the first of two quick changes fails, neither is said to be saved and the row says so', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
+    await browserContext.loginAs(await makePerson())
+    const todo = await Todo.create({ title: 'Buy milk', done: false })
+    const page = await visit('/')
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let sent = 0
+    await page.route('**/api/todos/*', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      sent++
+      await released
+      await route.abort('internetdisconnected')
+    })
+    const checkbox = row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
+    const priority = row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' })
+
+    await checkbox.check()
+    await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
+    await priority.selectOption('High')
+    release()
+
+    await row(page, 'Buy milk')
+      .getByRole('alert')
+      .getByText("Couldn't reach the server, so this wasn't saved.", { exact: true })
+      .waitFor()
+    assert.equal(sent, 1)
+    assert.equal(await page.getByRole('status').filter({ hasText: /Sav/ }).count(), 0)
+    await page.assertNotChecked(checkbox)
+    assert.equal(await priority.inputValue(), 'normal')
+    await todo.refresh()
+    assert.deepEqual(
+      { done: todo.done, priority: todo.priority },
+      { done: false, priority: 'normal' }
+    )
   })
 
   test('a failed change of a todo shows its error inside that todo, tied to its controls', async ({
@@ -420,6 +641,73 @@ test.group('Screen readers can follow', (group) => {
     const describedBy = await field.getAttribute('aria-describedby')
     assert.equal(await page.locator(`#${describedBy}`).getAttribute('role'), 'alert')
     assert.equal(await page.locator(`#${describedBy}`).textContent(), message)
+  })
+
+  test('Hear an error: signing up with a taken email announces "That email is already taken" once, tied to Email, with focus there', async ({
+    visit,
+    assert,
+  }) => {
+    await makePerson('sam@example.com')
+    const page = await visit('/signup')
+    const email = page.getByRole('textbox', { name: 'Email', exact: true })
+    const password = page.getByLabel('Password', { exact: true })
+    const message = 'That email is already taken'
+
+    await email.fill('sam@example.com')
+    await password.fill('correct horse battery')
+    await password.press('Enter')
+    await page.getByRole('alert').getByText(message, { exact: true }).waitFor()
+
+    const announcing = page
+      .locator('[role="alert"], [role="status"], [aria-live]')
+      .filter({ hasText: message })
+    assert.equal(await announcing.count(), 1)
+    assert.equal(await page.getByRole('alert').count(), 1)
+    assert.equal(await email.getAttribute('aria-invalid'), 'true')
+    const describedBy = await email.getAttribute('aria-describedby')
+    assert.equal(await page.locator(`#${describedBy}`).getAttribute('role'), 'alert')
+    assert.equal(await page.locator(`#${describedBy}`).textContent(), message)
+    assert.equal(await password.getAttribute('aria-invalid'), 'false')
+    assert.isTrue(await isFocused(email))
+  })
+
+  test('Hear an error: signing up with a short password and a bad email announces each error once, tied to its own field', async ({
+    visit,
+    assert,
+  }) => {
+    const page = await visit('/signup')
+    const email = page.getByRole('textbox', { name: 'Email', exact: true })
+    const password = page.getByLabel('Password', { exact: true })
+
+    // The password alone is wrong: its error is announced, focus is in Password.
+    await email.fill('sam@example.com')
+    await password.fill('short')
+    await password.press('Enter')
+    const tooShort = 'Use at least 8 characters'
+    await page.getByRole('alert').getByText(tooShort, { exact: true }).waitFor()
+    assert.deepEqual(await page.getByRole('alert').allTextContents(), [tooShort])
+    const passwordError = await password.getAttribute('aria-describedby')
+    assert.equal(await page.locator(`#${passwordError}`).textContent(), tooShort)
+    assert.equal(await password.getAttribute('aria-invalid'), 'true')
+    assert.isTrue(await isFocused(password))
+
+    // Submitting the same again announces it again (a new alert), once.
+    const firstAlert = await page.getByRole('alert').elementHandle()
+    await password.press('Enter')
+    await page.waitForFunction((element) => !element?.isConnected, firstAlert)
+    await page.getByRole('alert').getByText(tooShort, { exact: true }).waitFor()
+    assert.deepEqual(await page.getByRole('alert').allTextContents(), [tooShort])
+
+    // Both wrong: one alert each, focus on the first (Email).
+    await email.fill('sam')
+    await password.press('Enter')
+    const invalid = 'Enter a valid email address'
+    await page.getByRole('alert').getByText(invalid, { exact: true }).waitFor()
+    assert.deepEqual(await page.getByRole('alert').allTextContents(), [invalid, tooShort])
+    const emailError = await email.getAttribute('aria-describedby')
+    assert.equal(await page.locator(`#${emailError}`).textContent(), invalid)
+    assert.equal(await page.locator(`#${passwordError}`).textContent(), tooShort)
+    assert.isTrue(await isFocused(email))
   })
 
   test('states are exposed: done, the chosen filter and the chosen project', async ({

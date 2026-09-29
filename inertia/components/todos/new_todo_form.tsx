@@ -14,7 +14,9 @@ import { PrioritySelect, type Priority } from '~/components/todos/todo_item'
  * todo twice (change 04). A failed add keeps the text and offers Retry.
  *
  * Focus stays in (or returns to) the title field after adding, retrying or
- * failing, so the next todo can be typed straight away (change 05).
+ * failing, so the next todo can be typed straight away (change 05). The
+ * field stays editable while an add saves, and whatever is typed meanwhile
+ * is kept when the reply arrives (see `leftAfterAdding`).
  */
 export function NewTodoForm({ projectId }: { projectId: number | null }) {
   const [title, setTitle] = useState('')
@@ -30,20 +32,27 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
   async function add() {
     if (saving || blank) return
 
+    const sent = title
     setSaving(true)
     feedback.saving()
     try {
       await client.request('todos.store', {
-        body: { title, priority, projectId },
+        body: { title: sent, priority, projectId },
         headers: { 'Idempotency-Key': idempotencyKey.current },
       })
       idempotencyKey.current = newIdempotencyKey()
-      setTitle('')
+      setTitle((now) => leftAfterAdding(now, sent))
       setPriority('normal')
       setError(null)
       feedback.saved()
       await reloadList()
     } catch (failure) {
+      /**
+       * Text changed while the add was saving is a new todo, not a retry.
+       */
+      if (field.current && field.current.value !== sent) {
+        idempotencyKey.current = newIdempotencyKey()
+      }
       feedback.clear()
       setError({ message: describe(failure), retry: isRetryable(failure) })
     } finally {
@@ -104,4 +113,15 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
       )}
     </form>
   )
+}
+
+/**
+ * What stays in "New todo title" once the add of `sent` has succeeded, so
+ * nothing typed while it was saving is erased: the field empties only if it
+ * still holds exactly what was sent; text typed on after it (the field
+ * still starting with what was sent) stays on its own; text that replaced
+ * it stays as it is.
+ */
+export function leftAfterAdding(now: string, sent: string) {
+  return now.startsWith(sent) ? now.slice(sent.length) : now
 }

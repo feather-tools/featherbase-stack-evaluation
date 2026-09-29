@@ -151,5 +151,6 @@ process runs.
 | An Idempotency-Key that isn't a UUID is refused                               | `TodosController`               | polish     |
 | Moving a todo to a project that doesn't exist is refused (`422`)              | `app/validators/todo.ts`        | polish     |
 | Edited text after a failed add is a new todo (a new idempotency key)          | `NewTodoForm`                   | polish     |
+| A page loaded while the database is down shows a "database is unavailable" page (`503`) with "Try again" | `app/exceptions/handler.ts`, `errors/database_unavailable` | 04 ("An unavailable database is never hidden"; the scenario covers saving) |
 | A missing migration makes readiness say not ready                             | `MigrationsCheck`               | 04 (readiness; the scenario covers the database being down) |
 | A `projectId`, `version` or project view beyond the integer range is a client error (or an empty view) | validators, `projectScope` | polish |

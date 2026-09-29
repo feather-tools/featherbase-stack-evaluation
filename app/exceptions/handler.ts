@@ -64,6 +64,18 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       return ctx.response.status(status).send(body)
     }
 
+    /**
+     * A page asked for while the database is unavailable says so (change
+     * 04: an unavailable database is never hidden), with a way to load the
+     * same page again, instead of the generic server-error page.
+     */
+    if (isDatabaseUnavailable(error)) {
+      const page = await ctx.inertia.render('errors/database_unavailable', {
+        retryUrl: ctx.request.url(true),
+      })
+      return ctx.response.status(503).send(page)
+    }
+
     return super.handle(error, ctx)
   }
 

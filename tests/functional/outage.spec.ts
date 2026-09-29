@@ -1,30 +1,18 @@
 import { test } from '@japa/runner'
-import db from '@adonisjs/lucid/services/db'
 import { freePort } from '#tests/support/free_port'
+import { startDatabase, stopDatabase } from '#tests/support/outage'
 import { ServerProcess } from '#tests/support/server_process'
 import { UpgradeDatabase } from '#tests/support/upgrade_database'
 
 /**
  * Change 04: the database becomes unavailable while the app runs, then
  * comes back. The app runs as its own process on a throwaway database of
- * its own; "stopping" that database means refusing new connections to it
- * and ending the open ones (PostgreSQL itself is shared on this machine, so
- * it isn't shut down), and "starting" it means allowing connections again.
+ * its own, which `stopDatabase` / `startDatabase` make unavailable and
+ * available again. The page shown meanwhile is tested in
+ * tests/browser/outage.spec.ts.
  */
 
 const PASSWORD = 'correct horse battery'
-
-async function stopDatabase(name: string) {
-  await db.rawQuery(`ALTER DATABASE "${name}" WITH ALLOW_CONNECTIONS false`)
-  await db.rawQuery(
-    'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ? AND pid <> pg_backend_pid()',
-    [name]
-  )
-}
-
-async function startDatabase(name: string) {
-  await db.rawQuery(`ALTER DATABASE "${name}" WITH ALLOW_CONNECTIONS true`)
-}
 
 async function readiness(server: ServerProcess) {
   const response = await fetch(`${server.url}/health/ready`)

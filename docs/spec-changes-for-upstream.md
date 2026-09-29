@@ -132,3 +132,24 @@ reading this implementation chose, and proposed wording.
     the field they're about" — a checkbox or Delete has no field. _Chosen:_
     inside the todo's row, tied to its controls. _Proposed:_ "…next to the
     field or item they're about".
+
+22. **Is a page that can't load because the database is down covered by
+    "never hidden"?** The scenario is about saving. _Chosen:_ yes; the
+    page says the database is unavailable (`503`) with "Try again".
+    _Proposed:_ "…a page loaded while the database is unavailable says so
+    and lets me try again."
+
+23. **A second change to a todo while one is saving.** Not covered.
+    _Chosen:_ it waits and is saved after the first; "Saved" only when both
+    are; if the first fails, neither is said to be saved. _Proposed:_ "A
+    change I make while another is saving is saved after it, or I'm told it
+    wasn't."
+
+24. **Typing while an add is saving.** Not covered. _Chosen:_ kept; the
+    field empties only if it still holds what was sent. _Proposed:_ "What I
+    type while an add is saving is never erased."
+
+25. **Account errors and screen readers.** "Hear errors… once" doesn't say
+    it covers sign-up. _Chosen:_ it does: each field error is one alert tied
+    to its field, and focus moves to it. _Proposed:_ extend the "Hear an
+    error" scenario to sign-up.
