@@ -59,3 +59,27 @@ None of these edits were made to the spec files.
 5. **How long a sign-in lasts.** Not specified. *Built:* 30 days, then sign in
    again. *Proposed wording:* "I stay signed in on this browser for 30 days
    unless I sign out."
+
+### Change 03 — priority and API contracts
+
+1. **Where the document lives.** Not specified. *Built:* `/api/openapi/json`
+   (and a browsable `/api/openapi`). *Proposed wording* (A published API
+   contract): "…served at a documented address under `/api`, named in the
+   README."
+2. **"A bug makes the server produce a todo without a title"** can't be
+   caused from outside a correct server. *Built:* the test makes the title
+   column nullable in its own throwaway database and blanks a title, so the
+   real query returns a todo without one. *Proposed wording:* add "(tests may
+   inject the fault)" to the scenario.
+3. **Choosing a priority when adding.** The requirement says "a todo I add
+   without choosing one is normal", implying you can choose one when adding,
+   but no sentence says so. *Built:* a "New todo priority" select next to the
+   title field, starting at Normal. *Proposed wording:* "I can choose a
+   priority when I add a todo; if I don't, it is normal."
+4. **Does priority change the order?** Not said beyond "keeps its place in
+   the list". *Built:* no; the list stays newest first. *Proposed wording:*
+   "Priority never reorders the list."
+5. **Two migration runs at once.** "Running it again changes nothing"
+   doesn't cover simultaneous runs (two deploys). *Built:* a lock makes the
+   second wait; tested. *Proposed wording:* "…even if two runs start at the
+   same time."

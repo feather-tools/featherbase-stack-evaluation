@@ -103,3 +103,10 @@ button.link {
 	color: #0969da;
 	text-decoration: underline;
 }
+.todo.priority-high .title {
+	font-weight: 600;
+}
+select {
+	font: inherit;
+	padding: 0.3rem;
+}

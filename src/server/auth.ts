@@ -1,5 +1,6 @@
 import { and, eq, gt } from 'drizzle-orm'
 import { type Cookie, Elysia, t } from 'elysia'
+import { contract, User } from './contract'
 import type { Db } from './db'
 import { sessions, users } from './schema'
 
@@ -34,10 +35,12 @@ const userFor = async (db: Db, token: string | undefined) => {
 }
 
 // `auth: true` on a route: 401 without a live session, otherwise `user` is the signed-in user.
+// It also documents the route as needing the session cookie.
 export const authGuard = (db: Db) =>
-	new Elysia().macro({
+	new Elysia().use(contract).macro({
 		auth: {
 			cookie: sessionCookie,
+			detail: { security: [{ session: [] }] },
 			async resolve({ cookie: { session }, status }) {
 				// The macro's cookie schema checks the value but doesn't narrow its type here.
 				const user = await userFor(db, typeof session.value === 'string' ? session.value : undefined)
@@ -71,7 +74,14 @@ export const authRoutes = (db: Db) => {
 					await startSession(session, user.id)
 					return status(201, { user })
 				},
-				{ body: credentials, cookie: sessionCookie }
+				{
+					// JSON only, as the contract says; Elysia would otherwise accept forms too.
+					parse: 'json',
+					body: credentials,
+					cookie: sessionCookie,
+					response: { 201: t.Object({ user: User }), 400: 'Error', 409: 'Error', 422: 'Error', 500: 'Error' },
+					detail: { summary: 'Create an account and sign in', tags: ['Accounts'] }
+				}
 			)
 			.post(
 				'/auth/sign-in',
@@ -85,17 +95,36 @@ export const authRoutes = (db: Db) => {
 					await startSession(session, found.id)
 					return { user: { id: found.id, email: found.email } }
 				},
-				{ body: credentials, cookie: sessionCookie }
+				{
+					// JSON only, as the contract says; Elysia would otherwise accept forms too.
+					parse: 'json',
+					body: credentials,
+					cookie: sessionCookie,
+					response: { 200: t.Object({ user: User }), 400: 'Error', 401: 'Error', 422: 'Error', 500: 'Error' },
+					detail: {
+						summary: 'Sign in',
+						description: 'Sets the `session` cookie; send it with every other request.',
+						tags: ['Accounts']
+					}
+				}
 			)
 			.post(
 				'/auth/sign-out',
 				async ({ cookie: { session }, status }) => {
 					if (session.value) await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(session.value)))
 					session.remove()
-					return status(204)
+					return status(204, undefined)
 				},
-				{ cookie: sessionCookie }
+				{
+					cookie: sessionCookie,
+					response: { 204: t.Void(), 500: 'Error' },
+					detail: { summary: 'Sign out', description: 'Ends the session and clears the cookie.', tags: ['Accounts'] }
+				}
 			)
-			.get('/auth/me', ({ user }) => ({ user }), { auth: true })
+			.get('/auth/me', ({ user }) => ({ user }), {
+				auth: true,
+				response: { 200: t.Object({ user: User }), 401: 'Error', 500: 'Error' },
+				detail: { summary: 'The signed-in account', tags: ['Accounts'] }
+			})
 	)
 }

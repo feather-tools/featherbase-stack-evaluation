@@ -1,4 +1,5 @@
-import { bigint, boolean, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { bigint, boolean, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { priorities } from './contract'
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity()
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -22,10 +23,14 @@ export const sessions = pgTable('sessions', {
 	createdAt: createdAt()
 })
 
+export const priority = pgEnum('priority', priorities)
+
 export const todos = pgTable('todos', {
 	id: id(),
 	title: text('title').notNull(),
 	done: boolean('done').notNull().default(false),
+	// Existing todos become normal when the column is added.
+	priority: priority('priority').notNull().default('normal'),
 	createdAt: createdAt(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	// Null for todos from before accounts existed.

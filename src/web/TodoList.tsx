@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, errorMessage, type Todo } from './api'
-import { TodoItem } from './TodoItem'
+import { api, errorMessage, type Priority, priorities, type Todo } from './api'
+import { priorityLabels, TodoItem } from './TodoItem'
 
 const filters = {
 	All: () => true,
@@ -21,6 +21,7 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	// The list is only known to be empty once it has loaded.
 	const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading')
 	const [newTitle, setNewTitle] = useState('')
+	const [newPriority, setNewPriority] = useState<Priority>('normal')
 	const [filter, setFilter] = useState<Filter>('All')
 	const [addError, setAddError] = useState<string | null>(null)
 	// One add at a time: a second Enter before the reply must not add it again.
@@ -46,11 +47,12 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 		adding.current = true
 		setIsAdding(true)
 		try {
-			const { data, error, status } = await api.todos.post({ title: newTitle })
+			const { data, error, status } = await api.todos.post({ title: newTitle, priority: newPriority })
 			if (status === 401) return onSignedOut()
 			if (data) {
 				setTodos((current) => [data, ...current])
 				setNewTitle('')
+				setNewPriority('normal')
 				setAddError(null)
 			} else {
 				setAddError(errorMessage(error?.value, "Couldn't add the todo"))
@@ -79,6 +81,15 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 		replace(id, (todo) => data ?? { ...todo, done: !done })
 	}
 
+	// Like Done: shows at once, goes back if saving fails.
+	const reprioritise = async (id: number, priority: Priority) => {
+		const before = todos.find((todo) => todo.id === id)?.priority
+		replace(id, (todo) => ({ ...todo, priority }))
+		const { data, status } = await api.todos({ id }).patch({ priority })
+		if (status === 401) return onSignedOut()
+		replace(id, (todo) => data ?? { ...todo, priority: before ?? todo.priority })
+	}
+
 	const remove = async (id: number) => {
 		const { status } = await api.todos({ id }).delete()
 		if (status === 401) return onSignedOut()
@@ -100,6 +111,17 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 						setAddError(null)
 					}}
 				/>
+				<select
+					aria-label="New todo priority"
+					value={newPriority}
+					onChange={(event) => setNewPriority(event.target.value as Priority)}
+				>
+					{priorities.map((priority) => (
+						<option key={priority} value={priority}>
+							{priorityLabels[priority]}
+						</option>
+					))}
+				</select>
 				<button type="submit" disabled={!newTitle.trim() || isAdding}>
 					Add
 				</button>
@@ -139,6 +161,7 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 							todo={todo}
 							onRename={(title) => rename(todo.id, title)}
 							onToggle={(done) => toggle(todo.id, done)}
+							onPrioritise={(priority) => reprioritise(todo.id, priority)}
 							onDelete={() => remove(todo.id)}
 						/>
 					))}

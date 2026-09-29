@@ -8,10 +8,10 @@ official ecosystem, and which facility) or **custom** (and why).
 | HTTP server and routing | native | Elysia on Bun (`new Elysia({ prefix: '/api' })`, `.get/.post/.patch/.delete`) — `src/server/app.ts` |
 | Request validation (body, path params) | native | Elysia `t` schemas; a blank title or one containing NUL fails the title `pattern`, and the schema's `error` function picks the message |
 | Title trimming | custom | One `.trim()` in the handler: `t` validates but has no built-in trim transform |
-| Error responses (422, 400, 404, 500) | native + small custom mapping | Elysia `onError` lifecycle hook; the mapping to `{error}` bodies and the generic 500 message is ours, so no SQL or stack trace reaches clients |
+| Error responses (400, 401, 404, 409, 422, 500) | native + small custom mapping | Elysia `onError` lifecycle hook; the mapping to `{error}` bodies and the generic 500 message is ours, so no SQL or stack trace reaches clients |
 | Database access | native (ecosystem) | Drizzle ORM (Elysia's documented database integration) over Bun's built-in Postgres client, `drizzle-orm/bun-sql`; all queries parameterized |
 | Schema and migrations | native (ecosystem) | `drizzle-kit generate` writes committed SQL in `drizzle/`; `bun run db:migrate` applies it with Drizzle's migrator. Never run on startup |
-| Typed browser API client | native | Eden Treaty `treaty<App>()` — types come from the server routes, no hand-written interfaces |
+| Typed browser API client | native | Eden Treaty `treaty<App>()`: types come from the same route schemas as the OpenAPI document, with no hand-written interfaces; an incompatible server change fails `tsc` for the browser |
 | Serving the built UI | native | `@elysiajs/static` over `dist/`, production only |
 | Browser UI and build | native | React + Vite (`@vitejs/plugin-react`); Vite dev server on 5203 proxies `/api` to 8103 |
 | Browser state, filters, counts | native | React `useState`; filters and counts are derived from the loaded list |
@@ -22,6 +22,11 @@ official ecosystem, and which facility) or **custom** (and why).
 | Sessions (store, expiry, sign-out) | custom | Elysia has no session store and no authentication. A `sessions` table holds the SHA-256 of a random token. Better Auth (Elysia's recommended integration) was not used: it is mounted outside Elysia's schemas, so Eden, response checking and the OpenAPI contract of change 03 wouldn't cover it — see change 02 design |
 | Email taken | native (ecosystem) | Drizzle `onConflictDoNothing` on the unique email; no row back means 409 |
 | Who created / last changed a todo | native (ecosystem) | Drizzle `alias(users, …)` twice with `leftJoin`; nested selections become `null` when there is no user |
+| Published API contract (OpenAPI 3.1) | native (official plugin) | `@elysiajs/openapi` generates `/api/openapi/json` (3.1.2) and a Scalar UI at `/api/openapi` from the route schemas; shared shapes registered with `.model()` appear under `components.schemas`; the session cookie is an `apiKey` security scheme, added to guarded routes by the `auth` macro's `detail` |
+| Response checking | native + small custom mapping | A `response` schema per status on every route; Elysia validates each response. Its `VALIDATION` error with `type: 'response'` is mapped to 500 in `onError` (Elysia's default would be 422) |
+| JSON-only bodies | native | `parse: 'json'` on each route that takes a body (a group-wide `guard` also rejected the empty bodies of DELETE and sign-out) |
+| Priority values | native (ecosystem + framework) | Drizzle `pgEnum`; Elysia `t.UnionEnum` with an explicit `default: 'normal'` (otherwise the document shows the first value, low, as default) |
+| Safe concurrent migrations | custom | `pg_advisory_lock` on a one-connection client before Drizzle's migrator, which reads applied migrations outside its transaction |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
 | Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
