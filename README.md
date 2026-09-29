@@ -10,9 +10,9 @@ These changes are ordered and cumulative. Each introduces only its own scope; la
 | --- | --- |
 | [1. Basic Todos](openspec/changes/01-basic-todos/proposal.md) | Add, rename, delete and complete todos; filter all/open/done with counts; todos are kept. |
 | [2. Users](openspec/changes/02-users/proposal.md) | Sign up, sign in and out; one shared list that shows who created and last changed each todo. |
-| [3. Priority and API contracts](openspec/changes/03-task-priority-and-contracts/proposal.md) | Introduce priority, then require it without losing existing data; provide typed, validated APIs. |
-| [4. Projects and reliable editing](openspec/changes/04-projects-and-reliable-editing/proposal.md) | Organize Todos into Projects and recover safely from conflicting or failed edits. |
-| [5. Everyday usability](openspec/changes/05-keyboard-and-ui-polish/proposal.md) | Consistent keyboard behavior, focus, feedback, accessibility and responsive layouts. |
+| [3. Priority and API contracts](openspec/changes/03-task-priority-and-contracts/proposal.md) | Priority on todos (existing become normal); a published, enforced API contract; migrations that keep existing data. |
+| [4. Projects and reliable editing](openspec/changes/04-projects-and-reliable-editing/proposal.md) | Projects and title rules; competing edits caught; failed or lost saves retried without loss or duplicates. |
+| [5. Everyday usability](openspec/changes/05-keyboard-and-ui-polish/proposal.md) | Keyboard and focus, current-only feedback, phone to desktop and 200% zoom, screen readers. |
 | [6. Declarative application and Milestones](openspec/changes/06-declarative-project-framework/proposal.md) | Define the existing app declaratively, provide named extension points and add Project Milestones using the framework. |
 
 Each change contains a proposal, behavior specifications, technical design and implementation tasks. [Engineering requirements](ENGINEERING.md) describe shared constraints and when they begin to apply. The numbered changes describe planned product increments, not an already implemented application. `openspec/specs/` receives the implemented specifications through the normal OpenSpec lifecycle.

@@ -1,9 +1,9 @@
 # Tasks
 
 ## 1. Keyboard and feedback
-- [ ] 1.1 Implement direct-input Enter, editor Escape and explicit focus transitions; verify the keyboard lifecycle and connected enabled focus after rendering.
-- [ ] 1.2 Consolidate current progress/error/conflict feedback; verify stale success/Saving text clears, errors are associated, and saved/proposed values remain readable during recovery.
+- [ ] 1.1 Keyboard-only flows and focus after every action; with tests that use real key presses.
+- [ ] 1.2 Current-only feedback and field-tied errors; with tests.
 
-## 2. Accessible presentation
-- [ ] 2.1 Apply consistent visual tokens and responsive layouts; inspect default and non-default states at desktop/mobile/narrow widths, long titles and actual 200% browser zoom.
-- [ ] 2.2 Verify accessible names/states, tab order, visible focus, contrast and screen-reader feedback; document any checks that could not be performed without claiming full certification.
+## 2. Layout and screen readers
+- [ ] 2.1 Layouts 320–1440 px and 200% zoom; screenshots at phone and desktop widths.
+- [ ] 2.2 Accessible names, states and announcements; an automated accessibility check, plus a note of what wasn't checked by hand.
