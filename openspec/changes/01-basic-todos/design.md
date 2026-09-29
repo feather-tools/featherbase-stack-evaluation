@@ -22,18 +22,18 @@ kit-evaluation.md; ideas from them are picked individually).
 
 ## Framework facilities used
 
-| Need | Facility |
-|---|---|
-| HTTP routing, controllers, env validation, logging | `@adonisjs/core` |
-| Database access, migrations, schema generation | Lucid (`@adonisjs/lucid`) on `pg` |
-| Input validation | VineJS, via `request.validateUsing` |
-| JSON shape of a todo | Transformer (`BaseTransformer`) with the kit's `{ data: … }` serializer |
-| React pages with server-typed props | Inertia (`@adonisjs/inertia`, `@inertiajs/react`) |
-| Asset bundling and dev reload | `@adonisjs/vite` (Vite 8) |
-| Typed calls from React to the JSON API | Tuyau (`@tuyau/core`), generated from the routes |
-| CSRF and security headers | `@adonisjs/shield`, left as the kit ships it (CSRF on) |
-| Styling and components | The kit's own CSS, layouts and lucide icons (Tailwind + shadcn deferred) |
-| Tests | Japa: `@japa/api-client` for HTTP, `@japa/browser-client` (Playwright) for the UI, Lucid test utils for migrations and per-test transactions |
+| Need                                               | Facility                                                                                                                                     |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP routing, controllers, env validation, logging | `@adonisjs/core`                                                                                                                             |
+| Database access, migrations, schema generation     | Lucid (`@adonisjs/lucid`) on `pg`                                                                                                            |
+| Input validation                                   | VineJS, via `request.validateUsing`                                                                                                          |
+| JSON shape of a todo                               | Transformer (`BaseTransformer`) with the kit's `{ data: … }` serializer                                                                      |
+| React pages with server-typed props                | Inertia (`@adonisjs/inertia`, `@inertiajs/react`)                                                                                            |
+| Asset bundling and dev reload                      | `@adonisjs/vite` (Vite 8)                                                                                                                    |
+| Typed calls from React to the JSON API             | Tuyau (`@tuyau/core`), generated from the routes                                                                                             |
+| CSRF and security headers                          | `@adonisjs/shield`, left as the kit ships it (CSRF on)                                                                                       |
+| Styling and components                             | The kit's own CSS, layouts and lucide icons (Tailwind + shadcn deferred)                                                                     |
+| Tests                                              | Japa: `@japa/api-client` for HTTP, `@japa/browser-client` (Playwright) for the UI, Lucid test utils for migrations and per-test transactions |
 
 ## Decisions
 
@@ -56,12 +56,12 @@ change the order.
 goes through a small JSON API that the page calls with Tuyau and that curl
 can call too:
 
-| Operation | Request | Success | Errors |
-|---|---|---|---|
-| List | `GET /api/todos?filter=all\|open\|done` | 200 `{ data: Todo[], meta: { counts: { all, open, done } } }` | 422 unknown filter |
-| Add | `POST /api/todos` `{ title }` | 201 `{ data: Todo }` | 422 blank title |
-| Rename / complete | `PATCH /api/todos/:id` `{ title?, done? }` | 200 `{ data: Todo }` | 404, 422 |
-| Delete | `DELETE /api/todos/:id` | 204 | 404 |
+| Operation         | Request                                    | Success                                                       | Errors             |
+| ----------------- | ------------------------------------------ | ------------------------------------------------------------- | ------------------ |
+| List              | `GET /api/todos?filter=all\|open\|done`    | 200 `{ data: Todo[], meta: { counts: { all, open, done } } }` | 422 unknown filter |
+| Add               | `POST /api/todos` `{ title }`              | 201 `{ data: Todo }`                                          | 422 blank title    |
+| Rename / complete | `PATCH /api/todos/:id` `{ title?, done? }` | 200 `{ data: Todo }`                                          | 404, 422           |
+| Delete            | `DELETE /api/todos/:id`                    | 204                                                           | 404                |
 
 `Todo` is `{ id, title, done, createdAt, updatedAt }`. This is the base that
 change 03 turns into a published, runtime-checked contract.

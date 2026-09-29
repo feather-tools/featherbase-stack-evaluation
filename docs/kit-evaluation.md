@@ -45,12 +45,12 @@ It is the official React kit plus:
 - Layouts (dashboard with sidebar, default, minimal), `use_flash`,
   `use_theme`, `use_mobile` hooks.
 
-| Pick | When | Why |
-|---|---|---|
-| Tailwind 4 + shadcn CLI + `@coss` registry setup | Change 01 | ERP-grade accessible component library from day one; same setup the framework author chose |
-| Inertia ↔ Base UI form/field error bridge (re-implemented, not copied) | Change 01 (rename editor errors), then everywhere | Server validation errors attached to fields — the core of every CRUD form |
-| Sidebar dashboard layout | Change 04 (Projects) | Navigation between resources |
-| number-field, combobox, calendar, pagination, table | Changes 03–06 | Priority select, Project picker, Milestones, long lists |
+| Pick                                                                   | When                                              | Why                                                                                        |
+| ---------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Tailwind 4 + shadcn CLI + `@coss` registry setup                       | Change 01                                         | ERP-grade accessible component library from day one; same setup the framework author chose |
+| Inertia ↔ Base UI form/field error bridge (re-implemented, not copied) | Change 01 (rename editor errors), then everywhere | Server validation errors attached to fields — the core of every CRUD form                  |
+| Sidebar dashboard layout                                               | Change 04 (Projects)                              | Navigation between resources                                                               |
+| number-field, combobox, calendar, pagination, table                    | Changes 03–06                                     | Priority select, Project picker, Milestones, long lists                                    |
 
 ## filipebraida/adonisjs-starter-kit — Filipe Braida (professor, UFRRJ, Brazil)
 
@@ -70,7 +70,7 @@ taken from another of his own projects) and the agent skills, including
 
 Relation to AdonisJS Plus: none that the evidence supports. Plus is by
 Harminder Virk and launched `permission` (RBAC) and Flow AI skills on
-2026-03-18, three and a half months *before* this kit added RBAC and skills.
+2026-03-18, three and a half months _before_ this kit added RBAC and skills.
 Neither project mentions the other. Both follow the same 2026 needs (RBAC,
 auth flows, agent skills), but they differ where it matters for us: Plus
 sells auth/permission building blocks and says nothing about CRUD. The
@@ -99,17 +99,17 @@ What it offers:
   transaction, factories, mandatory fakes for mail/drive/events.
 - **Agent skills** for Claude Code (crud, migrations, queries, testing, …).
 
-| Pick | When | Why |
-|---|---|---|
-| Per-test global transaction on real Postgres | Change 01 | Clean slate per test without re-migrating |
-| Transformer variants (`forList`/`forEdit`) | Change 01 onwards | One model, several response shapes |
+| Pick                                                                                                                      | When                                                   | Why                                                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per-test global transaction on real Postgres                                                                              | Change 01                                              | Clean slate per test without re-migrating                                                                                                          |
+| Transformer variants (`forList`/`forEdit`)                                                                                | Change 01 onwards                                      | One model, several response shapes                                                                                                                 |
 | The CRUD recipe as a whole (route → thin controller → validator → policy → action → transformer variants → query → pages) | Change 06 (declarative framework) — the main reference | It is a hand-written version of what change 06 must make generic: every step is a slot a resource declaration fills or a named extension overrides |
-| Thin controller + action class + `queries/` split | When a second resource arrives (change 04) | Keeps Todo and Project controllers the same shape, so change 06 has uniform code to extract |
-| Module-per-feature folders | Change 04 (Projects) | Scales to many ERP modules; premature for one resource |
-| Data table (TanStack Table) with filters | Change 04 or 05 | ERP lists: sort, filter, paginate, column visibility |
-| Bouncer RBAC + `useCan()` | After change 02 (Users), before any ERP work | Permissions are out of scope for changes 01–06 but essential for ERP |
-| i18n, notifications/SSE, mail, drive/attachments, limiter, ally | ERP phase | Real needs, no current spec requirement |
-| Agent skills (crud, migrations, testing) | Now, as reading material | Written-down conventions for AI-driven work |
+| Thin controller + action class + `queries/` split                                                                         | When a second resource arrives (change 04)             | Keeps Todo and Project controllers the same shape, so change 06 has uniform code to extract                                                        |
+| Module-per-feature folders                                                                                                | Change 04 (Projects)                                   | Scales to many ERP modules; premature for one resource                                                                                             |
+| Data table (TanStack Table) with filters                                                                                  | Change 04 or 05                                        | ERP lists: sort, filter, paginate, column visibility                                                                                               |
+| Bouncer RBAC + `useCan()`                                                                                                 | After change 02 (Users), before any ERP work           | Permissions are out of scope for changes 01–06 but essential for ERP                                                                               |
+| i18n, notifications/SSE, mail, drive/attachments, limiter, ally                                                           | ERP phase                                              | Real needs, no current spec requirement                                                                                                            |
+| Agent skills (crud, migrations, testing)                                                                                  | Now, as reading material                               | Written-down conventions for AI-driven work                                                                                                        |
 
 ## Julien-R44/adonis-starter-kit — Julien Ripouteau (AdonisJS core team, author of Tuyau)
 
@@ -123,12 +123,12 @@ routes). Also: `with_uuid_pk` and `with_timestamps` model mixins, a health
 check controller, `ts-pattern`, Postgres 18 in Docker, oxlint/oxfmt,
 lefthook.
 
-| Pick | When | Why |
-|---|---|---|
-| `@tuyau/react-query` for JSON API calls from React | Change 04 (reliable editing: retry, reconcile, cache) | Typed queries/mutations with retry and cache invalidation built in |
-| Health check controller (AdonisJS `healthChecks`) | Change 04 (readiness) | Readiness must reflect the database |
-| Model mixins (`with_uuid_pk`, `with_timestamps`) | Change 06 (declarative framework) | Reusable column sets for generated resources |
-| Separate SPA + TanStack Router | Not planned | Inertia gives server-driven routing in one process; revisit if a mobile/offline client appears |
+| Pick                                               | When                                                  | Why                                                                                            |
+| -------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `@tuyau/react-query` for JSON API calls from React | Change 04 (reliable editing: retry, reconcile, cache) | Typed queries/mutations with retry and cache invalidation built in                             |
+| Health check controller (AdonisJS `healthChecks`)  | Change 04 (readiness)                                 | Readiness must reflect the database                                                            |
+| Model mixins (`with_uuid_pk`, `with_timestamps`)   | Change 06 (declarative framework)                     | Reusable column sets for generated resources                                                   |
+| Separate SPA + TanStack Router                     | Not planned                                           | Inertia gives server-driven routing in one process; revisit if a mobile/offline client appears |
 
 ## AdonisJS Plus — paid, by the core team
 
@@ -144,10 +144,10 @@ redistribution.
   forgot password, 2FA, passkeys) with unstyled React/Vue/Edge templates.
 - Flow AI: AdonisJS-aware agent skills.
 
-| Pick | When | Why |
-|---|---|---|
-| Persona + sign-up/login Feature Pack | Change 02 (Users) — to evaluate against the kit's dormant auth | Production-grade account flows; the spec excludes password reset/verification, so only if we want to test it |
-| Permission | ERP phase (alongside or instead of filipebraida's Bouncer RBAC) | Maintained by the core team |
+| Pick                                 | When                                                            | Why                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Persona + sign-up/login Feature Pack | Change 02 (Users) — to evaluate against the kit's dormant auth  | Production-grade account flows; the spec excludes password reset/verification, so only if we want to test it |
+| Permission                           | ERP phase (alongside or instead of filipebraida's Bouncer RBAC) | Maintained by the core team                                                                                  |
 
 Requires a subscription; it is a purchase decision for the owner, not
 something this repository installs.

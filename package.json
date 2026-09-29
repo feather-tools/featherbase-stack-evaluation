@@ -11,10 +11,12 @@
     "start": "node bin/server.js",
     "build": "node ace build",
     "dev": "node ace serve --hmr",
+    "migrate": "node ace migration:run",
     "test": "node ace test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit && tsc --noEmit --project inertia/tsconfig.json",
+    "check": "npm run typecheck && npm run lint && npm run spec:check",
     "spec:check": "openspec validate --changes --strict --no-interactive"
   },
   "imports": {
