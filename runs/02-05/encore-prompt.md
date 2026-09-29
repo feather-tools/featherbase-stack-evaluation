@@ -24,10 +24,12 @@ test that marking a todo done in the Done view removes it straight away.
 Your environment is in /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-implementations/encore-harness/HARNESS.md. Before each commit, run
 /Users/siraj/Desktop/NonDropBoxProjects/featherbase-stack-implementations/encore-harness/CHECKLIST.md.
 
-Before change 02: start the app the production way against the real database
-(`db.env`) and add a few todos through it: some done, one renamed, one deleted.
-They stand for real users' data. Every later change must keep them, as its
-specs say, and you prove it at each change (CHECKLIST step 8).
+Change 01 has no production start yet (change 03 adds one, per ENGINEERING.md).
+As soon as the production start against the real database (`db.env`) exists,
+migrate that database and add a few todos through the app — some done, one
+renamed, one deleted — and a user. They stand for real users' data: every
+later change must keep them, and you prove it at each change (CHECKLIST
+step 8).
 
 For each change:
 1. Read its proposal and specs. Record the design in its design.md before
