@@ -1,25 +1,28 @@
-# Organize work into Projects
+# Projects and editing that doesn't lose work
 
 ## Why
 
-A flat list becomes hard to manage as work grows. People need Projects and editing that does not lose their work when another person changes a task or a connection fails.
+A long list needs grouping. With several people on one list, edits must not
+silently overwrite each other or vanish when the connection fails.
 
 ## What Changes
 
-- Manage Projects and assign or move Todos between them.
-- Filter the list by Project.
-- Validate titles, reject stale changes and support safe recovery from failed or uncertain saves.
-- Preserve data during database outages and application restarts.
+- Projects: create, rename, delete; put todos in a project, move them, take
+  them out; view by project.
+- Titles get clear rules, for todos and projects alike.
+- Competing edits are caught, and failed or uncertain saves can be retried
+  without losing typing or creating duplicates.
 
 ## Capabilities
 
 ### New Capabilities
-- `project-work`: Project organization and title rules.
-- `reliable-editing`: Concurrency, retry, recovery and durable operation.
+- `projects`: Grouping todos into projects, and title rules.
+- `reliable-editing`: Competing edits, failed saves, lost replies.
 
 ### Modified Capabilities
-None; the new capabilities add constraints and operations to existing Todos.
+- `technical`: Readiness reflects the database.
 
 ## Impact
 
-Depends on `03-task-priority-and-contracts`. Existing Todos become unassigned. Scheduling, membership and permissions are outside this release.
+Depends on `03-task-priority-and-contracts`. Existing todos start without a
+project.

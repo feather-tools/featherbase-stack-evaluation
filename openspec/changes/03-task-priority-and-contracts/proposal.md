@@ -1,24 +1,27 @@
-# Task priority and reliable API contracts
+# Priority and a dependable API
 
 ## Why
 
-People need to distinguish urgent tasks from routine work. Existing records must survive the introduction of required fields, and API consumers need dependable types and validation.
+People want to tell urgent work from routine work. The app also gains its
+first change to data that already exists, and API users need a contract they
+can rely on.
 
 ## What Changes
 
-- Add optional priority, then backfill missing values and require priority in storage.
-- Let users see and change priority; reject unsupported values.
-- Provide derived client types, runtime input/output validation and generated API documentation.
+- Each todo has a priority: low, normal or high. Existing todos become normal.
+- The API is published as an OpenAPI document and every request and response
+  is checked against it.
+- Schema changes run as a separate, repeatable migration step against the real
+  database, keeping every existing todo.
 
 ## Capabilities
 
 ### New Capabilities
-- `task-priority`: Priority values and safe populated-data upgrades.
-- `api-contracts`: Typed, validated and discoverable JSON operations.
+- `task-priority`: Priority on todos.
 
 ### Modified Capabilities
-None; these capabilities extend `basic-todos` additively.
+- `technical`: A published, enforced API contract; safe upgrades of existing data.
 
 ## Impact
 
-Depends on `02-users`. Requires two ordered schema revisions and the engineering constraints introduced for this release. IDs, titles and deletions remain intact.
+Depends on `02-users`. The first change that must upgrade a populated database.

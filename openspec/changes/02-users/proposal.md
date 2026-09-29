@@ -16,6 +16,7 @@ personal lists later.
 
 ### New Capabilities
 - `users`: Accounts and attribution on the shared list.
+- `technical`: The API needs sign-in; passwords are never exposed.
 
 ### Modified Capabilities
 None.
