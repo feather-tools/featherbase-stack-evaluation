@@ -30,5 +30,7 @@ start; where to write the record; cleanup.
 | 15 | No leftover test databases or processes | harness › Databases | — |
 | 16 | Timeline from the builder transcript: first/last ready, owner vs coordinator messages, output tokens, setup vs other tool time | evaluation (D37) | — |
 | 17 | Open observation: what counts show while loading or failed | undecided | Elysia "All 0", Adonis last values |
+| 18 | axe with WCAG 2.2 AA tags (target-size), light and dark, with done rows and two-digit counts | ENGINEERING › UI (names) + verifier | Adonis tab close 22×22; Elysia count pills 4.34:1 |
+| 19 | Validation-error bodies pass the outgoing contract (422 never turns into 500) | technical (03) | Adonis move endpoint |
 
 Record to `runs/<change>/<stack>/VERIFY*.md`; commit only that file.
