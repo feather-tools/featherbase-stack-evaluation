@@ -101,8 +101,11 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 ### Phase 2 status (2026-09-29, later)
 
-- Elysia: 02–05 done on its chip (branch claude/silly-tharp-3ba1de @ a2f93f9);
-  stop-point verification running → runs/02-05/elysia/VERIFY.md.
+- Elysia: 02–05 built on its chip (a2f93f9). Verified (runs/02-05/elysia/VERIFY.md):
+  02, 05 ACCEPT; 03, 04 NOT YET (invalid OpenAPI 3.1 from @elysiajs/openapi,
+  hollow bad-response test, unbounded ids; plus typing erased during add,
+  outage shows sign-in). Builder sub-agent fixing in worktree elysia-06
+  (branch claude/elysia-06, tooling merged); then re-verify, then change 06.
 - Adonis: chip at change 04 (02 13ad26f, 03 959a1bf committed); let it reach 05.
 - Encore: 01 accepted; 02–05 chip offered (task_4fbaa296) with official tooling
   (D60). Prompt: runs/02-05/encore-prompt.md.
