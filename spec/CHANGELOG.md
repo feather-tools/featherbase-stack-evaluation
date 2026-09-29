@@ -193,3 +193,7 @@ Changes 06 and 07 gain a Data block and Rules at a glance. Changes 01–05 get t
 ## S27 — change 07 "Tables from Excel or on screen"; 08 "Rebuild on tables" (2026-09-29)
 
 Drafted from research/crud-generator-brief.md for owner review (D67); approved by the owner. Old 07 (declarative framework + Milestones) becomes 08, rebuilt around the table engine.
+
+## S28 — 06: shell placement and one checkbox per row (2026-09-29)
+
+Owner, from Elysia screenshots: two checkboxes per row looked ugly; starred tabs sat above the sidebar. Now: full-height sidebar with the app name; top bar over the body only; tabs at the top of the body, then title and filters, then add box and list; one round done check per row, the select box only on hover/focus or while selecting. Prototype updated.

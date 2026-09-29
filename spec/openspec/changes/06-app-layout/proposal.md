@@ -9,8 +9,8 @@ the framework change builds on it.
 
 ## What Changes
 
-- A top bar with starred projects as tabs, and a sidebar with My tasks, All
-  tasks and every project.
+- A full-height sidebar (My tasks, All tasks, every project) and a top bar
+  over the body only; starred projects as tabs at the top of the body.
 - My tasks holds personal tasks (no project); All tasks shows everything.
 - Projects page for creating projects; star a project to pin it as a tab.
 - Priority is visible and one click changes it; tasks move between projects
@@ -31,8 +31,10 @@ A clickable prototype the owner approved is in `prototype.html` in this change.
   project or "My tasks".
 - Adding in My tasks or All tasks → no project; adding in a project → that
   project.
-- Tabs = my starred projects only, in the order I starred them; stars are
-  per person and survive sign-out.
+- Tabs = my starred projects only, at the top of the body, in the order I
+  starred them; stars are per person and survive sign-out.
+- One checkbox per row (done, round); the select box shows on hover/focus or
+  while a selection is active.
 - Sidebar counts are open tasks. Priority badge cycles Low → Normal → High → Low.
 - Moving a task changes only its project.
 
