@@ -55,3 +55,7 @@ Restores a rule from S2 that the plain rewrite (S3) dropped by mistake; owner co
 ## S10 — 01: Enter, Escape, Cancel, empty list (2026-09-29)
 
 Adopted from the Adonis run-2 extras (owner: keep and classify extras, adopt the useful ones). "Add a todo": Add or Enter. "Rename a todo": Save/Enter saves, Cancel/Escape leaves unchanged; new scenario "Cancel a rename". New requirement "Show an empty list clearly" (whole list or current filter). Change 05 still owns focus, feedback, accessibility and layout; its Enter/Escape lines now restate 01 and will be trimmed when 05 is rewritten.
+
+## S11 — 01: cross-cutting capabilities; ENGINEERING trimmed (2026-09-29)
+
+Change 01 adds `ui` (plain control names; polish never changes specified behaviour), `data-safety` (saved means stored; starting never resets), `security` (text shown as text; errors do not reveal internals) and `operations` (runs from documented commands; stops cleanly; configured from the environment). "Shown as text" restores a rule the plain rewrite (S3) dropped. Owner left "keep typed text on failure" and "database unreachable" for changes 04/05. ENGINEERING change-01 section trimmed to review-only rules (framework first, Postgres via server with parameterized queries, migration tool, lockfile and docs, credentials, no generic extraction).

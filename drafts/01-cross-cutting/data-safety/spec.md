@@ -9,9 +9,9 @@ What I saved stays saved.
 ### Requirement: Saved means stored
 The app MUST only show a change as saved once it is stored in the database.
 
-#### Scenario: The database is unreachable
-- **WHEN** I add a todo while the database can't be reached
-- **THEN** I'm told it wasn't saved, and it isn't in the list after a reload
+#### Scenario: Saved is really saved
+- **WHEN** the app shows my new todo in the list
+- **THEN** it is also there when I open the app in another browser
 
 ### Requirement: Starting never resets
 Starting or restarting the app MUST NOT delete, reset or add todos.

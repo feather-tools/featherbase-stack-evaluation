@@ -89,3 +89,6 @@ At the end of every round (a change accepted across the stacks in play):
 
 - 2026-09-29 — First version, from change 01 on AdonisJS (two runs) and the
   owner's decisions D32–D52 (see DECISIONS.md).
+- 2026-09-29 — Change 01 gains `ui`, `data-safety`, `security`, `operations`
+  (S11). Two candidate requirements deferred to `reliability` / `ui` in later
+  changes: keep typed text on failure; tell me when the database is unreachable.
