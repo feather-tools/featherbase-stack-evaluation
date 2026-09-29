@@ -15,7 +15,7 @@ The app MUST let me add a todo by typing a title and choosing Add or pressing En
 
 #### Scenario: Blank title
 - **WHEN** I try to add or rename a todo to a title of only spaces
-- **THEN** nothing is saved and the todo keeps its old title
+- **THEN** nothing is saved, and a todo being renamed keeps its old title
 
 #### Scenario: Add is unavailable while blank
 - **WHEN** the new todo field is empty or holds only spaces
