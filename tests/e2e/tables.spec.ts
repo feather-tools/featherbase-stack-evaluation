@@ -321,6 +321,32 @@ test.describe('Requirement: Change a table without losing data', () => {
 		expect(meta.columns.map(({ name }: Json) => name)).toEqual(['Code', 'Extra'])
 	})
 
+	test("Scenario: Change a column's type — when every value converts, the count is still shown first", async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
+			{ name: 'Name', type: 'text', required: true },
+			{ name: 'Rating', type: 'text' }
+		])
+		for (const [name, rating] of [
+			['Acme', '4'],
+			['Balaji', '5'],
+			['Kovai', '3']
+		])
+			await addRecord(page, table, { name, rating })
+		await page.goto(`/tables/${table.id}/columns`)
+		const rating = page.getByRole('listitem', { name: 'Column Rating' })
+		await rating.getByRole('combobox', { name: 'Type' }).selectOption({ label: 'Whole number' })
+		await rating.getByRole('button', { name: 'Save Rating' }).click()
+
+		const dialog = page.getByRole('alertdialog')
+		await expect(dialog.getByRole('heading')).toHaveText('Change Rating to Whole number?')
+		await expect(dialog.getByText(/convert/)).toHaveText('All 3 values will convert.')
+		// Nothing changes until I say so.
+		expect((await recordsOf(page, table)).map(({ values }) => values.rating)).toEqual(['4', '5', '3'])
+		await dialog.getByRole('button', { name: 'Change to Whole number' }).click()
+		await expect(page.getByRole('status')).toHaveText('Changed Rating: 3 converted')
+		expect((await recordsOf(page, table)).map(({ values }) => values.rating)).toEqual([4, 5, 3])
+	})
+
 	test("Scenario: Change a column's type", async ({ page }) => {
 		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
 			{ name: 'Name', type: 'text', required: true },
@@ -350,6 +376,9 @@ test.describe('Requirement: Change a table without losing data', () => {
 		])
 		// Cancel changes nothing, and the type picker shows the column's type again.
 		await dialog.getByRole('button', { name: 'Cancel' }).click()
+		await expect(rating.getByRole('button', { name: 'Save Rating' })).toBeFocused()
+		await page.waitForTimeout(700)
+		await expect(rating.getByRole('button', { name: 'Save Rating' })).toBeFocused()
 		expect((await recordsOf(page, table)).map(({ values }) => values.rating)).toEqual(['4', 'n/a', '5', 'n/a'])
 		await expect(rating.getByRole('combobox', { name: 'Type' }).locator('option:checked')).toHaveText('Text')
 
@@ -730,6 +759,10 @@ test.describe('Requirement: A form for every record', () => {
 		await ask.getByRole('button', { name: 'Keep editing' }).click()
 		await expect(ask).toHaveCount(0)
 		await expect(form.getByRole('textbox', { name: 'Rating' })).toHaveValue('lots')
+		// Back where I was, not at the top of the page.
+		await expect(form.getByRole('textbox', { name: 'Rating' })).toBeFocused()
+		await page.waitForTimeout(700)
+		await expect(form.getByRole('textbox', { name: 'Rating' })).toBeFocused()
 
 		await form.getByRole('button', { name: 'Close', exact: true }).last().click()
 		await ask.getByRole('button', { name: 'Discard changes' }).click()

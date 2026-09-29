@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { registry } from '../../shared/field-types'
 import { sentence } from '../api'
+import { useDialogReturn } from '../focus'
 import { ViewLink } from '../Shell'
 import type { View } from '../view'
 import { api, type Conversion, type DataColumn, type DataTable, outcome } from './client'
@@ -36,6 +37,13 @@ const draftOf = (column: DataColumn): ColumnDraft => ({
 	settings: column.settings,
 	include: true
 })
+
+// What a rehearsal found, in words.
+const conversionText = ({ converts, flags }: Conversion) => {
+	const values = (n: number) => `${n} value${n === 1 ? '' : 's'}`
+	if (!flags.length) return converts ? `All ${values(converts)} will convert.` : 'The column has no values, so nothing needs converting.'
+	return `${values(converts)} will convert. ${flags.length} won't convert; they will be kept as they are and flagged, for you to fix.`
+}
 
 type Rehearsal = { column: DataColumn; change: Partial<ColumnDraft>; conversion: Conversion }
 type Removal = { column: DataColumn; values: number }
@@ -99,7 +107,12 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		// Rehearse: what converts, and what would be kept flagged.
 		const rehearsed = await patch(column, { ...change, dryRun: true })
 		if (!rehearsed.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(rehearsed.message) }))
-		if (rehearsed.data.conversion?.flags.length) return setRehearsal({ column, change, conversion: rehearsed.data.conversion })
+		// A new type always shows what converts first, even when everything does.
+		const conversion = rehearsed.data.conversion
+		if (conversion && (change.type || conversion.flags.length)) {
+			rehearsalReturn.remember()
+			return setRehearsal({ column, change, conversion })
+		}
 		const applied = await patch(column, change)
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
 		// Values are rechecked for any settings change, but only a new type converts them.
@@ -109,6 +122,8 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 
 	// Cancel puts the column's saved type and settings back in the form (a rename already made stays).
 	const applying = useRef(false)
+	const rehearsalReturn = useDialogReturn()
+	const removalReturn = useDialogReturn()
 	const cancelRehearsal = () => {
 		// The confirm button closes the dialog too; that isn't a cancel.
 		if (rehearsal && !applying.current) {
@@ -125,7 +140,7 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		setRehearsal(null)
 		const applied = await patch(column, change).finally(() => (applying.current = false))
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
-		await done(`Changed ${column.name}: ${conversion.converts} converted, ${conversion.flags.length} kept and flagged`)
+		await done(`Changed ${column.name}: ${conversion.converts} converted${conversion.flags.length ? `, ${conversion.flags.length} kept and flagged` : ''}`)
 	})
 
 	const move = once(async (column: DataColumn, index: number) => {
@@ -140,6 +155,7 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		)
 		if (!rehearsed.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(rehearsed.message) }))
 		setConfirmName('')
+		removalReturn.remember()
 		setRemoval({ column, values: rehearsed.data.values })
 	}
 	const remove = once(async () => {
@@ -247,16 +263,16 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 			</form>
 
 			<AlertDialog open={rehearsal !== null} onOpenChange={(open) => !open && cancelRehearsal()}>
-				<AlertDialogContent>
+				<AlertDialogContent onCloseAutoFocus={rehearsalReturn.onCloseAutoFocus}>
 					<AlertDialogHeader>
 						<AlertDialogTitle>
 							Change {rehearsal?.column.name} to {rehearsal && registry[(rehearsal.change.type ?? rehearsal.column.type) as keyof typeof registry].label}?
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							{rehearsal?.conversion.converts} value{rehearsal?.conversion.converts === 1 ? '' : 's'} will convert.{' '}
-							{rehearsal?.conversion.flags.length} won't convert; they will be kept as they are and flagged, for you to fix.
+							{rehearsal && conversionText(rehearsal.conversion)}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					{Boolean(rehearsal?.conversion.flags.length) && (
 					<ul aria-label="Values that won't convert" className="max-h-48 overflow-y-auto text-sm">
 						{rehearsal?.conversion.flags.map((flag) => (
 							<li key={flag.recordId}>
@@ -264,15 +280,20 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 							</li>
 						))}
 					</ul>
+					)}
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={applyRehearsed}>Change and keep {rehearsal?.conversion.flags.length} flagged</AlertDialogAction>
+						<AlertDialogAction onClick={applyRehearsed}>
+							{rehearsal?.conversion.flags.length
+								? `Change and keep ${rehearsal.conversion.flags.length} flagged`
+								: `Change to ${rehearsal && registry[(rehearsal.change.type ?? rehearsal.column.type) as keyof typeof registry].label}`}
+						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
 
 			<AlertDialog open={removal !== null} onOpenChange={(open) => !open && setRemoval(null)}>
-				<AlertDialogContent>
+				<AlertDialogContent onCloseAutoFocus={removalReturn.onCloseAutoFocus}>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Remove {removal?.column.name}?</AlertDialogTitle>
 						<AlertDialogDescription>

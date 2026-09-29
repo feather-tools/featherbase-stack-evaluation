@@ -22,3 +22,20 @@ export const useFocusAfterRender = () => {
 
 // Ids tying a field to the message about it.
 export const errorIdFor = (field: string) => `${field}-error`
+
+// A dialog opened from state has no trigger, so Radix returns focus to the
+// body. Call `remember()` as it opens; its `onCloseAutoFocus` puts the keyboard
+// back where it was, if that is still on the page.
+export const useDialogReturn = () => {
+	const from = useRef<HTMLElement | null>(null)
+	return {
+		remember: () => {
+			from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+		},
+		onCloseAutoFocus: (event: Event) => {
+			if (!from.current?.isConnected) return
+			event.preventDefault()
+			from.current.focus()
+		}
+	}
+}

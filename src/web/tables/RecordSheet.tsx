@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@/components/ui/textarea'
 import { registry } from '../../shared/field-types'
 import { newRequestId, sentence } from '../api'
+import { useDialogReturn } from '../focus'
 import { api, type Activity, cellOf, type DataRecord, type DataTable, outcome, records } from './client'
 import { formControls, formText } from './cells'
 
@@ -46,6 +47,7 @@ export function RecordSheet({ table, linkTargets, record, onClose, returnFocus, 
 	// The texts the form started from, to tell whether anything would be lost on closing.
 	const [startTexts, setStartTexts] = useState<Record<string, string>>({})
 	const [askDiscard, setAskDiscard] = useState(false)
+	const discardReturn = useDialogReturn()
 	const [errors, setErrors] = useState<Record<string, string>>({})
 	const [problem, setProblem] = useState<string | null>(null)
 	const [conflict, setConflict] = useState<DataRecord | null>(null)
@@ -107,7 +109,11 @@ export function RecordSheet({ table, linkTargets, record, onClose, returnFocus, 
 
 	// Closing with unsaved edits (or an unsent comment) asks first; nothing is thrown away silently.
 	const unsaved = columns.some((column) => (texts[column.dbName] ?? '') !== (startTexts[column.dbName] ?? '')) || comment.trim() !== ''
-	const requestClose = () => (unsaved ? setAskDiscard(true) : onClose())
+	const requestClose = () => {
+		if (!unsaved) return onClose()
+		discardReturn.remember()
+		setAskDiscard(true)
+	}
 
 	const save = async (event: FormEvent, version = existing?.version) => {
 		event.preventDefault()
@@ -397,7 +403,7 @@ export function RecordSheet({ table, linkTargets, record, onClose, returnFocus, 
 				)}
 			</SheetContent>
 			<AlertDialog open={askDiscard} onOpenChange={setAskDiscard}>
-				<AlertDialogContent>
+				<AlertDialogContent onCloseAutoFocus={discardReturn.onCloseAutoFocus}>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Discard your changes?</AlertDialogTitle>
 						<AlertDialogDescription>
