@@ -37,14 +37,54 @@ This implementation uses AdonisJS 7 with the official React (Inertia) starter ki
 
 ### Setup
 
-```sh
-npm ci
-npx playwright install chromium   # once per machine, for the browser tests
-cp .env.example .env
-node ace generate:key             # writes APP_KEY into .env
-```
+From a fresh checkout to a running app:
 
-Then set `DATABASE_URL` in `.env`, e.g. `postgres://USER:PASSWORD@localhost:5432/todo_adonis_dev`, and create that database if it doesn't exist (`createdb todo_adonis_dev`). `.env` is gitignored; credentials never go into source. `DATABASE_URL` is declared a secret, so AdonisJS keeps it out of logs.
+1. Install the locked dependencies:
+
+   ```sh
+   npm ci
+   ```
+
+2. Install the browser the browser tests use (once per machine):
+
+   ```sh
+   npx playwright install chromium
+   ```
+
+3. Create your `.env` and generate the app key:
+
+   ```sh
+   cp .env.example .env
+   node ace generate:key
+   ```
+
+4. **Set `DATABASE_URL`.** Open `.env` and fill in the empty `DATABASE_URL=` line with your development database:
+
+   ```ini
+   DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/todo_adonis_dev
+   ```
+
+   If you skip this, the app and `node ace` commands stop with `Missing environment variable "DATABASE_URL"`, and `npm test` with `DATABASE_URL is not set`. `.env` is gitignored, so credentials stay out of source. `DATABASE_URL` is declared a secret, so AdonisJS keeps it out of logs.
+
+5. Create that database if it doesn't exist yet:
+
+   ```sh
+   createdb todo_adonis_dev
+   ```
+
+6. Create the tables:
+
+   ```sh
+   npm run migrate
+   ```
+
+7. Start the app at http://localhost:8101:
+
+   ```sh
+   npm run dev
+   ```
+
+To confirm everything works, run `npm run check` and `npm test`.
 
 ### Commands
 
