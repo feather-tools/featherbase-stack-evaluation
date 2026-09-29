@@ -67,3 +67,7 @@ Owner: it is obvious — any such break already fails the specified scenarios. T
 ## S13 — 01: drop `data-safety` (2026-09-29)
 
 Owner: its two requirements only restated "Keep my todos". The capability stays in the catalog, first needed when upgrades must keep existing data (change 03).
+
+## S14 — 01: drop "Text is shown as text" (2026-09-29)
+
+Owner decision. `security` keeps only "Errors don't reveal internals".
