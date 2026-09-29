@@ -23,7 +23,7 @@ tables + Milestones (was 08). Production hardening deferred (D64).
 
 | Stack | Accepted | In flight | Worktree / branch |
 |---|---|---|---|
-| Elysia | 01–06 (impl a489828) | 07 NOT YET (runs/07/elysia/VERIFY.md F1–F7 + 5 UX); builder fixing | elysia-tables |
+| Elysia | 01–07 (impl a152cb7; runs/07/elysia/VERIFY-5.md ACCEPT) | building 08 in elysia-change-tables | elysia-change-tables / claude/elysia-change-tables |
 | AdonisJS | 01–06 (impl 105b71e) | 07 NOT YET (runs/07/adonis/VERIFY.md, 7 FAILs); builder fixing | adonis-tables |
 | Encore | **01–06, DONE** (impl 61008b3; runs/06/encore/VERIFY-5.md ACCEPT) | — stopped per D70 | encore-fix05 |
 

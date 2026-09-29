@@ -583,6 +583,14 @@ Never shown to implementation workers.
   tool or a re-import, and a rounded export silently changes values (Adonis
   gap 43; VERIFY-2 FAIL B). Applies to both stacks.
 
+- **D79 — Import date order and CSV formulas (coordinator, under D76).**
+  A column's date order (day/month or month/day) is chosen once for the whole
+  column: inferred from its values, shown on the review screen, changeable,
+  and cells that don't fit that order are flagged, never read the other way
+  (Elysia VERIFY-5: 12/25/2020 and 12/02/2020 read inconsistently). CSV
+  exports guard against spreadsheet formulas: text starting with = + - @ is
+  exported so Excel treats it as text, and re-import restores it exactly.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
