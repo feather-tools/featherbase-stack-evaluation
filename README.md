@@ -69,9 +69,10 @@ Migrations run only when you ask. Starting the server never migrates, resets or 
 npm run build
 cd build
 npm ci --omit=dev
-cp ../.env .env                  # or provide the variables from .env.example another way
-node ace migration:run --force   # --force is required when NODE_ENV=production
-node bin/server.js               # serves on PORT (8101)
+cp ../.env .env   # or provide the variables from .env.example another way
+export NODE_ENV=production        # or set it in build/.env
+node ace migration:run --force    # --force is required when NODE_ENV=production
+node bin/server.js                # serves on PORT (8101)
 ```
 
 Stop it with Ctrl+C or `SIGTERM`; it shuts down gracefully.
