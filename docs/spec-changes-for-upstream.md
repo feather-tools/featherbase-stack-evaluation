@@ -6,6 +6,8 @@ list can be emptied.
 
 ## 2026-09-29 — Change 01: rename by double-clicking the title
 
+Status: sent to the parent session ("Manage three independent implementations…") on 2026-09-29; waiting for it to land on `impl/adonis`.
+
 File: `openspec/changes/01-basic-todos/specs/basic-todos/spec.md`,
 requirement "Rename a todo".
 
