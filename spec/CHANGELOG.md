@@ -39,3 +39,7 @@ Owner: users come early; shared list with attribution for now; personal lists as
 ## S6 — 01: blank titles and order (2026-09-28)
 
 Proposed by the Adonis run-2 agent, simplified by the coordinator, approved by the owner. "Add a todo": titles are trimmed and cannot be blank; newest first; rename/done does not move a todo. Two scenarios. Editor behaviour for a blank rename is left to design.md.
+
+## S7 — 01: rename by double-click (2026-09-29)
+
+Proposed by the Adonis run-2 agent (TodoMVC convention), approved by the owner after trying it in the UI. "Rename a todo": Rename button or double-click the title; two scenarios.
