@@ -80,3 +80,55 @@ reorder; simultaneous migration runs.
 - Drizzle's migrator reads the last applied migration *outside* its
   transaction, so concurrent runs can apply the same migration twice. The
   test failed without the lock.
+
+## Change 04 — projects and reliable editing (commit ae67daf)
+
+**Built.** Projects (create, rename, delete, refused while busy), moving
+todos, viewing by project with filters and counts. Title rules for todos and
+projects (1–200 user-perceived characters, no line breaks); the real
+database's 224-character note is listed under "Titles to fix", unchanged.
+Renames are version-checked (409 with the current todo, "Save mine anyway",
+404 when deleted). Adds carry a request id, so a retry after a lost reply
+can't duplicate. Retry keeps the text after a failed save. A database outage
+answers 503 and the app recovers by itself; `/api/health/ready` reports
+reachable-and-migrated. The real database's five todos are unchanged (no
+project, version 1) and it reports ready.
+
+**Decisions.**
+- The title rule is a TypeBox format registered through Elysia's own
+  `elysia/type-system`, so it is part of each route's schema. The rule
+  itself (grapheme counting with `Intl.Segmenter`) is shared with the
+  browser.
+- Only renames are version-checked; done / priority / project clicks are
+  last-write-wins, so a quick double click can't conflict with itself. A
+  repeat of a change already applied answers 200, which makes a retried
+  rename after a lost reply succeed.
+- Outages are tested through a TCP proxy in front of PostgreSQL, not by
+  stopping the shared server, which also holds the real database.
+
+**Found and fixed from change 03.** Elysia fills schema defaults into
+request bodies. The priority schema had `default: 'normal'` (and
+`t.UnionEnum` adds its first value as a default when you give none), so
+every PATCH without a priority, such as ticking Done, reset it to normal.
+Change 03's tests set priority last, so they never saw it. Now
+`default: undefined`, with a regression test.
+
+**Spec gaps logged:** what counts as a character; which line breaks; how
+bad titles are listed; which edits compete; project name uniqueness and
+competing project renames; where a new todo goes in a project view;
+readiness address; deleting a changed todo.
+
+**Surprises.**
+- Eden doesn't throw when the connection fails: it returns status **503**
+  with no `response`, the same status the server uses for "database
+  unavailable". The browser tells them apart by the missing response.
+- Bun's Postgres client fails fast (`ERR_POSTGRES_CONNECTION_CLOSED`) while
+  the database is gone and reconnects by itself afterwards, so no pool
+  handling was needed.
+- Spreading a shared `{ 400: 'Error', … } as const` into route `response`
+  maps turned the status keys into strings for Elysia's types; they are
+  written out per route instead.
+- Test cleanup: `DROP DATABASE … WITH (FORCE)` intermittently failed with
+  "permission denied to terminate process", presumably a background
+  connection owned by another role. This left three test databases and
+  showed up as a nameless bun test failure. Drops now retry briefly.
