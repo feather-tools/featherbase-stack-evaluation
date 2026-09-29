@@ -115,7 +115,7 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   **Save mine anyway** saves yours deliberately. A save that fails (no
   connection, database down) keeps what you typed and offers **Retry**,
   which never adds a todo twice.
-- **Readiness:** `GET /ready` answers `200 { "ready": true, "schemaVersion": 5 }`
+- **Readiness:** `GET /ready` answers `200 { "ready": true, "schemaVersion": 6 }`
   only when the database answers and is migrated; otherwise `503`.
 - **Priority:** each todo is low, normal or high, shown as a badge (a flag
   for High, a down arrow for Low). Choosing the badge cycles Low → Normal →
@@ -198,7 +198,9 @@ A todo is `{ "id": number, "title": string, "done": boolean, "priority":
 - **Retrying safely:** send an `Idempotency-Key` header (any unique string)
   when adding a todo or project, or changing a todo. Sending the same
   request with the same key again returns the first result instead of
-  adding a duplicate or reporting a conflict.
+  adding a duplicate or reporting a conflict. If the todo that key added
+  has since been deleted, adding it again with that key is `404` ("That
+  todo was deleted."), so a late retry never brings a deleted todo back.
 
 | Operation | Request | Success |
 | --- | --- | --- |
@@ -214,7 +216,7 @@ A todo is `{ "id": number, "title": string, "done": boolean, "priority":
 | Create a project | `POST /projects` `{ "title": "Home" }` | `200 Project` |
 | Rename a project | `PATCH /projects/:id` `{ "title": "House" }` | `200 Project` |
 | Delete a project (only if empty) | `DELETE /projects/:id` | `200` |
-| Readiness | `GET /ready` (no sign-in) | `200 { "ready": true, "schemaVersion": 5 }` |
+| Readiness | `GET /ready` (no sign-in) | `200 { "ready": true, "schemaVersion": 6 }` |
 | The API contract | `GET /openapi.json` | `200` OpenAPI 3.1 document |
 | Delete a todo | `DELETE /todos/:id` | `200` |
 | My starred projects, oldest star first | `GET /stars` | `200 { "projectIds": [number, ...] }` |

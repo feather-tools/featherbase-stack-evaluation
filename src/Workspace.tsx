@@ -217,6 +217,9 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
     corrections: { title: string; priority: Priority; key: string; version: number }[];
     // Someone else changed the todo after it was added.
     theirs?: Todo;
+    // Someone deleted it after it was added: it isn't made again unless I
+    // choose "Add it again".
+    deleted?: boolean;
   }
   const [unsavedAdds, setUnsavedAdds] = useState<Unsaved[]>([]);
   const unsavedNow = useRef(unsavedAdds);
@@ -292,7 +295,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   // todo I didn't correct is left as it is on the server.
   async function retryUnsaved(id: number, mineAnyway?: Todo) {
     const u = unsavedNow.current.find((x) => x.id === id);
-    if (!u || retrying.current.has(id) || (u.theirs && !mineAnyway)) return;
+    if (!u || retrying.current.has(id) || (u.theirs && !mineAnyway) || u.deleted) return;
     const title = u.title.trim();
     if (!title) return;
     retrying.current.add(id);
@@ -350,11 +353,13 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
       if (o.kind === "gone") {
-        // Someone deleted it after it was made: nothing left to save.
+        // Someone deleted it after it was added (the server remembers its
+        // add key, so resending doesn't make it again). Keep my text; adding
+        // it again is my choice.
         if (u.made) drop(u.made.id);
-        setUnsavedAdds((us) => us.filter((x) => x.id !== id));
-        setFeedback({ kind: "error", where: "list", message: "That todo no longer exists." });
-        focusNext(NEW_TODO);
+        updateUnsaved(id, { deleted: true, made: undefined, theirs: undefined });
+        setFeedback(undefined);
+        focusNext(`#unsaved-again-${id}`);
         return;
       }
       if (o.kind === "conflict") {
@@ -371,6 +376,20 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
     } finally {
       retrying.current.delete(id);
     }
+  }
+
+  // Deliberately add a deleted todo again: a new add, with a new key.
+  async function addUnsavedAgain(id: number) {
+    const u = unsavedNow.current.find((x) => x.id === id);
+    if (!u?.deleted || retrying.current.has(id)) return;
+    const title = u.title.trim();
+    if (!title) return;
+    const attempt = { key: newKey(), title, priority: u.priority, projectId: u.attempt.projectId };
+    updateUnsaved(id, { deleted: false, attempt, base: 1, corrections: [], made: undefined });
+    unsavedNow.current = unsavedNow.current.map((x) =>
+      x.id === id ? { ...x, deleted: false, attempt, base: 1, corrections: [], made: undefined } : x,
+    );
+    await retryUnsaved(id);
   }
 
   // Deliberately save my correction over their change.
@@ -826,10 +845,27 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                         </option>
                       ))}
                     </select>
-                    <Button type="submit" variant="outline" disabled={!u.title.trim() || !!u.theirs}>
+                    <Button type="submit" variant="outline" disabled={!u.title.trim() || !!u.theirs || !!u.deleted}>
                       Retry
                     </Button>
                   </form>
+                  {u.deleted && (
+                    <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">
+                      <span>
+                        Someone deleted this todo after it was added. Your text is kept; it won't be added again unless
+                        you choose to.
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        id={`unsaved-again-${u.id}`}
+                        onClick={() => void addUnsavedAgain(u.id)}
+                      >
+                        Add it again
+                      </Button>
+                    </div>
+                  )}
                   {u.theirs && (
                     <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">
                       <span>Someone else changed this todo after it was added. Their title: “{u.theirs.title}”</span>

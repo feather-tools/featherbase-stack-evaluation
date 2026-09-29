@@ -94,6 +94,11 @@ VALID` would still refuse to mark such a todo done).
   change someone else made after the add is a conflict: their title shows in
   the card with **Save mine anyway**. A card I didn't correct only resends
   the add, leaving any later change on the server as it is.
+- Deleting a todo keeps its add key (`deleted_todo_keys`, migration 6), so
+  resending that add later is `404` "That todo was deleted." instead of a new
+  todo. The card then keeps my text, says someone deleted it, and offers
+  **Add it again**, a deliberate new add with a new key. (Keys of todos
+  deleted before migration 6 aren't known.)
 - If a new title then meets a conflict whose current todo is one of my own
   unanswered saves (my email, that title, that save's version + 1), my
   earlier save landed: it isn't a competing edit, so the new title is saved

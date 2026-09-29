@@ -130,6 +130,10 @@ export const create = api(
   async ({ title, priority, projectId, key }: CreateRequest): Promise<Todo> => {
     const me = currentUserId();
     const clean = cleanTitle(title);
+    // This key's todo was made and then deleted: don't make it again.
+    if (key && (await db.queryRow`SELECT 1 FROM deleted_todo_keys WHERE create_key = ${key}`)) {
+      throw APIError.notFound("That todo was deleted.");
+    }
     if (projectId != null) await requireProject(projectId);
     const inserted = await db.queryRow<{ id: number }>`
       INSERT INTO todos (title, priority, project_id, created_by, updated_by, create_key)
@@ -182,7 +186,15 @@ export const update = api(
 export const remove = api(
   { expose: true, method: "DELETE", path: "/todos/:id", auth: true },
   async ({ id }: DeleteRequest): Promise<void> => {
-    const row = await db.queryRow`DELETE FROM todos WHERE id = ${checkId(id)} RETURNING id`;
+    // Its add key is kept, so resending that add later isn't a new todo.
+    const row = await db.queryRow`
+      WITH gone AS (DELETE FROM todos WHERE id = ${checkId(id)} RETURNING id, create_key),
+           kept AS (
+             INSERT INTO deleted_todo_keys (create_key)
+             SELECT create_key FROM gone WHERE create_key IS NOT NULL
+             ON CONFLICT DO NOTHING
+           )
+      SELECT id FROM gone`;
     if (!row) throw APIError.notFound("todo not found");
   },
 );

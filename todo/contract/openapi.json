@@ -59,7 +59,7 @@
             }
           }
         },
-        "description": "Nothing has this id (it may have been deleted), or the id can't name anything."
+        "description": "Nothing has this id (it may have been deleted), or the id can't name anything. From adding a todo: the `Idempotency-Key` belongs to a todo that was added and then deleted, so it isn't added again."
       },
       "Unauthenticated": {
         "content": {
@@ -376,7 +376,7 @@
   "info": {
     "description": "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. Every request is checked against this document before it is handled; a response that would break it becomes a 500.",
     "title": "Todos API",
-    "version": "5"
+    "version": "6"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1276,6 +1276,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "500": {
             "$ref": "#/components/responses/Internal"

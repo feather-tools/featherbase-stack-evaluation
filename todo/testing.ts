@@ -12,6 +12,7 @@ async function versionOf(id: number): Promise<number> {
 
 export async function resetData() {
   await db.exec`DELETE FROM todos`;
+  await db.exec`DELETE FROM deleted_todo_keys`;
   await db.exec`DELETE FROM projects`;
   await db.exec`DELETE FROM sessions`;
   await db.exec`DELETE FROM users`;

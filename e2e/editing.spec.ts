@@ -176,7 +176,7 @@ test.describe("Readiness reflects the database", () => {
   test("Database down", async () => {
     const api = await probe();
     const up = await api.get("/ready");
-    expect([up.status(), await up.json()]).toEqual([200, { ready: true, schemaVersion: 5 }]);
+    expect([up.status(), await up.json()]).toEqual([200, { ready: true, schemaVersion: 6 }]);
     stopE2eDatabase();
     try {
       await waitForReady(503);
@@ -355,6 +355,57 @@ test.describe("Competing edits are caught: an unsaved todo", () => {
     await expect(titles(page)).toHaveText(["Buy whole milk"]);
     const [saved] = await allTodos(request);
     expect([saved.title, saved.version]).toEqual(["Buy whole milk", 3]);
+  });
+
+  test("Someone deleted the unsaved todo: Retry doesn't recreate it, and I can add it again", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    const [milk] = await allTodos(request);
+    const sam = await samApi();
+    expect((await sam.delete(`/todos/${milk.id}`)).status()).toBe(200);
+    await sam.dispose();
+
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(unsaved(page).getByRole("alert")).toHaveText(
+      /^Someone deleted this todo after it was added\. Your text is kept; it won't be added again unless you choose to\.\s*Add it again$/,
+    );
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    await expect(page.getByText("Saved.", { exact: true })).toHaveCount(0);
+    expect(await allTodos(request)).toEqual([]);
+    await expect(unsaved(page).getByRole("button", { name: "Add it again" })).toBeFocused();
+
+    await unsaved(page).getByRole("button", { name: "Add it again" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
+  });
+
+  test("A lost correction, then a different title: Retry saves it on top of mine", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await unsavedTitle(page).fill("Buy oat milk");
+    let lostPatch = false;
+    await page.route("**/todos/*", async (route) => {
+      if (route.request().method() !== "PATCH" || lostPatch) return route.continue();
+      lostPatch = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    await unsavedTitle(page).press("Enter");
+    await expect(unsaved(page).getByRole("alert")).toHaveText("Not saved: couldn't reach the server.");
+    expect((await allTodos(request)).map((t) => [t.title, t.version])).toEqual([["Buy oat milk", 2]]);
+
+    await unsavedTitle(page).fill("Buy whole milk");
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    await expect(titles(page)).toHaveText(["Buy whole milk"]);
+    expect((await allTodos(request)).map((t) => [t.title, t.version])).toEqual([["Buy whole milk", 3]]);
   });
 
   test("A correction whose reply was lost is recognised as mine on Retry", async ({ page, request }) => {

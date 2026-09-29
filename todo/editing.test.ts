@@ -46,6 +46,16 @@ describe("No duplicates from lost replies", () => {
     expect((await me.list()).todos.map((t) => t.title)).toEqual(["Buy milk"]);
   });
 
+  it("Resending an add after its todo was deleted doesn't recreate it", async () => {
+    const milk = await me.create({ title: "Buy milk", key: "add-1" });
+    await sam.remove({ id: milk.id });
+    const err = await errorOf(me.create({ title: "Buy milk", key: "add-1" }));
+    expect([err.code, err.message]).toEqual([ErrCode.NotFound, "That todo was deleted."]);
+    expect((await me.list()).todos).toEqual([]);
+    // A new add of the same title, with a new key, is fine.
+    expect((await me.create({ title: "Buy milk", key: "add-2" })).title).toBe("Buy milk");
+  });
+
   it("A retried change is not a conflict", async () => {
     const milk = await me.create({ title: "Buy milk" });
     const saved = await me.update({ id: milk.id, version: 1, title: "Buy oat milk", key: "change-1" });
