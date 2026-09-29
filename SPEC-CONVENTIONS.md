@@ -47,6 +47,7 @@ tests are always the same.
   (keeps `openspec validate --strict` passing without machine wording).
 - Scenarios of one or two lines, concrete values ("Buy milk").
 - No implementation words in user capabilities (routes, tables, frameworks).
+- No requirement that only restates what other scenarios already prove.
 - Technical detail belongs in the change's design.md, agreed in discussion.
 
 ## 4. Traceability
@@ -92,3 +93,5 @@ At the end of every round (a change accepted across the stacks in play):
 - 2026-09-29 — Change 01 gains `ui`, `data-safety`, `security`, `operations`
   (S11). Two candidate requirements deferred to `reliability` / `ui` in later
   changes: keep typed text on failure; tell me when the database is unreachable.
+- 2026-09-29 — Don't write requirements that restate what other scenarios
+  already prove (dropped "extras don't change what's specified", S12).

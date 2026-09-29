@@ -59,3 +59,7 @@ Adopted from the Adonis run-2 extras (owner: keep and classify extras, adopt the
 ## S11 — 01: cross-cutting capabilities; ENGINEERING trimmed (2026-09-29)
 
 Change 01 adds `ui` (plain control names; polish never changes specified behaviour), `data-safety` (saved means stored; starting never resets), `security` (text shown as text; errors do not reveal internals) and `operations` (runs from documented commands; stops cleanly; configured from the environment). "Shown as text" restores a rule the plain rewrite (S3) dropped. Owner left "keep typed text on failure" and "database unreachable" for changes 04/05. ENGINEERING change-01 section trimmed to review-only rules (framework first, Postgres via server with parameterized queries, migration tool, lockfile and docs, credentials, no generic extraction).
+
+## S12 — 01: drop "Extras don't change what's specified" (2026-09-29)
+
+Owner: it is obvious — any such break already fails the specified scenarios. The rule stays in SPEC-CONVENTIONS §4 as process, not as a requirement.
