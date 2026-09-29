@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { ColumnSettings, FieldType } from '../../shared/field-types'
 import type { Db } from '../db'
 import { dataColumns, dataTables, tableModules } from '../schema'
@@ -66,8 +66,11 @@ export const tableIdentifier = (table: Pick<TableMeta, 'dbName' | 'module'>) => 
 
 type Reader = Pick<Db, 'select'>
 
-export const loadTable = async (db: Reader, id: number): Promise<TableMeta | undefined> => {
-	const [row] = await db
+// Tables with their columns, in two queries however many there are. (One
+// query per table, all at once, is a burst the connection pool can stall on.)
+export const loadTables = async (db: Reader, ids?: number[]): Promise<TableMeta[]> => {
+	if (ids && !ids.length) return []
+	const rows = await db
 		.select({
 			id: dataTables.id,
 			name: dataTables.name,
@@ -78,25 +81,34 @@ export const loadTable = async (db: Reader, id: number): Promise<TableMeta | und
 		})
 		.from(dataTables)
 		.innerJoin(tableModules, eq(dataTables.moduleId, tableModules.id))
-		.where(eq(dataTables.id, id))
-	if (!row) return undefined
-	const columns = await db.select().from(dataColumns).where(eq(dataColumns.tableId, id)).orderBy(asc(dataColumns.position), asc(dataColumns.id))
-	return {
+		.where(ids ? inArray(dataTables.id, ids) : undefined)
+		.orderBy(asc(sql`lower(${tableModules.name})`), asc(sql`lower(${dataTables.name})`))
+	if (!rows.length) return []
+	const columns = await db
+		.select()
+		.from(dataColumns)
+		.where(inArray(dataColumns.tableId, rows.map(({ id }) => id)))
+		.orderBy(asc(dataColumns.position), asc(dataColumns.id))
+	return rows.map((row) => ({
 		...row,
-		columns: columns.map((column) => ({
-			id: column.id,
-			name: column.name,
-			dbName: column.dbName,
-			type: column.type as FieldType,
-			required: column.required,
-			unique: column.unique,
-			defaultValue: column.defaultValue,
-			description: column.description,
-			settings: (column.settings ?? {}) as ColumnSettings,
-			position: column.position
-		}))
-	}
+		columns: columns
+			.filter((column) => column.tableId === row.id)
+			.map((column) => ({
+				id: column.id,
+				name: column.name,
+				dbName: column.dbName,
+				type: column.type as FieldType,
+				required: column.required,
+				unique: column.unique,
+				defaultValue: column.defaultValue,
+				description: column.description,
+				settings: (column.settings ?? {}) as ColumnSettings,
+				position: column.position
+			}))
+	}))
 }
+
+export const loadTable = async (db: Reader, id: number): Promise<TableMeta | undefined> => (await loadTables(db, [id]))[0]
 
 // A table by the names in its API address (/api/data/<schema>/<table>).
 export const findTableByPath = async (db: Reader, schemaName: string, dbName: string) => {
@@ -108,15 +120,7 @@ export const findTableByPath = async (db: Reader, schemaName: string, dbName: st
 	return row ? loadTable(db, row.id) : undefined
 }
 
-export const listTables = async (db: Reader) => {
-	const rows = await db
-		.select({ id: dataTables.id })
-		.from(dataTables)
-		.innerJoin(tableModules, eq(dataTables.moduleId, tableModules.id))
-		.orderBy(asc(sql`lower(${tableModules.name})`), asc(sql`lower(${dataTables.name})`))
-	const tables = await Promise.all(rows.map(({ id }) => loadTable(db, id)))
-	return tables.filter((table): table is TableMeta => table !== undefined)
-}
+export const listTables = (db: Reader) => loadTables(db)
 
 export const titleColumn = (table: TableMeta) =>
 	table.columns.find(({ id }) => id === table.titleColumnId) ?? table.columns.find(({ type }) => type !== 'attachment')

@@ -250,9 +250,23 @@ None of these edits were made to the spec files.
    saved until its required cells are filled. *Built:* the row stays a
    draft, its empty required cells marked "Required", until they are
    filled; then it saves by itself.
-7. **Time zone for Date & time.** Not specified. *Built:* stored as UTC
-   instants and shown in UTC in the grid and export (not labelled as UTC yet), so
-   everyone sees the same text. *Proposed wording:* name the zone.
+7. **Time zone for Date & time.** Not specified. *Built (revised after
+   verification):* stored as instants and shown, typed and exported on the
+   viewer's own clock; imports and filters use the browser's zone; the
+   server's own text (history) is UTC and says so. *Proposed wording:* "A
+   date and time is shown in my time zone."
 8. **Values that don't fit, in the API.** The spec keeps them flagged in the
    UI. *Built:* the API accepts them only when sent under `flagged`; a bad
    value under `values` is 422, so an API client can't flag by accident.
+9. **What "fits" a number.** The spec says values are never silently
+   changed but not what that means for numbers. *Built (after
+   verification):* text that a number would read differently doesn't fit:
+   a leading `+`, digits in space-separated groups, leading zeros (so
+   `+91 98000 40000` is a Phone, and `00042` stays Text). *Proposed wording:*
+   "A value fits a number type only if the number reads the same."
+10. **Number precision.** Not specified. *Built:* at most 15 significant
+    digits (what Excel keeps); more is refused and kept flagged, never
+    rounded. Currency still rounds to 2 decimal places, as the design says.
+    *Proposed wording:* state the limit, or ask for exact decimals.
+11. **Closing a form with unsaved changes.** Not specified. *Built:* it
+    asks: Keep editing or Discard changes.

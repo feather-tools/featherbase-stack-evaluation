@@ -12,9 +12,11 @@ const server = await createServer(db, { ui: process.env.NODE_ENV === 'production
 server.listen(port)
 console.log(`Listening on http://localhost:${port}`)
 
+// Stopping never waits forever: requests get 5 seconds to finish, and the
+// database connections are closed after at most 5 more.
 const shutdown = async () => {
-	await server.stop()
-	await db.$client.close()
+	await Promise.race([server.stop(), Bun.sleep(5000)])
+	await db.$client.close({ timeout: 5 })
 	process.exit(0)
 }
 process.on('SIGINT', shutdown)

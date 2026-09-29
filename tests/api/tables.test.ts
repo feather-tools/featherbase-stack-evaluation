@@ -212,6 +212,17 @@ describe('Technical — Requirement: Every table has an API', () => {
 	})
 })
 
+describe('Technical — many tables', () => {
+	test('Technical — listing many tables at once answers every request (tables and columns load in two queries)', async () => {
+		for (let n = 0; n < 60; n++) await newTable([{ name: 'Name', type: 'text' }], `Many ${n}`)
+		const answered = await Promise.race([
+			Promise.all(Array.from({ length: 40 }, (_, n) => call('GET', n % 2 ? '/api/todos' : '/api/tables'))).then((calls) => calls.map(({ status }) => status)),
+			new Promise((resolve) => setTimeout(() => resolve('timed out'), 10000))
+		])
+		expect(answered).toEqual(Array(40).fill(200))
+	}, 60000)
+})
+
 describe('Technical — bad input is a 4xx', () => {
 	test('Technical — an unknown time zone is a 422', async () => {
 		const table = await newTable([...suppliers, { name: 'Visit', type: 'dateTime' }])

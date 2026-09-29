@@ -25,13 +25,13 @@ entry per v1 type:
 |---|---|---|---|---|---|---|---|
 | Text | `text` | string | any single line; trimmed | inline input, typing replaces | Input | is, is not, contains, doesn't contain, is empty, is not empty | text |
 | Long text | `text` | string | anything | textarea popover (Enter commits, Shift+Enter new line) | Textarea | contains, doesn't contain, is empty, is not empty | text |
-| Number | `numeric` | string of digits (exact) | `1,234.5`, `1 234,5` (comma decimal when unambiguous), `(12)` → -12; not `n/a` | right-aligned input | number Input | =, ≠, <, ≤, >, ≥, is empty, is not empty | number |
-| Whole number | `bigint` | number | integers within ±2⁵³; `1,200` ok, `1.5` no | as Number | as Number | as Number | number |
-| Currency | `numeric(18,2)` | string, 2 decimals | as Number, a currency symbol allowed (₹ $ € £), rounded to 2 places | as Number, symbol shown | Input with symbol prefix | as Number | number, currency format |
-| Percent | `numeric` | string | `12`, `12%`, `12.5 %` (the value is 12) | as Number, `%` shown | Input with `%` suffix | as Number | number with `%` (as 0.12, format `0.00%`) |
+| Number | `numeric` | JSON number, at most 15 significant digits (more is refused, never rounded) | `1,234.5`, `12,34,567`, `1,5` (comma decimal when unambiguous), `(12)` → -12; not `n/a`, and not text a number would read differently: a leading `+`, digits in space-separated groups, leading zeros | right-aligned input | number Input | =, ≠, <, ≤, >, ≥, is empty, is not empty | number |
+| Whole number | `bigint` | number | integers within ±2⁵³; `1,200` ok, `1.5` no; the same refusals as Number | as Number | as Number | as Number | number |
+| Currency | `numeric(18,2)` | JSON number, 2 decimals | as Number, a currency symbol allowed (₹ $ € £ Rs.), rounded half up to 2 places on the decimal text (not through floating point) | as Number, symbol shown | Input with symbol prefix | as Number | number, currency format |
+| Percent | `numeric` | JSON number | `12`, `12%`, `12.5 %` (the value is 12) | as Number, `%` shown | Input with `%` suffix | as Number | number with `%` (as 0.12, format `0.00%`) |
 | Yes/No | `boolean` | boolean | yes/no, y/n, true/false, 1/0, ✓ | checkbox, Space toggles | Switch | is yes, is no | TRUE/FALSE / Yes, No |
 | Date | `date` | `YYYY-MM-DD` | ISO, `DD/MM/YYYY`, `DD-MM-YYYY`, `D Mon YYYY`, Excel serial numbers | date input | date Input | is, before, after, on or before, on or after, is empty, is not empty | date cell, `dd-mmm-yyyy` / ISO |
-| Date & time | `timestamptz` | ISO instant | ISO, `DD/MM/YYYY HH:mm`, Excel serials | datetime-local input | datetime-local Input | as Date | date-time cell / ISO |
+| Date & time | `timestamptz` | ISO instant | ISO, `DD/MM/YYYY HH:mm`, Excel date-times; text without a zone is the clock in the viewer's (or the import's) time zone | datetime-local input | datetime-local Input | as Date | date-time cell / ISO |
 | Single choice | `text` + `CHECK (value IN options)` | string | exact option (case-insensitive match to its spelling) | searchable pill list (Command) | pill list, or radio group when ≤5 options | is, is not, is any of, is empty, is not empty | text |
 | Multiple choice | `text[]` + `CHECK (value <@ options)` | string[] | `a, b; c` split on comma or semicolon; each an option | searchable multi-select | multi-select | has any of, has all of, is empty, is not empty | `a, b` |
 | Email | `text` + `CHECK (~ email pattern)` | string | one `x@y.z` address | input; shows as a mailto link | email Input | is, contains, is empty, is not empty | text |
@@ -297,6 +297,49 @@ The research compared Glide Data Grid, AG Grid and TanStack Table.
 - **SheetJS loads on demand** (a dynamic import), so the grid doesn't carry
   it until someone imports or exports. It is installed from the SheetJS CDN
   tarball, pinned to 0.20.3 in the lockfile; the npm copy is years old.
+
+## Decisions from verification (2026-09-29)
+
+The verifier found values changed without a word (F1, F2, F3, F6), focus lost
+(F4), a 500 (F5) and a contrast failure (F7). What was decided:
+
+- **Numbers never rewrite or round (F1, F6).** Every type's `parse` is the
+  one gate for typed, pasted, imported, retyped and API values, so the fix is
+  there. Text a number would read differently doesn't fit a number type: a
+  leading `+`, digits in space-separated groups (so `1 234,5` is no longer
+  read), leading zeros. Phone numbers are therefore suggested as Phone, and
+  the review's "N of M don't fit" counts them honestly. More than 15
+  significant digits is refused rather than rounded: kept flagged in the
+  grid, 422 in the API. Storing Number as exact strings, as the first draft
+  of this document said, was not done: the API would carry numbers as
+  strings, and business figures past 15 digits are rare. An Excel cell is
+  read at its own 15 digits.
+- **Export writes a flagged value as typed (F2),** as text, in both formats.
+- **Pickers own their keys (F3).** A choice or link picker opens on the
+  current value (a flagged choice is offered as "Keep “…”"), keeps its Enter
+  from reaching the grid, and treats keys typed before it has focus as its
+  search. A refocus queued by an earlier click now yields to an editor opened
+  since; that race was also why typed letters joined the old value.
+- **Focus returns to the form's opener (F4):** the row number, New record, or
+  the grid's active cell. Closing with unsaved changes asks: Keep editing or
+  Discard changes (the form can't flag a new record's bad value the way the
+  grid does, so asking covers both cases).
+- **NUL is refused at the door (F5):** one hook on the table routes checks
+  path, query, body and parsed filter JSON; PostgreSQL can't store it.
+- **Contrast (F7):** chips use grey 700 (300 in dark), as change 06's pills.
+  The tables axe scan now runs in light and dark, with the upload review.
+- **Date & time on the viewer's clock.** The registry reads and shows
+  date-times in a display zone: the browser's own; the server, which has no
+  viewer, uses UTC and labels it. Imports and list queries send the
+  browser's zone (`timeZone`), so a zone-less value is read where it was
+  written and "is" a day follows the viewer's calendar. On the way this
+  fixed a silent change: SheetJS gives date cells as local `Date`s, which
+  were sent as UTC instants, so east of Greenwich an Excel date landed a day
+  early. Date cells now travel as the clock Excel shows.
+- **Choice colours and descriptions** are set in the designer and on the
+  Columns page. Options keep their colour when the list is retyped.
+- **Cancel on a retype rehearsal** puts the saved type back in the picker.
+- **The grid is `aria-busy` while its records load;** the tests wait for it.
 
 ## Built beyond the spec
 

@@ -28,7 +28,7 @@ bun run spec:check
 
 ## The application (Elysia on Bun, React with Vite)
 
-Changes 1 to 6 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, everyday usability, and the app layout. Change 7 is not. The server is Elysia on
+Changes 1 to 6 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, everyday usability, and the app layout. Change 7, tables from Excel or on screen, is implemented too (see **Tables** below). The server is Elysia on
 Bun; the UI is React built with Vite, styled with shadcn/ui components on Tailwind CSS; data lives in PostgreSQL. See
 [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which framework facilities are
 used, and each change's `design.md` for its decisions.
@@ -180,6 +180,16 @@ and history. Addresses: `/tables/new`, `/tables/:id`, `/tables/:id/columns`,
   their edges to resize: remembered per person, per table.
 - **The form** opens from a row's expand button: every field, the record's
   details, comments and history, and files.
+- **Values are never changed silently.** A value that doesn't fit its
+  column is kept as typed and flagged, in the grid, imports and exports.
+  Number types don't take text that would read differently (a leading `+`,
+  digits in space-separated groups, leading zeros: use Phone or Text), or
+  more than 15 significant digits.
+- **Date & time** is shown and typed on your own clock; the server's own
+  text (history) is in UTC and says so. An Excel date cell imports as the
+  day the sheet shows.
+- **Choice colours and descriptions** are set in the designer and on the
+  Columns page; a description is the hint under the field in the form.
 - **Columns** adds, renames, reorders, retypes and removes columns. A
   retype shows first what will convert; what won't is kept and flagged.
   Removing asks you to type the column's name.
@@ -310,18 +320,20 @@ Each table has its own paths in the API document, with its columns and their
 types: `/api/data/<module>/<table>` and `/api/data/<module>/<table>/{id}`
 (module and table as database names, such as `purchasing/suppliers`). Values
 are keyed by column database name; each is checked by its column's type, the
-same rules as typing in the grid.
+same rules as typing in the grid. Numbers are JSON numbers, with at most 15
+significant digits; a date and time is an ISO instant (one without a zone is
+UTC). Text anywhere in a request can't contain the NUL character (422).
 
 | Operation | Request | Success | Errors |
 |---|---|---|---|
-| List records | `GET /api/data/:module/:table?filter=&sort=&q=&limit=&offset=`; `filter` is JSON `[{"column","op","value"}]`, `sort` JSON `[{"column","direction"}]` | 200 `{"records", "total"}` | 401; 404 no such table; 422 unknown column or operator |
+| List records | `GET /api/data/:module/:table?filter=&sort=&q=&timeZone=&limit=&offset=` (`timeZone`, an IANA name, sets which day "is" means for a date and time; UTC if absent); `filter` is JSON `[{"column","op","value"}]`, `sort` JSON `[{"column","direction"}]` | 200 `{"records", "total"}` | 401; 404 no such table; 422 unknown column or operator |
 | Add a record | `POST /api/data/:module/:table` with `{"values", "flagged"?, "requestId"?}` | 201 the record (200 for a repeated `requestId`) | 401; 404; 422 a value doesn't fit, a required value is missing, a unique value is taken |
 | Read a record | `GET /api/data/:module/:table/:id` | 200 | 401; 404 |
 | Change a record | `PATCH /api/data/:module/:table/:id` with `{"values"?, "flagged"?, "version"?}` | 200 | 401; 404; **409** `{"error", "current"}` changed since `version`; 422 |
 | Delete a record | `DELETE /api/data/:module/:table/:id` | 204 | 401; 404 |
 | Tables, modules | `GET /api/tables`, `GET /api/tables/modules`, `GET /api/tables/:id`; `POST /api/tables` with `{"name", "module", "columns", "titleColumn"?}` (a new module is created) | 200 / 201 | 401; 404; 422 blank or taken name, bad column |
 | Change columns | `POST /api/tables/:id/columns`; `PATCH` and `DELETE /api/tables/:id/columns/:columnId` (`dryRun` rehearses; `DELETE` needs `?confirm=<column name>`); `PUT /api/tables/:id/title-column` | 200 / 201, with what converts and what would be kept flagged | 401; 404; 422 |
-| Import | `POST /api/tables/:id/import` with `{"rows", "rowNumbers", "mapping", "mode": "add" \| "update", "matchOn"?, "dryRun"}` (at most 50,000 rows) | 200 `{"added", "updated", "unchanged", "failed", "unmatched", "dryRun"}` | 401; 404; 422 |
+| Import | `POST /api/tables/:id/import` with `{"rows", "rowNumbers", "mapping", "mode": "add" \| "update", "matchOn"?, "timeZone"?, "dryRun"}` (at most 50,000 rows; date-times without a zone are read in `timeZone`, UTC if absent) | 200 `{"added", "updated", "unchanged", "failed", "unmatched", "dryRun"}` | 401; 404; 422 |
 | Your arrangement | `GET` / `PUT /api/tables/:id/view` | 200 | 401; 404 |
 | Comments, history, files | `GET /api/tables/:id/records/:recordId/activity`; `POST …/comments`; `POST …/files` (multipart); `GET` / `DELETE /api/tables/files/:id` | 200 / 201 / 204 | 401; 404; 422 (a file over 10 MB) |
 

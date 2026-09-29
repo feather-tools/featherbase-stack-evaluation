@@ -3,7 +3,7 @@ import { type Operator, registry, unaryOperators, type Value } from '../../share
 import type { Db } from '../db'
 import { postgresFailure } from '../errors'
 import { TableError, type Tx, valueFromJson } from './ddl'
-import { type Column, loadTable, type TableMeta, tableIdentifier, titleColumn } from './meta'
+import { type Column, loadTable, loadTables, type TableMeta, tableIdentifier, titleColumn } from './meta'
 
 // Records of the tables people create: reading, filtering, and writing with
 // versions, flagged values and history (change 07).
@@ -94,7 +94,7 @@ const toRecord = (table: TableMeta, raw: Record<string, unknown>): ApiRecord => 
 
 const linkedTables = async (db: Pick<Db, 'select'>, table: TableMeta) => {
 	const ids = [...new Set(table.columns.filter(({ type }) => type === 'link').map(({ settings }) => settings.linkTableId!))]
-	return (await Promise.all(ids.map((tableId) => loadTable(db, tableId)))).filter((found): found is TableMeta => found !== undefined)
+	return loadTables(db, ids)
 }
 
 // ── Filters, sorts, search ──────────────────────────────────────────────────
