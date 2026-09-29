@@ -95,3 +95,7 @@ Evidence: Elysia verification — "No todos yet" showed while loading, and a fai
 ## S20 — ENGINEERING Setup: dev commands work too (2026-09-29)
 
 Evidence: Elysia dev page blank because the Vite proxy prefix `/api` also matched `/api.ts`; the owner found it by hand. Verification briefs now also start the dev servers.
+
+## S21 — 01: "Blank title" wording (2026-09-29)
+
+Agreed by the owner in the Encore session: THEN reads "nothing is saved, and a todo being renamed keeps its old title" (a new todo has no old title). Also logged there, no spec text: acting on a todo deleted elsewhere is left to change 04.
