@@ -47,6 +47,36 @@ describe('Requirement: Import from Excel', () => {
 	})
 })
 
+describe('Rules at a glance: never lose or silently change a value', () => {
+	test('Rules at a glance — phone numbers are suggested as Phone and never read as numbers', () => {
+		const phones = Array.from({ length: 120 }, (_, n) => `+91 98000 ${String(40000 + n)}`)
+		expect(inferType(phones)).toEqual({ type: 'phone', settings: {}, misfits: 0, total: 120 })
+		expect(inferType(['+919800040000', '+919800040001']).type).toBe('phone')
+		// A number type would rewrite how these read, so they don't fit one.
+		expect(parse('wholeNumber', '+91 98000 40000')).toBe('✗ starts with + (use Phone for phone numbers)')
+		expect(parse('number', '1 234')).toBe('✗ has spaces between digits (use Phone or Text)')
+		expect(parse('wholeNumber', '00042')).toBe('✗ has leading zeros (use Text to keep them)')
+		expect(parse('currency', '₹ 1,200')).toBe(1200)
+		expect(parse('number', '0.5')).toBe(0.5)
+		expect(parse('number', '-0.25')).toBe(-0.25)
+	})
+
+	test('Rules at a glance — numbers are kept exactly or refused, never rounded silently', () => {
+		const tooPrecise = '✗ has more than 15 significant digits, so it can\'t be kept exactly'
+		expect(parse('number', '12345678901234567.891')).toBe(tooPrecise)
+		expect(parse('currency', '1234567890123456.78')).toBe(tooPrecise)
+		expect(parse('percent', '1.0000000000000001%')).toBe(tooPrecise)
+		expect(parse('number', '123456789012345')).toBe(123456789012345)
+		expect(parse('number', '0.000123456789012345')).toBe(0.000123456789012345)
+		expect(parse('number', '1500.000')).toBe(1500)
+		// Shown with every digit that was kept.
+		expect(registry.number.format(0.123456789012345, {})).toBe('0.123456789012345')
+		// Currency rounds half up on the decimal text, not through binary floating point.
+		expect(parse('currency', '1.005')).toBe(1.01)
+		expect(parse('currency', '2.675')).toBe(2.68)
+	})
+})
+
 describe('Requirement: Edit like a spreadsheet', () => {
 	test('Requirement: Edit like a spreadsheet — one parser per type for typed and pasted values', () => {
 		expect(parse('number', '1,234.50')).toBe(1234.5)

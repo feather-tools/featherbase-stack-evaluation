@@ -212,6 +212,34 @@ describe('Technical — Requirement: Every table has an API', () => {
 	})
 })
 
+describe('Technical — bad input is a 4xx', () => {
+	test('Technical — a NUL character anywhere is a 422 with a plain message, never a 500', async () => {
+		const table = await newTable(suppliers)
+		const created = await add(table, { name: 'Acme' })
+		const nul = 'Bolt\u0000'
+		const cases = await Promise.all([
+			add(table, { name: nul }),
+			call('PATCH', `${table.path}/${created.body.id}`, { values: { name: nul } }),
+			add(table, { name: 'B' }, { rating: nul }),
+			call('POST', '/api/tables', { name: nul, module: 'Purchasing NUL', columns: [{ name: 'Name', type: 'text' }] }),
+			call('POST', `/api/tables/${table.id}/import`, {
+				rows: [[nul]],
+				rowNumbers: [2],
+				mapping: [{ source: 0, column: 'name' }],
+				mode: 'add',
+				dryRun: false
+			}),
+			call('POST', `/api/tables/${table.id}/records/${created.body.id}/comments`, { body: nul }),
+			call('GET', `${table.path}?q=${encodeURIComponent(nul)}`),
+			call('GET', `${table.path}?filter=${encodeURIComponent(JSON.stringify([{ column: 'name', op: 'is', value: nul }]))}`),
+			call('GET', `/api/data/${encodeURIComponent(nul)}/suppliers`)
+		])
+		for (const { status, body } of cases) expect([status, body.error]).toEqual([422, "Text can't contain the NUL character (\\0)"])
+		// Nothing was written.
+		expect((await list(table)).total).toBe(1)
+	})
+})
+
 describe('Requirement: Change a table without losing data', () => {
 	test("Scenario: Change a column's type", async () => {
 		const table = await newTable([

@@ -93,11 +93,14 @@ const withPath = (table: TableMeta) => ({ ...table, path: `/api/data/${table.mod
 // JSON in a query parameter (filters and sorts), or a 422 that says which.
 const jsonParam = (raw: string | undefined, name: string): unknown => {
 	if (!raw) return undefined
+	let value: unknown
 	try {
-		return JSON.parse(raw)
+		value = JSON.parse(raw)
 	} catch {
 		throw new TableError(422, `${name} must be JSON`)
 	}
+	if (hasNul(value)) throw new TableError(422, nulMessage)
+	return value
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -135,9 +138,22 @@ const describeChange = (table: TableMeta, changes: Record<string, { from?: unkno
 		return { column: column?.name ?? 'A removed column', from: show(change.from), to: show(change.to) }
 	})
 
+// PostgreSQL can't store NUL in text or JSON; refuse it wherever it comes from.
+const nulMessage = "Text can't contain the NUL character (\\0)"
+const hasNul = (value: unknown): boolean => {
+	if (typeof value === 'string') return value.includes('\0')
+	if (Array.isArray(value)) return value.some(hasNul)
+	if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
+		return Object.entries(value).some(([key, each]) => key.includes('\0') || hasNul(each))
+	return false
+}
+
 export const tableRoutes = (db: Db) =>
 	new Elysia({ detail: { tags: ['Tables'] } })
 		.use(authGuard(db))
+		.onBeforeHandle(({ params, query, body }) => {
+			if (hasNul(params) || hasNul(query) || hasNul(body)) throw new TableError(422, nulMessage)
+		})
 		.model({ DataTable: TableModel, DataRecord: RecordModel })
 		// ── Tables and columns ───────────────────────────────────────────────
 		.get('/tables', async () => (await listTables(db)).map(withPath), {

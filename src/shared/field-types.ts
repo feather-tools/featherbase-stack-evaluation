@@ -122,7 +122,8 @@ const fail = (reason: string): Parsed => ({ ok: false, reason })
 
 // "1,234.50", "1 234,5", "(12)", "-3", "₹ 1,20,000" → a canonical decimal string, or null.
 export const parseDecimal = (raw: unknown, { symbols = [] as string[] } = {}): string | null => {
-	if (typeof raw === 'number') return Number.isFinite(raw) ? String(raw) : null
+	// Excel keeps 15 significant digits; written out in full (no exponent).
+	if (typeof raw === 'number') return Number.isFinite(raw) ? plainDigits.format(raw).replace(/^-0$/, '0') : null
 	let s = text(raw)
 	// Whole symbols only ("Rs." must not take a decimal point with it).
 	for (const symbol of [...symbols].sort((a, b) => b.length - a.length)) s = s.split(symbol).join('')
@@ -145,6 +146,54 @@ export const parseDecimal = (raw: unknown, { symbols = [] as string[] } = {}): s
 	s = s.replace(/^0+(?=\d)/, '')
 	if (s.startsWith('.')) s = `0${s}`
 	return `${negative && !/^0(\.0*)?$/.test(s) ? '-' : ''}${s}`
+}
+
+const plainDigits = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 })
+
+// Text that a number type would read differently: a phone's "+", digits in
+// space-separated groups, a code's leading zeros. These don't fit a number.
+const numberProblem = (raw: unknown, symbols: string[] = []): string | null => {
+	if (typeof raw !== 'string') return null
+	let s = raw
+	for (const symbol of [...symbols].sort((a, b) => b.length - a.length)) s = s.split(symbol).join('')
+	s = s.trim()
+	if (s.startsWith('+')) return 'starts with + (use Phone for phone numbers)'
+	if (/\d\s+\d/.test(s)) return 'has spaces between digits (use Phone or Text)'
+	if (/^0\d/.test(s.replace(/^\(\s*|^-\s*/, ''))) return 'has leading zeros (use Text to keep them)'
+	return null
+}
+
+// Significant digits of a canonical decimal string ("0.00120" has 2).
+const significantDigits = (decimal: string) => {
+	const [whole, fraction = ''] = decimal.replace('-', '').split('.')
+	const intDigits = whole.replace(/^0+/, '')
+	const fracDigits = fraction.replace(/0+$/, '')
+	return intDigits ? intDigits.length + fracDigits.length : fracDigits.replace(/^0+/, '').length
+}
+const MAX_DIGITS = 15
+const tooPrecise = `has more than ${MAX_DIGITS} significant digits, so it can't be kept exactly`
+
+// Rounds a canonical decimal string to 2 places, half away from zero, without floating point.
+const roundTo2 = (decimal: string) => {
+	const negative = decimal.startsWith('-')
+	const [whole, fraction = ''] = decimal.replace('-', '').split('.')
+	if (fraction.length <= 2) return decimal
+	let cents = BigInt(whole + fraction.slice(0, 2).padEnd(2, '0'))
+	if (fraction[2] >= '5') cents += 1n
+	const digits = cents.toString().padStart(3, '0')
+	const rounded = `${digits.slice(0, -2)}.${digits.slice(-2)}`
+	return `${negative && cents !== 0n ? '-' : ''}${rounded}`
+}
+
+// A number column's value: refused when it would read differently or lose digits.
+const parseNumber = (raw: unknown, reason: string, { symbols = [] as string[], round2 = false } = {}): Parsed => {
+	const problem = numberProblem(raw, symbols)
+	if (problem) return fail(problem)
+	let decimal = parseDecimal(raw, { symbols })
+	if (decimal === null) return fail(reason)
+	if (round2) decimal = roundTo2(decimal)
+	if (significantDigits(decimal) > MAX_DIGITS) return fail(tooPrecise)
+	return ok(Number(decimal))
 }
 
 const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -236,7 +285,9 @@ const textType = (label: string, hint: string, extra: Partial<FieldTypeInfo> = {
 	...extra
 })
 
-const numberFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 10 })
+// Every digit that was kept (at most 15 significant), grouped the Indian way.
+const numberFormatter = new Intl.NumberFormat('en-IN', { maximumSignificantDigits: 15 })
+const wholeFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
 const moneyFormatter = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const currencySymbol = (settings: ColumnSettings) => settings.currency ?? '₹'
 const numberOperators: Operator[] = ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'isEmpty', 'isNotEmpty']
@@ -260,8 +311,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'numeric',
 		parse: (raw) => {
 			if (empty(raw)) return ok(null)
-			const decimal = parseDecimal(raw)
-			return decimal === null ? fail('is not a number') : ok(Number(decimal))
+			return parseNumber(raw, 'is not a number')
 		},
 		format: (value) => (value === null ? '' : numberFormatter.format(Number(value))),
 		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) }),
@@ -275,12 +325,14 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'bigint',
 		parse: (raw) => {
 			if (empty(raw)) return ok(null)
+			const problem = numberProblem(raw)
+			if (problem) return fail(problem)
 			const decimal = parseDecimal(raw)
 			if (decimal === null || !/^-?\d+$/.test(decimal)) return fail('is not a whole number')
 			const n = Number(decimal)
 			return Number.isSafeInteger(n) ? ok(n) : fail('is too large')
 		},
-		format: (value) => (value === null ? '' : numberFormatter.format(Number(value))),
+		format: (value) => (value === null ? '' : wholeFormatter.format(Number(value))),
 		excel: (value) => (value === null ? null : { t: 'n', v: Number(value), z: '0' }),
 		jsonSchema: () => ({ type: ['integer', 'null'] }),
 		operators: numberOperators,
@@ -292,10 +344,8 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'numeric(18,2)',
 		parse: (raw, settings) => {
 			if (empty(raw)) return ok(null)
-			const decimal = parseDecimal(raw, { symbols: ['₹', '$', '€', '£', 'Rs.', 'Rs', 'INR', currencySymbol(settings)] })
-			if (decimal === null) return fail('is not an amount')
-			const n = Math.round(Number(decimal) * 100) / 100
-			return Math.abs(n) >= 1e16 ? fail('is too large') : ok(n)
+			const parsed = parseNumber(raw, 'is not an amount', { symbols: ['₹', '$', '€', '£', 'Rs.', 'Rs', 'INR', currencySymbol(settings)], round2: true })
+			return parsed.ok && Math.abs(parsed.value as number) >= 1e16 ? fail('is too large') : parsed
 		},
 		format: (value, settings) => (value === null ? '' : `${currencySymbol(settings)}${moneyFormatter.format(Number(value))}`),
 		excel: (value, settings) =>
@@ -310,8 +360,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'numeric',
 		parse: (raw) => {
 			if (empty(raw)) return ok(null)
-			const decimal = parseDecimal(typeof raw === 'string' ? raw.replace(/%\s*$/, '') : raw)
-			return decimal === null ? fail('is not a percentage') : ok(Number(decimal))
+			return parseNumber(typeof raw === 'string' ? raw.replace(/%\s*$/, '') : raw, 'is not a percentage')
 		},
 		format: (value) => (value === null ? '' : `${numberFormatter.format(Number(value))}%`),
 		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) / 100, z: '0.##%' }),
