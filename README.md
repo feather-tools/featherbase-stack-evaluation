@@ -37,23 +37,25 @@ Run these in order from a fresh clone:
 ```sh
 npm ci                              # install
 npx playwright install chromium     # browser for the UI tests
-npm run build                       # build the UI into web/dist (Encore needs it before it starts)
+npm run build                       # generate the browser client, build the UI into web/dist
 npm run check                       # type-check browser and server code, lint
 encore test                         # server tests (Encore creates a throwaway test database)
-npm run test:e2e                    # browser tests; starts and stops its own server on port 8102
-encore run --port 8102              # start; open http://localhost:8102
+npm run test:e2e                    # browser tests; start and stop their own server on a free port
+npm run serve                       # start; open http://localhost:8102
 ```
 
-- **Migrations** live in `todo/migrations/`. `encore run` and `encore test`
+- **Ports** come from the environment. `API_PORT` (default 8102) is where
+  `npm run serve` listens and where the hot-reload UI sends its requests;
+  `WEB_PORT` (default 5202) is the hot-reload UI's own port. The browser tests
+  pick a free port themselves, so they run beside a server you started.
+- **Migrations** live in `todo/migrations/`. `npm run serve` and `encore test`
   apply pending ones on startup; there is no separate migrate command yet.
 - **Data** is in Encore's local Postgres. The browser tests use a separate
   namespace (`e2e`), so they never touch your list.
-- **Stop port 8102 first:** `npm run test:e2e` fails if something is already
-  serving on 8102.
-- **Hot reload (optional):** with `encore run --port 8102` running, run
-  `npm run dev` and open http://localhost:5202.
-- **After changing an endpoint,** regenerate the browser client with
-  `npm run gen`.
+- **Hot reload (optional):** with `npm run serve` running, run `npm run dev`
+  in a second terminal and open http://localhost:5202.
+- **The browser client** `src/lib/client.ts` is generated from the endpoints
+  by `npm run gen` (which `build` and `dev` run first) and is not committed.
 
 ### HTTP operations
 
@@ -69,13 +71,17 @@ Titles are trimmed; a blank title is rejected.
 
 Errors use Encore's format, `{ "code": ..., "message": ... }`:
 
-- `400` / `invalid_argument` for a blank title or a malformed request.
-- `404` / `not_found` for an unknown id.
+- `400` / `invalid_argument` for a blank title, a title containing a NUL
+  character, a non-numeric id or a malformed request.
+- `404` / `not_found` for an id that names no todo, and for unknown routes.
 - `500` / `internal` for anything unexpected, with no internal details.
+
+With the app running on the default port:
 
 ```sh
 curl -s localhost:8102/todos
 curl -s -X POST localhost:8102/todos -d '{"title":"Buy milk"}'
+curl -s -X PATCH localhost:8102/todos/1 -d '{"title":"Buy bread"}'
 curl -s -X PATCH localhost:8102/todos/1 -d '{"done":true}'
 curl -s -X DELETE localhost:8102/todos/1
 ```

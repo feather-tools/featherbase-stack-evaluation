@@ -25,3 +25,34 @@ the shared spec.
   changes": "Acting on a deleted Todo MUST explain absence…") specifies it
   fully.
 - **Status:** logged only; no spec text changed.
+
+### 3. Known gaps: rules stated in a requirement with no scenario
+
+- **Where:** Requirements "Add a todo", "Show an empty list clearly", and the
+  technical requirement "Errors don't reveal internals".
+- **Gaps:**
+  - "The list is shared: changes made elsewhere appear when I reload" has no
+    scenario.
+  - "…in the whole list or in the current filter" has a scenario for Done
+    ("Nothing done yet") but none for Open.
+  - "A title the database can't store" covers adding only; the requirement
+    applies equally to renaming.
+  - "One add, one todo" covers adding only; saving a rename twice quickly
+    isn't specified.
+- **Done here:** each is tested anyway ("The list is shared…", "Nothing open:
+  every todo is done, choose Open", the rename half of "A title the database
+  can't store", and "Saving a rename twice quickly saves once" under "Built
+  beyond the spec").
+- **Suggested:** add a scenario for each, or say in the spec that they need
+  none.
+- **Status:** logged only; no spec text changed.
+
+### 4. Known gap: requests that can't name a todo
+
+- **Where:** change 01 has no rule for ids that can't exist (`0`, `-1`, `1.5`,
+  `99999999999999999999`), malformed JSON or unknown routes; the checklist
+  expects a 4xx.
+- **Done here:** `404 not_found` for impossible ids, `400 invalid_argument`
+  for non-numeric ids and malformed JSON, `404` for unknown routes. Listed in
+  design.md under "Built beyond the spec" against change 03.
+- **Status:** logged only; no spec text changed.

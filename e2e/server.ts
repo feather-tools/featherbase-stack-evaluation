@@ -1,11 +1,25 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 
 // Browser tests drive `encore run` in their own infra namespace, so they get
-// their own databases and never touch development data.
-export const PORT = 8102;
-export const BASE_URL = `http://127.0.0.1:${PORT}`;
+// their own databases and never touch development data. The port comes from
+// E2E_PORT, which playwright.config.ts sets to a free port once per run, so
+// the tests can run beside a development server or another checkout.
+export const port = () => Number(process.env.E2E_PORT);
+export const baseUrl = () => `http://127.0.0.1:${port()}`;
+
+export async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address() as net.AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+}
 const NAMESPACE = "e2e";
 const STATE_DIR = path.resolve(import.meta.dirname, "..", "node_modules", ".cache", "e2e");
 const PID_FILE = path.join(STATE_DIR, "encore.pid");
@@ -13,7 +27,7 @@ const LOG_FILE = path.join(STATE_DIR, "encore.log");
 
 async function isUp(): Promise<boolean> {
   try {
-    return (await fetch(`${BASE_URL}/todos`)).ok;
+    return (await fetch(`${baseUrl()}/todos`)).ok;
   } catch {
     return false;
   }
@@ -30,7 +44,7 @@ async function waitFor(check: () => Promise<boolean>, what: string) {
 
 export async function startServer() {
   if (await isUp()) {
-    throw new Error(`port ${PORT} is already serving; stop that server first`);
+    throw new Error(`port ${port()} is already serving; stop that server first`);
   }
   fs.mkdirSync(STATE_DIR, { recursive: true });
   try {
@@ -41,7 +55,7 @@ export async function startServer() {
   const log = fs.openSync(LOG_FILE, "a");
   const child = spawn(
     "encore",
-    ["run", "--port", String(PORT), "--namespace", NAMESPACE, "--watch=false", "--browser=never"],
+    ["run", "--port", String(port()), "--namespace", NAMESPACE, "--watch=false", "--browser=never"],
     { detached: true, stdio: ["ignore", log, log] },
   );
   child.unref();

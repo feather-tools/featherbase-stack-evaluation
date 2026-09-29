@@ -1,10 +1,11 @@
-import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import Client, { todo } from "./lib/client.ts";
 
 // Encore serves this page, so the API is on the same origin. The Vite dev
-// server (port 5202) talks to `encore run` on 8102 instead.
+// server talks to `encore run` at VITE_API_URL, set from API_PORT in
+// vite.config.ts.
 const client = new Client(
-  import.meta.env.DEV ? "http://localhost:8102" : window.location.origin,
+  import.meta.env.DEV ? import.meta.env.VITE_API_URL : window.location.origin,
 );
 
 type Todo = todo.Todo;
@@ -31,6 +32,11 @@ function App() {
   const [newTitle, setNewTitle] = useState("");
   const [editing, setEditing] = useState<{ id: number; title: string }>();
   const [error, setError] = useState<string>();
+  // One save per submit: refs, so a second Enter in the same tick sees them.
+  const adding = useRef(false);
+  const [addPending, setAddPending] = useState(false);
+  const renaming = useRef(false);
+  const [renamePending, setRenamePending] = useState(false);
 
   useEffect(() => {
     client.todo
@@ -57,23 +63,33 @@ function App() {
   function add(e: FormEvent) {
     e.preventDefault();
     const title = newTitle.trim();
-    if (!title) return;
+    if (!title || adding.current) return;
+    adding.current = true;
+    setAddPending(true);
     save(async () => {
       const created = await client.todo.create({ title });
       setTodos((ts) => [created, ...ts]);
       setNewTitle("");
-    }, "This title can't be saved.");
+    }, "This title can't be saved.").finally(() => {
+      adding.current = false;
+      setAddPending(false);
+    });
   }
 
   function rename(e: FormEvent) {
     e.preventDefault();
     if (!editing) return;
     const title = editing.title.trim();
-    if (!title) return;
+    if (!title || renaming.current) return;
+    renaming.current = true;
+    setRenamePending(true);
     save(async () => {
       replace(await client.todo.update(editing.id, { title }));
       setEditing(undefined);
-    }, "This title can't be saved.");
+    }, "This title can't be saved.").finally(() => {
+      renaming.current = false;
+      setRenamePending(false);
+    });
   }
 
   function cancelOnEscape(e: KeyboardEvent) {
@@ -114,7 +130,11 @@ function App() {
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="What needs doing?"
         />
-        <button type="submit" className={primary} disabled={!newTitle.trim()}>
+        <button
+          type="submit"
+          className={primary}
+          disabled={!newTitle.trim() || addPending}
+        >
           Add
         </button>
       </form>
@@ -172,7 +192,7 @@ function App() {
                   <button
                     type="submit"
                     className={primary}
-                    disabled={!editing.title.trim()}
+                    disabled={!editing.title.trim() || renamePending}
                   >
                     Save
                   </button>
