@@ -8,6 +8,7 @@ export default defineConfig({
 	server: {
 		port: 5203,
 		strictPort: true,
-		proxy: { '/api': 'http://localhost:8103' }
+		// Only /api/… goes to Elysia: a bare '/api' prefix would also catch the UI's own api.ts module.
+		proxy: { '^/api/': 'http://localhost:8103' }
 	}
 })

@@ -11,7 +11,12 @@ test.beforeEach(async ({ page, request }) => {
 const newTitle = (page: Page) => page.getByRole('textbox', { name: 'New todo title' })
 const addButton = (page: Page) => page.getByRole('button', { name: 'Add' })
 const items = (page: Page) => page.getByRole('list').getByRole('listitem')
-const item = (page: Page, title: string) => items(page).filter({ hasText: title })
+// The row whose title is exactly `title` (not merely containing it).
+const item = (page: Page, title: string) =>
+	items(page).filter({ has: page.getByText(title, { exact: true }) })
+// The titles as displayed. toHaveText on this is an exact match: with an array,
+// the titles must be exactly those, in that order, and no others.
+const shownTitles = (page: Page) => items(page).locator('.title')
 const filter = (page: Page, name: 'All' | 'Open' | 'Done') =>
 	page.getByRole('button', { name: new RegExp(`^${name}\\b`) })
 
@@ -43,7 +48,7 @@ test.describe('Requirement: Add a todo', () => {
 		await addButton(page).click()
 
 		await expect(items(page)).toHaveCount(2)
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 		await expect(newTitle(page)).toHaveValue('')
 	})
 
@@ -52,7 +57,7 @@ test.describe('Requirement: Add a todo', () => {
 		await newTitle(page).press('Enter')
 
 		await expect(items(page)).toHaveCount(1)
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 	})
 
 	test('Scenario: Add — pressing Enter twice quickly adds it once', async ({ page }) => {
@@ -75,7 +80,7 @@ test.describe('Requirement: Add a todo', () => {
 		await request.patch(`/api/todos/${milk.id}`, { data: { title: 'Renamed elsewhere', done: true } })
 		await page.reload()
 
-		await expect(items(page)).toContainText(['Added elsewhere', 'Renamed elsewhere'])
+		await expect(shownTitles(page)).toHaveText(['Added elsewhere', 'Renamed elsewhere'])
 		await expect(item(page, 'Renamed elsewhere').getByRole('checkbox', { name: 'Done' })).toBeChecked()
 	})
 
@@ -94,7 +99,7 @@ test.describe('Requirement: Add a todo', () => {
 
 		await page.reload()
 		await expect(items(page)).toHaveCount(1)
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 	})
 
 	test('Scenario: Add is unavailable while blank', async ({ page }) => {
@@ -113,9 +118,9 @@ test.describe('Requirement: Add a todo', () => {
 		await page.getByRole('button', { name: 'Save' }).click()
 		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
 
-		await expect(items(page)).toContainText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
 		await page.reload()
-		await expect(items(page)).toContainText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
 	})
 })
 
@@ -128,9 +133,9 @@ test.describe('Requirement: Rename a todo', () => {
 		await page.getByRole('button', { name: 'Save' }).click()
 
 		await expect(items(page)).toHaveCount(1)
-		await expect(items(page).first()).toContainText('Buy bread')
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
 		await page.reload()
-		await expect(items(page).first()).toContainText('Buy bread')
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
 	})
 
 	test('Scenario: Rename with the button — pressing Enter', async ({ page }) => {
@@ -142,7 +147,7 @@ test.describe('Requirement: Rename a todo', () => {
 		await editor.press('Enter')
 
 		await expect(editor).toHaveCount(0)
-		await expect(items(page).first()).toContainText('Buy bread')
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
 	})
 
 	test('Scenario: Cancel a rename — choosing Cancel', async ({ page }) => {
@@ -152,9 +157,9 @@ test.describe('Requirement: Rename a todo', () => {
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
 		await page.getByRole('button', { name: 'Cancel' }).click()
 
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 		await page.reload()
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 	})
 
 	test('Scenario: Cancel a rename — pressing Escape', async ({ page }) => {
@@ -166,9 +171,26 @@ test.describe('Requirement: Rename a todo', () => {
 		await editor.press('Escape')
 
 		await expect(editor).toHaveCount(0)
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 		await page.reload()
-		await expect(items(page).first()).toContainText('Buy milk')
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Cancel a rename — double-click, type, then Escape', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await item(page, 'Buy milk').getByText('Buy milk').dblclick()
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await expect(editor).toBeFocused()
+		// Keys go to whatever has focus, as when a person types.
+		await page.keyboard.type('222')
+		await expect(editor).toHaveValue('Buy milk222')
+		await page.keyboard.press('Escape')
+
+		await expect(editor).toHaveCount(0)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+		await page.reload()
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
 	})
 
 	test('Scenario: Rename by double-clicking', async ({ page }) => {
@@ -178,7 +200,7 @@ test.describe('Requirement: Rename a todo', () => {
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
 		await page.getByRole('button', { name: 'Save' }).click()
 
-		await expect(items(page).first()).toContainText('Buy bread')
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
 	})
 })
 
@@ -219,10 +241,10 @@ test.describe('Requirement: Filter the list', () => {
 
 		await filter(page, 'Done').click()
 		await expect(items(page)).toHaveCount(1)
-		await expect(items(page).first()).toContainText('Buy bread')
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
 
 		await filter(page, 'Open').click()
-		await expect(items(page)).toContainText(['Buy eggs', 'Buy milk'])
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy milk'])
 
 		await filter(page, 'All').click()
 		await expect(items(page)).toHaveCount(3)
@@ -328,7 +350,7 @@ test.describe('Requirement: Keep my todos', () => {
 
 		await page.reload()
 
-		await expect(items(page)).toContainText(['Buy bread', 'Buy oat milk'])
+		await expect(shownTitles(page)).toHaveText(['Buy bread', 'Buy oat milk'])
 		await expect(item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' })).toBeChecked()
 		await expect(item(page, 'Buy oat milk').getByRole('checkbox', { name: 'Done' })).not.toBeChecked()
 	})
@@ -351,7 +373,7 @@ test.describe('Requirement: Keep my todos', () => {
 			server = await startServer(databaseUrl, port)
 			await page.goto(`http://localhost:${port}/`)
 
-			await expect(items(page)).toContainText(['Buy bread', 'Buy oat milk'])
+			await expect(shownTitles(page)).toHaveText(['Buy bread', 'Buy oat milk'])
 			await expect(item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' })).toBeChecked()
 			await expect(item(page, 'Buy oat milk').getByRole('checkbox', { name: 'Done' })).not.toBeChecked()
 		} finally {
