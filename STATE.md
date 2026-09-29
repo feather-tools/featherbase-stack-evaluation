@@ -133,7 +133,11 @@ Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
 - Adonis: 02–05 **accepted** (VERIFY.md + VERIFY-FIXES.md at 5e7ff7f), merged into
   impl/adonis. 06 **accepted** (runs/06/adonis/VERIFY.md; final a8dbdce), merged (105b71e).
   Change 07 builder = sub-agent a3a4421b…, worktree adonis-tables.
-- Encore: 02–05 chip running with MCP; then verify, then layout.
+- Encore: 02–05 built on chip (ebc9e7c). Verified (runs/02-05/encore/VERIFY.md): 02 ACCEPT;
+  03/04/05 NOT YET (OpenAPI allowEmptyValue; version ints → 500; false Saved after lost
+  reply; focus lost on disabled buttons). Fix builder = sub-agent, worktree encore-fix05
+  (branch claude/encore-fix05, impl merged); then 06 in the same worktree.
+  MCP use in 02–05: 14 calls vs 246 Bash — minor aid.
 - TODO after builders idle: rotate the todo_adonis DB password (printed once in a
   verifier's tool output).
 
