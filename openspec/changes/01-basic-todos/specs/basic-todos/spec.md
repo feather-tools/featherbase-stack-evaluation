@@ -22,10 +22,14 @@ The app MUST let me add a todo by typing a title. A title can't be blank: spaces
 - **THEN** it stays where it was
 
 ### Requirement: Rename a todo
-The app MUST let me change a todo's title.
+The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title.
 
-#### Scenario: Rename
-- **WHEN** I rename "Buy milk" to "Buy bread"
+#### Scenario: Rename with the button
+- **WHEN** I choose Rename on "Buy milk", change it to "Buy bread" and save
+- **THEN** the list shows "Buy bread" instead
+
+#### Scenario: Rename by double-clicking
+- **WHEN** I double-click the title "Buy milk", change it to "Buy bread" and save
 - **THEN** the list shows "Buy bread" instead
 
 ### Requirement: Delete a todo

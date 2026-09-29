@@ -1,3 +1,6 @@
 .adonisjs
 node_modules
 build
+
+# The spec belongs to the owner (impl/adonis); keep its formatting as written
+openspec

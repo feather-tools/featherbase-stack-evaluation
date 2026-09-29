@@ -83,6 +83,16 @@ field. The saved title doesn't change. Cancel closes the editor and shows the
 saved title. Adding a blank title shows the same message under the new-todo
 field, and nothing is added.
 
+**Double-click to rename.** Double-clicking a todo's title opens the same
+editor as its Rename button, as in TodoMVC. We chose double-click over a
+single click so that single clicks and drag-selecting the title stay free
+for copying (a double-click still selects the word under the pointer). The
+title stays plain text rather than becoming a second button: the Rename
+button is the keyboard and screen-reader way to do the same, and its tooltip
+mentions the shortcut. The title shows a text cursor on hover. Unlike
+TodoMVC, a blank title keeps the old one (see above) and clicking away doesn't
+save.
+
 **Accessible names** follow HARNESS.md: textbox "New todo title", button
 "Add"; one list item per todo; checkbox "Done", buttons "Rename" and
 "Delete"; while renaming, textbox "Todo title" and buttons "Save" and

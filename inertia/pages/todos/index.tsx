@@ -189,12 +189,20 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
           run(() => client.request('todos.update', { params: { id: todo.id }, body: { done } }))
         }}
       />
-      <span className="todo__title">{todo.title}</span>
+      {/*
+        Double-clicking the title opens the editor, as in TodoMVC. Single clicks
+        and drag-selecting stay free for copying. The Rename button is the
+        keyboard and screen-reader way to do the same.
+      */}
+      <span className="todo__title" onDoubleClick={() => !busy && setEditing(true)}>
+        {todo.title}
+      </span>
       <div className="todo__actions">
         <button
           type="button"
           className="btn btn--ghost btn--sm"
           disabled={busy}
+          title="Rename (or double-click the title)"
           onClick={() => setEditing(true)}
         >
           Rename

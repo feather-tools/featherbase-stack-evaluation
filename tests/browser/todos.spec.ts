@@ -81,12 +81,25 @@ test.group('Todos page', (group) => {
     await filterLink(page, 'All', 0).waitFor()
   })
 
-  test('rename "Buy milk" to "Buy bread"', async ({ visit }) => {
+  test('rename with the button: "Buy milk" to "Buy bread"', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
     await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('rename by double-clicking: "Buy milk" to "Buy bread"', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByText('Buy milk', { exact: true }).dblclick()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await page.assertInputValue(editor, 'Buy milk')
+    await editor.fill('Buy bread')
     await page.getByRole('button', { name: 'Save' }).click()
 
     await assertTitles(page, ['Buy bread'])

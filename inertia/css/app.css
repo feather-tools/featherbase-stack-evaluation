@@ -983,6 +983,7 @@ input {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  cursor: text;
 }
 .todo--done .todo__title {
   color: var(--muted);
