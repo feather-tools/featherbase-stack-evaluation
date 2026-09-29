@@ -4,20 +4,20 @@ A reusable standard for writing, building and verifying product specs with
 OpenSpec, proved on the three-stack Todo evaluation. It is amended as the
 evaluation teaches us; each amendment is dated in the log at the end.
 
-## 1. Three layers
+## 1. Two layers
 
 | Layer | Holds | Checked by |
 |---|---|---|
-| **User capabilities** (`openspec/changes/<change>/specs/<feature>/`) | What a person can do, feature by feature | Tests named after scenarios |
-| **Cross-cutting capabilities** (same OpenSpec mechanism, from the catalog below) | Observable conventions every feature shares: UI, security, data safety, operations… | Tests named after scenarios |
-| **ENGINEERING.md** | Code-level rules no outside test can prove: framework first, migration tool, lockfiles, credentials out of source, reproducible commands | Code review; the audit reports them as "checked by review" |
+| **User spec** (`openspec/changes/<change>/specs/<feature>/`) | What a person can do, feature by feature | Tests named after scenarios |
+| **ENGINEERING.md**, in sections | Everything else that must hold across features — framework use, security, UI conventions, setup, and later API, reliability, accessibility | A reviewer, section by section; the verifier probes what it can |
 
-Rule of thumb: if someone outside the code (a user, an API client, an
-operator) can observe it, it is a spec requirement. If you can only see it by
-reading the code, it goes in ENGINEERING.md.
+Cross-cutting rules were tried as OpenSpec capabilities (`ui`, `security`,
+`data-safety`, `operations`) and withdrawn: written as specs they were either
+restatements of the user spec or not testable from outside (S11–S16). As
+reviewed sections they stay short and each carries its reason.
 
-Visual style (colours, spacing) is not specified as requirements; if
-sameness matters, use a shared design-token file instead.
+Visual style (colours, spacing) is not specified; if sameness matters, use a
+shared design-token file instead.
 
 ## 1a. The evidence rule
 
@@ -27,27 +27,25 @@ in practice. Each such line cites its incident (in the guideline itself, or
 in the spec changelog). No speculative rules. Rules that can only be seen by
 reading code are review items, not spec requirements.
 
-## 2. Capability catalog
+## 2. Section catalog (ENGINEERING.md)
 
-Create a capability only when its first evidenced requirement appears. Keep the
-catalog so omissions are conscious.
+Add a section only when its first evidenced rule appears. Keep the catalog so
+omissions are conscious.
 
-| Capability | Covers (observable only) | Typically first needed |
+| Section | Covers | Typically first needed |
 |---|---|---|
-| `ui` | Accessible names, empty/loading/error states, basic keyboard, which polish is in or out | First UI change |
-| `data-safety` | Saved means stored; startup never resets; upgrades keep data; backup and restore | First persisted change |
-| `security` | Errors never leak internals; input cannot inject; auth, sessions, sign-in on the API | First change (auth when users arrive) |
-| `operations` | Starts from documented commands; stops cleanly; restarts safely; config from environment; health/readiness | First runnable change |
-| `api` | JSON conventions, error shape, not-found vs invalid, published contract, validation | When the API becomes a contract |
-| `reliability` | Conflicting edits, lost replies, retry without duplicates, outages | When concurrency or failure handling arrives |
-| `accessibility` | Screen-reader naming, focus, zoom, contrast, small screens | When usability is addressed |
-| `performance` | Response times, large data sets | Only when a target exists |
+| Framework | Use framework facilities first; FRAMEWORK-USAGE.md | First change |
+| Security | Errors hide internals; input handling; later auth and sessions | First change (auth when users arrive) |
+| UI | Accessible names; shared interaction conventions | First UI change |
+| Setup | README works from a fresh checkout; reproducible commands | First runnable change |
+| Data | Upgrades keep data; backups; startup never resets | First schema change on populated data |
+| API | JSON conventions, error shape, published contract, validation | When the API becomes a contract |
+| Reliability | Conflicts, lost replies, retries, outages | When concurrency or failure handling arrives |
+| Accessibility | Screen readers, focus, zoom, contrast, small screens | When usability is addressed |
+| Performance | Response times, large data | Only when a target exists |
 
-Why these boundaries: each capability maps to its own way of testing
-(accessibility → keyboard and screen-reader tooling; reliability → fault
-injection; data-safety → restart and upgrade runs). Split a capability when
-part of it starts needing a different kind of test; merge two when their
-tests are always the same.
+Split a section when a reviewer needs different expertise for part of it;
+merge two when they are always reviewed together.
 
 ## 3. Writing style
 
@@ -61,7 +59,8 @@ tests are always the same.
 ## 4. Traceability
 
 - Every scenario, and every MUST no scenario covers, has at least one test
-  named after it. Every test names the scenario it proves.
+  named after it. ENGINEERING.md rules are checked by review, and probed by the
+  verifier where they can be. Every test names the scenario it proves.
 - Extras (behaviour built beyond the spec) are kept, not removed. Each is
   classified: belongs to a later change ("built early"), or polish, or
   adopted into the current spec. Only behaviour that contradicts the spec is
@@ -72,8 +71,8 @@ tests are always the same.
 
 ## 5. Lifecycle of a change
 
-1. **Propose** — plain proposal and spec; cross-cutting requirements added
-   where the change first needs them.
+1. **Propose** — plain proposal and user spec; ENGINEERING.md sections added
+   or amended where the change's evidence calls for it.
 2. **Discuss** — the builder walks the owner through the design (framework
    facilities, anything hand-rolled, trade-offs); agreed design goes into
    design.md.
@@ -108,3 +107,5 @@ At the end of every round (a change accepted across the stacks in play):
   specs don't already prove.
 - 2026-09-29 — Evidence rule added (§1a). `operations` removed from change 01;
   ENGINEERING's change-01 section cut to two evidenced rules (S15).
+- 2026-09-29 — Cross-cutting capabilities withdrawn from OpenSpec (S16): two
+  layers only; the catalog now lists ENGINEERING.md sections reviewed one by one.

@@ -405,6 +405,13 @@ Never shown to implementation workers.
   section cut to two rules (S15). Later ENGINEERING sections are reviewed
   the same way when their change starts. (Owner, 2026-09-29)
 
+- **D55 — Cross-cutting rules live in ENGINEERING.md sections, not OpenSpec
+  (supersedes D53's capabilities).** One ENGINEERING.md with reviewed
+  sections (Framework, Security, UI, Setup, later Data, API, Reliability,
+  Accessibility), each rule evidenced; the user spec holds only user
+  behaviour. SPEC-CONVENTIONS.md §1–2 and ROUND-CHECKLIST.md updated.
+  (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
