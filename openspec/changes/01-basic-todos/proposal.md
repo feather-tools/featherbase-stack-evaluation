@@ -1,23 +1,22 @@
-# A simple Todo application
+# A simple todo list
 
 ## Why
 
-People need a shared place to write down work and return to it later. Start with the smallest useful application: a persistent list of editable Todos.
+People need one shared place to note work and tick it off.
 
 ## What Changes
 
-- Create, view, rename and delete Todos through a browser and JSON HTTP API.
-- Store stable identities and titles in PostgreSQL; preserve changes across reloads and restarts.
-- Keep this first release free of priorities, Projects, completion, custom validation and conflict workflows.
+- Add, rename, delete and complete todos; filter by all, open or done, with a count for each — much like TodoMVC.
+- Todos are saved and survive reloads and restarts.
 
 ## Capabilities
 
 ### New Capabilities
-- `basic-todos`: Persistent Todo CRUD.
+- `basic-todos`: A shared todo list.
 
 ### Modified Capabilities
 None.
 
 ## Impact
 
-Introduces the initial application and database schema. No account is required; everyone uses the same shared list. Later changes build on this data rather than replacing the application.
+The first version of the app. No sign-in; everyone shares one list.

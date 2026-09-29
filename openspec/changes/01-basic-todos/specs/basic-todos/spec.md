@@ -1,25 +1,69 @@
-# Basic Todos
+# Todos
 
 ## Purpose
 
-Give people a shared, persistent list of work that they can create, read, rename and delete without signing in.
+A simple shared todo list.
 
 ## ADDED Requirements
 
-### Requirement: Manage a shared Todo list
+### Requirement: Add a todo
+The app MUST let me add a todo by typing a title. A title can't be blank: spaces at either end are removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it.
 
-The application MUST let users create, list, read, rename and delete Todos through a browser and JSON HTTP API. Each Todo MUST have a stable identity and a text title. Duplicate titles MUST be allowed with separate identities. Renaming MUST preserve identity; deletion MUST remove only the selected record. Titles MUST display as text, never executable markup.
+#### Scenario: Add
+- **WHEN** I type "Buy milk" and add it
+- **THEN** "Buy milk" appears at the top of my list
 
-This release does not introduce custom title rules, priorities, completion, Projects, conflict handling or retry workflows. Native request parsing and safe data access remain necessary.
+#### Scenario: Blank title
+- **WHEN** I try to add or rename a todo to a title of only spaces
+- **THEN** nothing is saved and the todo keeps its old title
 
-#### Scenario: Create and edit work
-- **WHEN** I add two Todos titled `Buy milk`, rename one to `Buy bread`, and delete the other
-- **THEN** only the renamed Todo remains, with its original identity, and unrelated Todos are unchanged.
+#### Scenario: Add is unavailable while blank
+- **WHEN** the new todo field is empty or holds only spaces
+- **THEN** I can't choose Add, until I type a title
 
-### Requirement: Keep saved work
+#### Scenario: Order stays put
+- **WHEN** I rename or mark done a todo lower in the list
+- **THEN** it stays where it was
 
-PostgreSQL MUST hold saved Todos. Success MUST mean the database write has completed. Reloading, opening another browser session or restarting the application against the same database MUST preserve saved identities, titles and deletions. Startup MUST NOT reset or overwrite user data.
+### Requirement: Rename a todo
+The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title.
 
-#### Scenario: Return to the list
-- **WHEN** I save changes, delete a Todo, reload and restart the application
-- **THEN** the same saved changes remain and the deleted Todo does not return.
+#### Scenario: Rename with the button
+- **WHEN** I choose Rename on "Buy milk", change it to "Buy bread" and save
+- **THEN** the list shows "Buy bread" instead
+
+#### Scenario: Rename by double-clicking
+- **WHEN** I double-click the title "Buy milk", change it to "Buy bread" and save
+- **THEN** the list shows "Buy bread" instead
+
+### Requirement: Delete a todo
+The app MUST let me remove a todo.
+
+#### Scenario: Delete
+- **WHEN** I delete "Buy bread"
+- **THEN** it is gone from the list
+
+### Requirement: Mark a todo done
+The app MUST let me mark a todo done, and mark it not done again.
+
+#### Scenario: Toggle done
+- **WHEN** I mark "Buy milk" done
+- **THEN** it shows as done, and I can mark it not done again
+
+### Requirement: Filter the list
+The app MUST let me show all todos, only open ones, or only done ones, and show how many todos each filter holds.
+
+#### Scenario: Filter
+- **WHEN** I choose "Done"
+- **THEN** I see only the todos I've marked done
+
+#### Scenario: Counts follow my changes
+- **WHEN** I'm viewing "Done" with 2 done and 3 open todos, and I mark one not done
+- **THEN** it leaves the view straight away, "Done" shows 1 and "Open" shows 4
+
+### Requirement: Keep my todos
+My todos MUST still be there after I reload the page or the app restarts.
+
+#### Scenario: Come back later
+- **WHEN** I add, rename, delete or complete todos, then reload or restart the app
+- **THEN** my list is exactly as I left it

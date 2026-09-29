@@ -20,4 +20,4 @@ None; this adds interaction requirements without changing saved business data.
 
 ## Impact
 
-Depends on `03-projects-and-reliable-editing`. Applies to the existing Todo and Project interfaces, including recovery and conflict review.
+Depends on `04-projects-and-reliable-editing`. Applies to the existing Todo and Project interfaces, including recovery and conflict review.
