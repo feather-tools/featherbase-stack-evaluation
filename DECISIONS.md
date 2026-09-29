@@ -568,6 +568,14 @@ Never shown to implementation workers.
   hidden auto-generated id is the real key and the title needn't be unique.
   (Owner, 2026-09-29)
 
+- **D77 — Too many decimals for a currency (coordinator, under the owner's
+  delegation in D76).** A Currency value with more decimals than the currency
+  allows (12.345 in rupees) is kept and flagged, not rounded. The same holds
+  for any value a type can't hold exactly (Number beyond 15 significant digits,
+  whether sent as text or as a JSON number). Reason: Rules at a glance, "Never
+  lose or silently change a value". Raised by Elysia gap #10 and the 07
+  re-check. Applies to both stacks.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
