@@ -1,0 +1,322 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, Page, request as playwrightRequest, test } from "@playwright/test";
+import { withE2eDatabase } from "./db";
+import { addProject, addTodo, allTodos, clearAll, item, items, newTitle, open, titles } from "./helpers";
+import { baseUrl } from "./server";
+import { SAM, SIGNED_OUT } from "./users";
+
+test.beforeEach(async ({ request }) => clearAll(request));
+
+// What has keyboard focus: its accessible name, whether it is enabled, and
+// which todo it belongs to.
+async function focused(page: Page) {
+  return page.evaluate(() => {
+    const el = document.activeElement as HTMLElement & { disabled?: boolean };
+    const name = el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
+    const todo = el.closest("[data-todo]")?.querySelector("[data-part=title]")?.textContent ?? null;
+    return { name, todo, enabled: el !== document.body && !el.disabled };
+  });
+}
+
+// Presses Tab (or Shift+Tab) until focus is on the named control.
+async function tabTo(page: Page, name: string, todo: string | null = null, back = false) {
+  for (let i = 0; i < 80; i++) {
+    const f = await focused(page);
+    if (f.name === name && f.todo === todo) return;
+    await page.keyboard.press(back ? "Shift+Tab" : "Tab");
+  }
+  throw new Error(`never reached ${name}${todo ? ` of "${todo}"` : ""} by keyboard`);
+}
+
+const LONG_WORD = "a".repeat(200);
+const LONG_SENTENCE = "Plan the quarterly review with finance, legal and the whole operations team ".repeat(3).slice(0, 200).trim();
+
+test.describe("Everything by keyboard", () => {
+  test("Work without a mouse", async ({ page, request }) => {
+    for (const t of ["Walk dog", "Pay rent", "Call mum"]) await addTodo(request, t);
+    await open(page);
+
+    // Add.
+    await tabTo(page, "New todo title");
+    await page.keyboard.type("Buy milk");
+    await page.keyboard.press("Enter");
+    await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay rent", "Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "New todo title", todo: null, enabled: true });
+
+    // Rename.
+    await tabTo(page, "Rename", "Pay rent");
+    await page.keyboard.press("Enter");
+    expect(await focused(page)).toEqual({ name: "Todo title", todo: null, enabled: true });
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Pay the rent");
+    await page.keyboard.press("Enter");
+    await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay the rent", "Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "Rename", todo: "Pay the rent", enabled: true });
+
+    // Cancel another rename.
+    await tabTo(page, "Rename", "Walk dog");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(" twice");
+    await page.keyboard.press("Escape");
+    await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay the rent", "Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "Rename", todo: "Walk dog", enabled: true });
+
+    // Delete.
+    await tabTo(page, "Delete", "Call mum", true);
+    await page.keyboard.press("Enter");
+    await expect(titles(page)).toHaveText(["Buy milk", "Pay the rent", "Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "Delete", todo: "Pay the rent", enabled: true });
+
+    // Carry on tabbing and typing.
+    await page.keyboard.press("Shift+Tab");
+    expect(await focused(page)).toEqual({ name: "Rename", todo: "Pay the rent", enabled: true });
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk", "Pay the rent", "Walk dog"]);
+  });
+
+  test("Marking a todo done out of the view moves focus to the next one", async ({ page, request }) => {
+    for (const t of ["Walk dog", "Pay rent"]) await addTodo(request, t);
+    await open(page);
+    await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Open\b/ }).click();
+    await item(page, "Pay rent").getByRole("checkbox", { name: "Done" }).focus();
+    await page.keyboard.press("Space");
+    await expect(titles(page)).toHaveText(["Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "Done", todo: "Walk dog", enabled: true });
+  });
+
+  test("Focus is always visible", async ({ page, request }) => {
+    await addTodo(request, "Buy milk");
+    await open(page);
+    for (const [name, todo] of [
+      ["New todo title", null],
+      ["New todo priority", null],
+      ["Done", "Buy milk"],
+      ["Priority", "Buy milk"],
+      ["Rename", "Buy milk"],
+    ] as const) {
+      await tabTo(page, name, todo);
+      const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+      expect(outline, `${name} shows focus`).not.toBe("none");
+    }
+  });
+});
+
+test.describe("Feedback says what's happening now", () => {
+  test("A success, then a problem", async ({ page, request }) => {
+    await addTodo(request, "Walk dog");
+    await addTodo(request, "Buy milk");
+    await open(page);
+    const status = page.getByRole("status");
+
+    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy bread");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(status).toHaveText("Saved.");
+
+    await item(page, "Walk dog").getByRole("button", { name: "Rename" }).click();
+    const field = page.getByRole("textbox", { name: "Todo title", exact: true });
+    await field.fill("w".repeat(201));
+    await field.press("Enter");
+
+    const walkDog = page.locator('[data-todo]').filter({ has: field });
+    await expect(walkDog.getByRole("alert")).toHaveText("Titles can be at most 200 characters.");
+    await expect(page.getByRole("alert")).toHaveCount(1);
+    await expect(status).toHaveText("");
+    await expect(page.getByText("Saved.")).toHaveCount(0);
+  });
+
+  test("Saving shows while a save is on its way", async ({ page, request }) => {
+    await addTodo(request, "Buy milk");
+    await open(page);
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/todos/*", async (route) => {
+      if (route.request().method() === "PATCH") await held;
+      await route.continue();
+    });
+    await item(page, "Buy milk").getByRole("checkbox", { name: "Done" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saving…");
+    release();
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+  });
+});
+
+test.describe("Works on any screen", () => {
+  // Every control of every todo, and the page's other controls, sit inside
+  // the viewport's width; nothing scrolls sideways.
+  async function expectFits(page: Page, width: number) {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
+    const outside = await page.evaluate(
+      (w) =>
+        [...document.querySelectorAll<HTMLElement>("button, input, select")]
+          .map((el) => ({ el, box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.left < 0 || box.right > w + 0.5)
+          .map(({ el }) => el.getAttribute("aria-label") ?? el.textContent),
+      width,
+    );
+    expect(outside, `controls cut off at ${width}px`).toEqual([]);
+  }
+
+  async function seedLong(request: import("@playwright/test").APIRequestContext) {
+    const project = await addProject(request, "Errands and everything else for the week ahead");
+    await addTodo(request, "Buy milk");
+    await addTodo(request, LONG_SENTENCE, { projectId: project, priority: "high" });
+    await addTodo(request, LONG_WORD, { done: true });
+  }
+
+  test("A phone with long titles", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedLong(request);
+    await open(page);
+    await expect(titles(page)).toHaveText([LONG_WORD, LONG_SENTENCE, "Buy milk"]);
+    await expectFits(page, 390);
+    for (const row of await items(page).all()) {
+      for (const control of [
+        row.getByRole("checkbox", { name: "Done" }),
+        row.getByRole("combobox", { name: "Priority" }),
+        row.getByRole("combobox", { name: "Project" }),
+        row.getByRole("button", { name: "Rename" }),
+        row.getByRole("button", { name: "Delete" }),
+      ]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 1 });
+      }
+    }
+    await page.screenshot({ path: "test-results/screenshots/phone-390.png", fullPage: true });
+
+    // And they work.
+    await item(page, LONG_WORD).getByRole("checkbox", { name: "Done" }).click();
+    await expect(item(page, LONG_WORD).getByRole("checkbox", { name: "Done" })).not.toBeChecked();
+    await item(page, LONG_SENTENCE).getByRole("button", { name: "Rename" }).click();
+    await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Quarterly review");
+    await page.getByRole("button", { name: "Save" }).click();
+    await item(page, "Buy milk").getByRole("button", { name: "Delete" }).click();
+    await expect(titles(page)).toHaveText([LONG_WORD, "Quarterly review"]);
+    await expectFits(page, 390);
+  });
+
+  // 640 px is a 1280-px window at 200% zoom.
+  for (const width of [320, 640, 768, 1440]) {
+    test(`No sideways scrolling or hidden actions at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await seedLong(request);
+      await withE2eDatabase((db) => db.query("INSERT INTO todos (title) VALUES ($1)", ["x".repeat(260)]));
+      await open(page);
+      await expectFits(page, width);
+      await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+      await expectFits(page, width);
+      if (width === 1440) await page.screenshot({ path: "test-results/screenshots/desktop-1440.png", fullPage: true });
+    });
+  }
+});
+
+test.describe("Screen readers can follow", () => {
+  // Counts role="alert" elements that appear with this text.
+  async function countAlerts(page: Page, text: string) {
+    await page.evaluate((text) => {
+      const w = window as unknown as { alerts: number };
+      w.alerts = 0;
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.addedNodes) {
+            if (n instanceof HTMLElement) {
+              const found = [n, ...n.querySelectorAll("[role=alert]")].filter(
+                (el) => el.getAttribute("role") === "alert" && el.textContent?.includes(text),
+              );
+              w.alerts += found.length;
+            }
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    }, text);
+    return () => page.evaluate(() => (window as unknown as { alerts: number }).alerts);
+  }
+
+  test("Hear an error", async ({ page, request }) => {
+    await addTodo(request, "Buy milk");
+    await open(page);
+    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    const alerts = await countAlerts(page, "Titles can be at most 200 characters.");
+    const field = page.getByRole("textbox", { name: "Todo title", exact: true });
+    await field.fill("m".repeat(201));
+    await field.press("Enter");
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveText("Titles can be at most 200 characters.");
+    await page.waitForTimeout(500);
+    expect(await alerts()).toBe(1);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAttribute("aria-describedby", (await alert.getAttribute("id"))!);
+    await expect(field).toHaveAccessibleDescription("Titles can be at most 200 characters.");
+
+    // Fixing it clears the error from the field.
+    await field.fill("Buy oat milk");
+    await field.press("Enter");
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("Controls say which todo they are about, and their state", async ({ page, request }) => {
+    await addTodo(request, "Buy milk", { done: true });
+    await open(page);
+    const done = item(page, "Buy milk").getByRole("checkbox", { name: "Done" });
+    await expect(done).toHaveAccessibleDescription("Buy milk");
+    await expect(done).toBeChecked();
+    await expect(item(page, "Buy milk").getByRole("button", { name: "Delete" })).toHaveAccessibleDescription("Buy milk");
+    await expect(page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^All\b/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("No automated accessibility violations on any screen", async ({ page, request, browser }) => {
+    const check = async (what: string) => {
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(
+        violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+        what,
+      ).toEqual([]);
+    };
+
+    // Signed out.
+    const signedOut = await browser.newContext({ storageState: SIGNED_OUT });
+    const signIn = await signedOut.newPage();
+    await signIn.goto("/");
+    await expect(signIn.getByRole("button", { name: "Sign in" })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page: signIn }).analyze();
+    expect(violations.map((v) => v.id), "sign-in form").toEqual([]);
+    await signedOut.close();
+
+    // The list, with projects, done todos and titles to fix.
+    const home = await addProject(request, "Home");
+    await addTodo(request, "Buy milk", { done: true, projectId: home });
+    const walk = await addTodo(request, "Walk dog", { priority: "high" });
+    await withE2eDatabase((db) => db.query("INSERT INTO todos (title) VALUES ($1)", ["y".repeat(210)]));
+    await open(page);
+    await check("the list");
+
+    // An error next to its field.
+    await newTitle(page).fill("z".repeat(201));
+    await newTitle(page).press("Enter");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await check("an error");
+
+    // A rename in progress, then a conflict.
+    await item(page, "Walk dog").getByRole("button", { name: "Rename" }).click();
+    await check("a rename");
+    const sam = await playwrightRequest.newContext({ baseURL: baseUrl(), storageState: SIGNED_OUT });
+    if (!(await sam.post("/auth/signup", { data: SAM })).ok()) await sam.post("/auth/signin", { data: SAM });
+    await sam.patch(`/todos/${walk.id}`, { data: { version: walk.version, title: "Walk the dog" } });
+    await sam.dispose();
+    await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Walk cat");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Save mine anyway" })).toBeVisible();
+    await check("a conflict");
+
+    // A phone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await expect(newTitle(page)).toBeVisible();
+    await check("a phone");
+  });
+});

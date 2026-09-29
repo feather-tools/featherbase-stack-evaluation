@@ -40,13 +40,33 @@ export function outcomeOf(err: unknown): Outcome {
 // tell a repeat from a new save.
 export const newKey = () => crypto.randomUUID();
 
-// A message about a save, with Retry when trying again might work.
-export interface Problem {
-  message: string;
-  retry?: () => void;
+// Where an error belongs: next to the field or todo it is about.
+export type Where = "list" | "new-todo" | "new-project" | "project" | `todo-${number}` | `rename-${number}`;
+
+// The list's one piece of feedback: what is happening now. Anything newer
+// replaces it, so an old "Saved." never sits next to a new failure.
+export type Feedback =
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "error"; where: Where; message: string; retry?: () => void };
+
+export type SetFeedback = (f: Feedback | undefined) => void;
+
+// The error to show for an outcome that isn't specific to where it happened;
+// Retry when trying again might work.
+export function errorAt(
+  where: Where,
+  o: Exclude<Outcome, { kind: "signed-out" | "conflict" | "gone" }>,
+  retry: () => void,
+): Feedback {
+  return { kind: "error", where, message: o.message, retry: o.kind === "failed" ? retry : undefined };
 }
 
-// What to show for an outcome that isn't specific to where it happened.
-export function problemFor(o: Exclude<Outcome, { kind: "signed-out" | "conflict" | "gone" }>, retry: () => void): Problem {
-  return { message: o.message, retry: o.kind === "failed" ? retry : undefined };
+// The id of the error element for a place, for aria-describedby.
+export const errorId = (where: Where) => `${where}-error`;
+
+// Props that tie a field to its error while one stands.
+export function describedBy(feedback: Feedback | undefined, where: Where) {
+  const has = feedback?.kind === "error" && feedback.where === where;
+  return has ? { "aria-invalid": true, "aria-describedby": errorId(where) } : {};
 }

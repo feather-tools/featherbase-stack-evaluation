@@ -1,9 +1,9 @@
 import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { client } from "./api.ts";
 import type { todo } from "./lib/client.ts";
+import { ErrorAt, SaveStatus } from "./Problem.tsx";
 import Projects, { type View } from "./Projects.tsx";
-import { ProblemMessage } from "./Problem.tsx";
-import { newKey, outcomeOf, problemFor, type Problem } from "./saves.ts";
+import { describedBy, errorAt, newKey, outcomeOf, type Feedback } from "./saves.ts";
 import { input, primary, secondary, select } from "./styles.ts";
 
 type Todo = todo.Todo;
@@ -31,6 +31,13 @@ const RULE_TEXT: Record<todo.TitleRule, string> = {
 
 const CONFLICT = "Someone else changed this todo, so your change wasn't saved.";
 
+// Where focus goes after an action (see design.md, "Keyboard and focus").
+const NEW_TODO = "#new-todo-title";
+const RENAME_FIELD = "#rename-title";
+const CURRENT_FILTER = '[aria-label="Filter"] [aria-pressed="true"]';
+const control = (id: number, action: "done" | "rename" | "delete" | "save-anyway") =>
+  `[data-todo="${id}"] [data-action="${action}"]`;
+
 interface Editing {
   id: number;
   title: string;
@@ -40,7 +47,6 @@ interface Editing {
   // Their version, when someone else saved first.
   theirs?: Todo;
   gone?: boolean;
-  problem?: Problem;
 }
 
 interface Props {
@@ -57,17 +63,23 @@ export default function TodoList({ user, onSignedOut }: Props) {
   const [view, setView] = useState<View>("all");
   const [newTitle, setNewTitle] = useState("");
   const [newPriority, setNewPriority] = useState<Priority>("normal");
-  const [addProblem, setAddProblem] = useState<Problem>();
   const [editing, setEditing] = useState<Editing>();
-  const [rowProblems, setRowProblems] = useState<Record<number, Problem | undefined>>({});
-  const [notice, setNotice] = useState<string>();
+  const [feedback, setFeedback] = useState<Feedback>();
   // One save per submit: refs, so a second Enter in the same tick sees them.
   const adding = useRef(false);
   const [addPending, setAddPending] = useState(false);
   const renaming = useRef(false);
   const [renamePending, setRenamePending] = useState(false);
-  // Todos with a save on its way; their controls wait for it.
-  const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
+  // Todos with a save on its way: further changes to them are ignored
+  // (not disabled: a control that becomes disabled loses keyboard focus).
+  const busy = useRef(new Set<number>());
+
+  // Focus goes to `selector` once React has rendered.
+  const [focusRequest, setFocusRequest] = useState<{ selector: string }>();
+  const focusNext = useCallback((selector: string) => setFocusRequest({ selector }), []);
+  useEffect(() => {
+    if (focusRequest) document.querySelector<HTMLElement>(focusRequest.selector)?.focus();
+  }, [focusRequest]);
 
   useEffect(() => {
     Promise.all([client.todo.list(), client.todo.listProjects(), client.todo.titleProblems()])
@@ -88,18 +100,30 @@ export default function TodoList({ user, onSignedOut }: Props) {
     setTodos((ts) => ts.filter((t) => t.id !== id));
     setTitleIssues((issues) => issues.filter((i) => i.id !== id));
   };
-  const setRowProblem = (id: number, problem?: Problem) => setRowProblems((ps) => ({ ...ps, [id]: problem }));
-  const setBusyFor = (id: number, on: boolean) =>
-    setBusy((b) => {
-      const next = new Set(b);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
 
   async function signOut() {
     await client.todo.signout().catch(() => undefined);
     onSignedOut();
+  }
+
+  // ---- Showing ----
+
+  const inProject = (t: Todo) => (view === "all" ? true : view === "none" ? t.projectId === null : t.projectId === view);
+  const matches = (t: Todo) => filter === "all" || (filter === "done") === t.done;
+  const inView = todos.filter(inProject);
+  const counts: Record<Filter, number> = {
+    all: inView.length,
+    open: inView.filter((t) => !t.done).length,
+    done: inView.filter((t) => t.done).length,
+  };
+  // The todo being renamed stays in view, even if it no longer matches.
+  const shown = inView.filter((t) => matches(t) || editing?.id === t.id);
+
+  // When a todo leaves the view, focus its neighbour's same control.
+  function focusNeighbour(id: number, action: "done" | "delete", fallback: string) {
+    const i = shown.findIndex((t) => t.id === id);
+    const next = i < 0 ? undefined : (shown[i + 1] ?? shown[i - 1]);
+    focusNext(next ? control(next.id, action) : fallback);
   }
 
   // ---- Adding ----
@@ -122,32 +146,39 @@ export default function TodoList({ user, onSignedOut }: Props) {
     if (adding.current) return;
     adding.current = true;
     setAddPending(true);
-    setAddProblem(undefined);
-    setNotice(undefined);
+    setFeedback({ kind: "saving" });
     try {
       const created = await client.todo.create(attempt);
       setTodos((ts) => (ts.some((t) => t.id === created.id) ? ts : [created, ...ts]));
       // Keep anything typed while the add was on its way.
       setNewTitle((typed) => (typed.trim() === attempt.title ? "" : typed));
       setNewPriority("normal");
+      setFeedback({ kind: "saved" });
     } catch (err) {
       const o = outcomeOf(err);
-      if (o.kind === "signed-out") onSignedOut();
-      else if (o.kind === "conflict" || o.kind === "gone") setAddProblem({ message: "Your todo wasn't saved." });
-      else setAddProblem(problemFor(o, () => runAdd(attempt)));
+      if (o.kind === "signed-out") return onSignedOut();
+      setFeedback(
+        o.kind === "conflict" || o.kind === "gone"
+          ? { kind: "error", where: "new-todo", message: "Your todo wasn't saved." }
+          : errorAt("new-todo", o, () => runAdd(attempt)),
+      );
     } finally {
       adding.current = false;
       setAddPending(false);
+      focusNext(NEW_TODO);
     }
   }
 
   // ---- Renaming ----
 
-  const startRename = (t: Todo) => setEditing({ id: t.id, title: t.title, version: t.version, key: newKey() });
+  function startRename(t: Todo) {
+    setEditing({ id: t.id, title: t.title, version: t.version, key: newKey() });
+    setFeedback(undefined);
+  }
 
   function rename(e: FormEvent) {
     e.preventDefault();
-    if (editing && !editing.gone) runRename(editing);
+    if (editing && !editing.gone && !editing.theirs) runRename(editing);
   }
 
   async function runRename(ed: Editing) {
@@ -155,18 +186,28 @@ export default function TodoList({ user, onSignedOut }: Props) {
     if (!title || renaming.current) return;
     renaming.current = true;
     setRenamePending(true);
-    setEditing({ ...ed, problem: undefined });
+    setFeedback({ kind: "saving" });
     try {
       replace(await client.todo.update(ed.id, { version: ed.version, title, key: ed.key }));
       setEditing(undefined);
+      setFeedback({ kind: "saved" });
+      focusNext(control(ed.id, "rename"));
     } catch (err) {
       const o = outcomeOf(err);
-      if (o.kind === "signed-out") onSignedOut();
-      else if (o.kind === "conflict") {
+      if (o.kind === "signed-out") return onSignedOut();
+      if (o.kind === "conflict") {
         replace(o.current);
         setEditing((cur) => cur && { ...cur, theirs: o.current });
-      } else if (o.kind === "gone") setEditing((cur) => cur && { ...cur, gone: true, theirs: undefined });
-      else setEditing((cur) => cur && { ...cur, problem: problemFor(o, () => runRename(ed)) });
+        setFeedback(undefined);
+        focusNext(control(ed.id, "save-anyway"));
+      } else if (o.kind === "gone") {
+        setEditing((cur) => cur && { ...cur, gone: true, theirs: undefined });
+        setFeedback(undefined);
+        focusNext(RENAME_FIELD);
+      } else {
+        setFeedback(errorAt(`rename-${ed.id}`, o, () => runRename(ed)));
+        focusNext(RENAME_FIELD);
+      }
     } finally {
       renaming.current = false;
       setRenamePending(false);
@@ -176,12 +217,21 @@ export default function TodoList({ user, onSignedOut }: Props) {
   // Deliberately save over their change: against their version, as a new save.
   function saveMineAnyway() {
     if (!editing?.theirs) return;
-    runRename({ ...editing, version: editing.theirs.version, key: newKey(), theirs: undefined });
+    const mine = { ...editing, version: editing.theirs.version, key: newKey(), theirs: undefined };
+    setEditing(mine);
+    runRename(mine);
   }
 
   function cancelRename() {
-    if (editing?.gone) drop(editing.id);
+    if (!editing) return;
+    if (editing.gone) {
+      focusNeighbour(editing.id, "delete", NEW_TODO);
+      drop(editing.id);
+    } else {
+      focusNext(control(editing.id, "rename"));
+    }
     setEditing(undefined);
+    setFeedback(undefined);
   }
 
   function cancelOnEscape(e: KeyboardEvent) {
@@ -193,42 +243,55 @@ export default function TodoList({ user, onSignedOut }: Props) {
   type Change = Partial<Pick<Todo, "done" | "priority" | "projectId">>;
 
   async function change(t: Todo, fields: Change, key = newKey()) {
-    setRowProblem(t.id);
-    setNotice(undefined);
-    setBusyFor(t.id, true);
+    if (busy.current.has(t.id)) return;
+    busy.current.add(t.id);
+    setFeedback({ kind: "saving" });
     try {
-      replace(await client.todo.update(t.id, { version: t.version, key, ...fields }));
+      const saved = await client.todo.update(t.id, { version: t.version, key, ...fields });
+      // Leaving the view: focus moves to the neighbour before it goes.
+      if (!matches(saved) || !inProject(saved)) focusNeighbour(t.id, "done", CURRENT_FILTER);
+      replace(saved);
+      setFeedback({ kind: "saved" });
     } catch (err) {
       const o = outcomeOf(err);
-      if (o.kind === "signed-out") onSignedOut();
-      else if (o.kind === "conflict") {
+      if (o.kind === "signed-out") return onSignedOut();
+      if (o.kind === "conflict") {
         replace(o.current);
-        setRowProblem(t.id, { message: CONFLICT });
+        setFeedback({ kind: "error", where: `todo-${t.id}`, message: CONFLICT });
       } else if (o.kind === "gone") {
+        focusNeighbour(t.id, "done", NEW_TODO);
         drop(t.id);
-        setNotice("That todo no longer exists.");
-      } else setRowProblem(t.id, problemFor(o, () => change(t, fields, key)));
+        setFeedback({ kind: "error", where: "list", message: "That todo no longer exists." });
+      } else {
+        setFeedback(errorAt(`todo-${t.id}`, o, () => change(t, fields, key)));
+      }
     } finally {
-      setBusyFor(t.id, false);
+      busy.current.delete(t.id);
     }
   }
 
   async function remove(t: Todo) {
-    setRowProblem(t.id);
-    setNotice(undefined);
-    setBusyFor(t.id, true);
+    if (busy.current.has(t.id)) return;
+    busy.current.add(t.id);
+    setFeedback({ kind: "saving" });
     try {
-      await client.todo.remove(t.id);
+      await client.todo.remove(t.id).catch((err) => {
+        // Already gone: that's what I wanted.
+        if (outcomeOf(err).kind !== "gone") throw err;
+      });
+      focusNeighbour(t.id, "delete", NEW_TODO);
       drop(t.id);
+      setFeedback({ kind: "saved" });
     } catch (err) {
       const o = outcomeOf(err);
-      if (o.kind === "signed-out") onSignedOut();
-      // Already gone: that's what I wanted.
-      else if (o.kind === "gone") drop(t.id);
-      else if (o.kind === "conflict") setRowProblem(t.id, { message: CONFLICT });
-      else setRowProblem(t.id, problemFor(o, () => remove(t)));
+      if (o.kind === "signed-out") return onSignedOut();
+      if (o.kind === "conflict" || o.kind === "gone") {
+        setFeedback({ kind: "error", where: `todo-${t.id}`, message: CONFLICT });
+      } else {
+        setFeedback(errorAt(`todo-${t.id}`, o, () => remove(t)));
+      }
     } finally {
-      setBusyFor(t.id, false);
+      busy.current.delete(t.id);
     }
   }
 
@@ -240,30 +303,16 @@ export default function TodoList({ user, onSignedOut }: Props) {
     startRename(t);
   }
 
-  // ---- Showing ----
-
-  const inView = todos.filter((t) =>
-    view === "all" ? true : view === "none" ? t.projectId === null : t.projectId === view,
-  );
-  const counts: Record<Filter, number> = {
-    all: inView.length,
-    open: inView.filter((t) => !t.done).length,
-    done: inView.filter((t) => t.done).length,
-  };
-  // The todo being renamed stays in view, even if it no longer matches.
-  const shown = inView.filter(
-    (t) => filter === "all" || (filter === "done") === t.done || editing?.id === t.id,
-  );
-
   return (
-    <main className="mx-auto max-w-2xl px-4 py-12">
-      <header className="flex flex-wrap items-center gap-3">
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="flex-1 text-3xl font-semibold tracking-tight text-gray-900">Todos</h1>
-        <p className="text-sm text-gray-600">Signed in as {user.email}</p>
+        <p className="min-w-0 break-all text-sm text-gray-600">Signed in as {user.email}</p>
         <button type="button" className={secondary} onClick={signOut}>
           Sign out
         </button>
       </header>
+      <SaveStatus feedback={feedback} />
 
       {load === "loaded" && (
         <Projects
@@ -271,17 +320,22 @@ export default function TodoList({ user, onSignedOut }: Props) {
           setProjects={setProjects}
           view={view}
           setView={setView}
+          feedback={feedback}
+          setFeedback={setFeedback}
+          focusNext={focusNext}
           onSignedOut={onSignedOut}
         />
       )}
 
       <form onSubmit={add} className="mt-6 flex flex-wrap gap-2">
         <input
+          id="new-todo-title"
           aria-label="New todo title"
           className={input}
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="What needs doing?"
+          {...describedBy(feedback, "new-todo")}
         />
         <select
           aria-label="New todo priority"
@@ -299,12 +353,8 @@ export default function TodoList({ user, onSignedOut }: Props) {
           Add
         </button>
       </form>
-      <ProblemMessage problem={addProblem} className="mt-2" />
-      {notice && (
-        <p role="status" className="mt-2 text-sm text-gray-700">
-          {notice}
-        </p>
-      )}
+      <ErrorAt feedback={feedback} where="new-todo" className="mt-2" />
+      <ErrorAt feedback={feedback} where="list" className="mt-2" />
 
       {titleIssues.length > 0 && (
         <section aria-labelledby="titles-to-fix" className="mt-6 rounded-md bg-amber-50 p-3">
@@ -327,7 +377,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
         </section>
       )}
 
-      <div className="mt-6 flex gap-2" role="group" aria-label="Filter">
+      <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filter">
         {(["all", "open", "done"] as const).map((f) => (
           <button
             key={f}
@@ -351,22 +401,24 @@ export default function TodoList({ user, onSignedOut }: Props) {
           Couldn't load todos.
         </p>
       )}
-      {load === "loaded" && shown.length === 0 && <p className="mt-6 text-gray-500">{EMPTY_MESSAGE[filter]}</p>}
+      {load === "loaded" && shown.length === 0 && <p className="mt-6 text-gray-600">{EMPTY_MESSAGE[filter]}</p>}
 
       {load === "loaded" && shown.length > 0 && (
         <ul aria-label="Todos" className="mt-4 divide-y divide-gray-200">
           {shown.map((t) => (
-            <li key={t.id} className="py-3">
+            <li key={t.id} data-todo={t.id} className="py-3">
               {editing?.id === t.id ? (
                 <form onSubmit={rename} className="flex flex-col gap-2">
                   <div className="flex flex-wrap gap-2">
                     <input
+                      id="rename-title"
                       aria-label="Todo title"
                       className={input}
                       value={editing.title}
                       autoFocus
                       onChange={(e) => setEditing({ ...editing, title: e.target.value })}
                       onKeyDown={cancelOnEscape}
+                      {...describedBy(feedback, `rename-${t.id}`)}
                     />
                     <button
                       type="submit"
@@ -384,7 +436,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
                       <span>
                         Someone else changed this todo while you were editing. Their title: “{editing.theirs.title}”
                       </span>
-                      <button type="button" className={secondary} onClick={saveMineAnyway}>
+                      <button type="button" data-action="save-anyway" className={secondary} onClick={saveMineAnyway}>
                         Save mine anyway
                       </button>
                     </div>
@@ -394,13 +446,12 @@ export default function TodoList({ user, onSignedOut }: Props) {
                       This todo no longer exists. Your text is kept above; it won't be added again.
                     </p>
                   )}
-                  <ProblemMessage problem={editing.problem} />
+                  <ErrorAt feedback={feedback} where={`rename-${t.id}`} />
                 </form>
               ) : (
                 <TodoItem
                   t={t}
                   projects={projects}
-                  busy={busy.has(t.id)}
                   onToggle={() => change(t, { done: !t.done })}
                   onPriority={(priority) => change(t, { priority })}
                   onProject={(projectId) => change(t, { projectId })}
@@ -408,7 +459,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
                   onDelete={() => remove(t)}
                 />
               )}
-              <ProblemMessage problem={rowProblems[t.id]} className="mt-1" />
+              <ErrorAt feedback={feedback} where={`todo-${t.id}`} className="mt-1" />
             </li>
           ))}
         </ul>
@@ -420,7 +471,6 @@ export default function TodoList({ user, onSignedOut }: Props) {
 interface ItemProps {
   t: Todo;
   projects: todo.Project[];
-  busy: boolean;
   onToggle: () => void;
   onPriority: (p: Priority) => void;
   onProject: (id: number | null) => void;
@@ -428,61 +478,68 @@ interface ItemProps {
   onDelete: () => void;
 }
 
-function TodoItem({ t, projects, busy, onToggle, onPriority, onProject, onRename, onDelete }: ItemProps) {
+// One todo. Its controls are described by its title, so a screen reader
+// says which todo "Done" or "Delete" is about.
+function TodoItem({ t, projects, onToggle, onPriority, onProject, onRename, onDelete }: ItemProps) {
+  const titleId = `todo-title-${t.id}`;
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex items-start gap-3">
       <input
         type="checkbox"
         aria-label="Done"
-        className="h-4 w-4 accent-indigo-600"
+        aria-describedby={titleId}
+        data-action="done"
+        className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
         checked={t.done}
-        disabled={busy}
         onChange={onToggle}
       />
       <div className="min-w-0 flex-1">
         <span
+          id={titleId}
           data-part="title"
-          className={`block break-words ${t.done ? "text-gray-400 line-through" : "text-gray-900"}`}
+          className={`block [overflow-wrap:anywhere] ${t.done ? "text-gray-500 line-through" : "text-gray-900"}`}
           onDoubleClick={onRename}
         >
           {t.title}
         </span>
-        {t.createdBy && <p className="text-xs text-gray-500">Created by {t.createdBy}</p>}
-        {t.updatedBy && <p className="text-xs text-gray-500">Last changed by {t.updatedBy}</p>}
+        {t.createdBy && <p className="break-all text-xs text-gray-600">Created by {t.createdBy}</p>}
+        {t.updatedBy && <p className="break-all text-xs text-gray-600">Last changed by {t.updatedBy}</p>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          <select
+            aria-label="Priority"
+            aria-describedby={titleId}
+            className={select}
+            value={t.priority}
+            onChange={(e) => onPriority(e.target.value as Priority)}
+          >
+            {PRIORITIES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Project"
+            aria-describedby={titleId}
+            className={`${select} max-w-40`}
+            value={t.projectId ?? ""}
+            onChange={(e) => onProject(e.target.value === "" ? null : Number(e.target.value))}
+          >
+            <option value="">No project</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <button type="button" data-action="rename" aria-describedby={titleId} className={secondary} onClick={onRename}>
+            Rename
+          </button>
+          <button type="button" data-action="delete" aria-describedby={titleId} className={secondary} onClick={onDelete}>
+            Delete
+          </button>
+        </div>
       </div>
-      <select
-        aria-label="Priority"
-        className={select}
-        value={t.priority}
-        disabled={busy}
-        onChange={(e) => onPriority(e.target.value as Priority)}
-      >
-        {PRIORITIES.map((p) => (
-          <option key={p.value} value={p.value}>
-            {p.label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Project"
-        className={select}
-        value={t.projectId ?? ""}
-        disabled={busy}
-        onChange={(e) => onProject(e.target.value === "" ? null : Number(e.target.value))}
-      >
-        <option value="">No project</option>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.title}
-          </option>
-        ))}
-      </select>
-      <button type="button" className={secondary} onClick={onRename}>
-        Rename
-      </button>
-      <button type="button" className={secondary} disabled={busy} onClick={onDelete}>
-        Delete
-      </button>
     </div>
   );
 }

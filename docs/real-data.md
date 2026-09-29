@@ -44,3 +44,8 @@ SELECT id, title, done, priority, created_by, updated_by FROM todos ORDER BY id;
 Migrated with `npm run migrate` (a second run: "nothing to do"). The
 baseline query above returns the same four rows. The new columns: every
 todo has `project_id` NULL and `version` 1; `projects` is empty.
+
+## After change 05
+
+No schema change: `npm run migrate` says "up to date at version 4; nothing
+to do", and every row above is unchanged.

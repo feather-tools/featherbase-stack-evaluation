@@ -34,8 +34,10 @@ official ecosystem facility used) or **custom** (and why).
 | Browser API client | native | `encore gen client` (`npm run gen`, run by `build`, `dev` and `check`), from the same app model the published contract is generated from, so an incompatible server change fails `npm run check`. writes the typed `src/lib/client.ts`. It isn't committed: it embeds the checkout's local app id, so committing it dirtied every fresh clone. `requestInit: { credentials: "include" }` sends the session cookie from the hot-reload UI; Encore's local CORS allows credentials |
 | Serving the UI | native | `api.static` in `web/web.ts` serves the Vite build from `web/dist` |
 | Ports | native (CLI flag) | `encore run --port`, fed from `API_PORT` by `npm run serve`; Vite reads `WEB_PORT` and `API_PORT` in `vite.config.ts` |
-| UI | native (ecosystem) | React + Vite + Tailwind from the starter; component state with `useState` |
+| UI | native (ecosystem) | React + Vite + Tailwind from the starter; component state with `useState`; a global `:focus-visible` outline in `src/index.css` |
 | Migration tests | custom | Vitest (`npm run test:migrate`, `vitest.scripts.config.ts`) against throwaway `todo_encore_t_*` databases on a real Postgres |
+| Focus after actions, current-only feedback | custom | React state: a "focus next" selector applied after render, and one feedback slot ("Saving…", "Saved." or an error) in `src/TodoList.tsx` / `src/saves.ts`; errors are `role="alert"` next to their field, tied with `aria-describedby` / `aria-invalid` |
+| Accessibility checks | official ecosystem | `@axe-core/playwright` in `e2e/usability.spec.ts` |
 | Server tests | native | `encore test` runs Vitest with a throwaway test database. Calls go through `~encore/clients` with an explicit `authData`, so Encore's validation and auth checks run (direct calls skip them) |
 | Stopping the database in tests | custom | Browser tests `docker stop` / `docker start` the e2e namespace's Encore Postgres container (`sqldb-<app id>-e2e-*`); `encore run` reconnects by itself |
 | Browser tests | official ecosystem | Playwright (`e2e/`) against `encore run --namespace e2e`, so tests get their own databases. Global setup empties them (a superuser connection from `encore db conn-uri --superuser`, via `pg`) and signs in a test owner whose session every test shares |

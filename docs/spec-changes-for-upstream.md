@@ -192,3 +192,33 @@ the shared spec.
   before being refused with the same `503`. After that, refusals take about
   2 seconds or less.
 - **Status:** logged only.
+
+## 05-keyboard-and-ui-polish
+
+### 18. Where "Saved" and "Saving" appear
+
+- **Where:** "Feedback says what's happening now".
+- **Question:** errors go next to their field; where do "Saving" and
+  "Saved" go?
+- **Chosen:** one status line under the header (and a polite live region),
+  shared by every save; an error replaces it and appears next to its field.
+- **Proposed wording:** "…a single "Saving"/"Saved" message that any newer
+  action replaces; errors appear next to the field they're about."
+- **Status:** logged only.
+
+### 19. 200% zoom and "any screen" can only be emulated here
+
+- **Where:** "Works on any screen".
+- **Chosen:** checked at viewport widths 320, 390, 640 (a 1280 px window
+  at 200%), 768 and 1440 px in Chromium. Real zoom, real devices and other
+  browsers are not checked; the README says so.
+- **Proposed:** say which widths and which browsers count as "any screen".
+- **Status:** logged only.
+
+### 20. "Announced once" is measured, not heard
+
+- **Where:** "Screen readers can follow", "Hear an error".
+- **Chosen:** the test counts `role="alert"` insertions carrying the
+  message (exactly one) and checks the field's `aria-describedby` and
+  `aria-invalid`. No screen reader was run.
+- **Status:** logged only.

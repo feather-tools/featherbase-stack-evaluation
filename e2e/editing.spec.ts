@@ -52,8 +52,10 @@ test.describe("Competing edits are caught", () => {
     await expect(renameBox(page)).toHaveValue("Buy whole milk");
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy oat milk"]);
 
+    await expect(page.getByRole("button", { name: "Save mine anyway" })).toBeFocused();
     await page.getByRole("button", { name: "Save mine anyway" }).click();
     await expect(titles(page)).toHaveText(["Buy whole milk"]);
+    await expect(item(page, "Buy whole milk").getByRole("button", { name: "Rename" })).toBeFocused();
     const [saved] = await allTodos(request);
     expect([saved.title, saved.version]).toEqual(["Buy whole milk", 3]);
     await sam.context().close();
@@ -94,8 +96,10 @@ test.describe("Failed saves can be retried", () => {
     expect(await allTodos(request)).toEqual([milk]);
 
     await page.unrouteAll();
+    await expect(renameBox(page)).toBeFocused();
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(titles(page)).toHaveText(["Buy bread"]);
+    await expect(item(page, "Buy bread").getByRole("button", { name: "Rename" })).toBeFocused();
     const [saved] = await allTodos(request);
     expect([saved.title, saved.version]).toEqual(["Buy bread", 2]);
   });
@@ -122,6 +126,7 @@ test.describe("No duplicates from lost replies", () => {
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(titles(page)).toHaveText(["Buy milk"]);
     await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(newTitle(page)).toBeFocused();
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
     await page.reload();
     await expect(titles(page)).toHaveText(["Buy milk"]);
@@ -149,6 +154,7 @@ test.describe("An unavailable database is never hidden", () => {
     await waitForReady(200);
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(titles(page)).toHaveText(["Walk dog", "Buy milk"]);
+    await expect(newTitle(page)).toBeFocused();
     await page.reload();
     await expect(titles(page)).toHaveText(["Walk dog", "Buy milk"]);
   });

@@ -1,9 +1,9 @@
 import { FormEvent, useRef, useState } from "react";
 import { client } from "./api.ts";
 import type { todo } from "./lib/client.ts";
-import { newKey, outcomeOf, type Problem } from "./saves.ts";
+import { ErrorAt } from "./Problem.tsx";
+import { describedBy, errorAt, newKey, outcomeOf, type Feedback, type SetFeedback, type Where } from "./saves.ts";
 import { input, primary, secondary } from "./styles.ts";
-import { ProblemMessage } from "./Problem.tsx";
 
 // Which todos to show: every one, those without a project, or one project's.
 export type View = "all" | "none" | number;
@@ -13,36 +13,50 @@ interface Props {
   setProjects: (update: (ps: todo.Project[]) => todo.Project[]) => void;
   view: View;
   setView: (v: View) => void;
+  feedback?: Feedback;
+  setFeedback: SetFeedback;
+  focusNext: (selector: string) => void;
   onSignedOut: () => void;
 }
 
-export default function Projects({ projects, setProjects, view, setView, onSignedOut }: Props) {
+const NEW_PROJECT = "#new-project-title";
+const RENAME_PROJECT = '[data-action="rename-project"]';
+const ALL_PROJECTS = '[aria-label="Project"] [data-view="all"]';
+
+export default function Projects(props: Props) {
+  const { projects, setProjects, view, setView, feedback, setFeedback, focusNext, onSignedOut } = props;
   const [newTitle, setNewTitle] = useState("");
-  const [problem, setProblem] = useState<Problem>();
   const [renaming, setRenaming] = useState<string>();
-  const creating = useRef(false);
+  const saving = useRef(false);
   const [pending, setPending] = useState(false);
   const selected = typeof view === "number" ? projects.find((p) => p.id === view) : undefined;
 
-  // Runs one save at a time; a failure keeps the typed text and may offer Retry.
-  async function save(run: () => Promise<void>, retry: () => void) {
-    if (creating.current) return;
-    creating.current = true;
+  // Runs one save at a time. A failure keeps the typed text, is shown at
+  // `where`, and offers Retry when that might work.
+  async function save(where: Where, run: () => Promise<void>, retry: () => void, after: string) {
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
-    setProblem(undefined);
+    setFeedback({ kind: "saving" });
     try {
       await run();
+      setFeedback({ kind: "saved" });
+      focusNext(after);
     } catch (err) {
       const o = outcomeOf(err);
-      if (o.kind === "signed-out") onSignedOut();
-      else if (o.kind === "gone") {
+      if (o.kind === "signed-out") return onSignedOut();
+      if (o.kind === "gone") {
         setProjects((ps) => ps.filter((p) => p.id !== view));
         setView("all");
-        setProblem({ message: "That project no longer exists." });
-      } else if (o.kind === "conflict") setProblem({ message: "Not saved." });
-      else setProblem({ message: o.message, retry: o.kind === "failed" ? retry : undefined });
+        setFeedback({ kind: "error", where: "project", message: "That project no longer exists." });
+        focusNext(ALL_PROJECTS);
+      } else if (o.kind === "conflict") {
+        setFeedback({ kind: "error", where, message: "Not saved." });
+      } else {
+        setFeedback(errorAt(where, o, retry));
+      }
     } finally {
-      creating.current = false;
+      saving.current = false;
       setPending(false);
     }
   }
@@ -53,11 +67,16 @@ export default function Projects({ projects, setProjects, view, setView, onSigne
     if (!title) return;
     const key = newKey();
     const attempt = () =>
-      save(async () => {
-        const made = await client.todo.createProject({ title, key });
-        setProjects((ps) => (ps.some((p) => p.id === made.id) ? ps : [...ps, made]));
-        setNewTitle((typed) => (typed.trim() === title ? "" : typed));
-      }, attempt);
+      save(
+        "new-project",
+        async () => {
+          const made = await client.todo.createProject({ title, key });
+          setProjects((ps) => (ps.some((p) => p.id === made.id) ? ps : [...ps, made]));
+          setNewTitle((typed) => (typed.trim() === title ? "" : typed));
+        },
+        attempt,
+        NEW_PROJECT,
+      );
     attempt();
   }
 
@@ -67,11 +86,16 @@ export default function Projects({ projects, setProjects, view, setView, onSigne
     const { id } = selected;
     const title = renaming;
     const attempt = () =>
-      save(async () => {
-        const saved = await client.todo.renameProject(id, { title });
-        setProjects((ps) => ps.map((p) => (p.id === saved.id ? saved : p)));
-        setRenaming(undefined);
-      }, attempt);
+      save(
+        "project",
+        async () => {
+          const saved = await client.todo.renameProject(id, { title });
+          setProjects((ps) => ps.map((p) => (p.id === saved.id ? saved : p)));
+          setRenaming(undefined);
+        },
+        attempt,
+        RENAME_PROJECT,
+      );
     attempt();
   }
 
@@ -79,34 +103,45 @@ export default function Projects({ projects, setProjects, view, setView, onSigne
     if (!selected) return;
     const { id } = selected;
     const attempt = () =>
-      save(async () => {
-        await client.todo.deleteProject(id);
-        setProjects((ps) => ps.filter((p) => p.id !== id));
-        setView("all");
-      }, attempt);
+      save(
+        "project",
+        async () => {
+          await client.todo.deleteProject(id);
+          setProjects((ps) => ps.filter((p) => p.id !== id));
+          setView("all");
+        },
+        attempt,
+        ALL_PROJECTS,
+      );
     attempt();
   }
+
+  const cancelRename = () => {
+    setRenaming(undefined);
+    focusNext(RENAME_PROJECT);
+  };
 
   const choose = (v: View) => {
     setView(v);
     setRenaming(undefined);
-    setProblem(undefined);
+    setFeedback(undefined);
   };
 
   const viewButton = (v: View, label: string) => (
     <button
       key={String(v)}
       type="button"
+      data-view={String(v)}
       aria-pressed={view === v}
       onClick={() => choose(v)}
-      className={view === v ? primary : secondary}
+      className={`${view === v ? primary : secondary} max-w-full [overflow-wrap:anywhere]`}
     >
       {label}
     </button>
   );
 
   return (
-    <section aria-labelledby="projects-heading" className="mt-6">
+    <section aria-labelledby="projects-heading" className="mt-4">
       <h2 id="projects-heading" className="text-sm font-semibold text-gray-700">
         Projects
       </h2>
@@ -118,10 +153,15 @@ export default function Projects({ projects, setProjects, view, setView, onSigne
 
       {selected && renaming === undefined && (
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" className={secondary} onClick={() => setRenaming(selected.title)}>
+          <button
+            type="button"
+            data-action="rename-project"
+            className={secondary}
+            onClick={() => setRenaming(selected.title)}
+          >
             Rename project
           </button>
-          <button type="button" className={secondary} disabled={pending} onClick={remove}>
+          <button type="button" className={secondary} onClick={remove}>
             Delete project
           </button>
         </div>
@@ -134,30 +174,34 @@ export default function Projects({ projects, setProjects, view, setView, onSigne
             value={renaming}
             autoFocus
             onChange={(e) => setRenaming(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setRenaming(undefined)}
+            onKeyDown={(e) => e.key === "Escape" && cancelRename()}
+            {...describedBy(feedback, "project")}
           />
           <button type="submit" className={primary} disabled={!renaming.trim() || pending}>
             Save project
           </button>
-          <button type="button" className={secondary} onClick={() => setRenaming(undefined)}>
+          <button type="button" className={secondary} onClick={cancelRename}>
             Cancel
           </button>
         </form>
       )}
+      <ErrorAt feedback={feedback} where="project" className="mt-2" />
 
       <form onSubmit={create} className="mt-2 flex flex-wrap gap-2">
         <input
+          id="new-project-title"
           aria-label="New project title"
           className={input}
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="New project"
+          {...describedBy(feedback, "new-project")}
         />
         <button type="submit" className={secondary} disabled={!newTitle.trim() || pending}>
           Create project
         </button>
       </form>
-      <ProblemMessage problem={problem} className="mt-2" />
+      <ErrorAt feedback={feedback} where="new-project" className="mt-2" />
     </section>
   );
 }

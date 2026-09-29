@@ -12,7 +12,7 @@
     "gen": "mkdir -p web/dist src/lib && node -e \"fs.existsSync('src/lib/client.ts')||fs.writeFileSync('src/lib/client.ts','export {};\\n')\" && encore gen wrappers && encore gen client --output=./src/lib/client.ts --env=local",
     "spec:check": "openspec validate --changes --strict --no-interactive",
     "test": "vitest run",
-    "check": "npm run gen && tsc -p tsconfig.app.json && tsc -p tsconfig.server.json && eslint . && npm run contract:check",
+    "check": "npm run gen && tsc -p tsconfig.app.json && tsc -p tsconfig.server.json && tsc -p tsconfig.e2e.json && eslint . && npm run contract:check",
     "test:e2e": "playwright test",
     "migrate": "node scripts/migrate.ts",
     "test:migrate": "vitest run --config vitest.scripts.config.ts",
@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^13.1.0",
+    "@axe-core/playwright": "^4.13.0",
     "@eslint/js": "^9.13.0",
     "@fission-ai/openspec": "1.13.2",
     "@playwright/test": "^1.63.0",

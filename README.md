@@ -21,8 +21,8 @@ Personal lists — each person seeing only their own todos — are planned as a 
 
 ## The app (Encore.ts + React)
 
-Changes 01 (basic todos), 02 (users), 03 (priority and API contracts) and
-04 (projects and reliable editing) are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
+Changes 01 (basic todos), 02 (users), 03 (priority and API contracts), 04
+(projects and reliable editing) and 05 (everyday usability) are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
 facilities they use.
 
 ### Prerequisites
@@ -126,6 +126,34 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   served at `GET /openapi.json`. After changing an endpoint, run
   `npm run contract` and commit the result; `npm run check` fails while it
   is out of date.
+
+### Keyboard, screens and screen readers (change 05)
+
+- Everything works from the keyboard in page order (Tab / Shift+Tab, Enter,
+  Space, Escape to cancel a rename). After adding, saving, cancelling,
+  deleting, retrying or resolving a conflict, focus lands on a sensible
+  control (see `openspec/changes/05-keyboard-and-ui-polish/design.md`), and
+  focus is always outlined.
+- One status line under the header says "Saving…" or "Saved."; an error
+  replaces it and appears next to the field or todo it is about.
+- Screenshots: [phone, 390 px](docs/screenshots/phone-390.png),
+  [desktop, 1440 px](docs/screenshots/desktop-1440.png).
+
+What was checked, and how:
+
+| Check | How | Done |
+| --- | --- | --- |
+| Keyboard-only use, focus after each action, visible focus | Browser tests pressing real keys (`e2e/usability.spec.ts`) | automated |
+| No sideways scrolling, every control in view, at 320, 390, 640, 768 and 1440 px | Browser tests at those viewport widths | automated |
+| 200% zoom | Emulated as a 640 px viewport (a 1280 px window at 200%) | automated, emulated only |
+| Accessible names, states, errors tied to fields, each error announced once (counted) | Browser tests reading the accessibility tree and ARIA attributes | automated |
+| WCAG rules axe-core can detect (contrast, names, landmarks, ARIA use) | `@axe-core/playwright` on the sign-in form, the list, an error, a rename, a conflict and a phone width: no violations | automated |
+| Keyboard walk-through of this change's scenarios | By hand, in Chromium, finding controls by name | by hand |
+| A real screen reader (VoiceOver, NVDA, JAWS) | — | **not done** |
+| Real browser zoom, real phones and tablets, other browsers (Safari, Firefox) | — | **not done** |
+
+Automated checks find only part of what matters to people who use
+assistive technology; none of this is a certification of accessibility.
 
 ### HTTP operations
 
