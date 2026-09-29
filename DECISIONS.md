@@ -373,6 +373,13 @@ Never shown to implementation workers.
   audit (spec→tests, tests→spec, implemented-but-unspecified). (Owner,
   2026-09-29)
 
+- **D51 — One session per stack, kept across changes (revises D36's
+  /clear).** Each stack keeps its session for all changes; no /clear.
+  The coordinator messages worker sessions directly (fixes, rules, spec
+  updates to merge from `impl/<stack>`). Sessions: Adonis
+  local_cd7b1a2e-741d-41d9-aba7-58c86636aab2, Elysia
+  local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
