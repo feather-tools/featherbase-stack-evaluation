@@ -72,10 +72,10 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 | Stack | Change 01 | Session | Branch / worktree |
 |---|---|---|---|
-| **AdonisJS** run 2 | **Accepted, change 01 done** at fba5608 incl. S18 follow-up (VERIFY-ACCEPT.md, VERIFY-S18.md: fresh clone 48/48, specs match); merged into `impl/adonis`. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
+| **AdonisJS** run 2 | **Accepted, change 01 done** at fba5608 incl. S18 follow-up (VERIFY-ACCEPT.md, VERIFY-S18.md: fresh clone 48/48, specs match); merged into `impl/adonis`. Session kept. S19 follow-up sent (loading/failure not empty). | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
-| **Elysia** | Verified ACCEPT at 0633c08 (runs/01/elysia/VERIFY.md). Follow-up sent: 3 test gaps, 2 unlisted tests, double-Enter duplicate, JSON 404s, numeric-title message. Pending owner decision: loading/failed load shown as "No todos yet". Merge into impl/elysia after the follow-up passes. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
-| **Encore** | Chip offered (task_f2510097) from impl/encore 9e3c2cc. | — | new worktree on start |
+| **Elysia** | Verified ACCEPT at 0633c08 (runs/01/elysia/VERIFY.md). Follow-up sent: 3 test gaps, 2 unlisted tests, double-Enter duplicate, JSON 404s, numeric-title message. S19 (loading/failure not empty) added to its round. Merge into impl/elysia after the follow-up passes. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
+| **Encore** | Building (guided), started 06:1xZ from impl/encore 9e3c2cc; told to merge S19. | `local_e6c3d91f-5775-4cfc-8df1-842cd30a3fb7` | `claude/sharp-almeida-6962d0` |
 
 ### Next steps
 
