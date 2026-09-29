@@ -6,56 +6,51 @@ supersede earlier). Spec history: spec/CHANGELOG.md (S1–S17). Standard:
 SPEC-CONVENTIONS.md. Per-round steps: ROUND-CHECKLIST.md. Verifier brief: VERIFY-CHECKLIST.md. Raw log: LOG.md.
 
 
-## >>> CURRENT SNAPSHOT — 2026-09-29 ~19:45 IST (read this first; older sections below are history)
+## >>> CURRENT SNAPSHOT — 2026-09-29 ~21:00 IST (read this first; older sections below are history)
 
 **Purpose:** choose the stack to rewrite Featherbase (memory: stack-evaluation-purpose).
-The decisive test is change 07, a Frappe-like CRUD generator with great UX.
+The decisive tests are 07–09: a Frappe-like CRUD generator with great UX, changing tables safely, table history.
 
-**Changes (canonical spec in spec/, S1–S29, decisions D1–D69):**
+**Changes (canonical spec in spec/, S1–S30, decisions D1–D76):**
 01 todos · 02 users · 03 priority + API contract · 04 projects + reliable editing ·
-05 usability · 06 app layout (prototype.html) · 07 tables from Excel or on screen
-(prototype.html, research.md) · 08 rebuild project management on tables + Milestones.
-Production hardening is deferred (D64). Spec-gap reconciliation for 01–05 (Data blocks,
-Rules at a glance; runs/02-05/*/SPEC-GAPS.md) is still to do with the owner.
+05 usability · 06 app layout · 07 tables from Excel or on screen · **08 change a table after
+it exists** (prototype.html; research/schema-changes.md) · **09 table history** · 10 rebuild on
+tables + Milestones (was 08). Production hardening deferred (D64).
+
+**Scope (D70):** Encore stops after 06. Only Elysia and AdonisJS do 07–10.
 
 **Status per stack** (`impl/<stack>` = accepted mainline):
 
 | Stack | Accepted | In flight | Worktree / branch |
 |---|---|---|---|
-| Elysia | 01–06 (impl a489828) | 07 built at 068b982; verifier running → runs/07/elysia/VERIFY.md | elysia-tables / claude/elysia-tables |
-| AdonisJS | 01–06 (impl 105b71e) | building 07 (builder sub-agent) | adonis-tables / claude/adonis-tables |
-| Encore | 01–05 (impl 6222380; VERIFY-FIXES ACCEPT) | two open items + 06 in encore-fix05, then verify 06 and **STOP (D70: no 07/08)** | encore-fix05 / claude/encore-fix05 |
+| Elysia | 01–06 (impl a489828) | 07 NOT YET (runs/07/elysia/VERIFY.md F1–F7 + 5 UX); builder fixing | elysia-tables |
+| AdonisJS | 01–06 (impl 105b71e) | 07 ready at 0bed47b; verifier running → runs/07/adonis/VERIFY.md | adonis-tables |
+| Encore | 01–05 (impl 6222380) | 06 + two items ready at c03109e; verifier running → runs/06/encore/VERIFY.md; then STOP | encore-fix05 |
 
-**Running sub-agents (resume with SendMessage by id):**
-- Elysia builder `af41c004bffdf580e`: finished 07; next is change 08 once 07 is accepted.
-- AdonisJS builder `a3a4421bb6056134d`: building 07; will send a midpoint note.
-- Encore builder `abce99cc529fd8200`: finished the 03–05 fixes; next is 06 (layout) in encore-fix05 once the re-check passes.
-- Verifiers: Elysia 07 `a94a1447de0d2daa1`, Encore fixes `a44686f7887677992`.
-- Recordings `a866d4fe31eece14e`: mp4 walkthroughs into previews/recordings/, to send to the owner with SendUserFile.
+**Sub-agents (SendMessage by id):** builders Elysia `af41c004bffdf580e`, AdonisJS
+`a3a4421bb6056134d`, Encore `abce99cc529fd8200` (done after 06). Verifiers: Adonis 07
+`ad8c1ac4265d4ebf9`, Encore 06 `a072070d694acc4b9`.
 
-**Previews running** (previews/README.md; owner is away on another Mac):
-8101 AdonisJS 06 (real DB), 8103 Elysia 06 (real DB), 8113 Elysia 07 WIP at a8dc96b
-(throwaway DB todo_elysia_t_preview07). Public tunnels were REFUSED by the permission
-classifier; never retry them. The owner gets screenshots and recordings instead.
+**Owner instruction (2026-09-29 ~20:45): build without waiting for review.** Owner is away and
+will test once all is built. For each of Elysia and AdonisJS: 07 verified and accepted → merge
+into impl/<stack> → new worktree from impl → sync spec (copy spec/openspec/changes/08-change-tables,
+09-table-history, 10-rebuild-on-tables; remove the branch's 08-rebuild-on-tables; README change
+table and CHANGELOG; never overwrite design.md/tasks.md/README app sections) → builder does 08 →
+verify → accept → 09 → verify → accept. Stop before 10 unless told. Encore 06: verify, accept and
+merge, then done. Send screenshots and recordings as things land (the phone upload has failed
+with 503; they may only show in the desktop app).
 
-**Protocol now:** owner away, following by phone (Remote Control is on). Sub-agents only,
-no chips (D66). After each change: sub-agent verification (VERIFY-CHECKLIST.md, 19 checks),
-send screenshots, merge into impl/<stack> (sync only specs/, proposal.md, prototype,
-ENGINEERING; never overwrite design.md, tasks.md or README), then the next change in a new
-worktree. The owner reviews UX via screenshots. One question per message.
-
-**Owner decisions awaiting use:** "screens look awesome" (Elysia 07). The owner is about to
-give new instructions after compaction.
-
-**To do when builders are idle:** rotate the todo_adonis DB password (printed once in a
-verifier's output); clean old preview processes and leftover todo_*_t_* databases;
-decide the Projects-entry count gap (Adonis gap #26).
+**Open for the owner on return:** the "key column" naming (D76); spec-gap reconciliation for
+01–05 and gaps logged in 06/07; rotate the todo_adonis DB password; clean old previews and
+leftover todo_*_t_* databases.
 
 **Findings so far (for the final report):** MCP use by Encore in 02–05 was 14 calls vs 246
-Bash, a minor aid. Encore was slow on self-hosting (now deferred). Elysia's OpenAPI plugin
-emitted invalid 3.1 (hand-repaired). AdonisJS has no OpenAPI generator (hand-built, valid).
-Elysia 07 hand-rolled the grid on TanStack Table. shadcn defaults failed contrast in two
-stacks. Timing and tokens per change are in each VERIFY.md.
+Bash. Encore was slow on self-hosting. Elysia's OpenAPI plugin emitted invalid 3.1; AdonisJS
+has no OpenAPI generator (hand-built, valid). Both stacks hand-rolled the grid (Elysia:
+TanStack Table + Virtual; AdonisJS: TanStack Virtual + DOM ARIA cells; Glide rejected, canvas
+isn't accessible). Elysia 07 first verify: 4 silent value changes (phone inference, export of
+flagged values, choice picker, >15-digit numbers). Encore needed React 19 + Tailwind 4 for
+shadcn in 06. shadcn defaults failed contrast in two stacks. Timing per change in each VERIFY.md.
 
 ## What we're doing
 
