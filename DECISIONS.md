@@ -522,6 +522,18 @@ Never shown to implementation workers.
   two open items from the 03–05 re-check and change 06, gets verified, and
   its 01–06 record stands in the final report. (Owner, 2026-09-29)
 
+- **D71 — Changes 08/09/10 re-planned.** 08 = changing a table after it
+  exists (add with default/backfill, rename, retype strategies, remove,
+  choice options, table-level); 09 = schema history of every 07/08 change;
+  the old 08 (rebuild project management on tables) becomes 10. Options in
+  research/schema-changes.md. (Owner, 2026-09-29)
+
+- **D72 — Rename = label now, database name on request (Q75 → 3).** Renaming
+  a column or table changes its label only; the settings show the database/API
+  name with a separate "Rename in database and API" action that warns what it
+  breaks. Everything inside the app refers to a stable column id. (Owner,
+  2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
