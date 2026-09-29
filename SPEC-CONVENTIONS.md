@@ -19,9 +19,17 @@ reading the code, it goes in ENGINEERING.md.
 Visual style (colours, spacing) is not specified as requirements; if
 sameness matters, use a shared design-token file instead.
 
+## 1a. The evidence rule
+
+A line belongs in a spec, a cross-cutting capability or a guideline only if
+an agent broke it, misread it or flagged it as missing, or it proved useful
+in practice. Each such line cites its incident (in the guideline itself, or
+in the spec changelog). No speculative rules. Rules that can only be seen by
+reading code are review items, not spec requirements.
+
 ## 2. Capability catalog
 
-Create a capability only when its first real requirement appears. Keep the
+Create a capability only when its first evidenced requirement appears. Keep the
 catalog so omissions are conscious.
 
 | Capability | Covers (observable only) | Typically first needed |
@@ -98,3 +106,5 @@ At the end of every round (a change accepted across the stacks in play):
 - 2026-09-29 — `data-safety` removed from change 01 (S13): nothing there beyond
   "Keep my todos". A cross-cutting capability must add something the user
   specs don't already prove.
+- 2026-09-29 — Evidence rule added (§1a). `operations` removed from change 01;
+  ENGINEERING's change-01 section cut to two evidenced rules (S15).

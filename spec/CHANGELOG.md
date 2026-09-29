@@ -71,3 +71,7 @@ Owner: its two requirements only restated "Keep my todos". The capability stays 
 ## S14 — 01: drop "Text is shown as text" (2026-09-29)
 
 Owner decision. `security` keeps only "Errors don't reveal internals".
+
+## S15 — Evidence rule; drop `operations`; ENGINEERING change-01 section cut to evidence (2026-09-29)
+
+Owner: a line exists in a spec or guideline only if an agent broke it, misread it, flagged it as missing, or it proved useful — and it cites that incident. `operations` removed (not testable from outside; no agent broke it). ENGINEERING change-01 section keeps two rules: framework first (owner experience: hand-rolled migrations, skipped typed contracts) and README works on a fresh checkout (Adonis 01 fresh-clone test failure). Evidence for the remaining specs: `ui` names — owner choice for driving tests like a screen reader; `security` errors — Adonis runs 1 and 2 leaked SQL on a NUL title.

@@ -399,6 +399,12 @@ Never shown to implementation workers.
   revisited at the end of every round (ROUND-CHECKLIST.md). (Owner,
   2026-09-29)
 
+- **D54 — Evidence rule for specs and guidelines.** A line exists only if an
+  agent broke it, misread it or flagged it as missing, or it proved useful;
+  it cites the incident. Applied: `operations` dropped; ENGINEERING change-01
+  section cut to two rules (S15). Later ENGINEERING sections are reviewed
+  the same way when their change starts. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
