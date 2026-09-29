@@ -219,6 +219,35 @@ export default class Todo extends TodoSchema {
   }
 
   /**
+   * Moves the todos to a project (or to none), in one transaction: all of
+   * them move, or, if any doesn't exist, none do. Only the project changes;
+   * each gets its version bumped and the mover as last changed by.
+   * Answers the moved todos, or null if any was missing.
+   */
+  static async moveMany(ids: number[], projectId: number | null, userId: number) {
+    return db.transaction(async (trx) => {
+      const updated = await trx
+        .from('todos')
+        .whereIn('id', ids)
+        .update({
+          project_id: projectId,
+          last_changed_by_id: userId,
+          updated_at: DateTime.now().toSQL(),
+          version: trx.raw('version + 1'),
+        })
+      if (Number(Array.isArray(updated) ? updated.length : updated) !== ids.length) {
+        await trx.rollback()
+        return null
+      }
+      return this.query({ client: trx })
+        .whereIn('id', ids)
+        .withScopes((scopes) => scopes.newestFirst())
+        .preload('createdBy')
+        .preload('lastChangedBy')
+    })
+  }
+
+  /**
    * Todos whose stored titles break the title rules (from before the rules
    * existed), newest first. They are listed for people to fix, never
    * changed silently. The database narrows the candidates (more than 200

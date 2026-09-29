@@ -56,6 +56,10 @@ export const projectSchema = vine.object({
   title: vine.string().minLength(1),
   /** How many todos are in the project. */
   todoCount: count(),
+  /** How many of them are open (not done). */
+  openCount: count(),
+  /** How many of them are done. */
+  doneCount: count(),
   createdAt: timestamp(),
   updatedAt: timestamp(),
 })

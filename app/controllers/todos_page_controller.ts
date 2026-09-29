@@ -1,30 +1,55 @@
+import Todo, { TODO_FILTERS, type TodoFilter, type ProjectScope } from '#models/todo'
 import Project from '#models/project'
+import { shellProps } from '#services/shell'
 import type { HttpContext } from '@adonisjs/core/http'
 import TodoTransformer from '#transformers/todo_transformer'
 import ProjectTransformer from '#transformers/project_transformer'
-import Todo, { TODO_FILTERS, type TodoFilter, projectScope } from '#models/todo'
 
 /**
- * Renders the Todos page (/). The filter and the project live in the URL
- * (?project=3&filter=open, or project=none) so a reload or a shared link
- * keeps them; an unknown value shows all.
+ * The list views (change 06): My tasks (`/`, todos without a project),
+ * All tasks (`/all`) and one project (`/projects/:id`), each with the All,
+ * Open and Done filters in the query string (`?filter=open`); an unknown
+ * filter shows all. They share one page component and the app shell.
  */
 export default class TodosPageController {
-  async index({ request, inertia }: HttpContext) {
+  async mine(ctx: HttpContext) {
+    return this.#render(ctx, { kind: 'none' }, { kind: 'mine' })
+  }
+
+  async all(ctx: HttpContext) {
+    return this.#render(ctx, { kind: 'all' }, { kind: 'all' })
+  }
+
+  async project(ctx: HttpContext) {
+    /**
+     * 404 for no such project (also for ids beyond the column's range).
+     */
+    await Project.findByIdOrFail(ctx.params.id)
+    const project = await Project.findWithCounts(ctx.params.id)
+    return this.#render(
+      ctx,
+      { kind: 'project', id: project.id },
+      { kind: 'project', project: ProjectTransformer.transform(project) }
+    )
+  }
+
+  #render(
+    { auth, request, inertia }: HttpContext,
+    scope: ProjectScope,
+    view:
+      | { kind: 'mine' }
+      | { kind: 'all' }
+      | { kind: 'project'; project: ReturnType<typeof ProjectTransformer.transform> }
+  ) {
     const requested = request.input('filter')
     const filter: TodoFilter = TODO_FILTERS.includes(requested) ? requested : 'all'
-    const projects = await Project.listWithCounts()
-
-    const scope = projectScope(String(request.input('project', '')))
-    const known = scope.kind !== 'project' || projects.some((project) => project.id === scope.id)
-    const view = known ? scope : projectScope(undefined)
 
     return inertia.render('todos/index', {
+      view,
       filter,
-      project: view.kind === 'project' ? view.id : view.kind,
-      projects: ProjectTransformer.transform(projects),
-      todos: async () => TodoTransformer.transform(await Todo.list(filter, view)),
-      counts: () => Todo.counts(view),
+      shell: () => shellProps(auth.getUserOrFail()),
+      todos: async () => TodoTransformer.transform(await Todo.list(filter, scope)),
+      counts: () => Todo.counts(scope),
       titlesToFix: async () => TodoTransformer.transform(await Todo.titlesToFix()),
     })
   }
