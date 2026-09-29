@@ -1,10 +1,17 @@
+import { BASIC } from '@hyperjump/json-schema/experimental'
+import { validate as validateOpenApi31 } from '@hyperjump/json-schema/openapi-3-1'
+import { validate as validateOpenApi } from '@readme/openapi-parser'
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createApp } from '../../src/server/app'
 import { createDb, type Db } from '../../src/server/db'
 import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { migrationsFolder, runMigrations } from '../../src/server/migrate'
 import { todos } from '../../src/server/schema'
+import { createServer } from '../../src/server/server'
 import { PASSWORD, signUp, uniqueEmail } from '../support/accounts'
 import { createTestDb } from '../support/test-db'
 
@@ -190,6 +197,36 @@ describe('Technical — Requirement: A published API contract', () => {
 		expect((await call(change, { done: false }, cookie, id)).status).toBe(404)
 		expect((await call(change, { done: 'yes' }, cookie, id)).status).toBe(422)
 	})
+	test('Requirement: A published API contract — the served document is valid OpenAPI 3.1', async () => {
+		// Served the production way, with the built UI alongside, so its routes can't leak into the document.
+		const ui = await mkdtemp(join(tmpdir(), 'todo-ui-'))
+		await writeFile(join(ui, 'index.html'), '<!doctype html><title>Todos</title>')
+		try {
+			const server = await createServer(db, { ui })
+			const doc = await (await server.handle(new Request('http://localhost/api/openapi/json'))).json()
+
+			// The official OpenAPI 3.1 schema, with every Schema Object checked as JSON Schema 2020-12.
+			const checked = await validateOpenApi31('https://spec.openapis.org/oas/3.1/schema-base', structuredClone(doc), BASIC)
+			const problems = (checked.valid ? [] : (checked.errors ?? [])).map(({ instanceLocation, keyword }) => `${instanceLocation} ${keyword}`)
+			expect({ valid: checked.valid, problems }).toEqual({ valid: true, problems: [] })
+			// A second validator that also resolves every $ref.
+			const parsed = await validateOpenApi(structuredClone(doc)).catch((error: Error) => ({ valid: false, error: error.message }))
+			expect(parsed).toEqual({ valid: true, warnings: [], specification: 'OpenAPI' })
+			expect(Object.keys(doc.paths)).toEqual([
+				'/api/auth/sign-up',
+				'/api/auth/sign-in',
+				'/api/auth/sign-out',
+				'/api/auth/me',
+				'/api/todos',
+				'/api/todos/{id}',
+				'/api/projects',
+				'/api/projects/{id}',
+				'/api/health/ready'
+			])
+		} finally {
+			await rm(ui, { recursive: true })
+		}
+	})
 })
 
 describe('Technical — Requirement: The contract is enforced both ways', () => {
@@ -222,8 +259,9 @@ describe('Technical — Requirement: The contract is enforced both ways', () => 
 		const sql = new SQL(testDb.url)
 		await sql`alter table todos alter column title drop not null`
 		await sql`update todos set title = null`
+		const logged: unknown[][] = []
 		const originalError = console.error
-		console.error = () => {}
+		console.error = (...line: unknown[]) => logged.push(line)
 		try {
 			const { status, data, error } = await me.client.api.todos.get()
 
@@ -231,12 +269,43 @@ describe('Technical — Requirement: The contract is enforced both ways', () => 
 			expect(status).toBe(500)
 			expect(body).toEqual({ error: 'Something went wrong' })
 			expect(data).toBeNull()
+			// It was the list's response contract that refused it, not a crash on the way.
+			expect(logged).toEqual([['Response broke the contract at /0/title: Expected string']])
 		} finally {
 			console.error = originalError
 			await db.delete(todos)
 			await sql`alter table todos alter column title set not null`
 			await sql.close()
 		}
+	})
+
+	test('Requirement: The contract is enforced both ways — ids and versions are whole numbers in range', async () => {
+		const milk = await add('Buy milk')
+		const before = await list()
+		const send = async (method: string, path: string, body?: string) => {
+			const response = await app.handle(
+				new Request(`http://localhost${path}`, {
+					method,
+					headers: { 'content-type': 'application/json', cookie: me.cookie },
+					body
+				})
+			)
+			return { status: response.status, body: await response.json() }
+		}
+		const todoId = { status: 422, body: { error: `Todo id must be a whole number from 1 to ${Number.MAX_SAFE_INTEGER}` } }
+		const projectId = { status: 422, body: { error: `Project id must be a whole number from 1 to ${Number.MAX_SAFE_INTEGER}` } }
+		const version = { status: 422, body: { error: 'Version must be a whole number from 1' } }
+
+		for (const id of ['9223372036854775808', '1e30', '2.6', '0', '-1', 'milk']) {
+			expect(await send('PATCH', `/api/todos/${id}`, '{"done":true}')).toEqual(todoId)
+			expect(await send('DELETE', `/api/todos/${id}`)).toEqual(todoId)
+			expect(await send('PATCH', `/api/projects/${id}`, '{"name":"Home"}')).toEqual(projectId)
+			expect(await send('DELETE', `/api/projects/${id}`)).toEqual(projectId)
+		}
+		for (const bad of ['9223372036854775808', '1e30', '2.6', '0']) {
+			expect(await send('PATCH', `/api/todos/${milk.id}`, `{"title":"Buy oat milk","version":${bad}}`)).toEqual(version)
+		}
+		expect(await list()).toEqual(before)
 	})
 })
 

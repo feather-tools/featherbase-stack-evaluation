@@ -2,7 +2,7 @@ import { asc, count, eq, sql } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
 import { trimTitle } from '../shared/title'
 import { authGuard } from './auth'
-import { contract, RequestId, titleSchema } from './contract'
+import { contract, idParams, RequestId, titleSchema } from './contract'
 import type { Db } from './db'
 import { isForeignKeyViolation } from './errors'
 import { projects, todos } from './schema'
@@ -54,7 +54,7 @@ export const projectRoutes = (db: Db) =>
 			{
 				auth: true,
 				parse: 'json',
-				params: t.Object({ id: t.Number() }),
+				params: idParams('Project'),
 				body: t.Object({ name: titleSchema('name', 'Project name') }),
 				response: { 200: 'Project', 404: 'Error', 400: 'Error', 401: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
 				detail: { summary: 'Rename a project' }
@@ -76,7 +76,7 @@ export const projectRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				params: t.Object({ id: t.Number() }),
+				params: idParams('Project'),
 				response: { 204: t.Void(), 401: 'Error', 404: 'Error', 409: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
 				detail: { summary: 'Delete a project', description: 'Refused with 409 while the project still has todos.' }
 			}

@@ -79,7 +79,7 @@ export const authRoutes = (db: Db) => {
 					parse: 'json',
 					body: credentials,
 					cookie: sessionCookie,
-					response: { 201: t.Object({ user: User }), 400: 'Error', 409: 'Error', 422: 'Error', 500: 'Error' },
+					response: { 201: t.Object({ user: User }), 400: 'Error', 409: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
 					detail: { summary: 'Create an account and sign in', tags: ['Accounts'] }
 				}
 			)
@@ -100,7 +100,7 @@ export const authRoutes = (db: Db) => {
 					parse: 'json',
 					body: credentials,
 					cookie: sessionCookie,
-					response: { 200: t.Object({ user: User }), 400: 'Error', 401: 'Error', 422: 'Error', 500: 'Error' },
+					response: { 200: t.Object({ user: User }), 400: 'Error', 401: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
 					detail: {
 						summary: 'Sign in',
 						description: 'Sets the `session` cookie; send it with every other request.',
@@ -117,13 +117,13 @@ export const authRoutes = (db: Db) => {
 				},
 				{
 					cookie: sessionCookie,
-					response: { 204: t.Void(), 500: 'Error' },
+					response: { 204: t.Void(), 500: 'Error', 503: 'Error' },
 					detail: { summary: 'Sign out', description: 'Ends the session and clears the cookie.', tags: ['Accounts'] }
 				}
 			)
 			.get('/auth/me', ({ user }) => ({ user }), {
 				auth: true,
-				response: { 200: t.Object({ user: User }), 401: 'Error', 500: 'Error' },
+				response: { 200: t.Object({ user: User }), 401: 'Error', 500: 'Error', 503: 'Error' },
 				detail: { summary: 'The signed-in account', tags: ['Accounts'] }
 			})
 	)

@@ -142,4 +142,37 @@ test.describe('Requirement: An unavailable database is never hidden', () => {
 			dropTestDatabase(databaseUrl)
 		}
 	})
+
+	test('Requirement: An unavailable database is never hidden — a page opened during the outage says so', async ({ page }) => {
+		const databaseUrl = createTestDatabase()
+		const proxy = await startDbProxy(databaseUrl)
+		const port = await freePort()
+		const base = `http://localhost:${port}`
+		const server = await startServer(proxy.url, port)
+		try {
+			await signUp(page, uniqueEmail(), base)
+			await page.goto(`${base}/`)
+			await add(page, 'Before the outage')
+
+			await proxy.stop()
+			await page.reload()
+
+			await expect(page.getByRole('alert')).toHaveText(
+				'The database is unavailable, so the app can’t load your todos right now. Nothing is lost. Try again shortly. Try again'
+			)
+			// Not mistaken for being signed out.
+			await expect(page.getByRole('textbox', { name: 'Email' })).toHaveCount(0)
+			await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
+
+			await proxy.start()
+			await page.getByRole('button', { name: 'Try again' }).click()
+
+			await expect(page.getByRole('alert')).toHaveCount(0)
+			await expect(shownTitles(page)).toHaveText(['Before the outage'])
+		} finally {
+			await stopServer(server)
+			await proxy.stop().catch(() => {})
+			dropTestDatabase(databaseUrl)
+		}
+	})
 })

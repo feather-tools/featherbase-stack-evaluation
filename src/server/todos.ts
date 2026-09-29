@@ -3,14 +3,17 @@ import { alias } from 'drizzle-orm/pg-core'
 import { Elysia, t } from 'elysia'
 import { titleProblem, trimTitle } from '../shared/title'
 import { authGuard } from './auth'
-import { contract, Priority, RequestId, titleSchema } from './contract'
+import { contract, Id, idParams, Priority, RequestId, titleSchema, Version } from './contract'
 import type { Db } from './db'
 import { isForeignKeyViolation } from './errors'
 import { todos, users } from './schema'
 
 const doneSchema = t.Boolean({ error: 'Done must be true or false' })
-const projectIdSchema = t.Nullable(t.Number({ error: 'Project must be a project id or null' }), {
-	description: 'The project to put the todo in, or null for none'
+const notAProjectId = 'Project must be a project id or null'
+// The message goes on both: inside Nullable, Elysia reports the outer schema's.
+const projectIdSchema = t.Nullable(Id({ error: notAProjectId }), {
+	description: 'The project to put the todo in, or null for none',
+	error: notAProjectId
 })
 
 const todoNotFound = { error: 'Todo not found' } as const
@@ -40,7 +43,12 @@ export const todoRoutes = (db: Db) => {
 			.leftJoin(changer, eq(todos.updatedById, changer.id))
 			.where(where)
 			.orderBy(desc(todos.createdAt), desc(todos.id))
-		return rows.map((todo) => ({ ...todo, titleProblem: titleProblem(todo.title) }))
+		// A title that isn't text can only come from a bug: it is left for the
+		// response contract to refuse, rather than crashing here first.
+		return rows.map((todo) => ({
+			...todo,
+			titleProblem: typeof todo.title === 'string' ? titleProblem(todo.title) : null
+		}))
 	}
 	const findTodo = async (id: number) => (await selectTodos(eq(todos.id, id)))[0]
 
@@ -132,16 +140,16 @@ export const todoRoutes = (db: Db) => {
 			{
 				auth: true,
 				parse: 'json',
-				params: t.Object({ id: t.Number() }),
+				params: idParams('Todo'),
 				body: t.Object({
 					title: t.Optional(titleSchema('title', 'Title')),
 					done: t.Optional(doneSchema),
 					priority: t.Optional(Priority),
 					projectId: t.Optional(projectIdSchema),
 					version: t.Optional(
-						t.Number({
+						Version({
 							description: 'The version you started from. Required with title; optional otherwise, and checked if sent.',
-							error: 'Version must be a number'
+							error: 'Version must be a whole number from 1'
 						})
 					)
 				}),
@@ -161,7 +169,7 @@ export const todoRoutes = (db: Db) => {
 			},
 			{
 				auth: true,
-				params: t.Object({ id: t.Number() }),
+				params: idParams('Todo'),
 				response: { 204: t.Void(), 401: 'Error', 404: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
 				detail: { summary: 'Delete a todo' }
 			}

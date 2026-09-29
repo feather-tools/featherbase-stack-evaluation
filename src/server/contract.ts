@@ -41,15 +41,29 @@ export const RequestId = t.String({
 	error: 'Request id must be a UUID'
 })
 
-export const User = t.Object({ id: t.Number(), email: t.String() })
+// Ids are whole numbers from 1 up to the largest a JavaScript number holds
+// exactly (the columns are bigint, read as numbers). Anything else can't be an
+// id, so it is refused as a bad request instead of reaching the database.
+export const MAX_ID = Number.MAX_SAFE_INTEGER
+export const Id = (options: Parameters<typeof t.Integer>[0] = {}) => t.Integer({ minimum: 1, maximum: MAX_ID, ...options })
+
+// A route's `:id`, for the thing it names ("Todo", "Project").
+export const idParams = (noun: string) =>
+	t.Object({ id: Id({ error: `${noun} id must be a whole number from 1 to ${MAX_ID}` }) })
+
+// Versions start at 1 and are a PostgreSQL integer.
+export const Version = (options: Parameters<typeof t.Integer>[0] = {}) =>
+	t.Integer({ minimum: 1, maximum: 2_147_483_647, ...options })
+
+export const User = t.Object({ id: Id(), email: t.String() })
 
 export const Todo = t.Object({
-	id: t.Number(),
+	id: Id(),
 	title: t.String(),
 	done: t.Boolean(),
 	priority: t.UnionEnum(priorities, { default: undefined }),
-	projectId: t.Nullable(t.Number(), { description: 'Null when the todo is in no project' }),
-	version: t.Number({ description: 'Goes up by one on every change. Send it back when renaming.' }),
+	projectId: t.Nullable(Id(), { description: 'Null when the todo is in no project' }),
+	version: Version({ description: 'Goes up by one on every change. Send it back when renaming.' }),
 	titleProblem: t.Nullable(t.String(), {
 		description: 'Why this title breaks the title rules (it was saved before they existed), or null'
 	}),
@@ -58,7 +72,7 @@ export const Todo = t.Object({
 	updatedBy: t.Nullable(User, { description: 'Null for todos from before accounts, until someone changes them' })
 })
 
-export const Project = t.Object({ id: t.Number(), name: t.String(), createdAt: t.Date() })
+export const Project = t.Object({ id: Id(), name: t.String(), createdAt: t.Date() })
 
 export const ErrorBody = t.Object({ error: t.String() }, { description: 'What went wrong, in plain words' })
 

@@ -1,5 +1,5 @@
-import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
+import { apiDocs } from './api-docs'
 import { authRoutes } from './auth'
 import type { Db } from './db'
 import { isDatabaseUnavailable } from './errors'
@@ -39,22 +39,7 @@ export const createApp = (db: Db) =>
 					return status(500, somethingWentWrong)
 			}
 		})
-		.use(
-			openapi({
-				path: '/openapi',
-				documentation: {
-					info: {
-						title: 'Todos API',
-						version: '3.0.0',
-						description:
-							'A shared todo list. Sign up or sign in first: the server sets a `session` cookie that every todo operation needs. Every error body is `{"error": "…"}`: 400 malformed JSON, 401 not signed in, 404 no such todo or project, 409 email taken or a competing change or a project that still has todos, 422 bad input, 500 server error, 503 database unavailable (nothing was saved; try again).'
-					},
-					components: {
-						securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'session' } }
-					}
-				}
-			})
-		)
+		.use(apiDocs)
 		.use(authRoutes(db))
 		.use(todoRoutes(db))
 		.use(projectRoutes(db))

@@ -95,10 +95,13 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 		setIsAdding(true)
 		startAction('Adding…')
 		addRequestId.current ??= newRequestId()
+		// What was sent: the field stays editable while it saves.
+		const submitted = newTitle
+		const submittedPriority = newPriority
 		try {
 			const result = await api.todos.post({
-				title: newTitle,
-				priority: newPriority,
+				title: submitted,
+				priority: submittedPriority,
 				projectId: typeof view === 'number' ? view : null,
 				requestId: addRequestId.current
 			})
@@ -106,8 +109,9 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 			if (status === 401) return onSignedOut()
 			if (data) {
 				setTodos((current) => [data, ...current.filter((todo) => todo.id !== data.id)])
-				setNewTitle('')
-				setNewPriority('normal')
+				// Clear only what was added: anything typed since is the next todo, and is kept.
+				setNewTitle((current) => (current === submitted ? '' : current))
+				setNewPriority((current) => (current === submittedPriority ? 'normal' : current))
 				setStatus(`Added “${data.title}”`)
 				addRequestId.current = null
 				// Ready for the next one, even if Add was clicked.

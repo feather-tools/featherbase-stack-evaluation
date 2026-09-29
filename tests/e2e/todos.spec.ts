@@ -51,6 +51,25 @@ test.describe('Requirement: Add a todo', () => {
 		await expect(items(page)).toHaveCount(1)
 	})
 
+	test('Requirement: Add a todo — what I type while an add is saving is kept', async ({ page }) => {
+		const release = await holdRequests(page, 'POST')
+		const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/todos'))
+		await newTitle(page).fill('Buy milk')
+		await newTitle(page).press('Enter')
+		await sent
+		await expect(page.getByRole('status')).toHaveText('Adding…')
+
+		// The next todo, typed before the first one's reply arrives.
+		await newTitle(page).fill('Call Sam')
+		await page.getByRole('combobox', { name: 'New todo priority' }).selectOption('High')
+		release()
+
+		await expect(page.getByRole('status')).toHaveText('Added “Buy milk”')
+		await expect(shownTitles(page)).toHaveText(['Buy milk'])
+		await expect(newTitle(page)).toHaveValue('Call Sam')
+		await expect(page.getByRole('combobox', { name: 'New todo priority' })).toHaveValue('high')
+	})
+
 	test('The list is shared: changes made elsewhere appear when I reload', async ({ page }) => {
 		await add(page, 'Buy milk')
 		const request = page.request

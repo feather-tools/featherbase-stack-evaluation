@@ -9,12 +9,15 @@ import { createTestDb } from '../support/test-db'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
 let db: Db
+let app: ReturnType<typeof createApp>
 let api: Awaited<ReturnType<typeof signUp>>['client']
+let cookie: string
 
 beforeAll(async () => {
 	testDb = await createTestDb()
 	db = createDb(testDb.url)
-	;({ client: api } = await signUp(createApp(db)))
+	app = createApp(db)
+	;({ client: api, cookie } = await signUp(app))
 })
 
 afterAll(async () => {
@@ -88,6 +91,29 @@ describe('Requirement: Put todos in projects', () => {
 		expect(nowhere.status).toBe(422)
 		expect(nowhere.error?.value as unknown).toEqual({ error: "That project doesn't exist" })
 		expect((await list())[0].projectId).toBeNull()
+	})
+
+	test('Requirement: Put todos in projects — a project id must be a whole number, and one that exists', async () => {
+		const home = await createProject('Home')
+		const { data: milk } = await api.api.todos.post({ title: 'Buy milk', projectId: home.id })
+		const before = await list()
+		// Raw JSON, as any HTTP client could send it: these numbers don't survive JSON.stringify.
+		const send = async (method: string, path: string, body: string) => {
+			const response = await app.handle(
+				new Request(`http://localhost${path}`, { method, headers: { 'content-type': 'application/json', cookie }, body })
+			)
+			return { status: response.status, body: await response.json() }
+		}
+		const notAnId = { status: 422, body: { error: 'Project must be a project id or null' } }
+		const noSuchProject = { status: 422, body: { error: "That project doesn't exist" } }
+
+		for (const projectId of ['9223372036854775808', '1e30', `${home.id + 0.6}`, '0', '-1', '"Home"']) {
+			expect(await send('POST', '/api/todos', `{"title":"Call Sam","projectId":${projectId}}`)).toEqual(notAnId)
+			expect(await send('PATCH', `/api/todos/${milk!.id}`, `{"projectId":${projectId}}`)).toEqual(notAnId)
+		}
+		expect(await send('POST', '/api/todos', `{"title":"Call Sam","projectId":${Number.MAX_SAFE_INTEGER}}`)).toEqual(noSuchProject)
+		expect(await send('PATCH', `/api/todos/${milk!.id}`, `{"projectId":${Number.MAX_SAFE_INTEGER}}`)).toEqual(noSuchProject)
+		expect(await list()).toEqual(before)
 	})
 
 	test('Requirement: Put todos in projects — existing todos start without a project', async () => {
