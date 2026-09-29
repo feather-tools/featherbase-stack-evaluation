@@ -7,7 +7,7 @@ A simple shared todo list.
 ## ADDED Requirements
 
 ### Requirement: Add a todo
-The app MUST let me add a todo by typing a title. A title can't be blank: spaces at either end are removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it.
+The app MUST let me add a todo by typing a title and choosing Add or pressing Enter. A title can't be blank: spaces at either end are removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it.
 
 #### Scenario: Add
 - **WHEN** I type "Buy milk" and add it
@@ -26,11 +26,15 @@ The app MUST let me add a todo by typing a title. A title can't be blank: spaces
 - **THEN** it stays where it was
 
 ### Requirement: Rename a todo
-The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title.
+The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title. Save or Enter saves the new title; Cancel or Escape leaves it unchanged.
 
 #### Scenario: Rename with the button
 - **WHEN** I choose Rename on "Buy milk", change it to "Buy bread" and save
 - **THEN** the list shows "Buy bread" instead
+
+#### Scenario: Cancel a rename
+- **WHEN** I start renaming "Buy milk", type "Buy bread", then choose Cancel or press Escape
+- **THEN** the list still shows "Buy milk"
 
 #### Scenario: Rename by double-clicking
 - **WHEN** I double-click the title "Buy milk", change it to "Buy bread" and save
@@ -60,6 +64,13 @@ The app MUST let me show all todos, only open ones, or only done ones, and show 
 #### Scenario: Counts follow my changes
 - **WHEN** I'm viewing "Done" with 2 done and 3 open todos, and I mark one not done
 - **THEN** it leaves the view straight away, "Done" shows 1 and "Open" shows 4
+
+### Requirement: Show an empty list clearly
+The app MUST say so when there are no todos to show, in the whole list or in the current filter.
+
+#### Scenario: Nothing done yet
+- **WHEN** I choose "Done" and no todo is done
+- **THEN** I see a message that there are no done todos, rather than a blank area
 
 ### Requirement: Keep my todos
 My todos MUST still be there after I reload the page or the app restarts.
