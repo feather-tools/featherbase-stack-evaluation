@@ -1,0 +1,15 @@
+import { createTestDb, dropTestDb } from './test-db'
+
+// Used by the Playwright setup, which runs under Node:
+//   bun tests/support/test-db-cli.ts create      → prints the new database URL
+//   bun tests/support/test-db-cli.ts drop <url>  → drops that todo_elysia_t_* database
+const [command, target] = process.argv.slice(2)
+
+if (command === 'create') {
+	const { url } = await createTestDb()
+	process.stdout.write(url)
+} else if (command === 'drop' && target) {
+	await dropTestDb(new URL(target).pathname.slice(1))
+} else {
+	throw new Error('Usage: test-db-cli.ts create | drop <url>')
+}

@@ -1,0 +1,67 @@
+:root {
+	font-family: system-ui, sans-serif;
+	color: #1f2328;
+	background: #f6f8fa;
+}
+main {
+	max-width: 36rem;
+	margin: 2rem auto;
+	padding: 0 1rem;
+}
+form {
+	display: flex;
+	gap: 0.5rem;
+}
+input:not([type='checkbox']) {
+	flex: 1;
+	min-width: 0;
+	padding: 0.4rem 0.5rem;
+	font: inherit;
+}
+button {
+	font: inherit;
+	padding: 0.35rem 0.75rem;
+	cursor: pointer;
+}
+button:disabled {
+	cursor: not-allowed;
+}
+.filters {
+	display: flex;
+	gap: 0.5rem;
+	margin: 1rem 0;
+}
+.filters button[aria-pressed='true'] {
+	font-weight: 600;
+	border-width: 2px;
+}
+.todos {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+.todo {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0;
+	border-bottom: 1px solid #d0d7de;
+}
+.todo form {
+	flex: 1;
+}
+.todo .title {
+	flex: 1;
+	overflow-wrap: anywhere;
+}
+.todo.done .title {
+	text-decoration: line-through;
+	color: #57606a;
+}
+.empty {
+	color: #57606a;
+}
+.error {
+	color: #cf222e;
+	margin: 0.5rem 0 0;
+}
