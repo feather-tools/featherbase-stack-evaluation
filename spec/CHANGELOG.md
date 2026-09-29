@@ -43,3 +43,7 @@ Proposed by the Adonis run-2 agent, simplified by the coordinator, approved by t
 ## S7 — 01: rename by double-click (2026-09-29)
 
 Proposed by the Adonis run-2 agent (TodoMVC convention), approved by the owner after trying it in the UI. "Rename a todo": Rename button or double-click the title; two scenarios.
+
+## S8 — ENGINEERING: errors never expose internals (2026-09-29)
+
+Found in: Adonis run-2 verification (NUL in a title → 500 whose body shows the SQL). Coordinator call (D39): engineering constraint, not a user-facing spec rule.
