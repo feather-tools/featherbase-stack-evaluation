@@ -66,11 +66,15 @@ The app MUST let me show all todos, only open ones, or only done ones, and show 
 - **THEN** it leaves the view straight away, "Done" shows 1 and "Open" shows 4
 
 ### Requirement: Show an empty list clearly
-The app MUST say so when there are no todos to show, in the whole list or in the current filter.
+The app MUST say so when there are no todos to show, in the whole list or in the current filter. While the list is loading it shows that it is loading, and if loading fails it says so; the empty message appears only when the list really is empty.
 
 #### Scenario: No todos yet
 - **WHEN** the list has no todos
 - **THEN** I see a message that there are no todos yet
+
+#### Scenario: Loading or failed, not empty
+- **WHEN** the list is still loading, or can't be loaded
+- **THEN** I see that it is loading, or that it couldn't be loaded, and never "No todos yet"
 
 #### Scenario: Nothing done yet
 - **WHEN** I choose "Done" and no todo is done
