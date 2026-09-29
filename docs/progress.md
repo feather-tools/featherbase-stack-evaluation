@@ -433,3 +433,24 @@ containers removed; no servers left running.
 Checklist: fresh clone, README in order: 42 server, 4 migration, 118
 browser tests pass; git status clean. No schema change. Clones and their
 containers removed; no servers running.
+
+## F7 and the lost-correction test gap (commit 0afc01f, 2026-09-29)
+
+- F7: deleting a todo keeps its add key (migration 6, `deleted_todo_keys`).
+  Resending that add is `404` "That todo was deleted." instead of a new
+  todo. The Unsaved todo card keeps the text, says someone deleted it, and
+  offers **Add it again** (a new add with a new key). The contract lists the
+  404 for adding.
+- Test gap: "A lost correction, then a different title: Retry saves it on
+  top of mine" retypes a different title after a correction whose reply was
+  lost. With the recognise-my-own-correction logic switched off, it fails.
+- Tests: server "Resending an add after its todo was deleted doesn't
+  recreate it", browser "Someone deleted the unsaved todo: Retry doesn't
+  recreate it, and I can add it again". Both failed before the fix.
+
+Checklist: fresh clone, README in order: 43 server, 4 migration, 120
+browser tests pass; git status clean. Break-it in the clone: switching off
+the own-correction logic, and not keeping add keys on delete, each fail
+their test. Real data: `db.env` migrated 5 → 6 (again: nothing to do);
+users, todos and projects byte-identical (row hashes before and after).
+Clone and containers removed; no servers running.
