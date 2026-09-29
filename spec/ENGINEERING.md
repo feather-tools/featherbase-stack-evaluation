@@ -48,6 +48,11 @@ Rules that are testable from outside and felt by users live in the
 
 ### Design record
 
+- Name each test after the spec scenario it proves, and assert exact values
+  (not "contains"). Don't build or test behaviour the spec doesn't ask for
+  without listing it (below).
+  *Why: change 01 — every stack had untested scenarios; Elysia's
+  contains-match title checks passed with Escape broken.*
 - The change's design.md lists "Built beyond the spec": anything built or
   tested that the spec doesn't ask for, each marked with the later change it
   belongs to, or "polish".

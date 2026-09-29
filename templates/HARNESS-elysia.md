@@ -1,52 +1,29 @@
-# Working conventions
+# Working environment
 
-These sit alongside the product requirements in the repository. They add no
-product behaviour.
+These describe this machine. The product requirements and engineering rules
+are in the repository (README.md, ENGINEERING.md, openspec/).
 
 ## Stack
 
-Elysia on Bun for the server; React with Vite for the browser UI.
-Choose versions, packages, project layout, API shape and tooling the way
+Elysia on Bun for the server; React with Vite for the browser UI. Choose versions, packages, layout and tooling the way
 Elysia and its ecosystem would recommend.
-
-## Use the framework first
-
-Before building any capability, use what the framework or its official
-ecosystem provides. Hand-roll only when it doesn't, and say why. Where the
-framework ships a migration tool, create the schema with it.
-
-Keep `FRAMEWORK-USAGE.md` at the repository root: for every capability the
-application needs, say **native** (which facility) or **custom** (and why).
-
-## Tests trace to the spec
-
-Name each test after the spec scenario it proves. Don't build or test
-behaviour that isn't in the spec; propose a spec edit instead.
 
 ## Databases
 
 PostgreSQL 17 on localhost:5432. Your own login can create databases.
 
-- `dev.env` — `DATABASE_URL` for development. Use this while building.
-- `db.env` — `DATABASE_URL` for the application's real database. Never drop,
-  reset or reseed it, and don't point dev servers or tests at it.
-- For tests, create disposable databases prefixed `todo_elysia_t_` and drop
-  them afterwards.
-
-Keep credentials out of source and logs.
-
-## Browser controls
-
-Give the UI these accessible names, so it can be driven the way a screen
-reader would find it:
-
-- textbox **New todo title** and button **Add**
-- a list with one list item per Todo, showing its title as text
-- in each item: a checkbox **Done**, and buttons **Rename** and **Delete**
-- while renaming: textbox **Todo title** and buttons **Save** and **Cancel**
-- filters: controls named **All**, **Open** and **Done**, each showing its
-  count (the count may be part of the name, e.g. "Open 3")
+- `dev.env`: `DATABASE_URL` for development.
+- `db.env`: `DATABASE_URL` for the application's real database. It holds
+  data people rely on: never drop, reset or reseed it, and don't point dev
+  servers or tests at it. Only migrations and the production start use it.
+- For tests, create throwaway databases prefixed `todo_elysia_t_` and drop them
+  afterwards.
 
 ## Ports
 
-Serve on 8103; use 5203 if a separate development web server is needed.
+Default to 8103 for the app and 5203 for a separate development web
+server, but read them from configuration; tests pick free ports.
+
+## Before you commit a change
+
+Run `CHECKLIST.md` in this folder.
