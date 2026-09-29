@@ -56,3 +56,45 @@ the shared spec.
   for non-numeric ids and malformed JSON, `404` for unknown routes. Listed in
   design.md under "Built beyond the spec" against change 03.
 - **Status:** logged only; no spec text changed.
+
+## 02-users
+
+### 5. Password and email rules aren't stated
+
+- **Where:** Requirement "Sign up".
+- **Question:** what counts as a valid email and password?
+- **Chosen:** an email must look like one (Encore's `IsEmail`); a password
+  needs at least 8 characters. Emails are trimmed and compared without case.
+  Anything else is `400 invalid_argument` and the form says "Enter an email
+  address and a password of at least 8 characters."
+- **Proposed wording:** add to "Sign up": "An email must be a valid address,
+  compared without regard to case; a password must be at least 8
+  characters."
+- **Status:** logged only; no spec text changed.
+
+### 6. "Last changed by" for a todo nobody has changed since adding it
+
+- **Where:** Requirement "Show who did what".
+- **Question:** does a newly added todo have a last changer?
+- **Chosen:** yes, its creator: adding is a change. A new todo shows both
+  "Created by me" and "Last changed by me".
+- **Proposed wording:** "…who created it and who last changed it (its
+  creator, until someone changes it)."
+- **Status:** logged only.
+
+### 7. Sign-out has no scenario
+
+- **Where:** Requirement "Sign in and out".
+- **Gap:** only signing in has scenarios.
+- **Done here:** tested as "Sign out": after signing out I see the sign-in
+  form, also after a reload, and the old session no longer works.
+- **Proposed:** "Scenario: Sign out — WHEN I sign out THEN I am asked to
+  sign in again, and my old session no longer works."
+- **Status:** logged only.
+
+### 8. How long a sign-in lasts
+
+- **Where:** proposal and "Sign in and out".
+- **Question:** when does a session end on its own?
+- **Chosen:** 30 days after signing in; then the app asks to sign in again.
+- **Status:** logged only.

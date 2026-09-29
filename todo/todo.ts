@@ -1,13 +1,15 @@
 import { api, APIError } from "encore.dev/api";
-import { SQLDatabase } from "encore.dev/storage/sqldb";
 import { MatchesRegexp } from "encore.dev/validate";
-
-const db = new SQLDatabase("todo", { migrations: "./migrations" });
+import { getAuthData } from "~encore/auth";
+import { db } from "./db";
 
 export interface Todo {
   id: number;
   title: string;
   done: boolean;
+  // Emails; null for todos from before accounts.
+  createdBy: string | null;
+  updatedBy: string | null;
 }
 
 interface ListResponse {
@@ -31,6 +33,22 @@ interface DeleteRequest {
   id: number;
 }
 
+interface TodoRow {
+  id: number;
+  title: string;
+  done: boolean;
+  created_by: string | null;
+  updated_by: string | null;
+}
+
+const toTodo = (r: TodoRow): Todo => ({
+  id: r.id,
+  title: r.title,
+  done: r.done,
+  createdBy: r.created_by,
+  updatedBy: r.updated_by,
+});
+
 // Whitespace at either end is removed; a title with nothing left isn't saved.
 function cleanTitle(title: string): string {
   const trimmed = title.trim();
@@ -45,46 +63,65 @@ function checkId(id: number): number {
   return id;
 }
 
+const currentUserId = () => Number(getAuthData()!.userID);
+
 // Lists all todos, newest first.
 export const list = api(
-  { expose: true, method: "GET", path: "/todos" },
+  { expose: true, method: "GET", path: "/todos", auth: true },
   async (): Promise<ListResponse> => {
-    const todos = await db.queryAll<Todo>`
-      SELECT id, title, done FROM todos ORDER BY id DESC`;
-    return { todos };
+    const rows = await db.queryAll<TodoRow>`
+      SELECT t.id, t.title, t.done, c.email AS created_by, u.email AS updated_by
+      FROM todos t
+      LEFT JOIN users c ON c.id = t.created_by
+      LEFT JOIN users u ON u.id = t.updated_by
+      ORDER BY t.id DESC`;
+    return { todos: rows.map(toTodo) };
   },
 );
 
-// Adds a todo.
+// Adds a todo; the person adding it is its creator and last changer.
 export const create = api(
-  { expose: true, method: "POST", path: "/todos" },
+  { expose: true, method: "POST", path: "/todos", auth: true },
   async ({ title }: CreateRequest): Promise<Todo> => {
-    const row = await db.queryRow<Todo>`
-      INSERT INTO todos (title) VALUES (${cleanTitle(title)})
-      RETURNING id, title, done`;
-    return row!;
+    const me = currentUserId();
+    const row = await db.queryRow<TodoRow>`
+      WITH t AS (
+        INSERT INTO todos (title, created_by, updated_by)
+        VALUES (${cleanTitle(title)}, ${me}, ${me})
+        RETURNING id, title, done
+      )
+      SELECT t.id, t.title, t.done, u.email AS created_by, u.email AS updated_by
+      FROM t, users u WHERE u.id = ${me}`;
+    return toTodo(row!);
   },
 );
 
 // Renames a todo and/or marks it done or not done.
 export const update = api(
-  { expose: true, method: "PATCH", path: "/todos/:id" },
+  { expose: true, method: "PATCH", path: "/todos/:id", auth: true },
   async ({ id, title, done }: UpdateRequest): Promise<Todo> => {
     const newTitle = title === undefined ? null : cleanTitle(title);
-    const row = await db.queryRow<Todo>`
-      UPDATE todos
-      SET title = COALESCE(${newTitle}, title),
-          done = COALESCE(${done ?? null}, done)
-      WHERE id = ${checkId(id)}
-      RETURNING id, title, done`;
+    const row = await db.queryRow<TodoRow>`
+      WITH t AS (
+        UPDATE todos
+        SET title = COALESCE(${newTitle}, title),
+            done = COALESCE(${done ?? null}, done),
+            updated_by = ${currentUserId()}
+        WHERE id = ${checkId(id)}
+        RETURNING id, title, done, created_by, updated_by
+      )
+      SELECT t.id, t.title, t.done, c.email AS created_by, u.email AS updated_by
+      FROM t
+      LEFT JOIN users c ON c.id = t.created_by
+      LEFT JOIN users u ON u.id = t.updated_by`;
     if (!row) throw APIError.notFound("todo not found");
-    return row;
+    return toTodo(row);
   },
 );
 
 // Deletes a todo.
 export const remove = api(
-  { expose: true, method: "DELETE", path: "/todos/:id" },
+  { expose: true, method: "DELETE", path: "/todos/:id", auth: true },
   async ({ id }: DeleteRequest): Promise<void> => {
     const row = await db.queryRow`DELETE FROM todos WHERE id = ${checkId(id)} RETURNING id`;
     if (!row) throw APIError.notFound("todo not found");

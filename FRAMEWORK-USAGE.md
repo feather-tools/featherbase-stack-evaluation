@@ -13,12 +13,17 @@ official ecosystem facility used) or **custom** (and why).
 | Title trimming and blank check | custom | Encore's validators (`encore.dev/validate`) can reject a value but can't transform it, and the rule trims before checking. `cleanTitle` in `todo/todo.ts` throws `APIError.invalidArgument` |
 | Error responses | native | `APIError` (`invalidArgument`, `notFound`, `internal`) and Encore's standard error JSON |
 | Hiding internal error text | native facility, custom rule | Encore sends an unexpected error's own text in `internal_message`. A service middleware (`middleware()` in `todo/encore.service.ts`) replaces such errors with `APIError.internal` and a fixed message |
+| Sign-in check | native | `authHandler` + `Gateway` (`encore.dev/auth`) in `todo/auth.ts`, reading a typed `Cookie<"session">`. Todo endpoints set `auth: true`, so Encore answers `401` before the handler runs; `getAuthData()` names the caller |
+| Session cookie | native | `Cookie<"session">` fields in the sign-up, sign-in and sign-out responses (`httpOnly`, `sameSite: "Lax"`, `maxAge`) |
+| Email and password rules | native | `IsEmail` and `MinLen<8>` from `encore.dev/validate` on the sign-up fields |
+| Password hashing | custom | Encore has no password facility. Node's built-in `crypto.scrypt` with a per-password salt, compared with `timingSafeEqual` |
+| Session store | custom | Encore has no session store. A random token in the cookie; its SHA-256 and expiry in the `sessions` table |
 | Database | native | `SQLDatabase` from `encore.dev/storage/sqldb`. Encore provisions local Postgres in Docker |
 | Schema migrations | native | Numbered `todo/migrations/*.up.sql`, applied by `encore run` and `encore test`, tracked by Encore |
-| Browser API client | native | `encore gen client` (`npm run gen`, run by `build` and `dev`) writes the typed `src/lib/client.ts`. It isn't committed: it embeds the checkout's local app id, so committing it dirtied every fresh clone |
+| Browser API client | native | `encore gen client` (`npm run gen`, run by `build` and `dev`) writes the typed `src/lib/client.ts`. It isn't committed: it embeds the checkout's local app id, so committing it dirtied every fresh clone. `requestInit: { credentials: "include" }` sends the session cookie from the hot-reload UI; Encore's local CORS allows credentials |
 | Serving the UI | native | `api.static` in `web/web.ts` serves the Vite build from `web/dist` |
 | Ports | native (CLI flag) | `encore run --port`, fed from `API_PORT` by `npm run serve`; Vite reads `WEB_PORT` and `API_PORT` in `vite.config.ts` |
 | UI | native (ecosystem) | React + Vite + Tailwind from the starter; component state with `useState` |
-| Server tests | native | `encore test` runs Vitest with a throwaway test database |
-| Browser tests | official ecosystem | Playwright (`e2e/`) against `encore run --namespace e2e`, so tests get their own databases |
+| Server tests | native | `encore test` runs Vitest with a throwaway test database. Calls go through `~encore/clients` with an explicit `authData`, so Encore's validation and auth checks run (direct calls skip them) |
+| Browser tests | official ecosystem | Playwright (`e2e/`) against `encore run --namespace e2e`, so tests get their own databases. Global setup empties them (a superuser connection from `encore db conn-uri --superuser`, via `pg`) and signs in a test owner whose session every test shares |
 | Server start/stop in browser tests | custom | Playwright's `webServer` can't restart the server mid-run, and "Come back later" needs a restart. `e2e/server.ts` starts and stops `encore run` itself, on a free port that `playwright.config.ts` picks once per run |

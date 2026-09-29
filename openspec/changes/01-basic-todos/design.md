@@ -100,6 +100,10 @@ Built or tested in change 01 without the spec asking for it:
 | A failed add, rename, toggle or delete shows a general message ("This title can't be saved.", "Your change couldn't be saved.") | change 04 (Failed saves can be retried) |
 | Loading and load failure use `role="status"` / `role="alert"`; filters use `aria-pressed` | change 05 (Screen readers can follow) |
 | Filter counts appear only once the list has loaded | polish |
+| The new todo field clears after a successful add (tested in "Add") | polish |
+| The rename field takes focus when a rename starts (`autoFocus`) | change 05 (Everything by keyboard) |
+| The list opens on All (the proposal says so; no scenario) | polish |
+| A todo leaves the Open or Done view as soon as it is marked done or not done, both ways (tested, added in change 02) | polish (the spec's scenario covers Done only) |
 | Server-level tests (`todo/todo.test.ts`) repeat several scenarios below the UI | polish |
 | Tailwind styling from the starter | polish |
 

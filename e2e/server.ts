@@ -20,14 +20,14 @@ export async function freePort(): Promise<number> {
     });
   });
 }
-const NAMESPACE = "e2e";
+export const NAMESPACE = "e2e";
 const STATE_DIR = path.resolve(import.meta.dirname, "..", "node_modules", ".cache", "e2e");
 const PID_FILE = path.join(STATE_DIR, "encore.pid");
 const LOG_FILE = path.join(STATE_DIR, "encore.log");
 
 async function isUp(): Promise<boolean> {
   try {
-    return (await fetch(`${baseUrl()}/todos`)).ok;
+    return (await fetch(`${baseUrl()}/__encore/healthz`)).ok;
   } catch {
     return false;
   }

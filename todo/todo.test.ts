@@ -1,77 +1,75 @@
-import { APIError, ErrCode } from "encore.dev/api";
-import { SQLDatabase } from "encore.dev/storage/sqldb";
+import { ErrCode } from "encore.dev/api";
 import { beforeEach, describe, expect, it } from "vitest";
-import { create, list, remove, update } from "./todo";
+import { errorOf, resetData, signUp } from "./testing";
 
-const db = SQLDatabase.named("todo");
+let me: Awaited<ReturnType<typeof signUp>>;
 
 beforeEach(async () => {
-  await db.exec`DELETE FROM todos`;
+  await resetData();
+  me = await signUp();
 });
 
 async function titles(): Promise<string[]> {
-  return (await list()).todos.map((t) => t.title);
-}
-
-async function errorOf(p: Promise<unknown>): Promise<APIError> {
-  try {
-    await p;
-  } catch (err) {
-    if (err instanceof APIError) return err;
-    throw err;
-  }
-  throw new Error("expected the call to fail");
+  return (await me.list()).todos.map((t) => t.title);
 }
 
 describe("Add a todo", () => {
   it("Add", async () => {
-    await create({ title: "Walk dog" });
-    await create({ title: "  Buy milk  " });
+    await me.create({ title: "Walk dog" });
+    await me.create({ title: "  Buy milk  " });
     expect(await titles()).toEqual(["Buy milk", "Walk dog"]);
   });
 
   it("Blank title", async () => {
-    const addErr = await errorOf(create({ title: "   " }));
+    const addErr = await errorOf(me.create({ title: "   " }));
     expect(addErr.code).toBe(ErrCode.InvalidArgument);
     expect(await titles()).toEqual([]);
 
-    const todo = await create({ title: "Buy milk" });
-    const renameErr = await errorOf(update({ id: todo.id, title: "   " }));
+    const todo = await me.create({ title: "Buy milk" });
+    const renameErr = await errorOf(me.update({ id: todo.id, title: "   " }));
     expect(renameErr.code).toBe(ErrCode.InvalidArgument);
     expect(await titles()).toEqual(["Buy milk"]);
   });
 
   it("Order stays put", async () => {
-    const lower = await create({ title: "Walk dog" });
-    await create({ title: "Buy milk" });
-    await update({ id: lower.id, title: "Walk cat" });
-    await update({ id: lower.id, done: true });
+    const lower = await me.create({ title: "Walk dog" });
+    await me.create({ title: "Buy milk" });
+    await me.update({ id: lower.id, title: "Walk cat" });
+    await me.update({ id: lower.id, done: true });
     expect(await titles()).toEqual(["Buy milk", "Walk cat"]);
   });
 });
 
 describe("Rename a todo", () => {
   it("Rename with the button", async () => {
-    const todo = await create({ title: "Buy milk" });
-    await update({ id: todo.id, title: "Buy bread" });
+    const todo = await me.create({ title: "Buy milk" });
+    await me.update({ id: todo.id, title: "Buy bread" });
     expect(await titles()).toEqual(["Buy bread"]);
   });
 });
 
 describe("Delete a todo", () => {
   it("Delete", async () => {
-    const todo = await create({ title: "Buy bread" });
-    await remove({ id: todo.id });
+    const todo = await me.create({ title: "Buy bread" });
+    await me.remove({ id: todo.id });
     expect(await titles()).toEqual([]);
   });
 });
 
 describe("Mark a todo done", () => {
   it("Toggle done", async () => {
-    const todo = await create({ title: "Buy milk" });
-    expect((await update({ id: todo.id, done: true })).done).toBe(true);
-    expect((await list()).todos[0].done).toBe(true);
-    expect((await update({ id: todo.id, done: false })).done).toBe(false);
-    expect((await list()).todos[0].done).toBe(false);
+    const todo = await me.create({ title: "Buy milk" });
+    expect((await me.update({ id: todo.id, done: true })).done).toBe(true);
+    expect((await me.list()).todos[0].done).toBe(true);
+    expect((await me.update({ id: todo.id, done: false })).done).toBe(false);
+    expect((await me.list()).todos[0].done).toBe(false);
+  });
+});
+
+describe("Errors don't reveal internals", () => {
+  it("A title the database can't store", async () => {
+    const err = await errorOf(me.create({ title: "Buy\u0000eggs" }));
+    expect(err.code).toBe(ErrCode.InvalidArgument);
+    expect(await titles()).toEqual([]);
   });
 });

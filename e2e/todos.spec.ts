@@ -1,5 +1,7 @@
 import { APIRequestContext, expect, Page, test } from "@playwright/test";
+import { withE2eDatabase } from "./db";
 import { baseUrl, startServer, stopServer } from "./server";
+import { OWNER, OWNER_STATE } from "./users";
 
 // Each test starts from an empty shared list.
 test.beforeEach(async ({ request }) => {
@@ -17,6 +19,8 @@ async function seed(request: APIRequestContext, titles: string[], done: string[]
 
 const items = (page: Page) => page.getByRole("list", { name: "Todos" }).getByRole("listitem");
 const item = (page: Page, title: string) => items(page).filter({ hasText: title });
+// Each item's title, without the "Created by" / "Last changed by" lines.
+const titles = (page: Page) => items(page).locator('[data-part="title"]');
 const filterButton = (page: Page, name: "All" | "Open" | "Done") =>
   page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
 
@@ -39,6 +43,7 @@ async function holdRequests(page: Page, method: string, url: string) {
 
 async function open(page: Page) {
   await page.goto("/");
+  await expect(page.getByRole("textbox", { name: "New todo title" })).toBeVisible();
   await expect(message(page, "Loading todos…")).toHaveCount(0);
 }
 
@@ -48,11 +53,11 @@ test.describe("Add a todo", () => {
     await open(page);
     await page.getByRole("textbox", { name: "New todo title" }).fill("Buy milk");
     await page.getByRole("button", { name: "Add" }).click();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk", "Walk dog"]);
+    await expect(titles(page)).toHaveText(["Buy milk", "Walk dog"]);
 
     await page.getByRole("textbox", { name: "New todo title" }).fill("  Buy eggs  ");
     await page.getByRole("textbox", { name: "New todo title" }).press("Enter");
-    await expect(items(page).first().locator("span")).toHaveText("Buy eggs");
+    await expect(titles(page).first()).toHaveText("Buy eggs");
     await expect(page.getByRole("textbox", { name: "New todo title" })).toHaveValue("");
   });
 
@@ -68,7 +73,7 @@ test.describe("Add a todo", () => {
     await newTitle.press("Enter");
     await newTitle.press("Enter");
     posts.release();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
     expect(posts.seen).toEqual(['{"title":"Buy milk"}']);
     expect(await savedTitles()).toEqual(["Buy milk"]);
 
@@ -80,14 +85,14 @@ test.describe("Add a todo", () => {
     await newTitle.fill("Buy milk");
     await page.getByRole("button", { name: "Add" }).dblclick();
     posts.release();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
     expect(posts.seen).toEqual(['{"title":"Buy milk"}']);
     expect(await savedTitles()).toEqual(["Buy milk"]);
   });
 
   test("The list is shared: changes made elsewhere appear when I reload", async ({ page, browser }) => {
     await open(page);
-    const elsewhere = await (await browser.newContext()).newPage();
+    const elsewhere = await (await browser.newContext({ storageState: OWNER_STATE })).newPage();
     await open(elsewhere);
     const newTitle = elsewhere.getByRole("textbox", { name: "New todo title" });
     await newTitle.fill("Buy milk");
@@ -101,7 +106,7 @@ test.describe("Add a todo", () => {
 
     await expect(message(page, "No todos yet.")).toBeVisible();
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Walk dog"]);
+    await expect(titles(page)).toHaveText(["Walk dog"]);
     await expect(item(page, "Walk dog").getByRole("checkbox", { name: "Done" })).toBeChecked();
     await elsewhere.context().close();
   });
@@ -121,7 +126,7 @@ test.describe("Add a todo", () => {
 
     await page.reload();
     await expect(items(page)).toHaveCount(1);
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
   });
 
   test("Add is unavailable while blank", async ({ page }) => {
@@ -144,9 +149,9 @@ test.describe("Add a todo", () => {
     await item(page, "Walk cat").getByRole("checkbox", { name: "Done" }).click();
 
     const expected = ["Pay rent", "Buy milk", "Walk cat"];
-    await expect(items(page).locator("span")).toHaveText(expected);
+    await expect(titles(page)).toHaveText(expected);
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(expected);
+    await expect(titles(page)).toHaveText(expected);
   });
 });
 
@@ -157,9 +162,9 @@ test.describe("Rename a todo", () => {
     await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy bread");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(items(page).locator("span")).toHaveText(["Buy bread"]);
+    await expect(titles(page)).toHaveText(["Buy bread"]);
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Buy bread"]);
+    await expect(titles(page)).toHaveText(["Buy bread"]);
   });
 
   test("Cancel a rename", async ({ page, request }) => {
@@ -169,15 +174,15 @@ test.describe("Rename a todo", () => {
     await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy bread");
     await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
 
     await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy bread");
     await page.getByRole("textbox", { name: "Todo title", exact: true }).press("Escape");
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
 
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
   });
 
   test("Rename by double-clicking", async ({ page, request }) => {
@@ -187,9 +192,9 @@ test.describe("Rename a todo", () => {
     const title = page.getByRole("textbox", { name: "Todo title", exact: true });
     await title.fill("Buy bread");
     await title.press("Enter");
-    await expect(items(page).locator("span")).toHaveText(["Buy bread"]);
+    await expect(titles(page)).toHaveText(["Buy bread"]);
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Buy bread"]);
+    await expect(titles(page)).toHaveText(["Buy bread"]);
   });
 });
 
@@ -198,9 +203,9 @@ test.describe("Delete a todo", () => {
     await seed(request, ["Buy milk", "Buy bread"]);
     await open(page);
     await item(page, "Buy bread").getByRole("button", { name: "Delete" }).click();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
   });
 });
 
@@ -225,11 +230,11 @@ test.describe("Filter the list", () => {
     await seed(request, ["Walk dog", "Buy milk", "Pay rent"], ["Buy milk"]);
     await open(page);
     await filterButton(page, "Done").click();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
     await filterButton(page, "Open").click();
-    await expect(items(page).locator("span")).toHaveText(["Pay rent", "Walk dog"]);
+    await expect(titles(page)).toHaveText(["Pay rent", "Walk dog"]);
     await filterButton(page, "All").click();
-    await expect(items(page).locator("span")).toHaveText(["Pay rent", "Buy milk", "Walk dog"]);
+    await expect(titles(page)).toHaveText(["Pay rent", "Buy milk", "Walk dog"]);
   });
 
   test("Counts follow my changes", async ({ page, request }) => {
@@ -241,9 +246,32 @@ test.describe("Filter the list", () => {
 
     await filterButton(page, "Done").click();
     await item(page, "Four").getByRole("checkbox", { name: "Done" }).click();
-    await expect(items(page).locator("span")).toHaveText(["Two"]);
+    await expect(titles(page)).toHaveText(["Two"]);
     await expect(filterButton(page, "Done")).toHaveText("Done 1");
     await expect(filterButton(page, "Open")).toHaveText("Open 4");
+  });
+});
+
+// Pins the filter view updating at once, both ways (change 01 follow-up).
+test.describe("Filter the list: a changed todo leaves the view straight away", () => {
+  test("In the Open view, marking a todo done removes it straight away", async ({ page, request }) => {
+    await seed(request, ["Walk dog", "Buy milk"]);
+    await open(page);
+    await filterButton(page, "Open").click();
+    await item(page, "Buy milk").getByRole("checkbox", { name: "Done" }).click();
+    await expect(titles(page)).toHaveText(["Walk dog"]);
+    await expect(filterButton(page, "Open")).toHaveText("Open 1");
+    await expect(filterButton(page, "Done")).toHaveText("Done 1");
+  });
+
+  test("In the Done view, marking a todo not done removes it straight away", async ({ page, request }) => {
+    await seed(request, ["Walk dog", "Buy milk"], ["Walk dog", "Buy milk"]);
+    await open(page);
+    await filterButton(page, "Done").click();
+    await item(page, "Buy milk").getByRole("checkbox", { name: "Done" }).click();
+    await expect(titles(page)).toHaveText(["Walk dog"]);
+    await expect(filterButton(page, "Done")).toHaveText("Done 1");
+    await expect(filterButton(page, "Open")).toHaveText("Open 1");
   });
 });
 
@@ -303,7 +331,7 @@ test.describe("Keep my todos", () => {
     await item(page, "Walk dog").getByRole("checkbox", { name: "Done" }).click();
 
     const expectAsLeft = async () => {
-      await expect(items(page).locator("span")).toHaveText(["Call mum", "Buy bread", "Walk dog"]);
+      await expect(titles(page)).toHaveText(["Call mum", "Buy bread", "Walk dog"]);
       await expect(item(page, "Walk dog").getByRole("checkbox", { name: "Done" })).toBeChecked();
       await expect(item(page, "Buy bread").getByRole("checkbox", { name: "Done" })).not.toBeChecked();
     };
@@ -338,7 +366,7 @@ test.describe("Errors don't reveal internals", () => {
     await expect(page.locator("body")).not.toContainText(internals);
 
     await page.reload();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
 
     const { todos } = await (await request.get("/todos")).json();
     for (const raw of [
@@ -349,15 +377,47 @@ test.describe("Errors don't reveal internals", () => {
       expect(await raw.text()).not.toMatch(internals);
     }
   });
+
+  // Fails if the service middleware that hides internal errors is removed:
+  // Encore would then send the database's own error text in
+  // `internal_message`. Only an HTTP response shows that field, so the
+  // database is broken for real (the todos table renamed) and put back after.
+  test("A database failure shows nothing about the database", async ({ request }) => {
+    let res;
+    await withE2eDatabase(async (db) => {
+      await db.query("ALTER TABLE todos RENAME TO todos_hidden");
+      try {
+        res = await request.get("/todos");
+      } finally {
+        await db.query("ALTER TABLE todos_hidden RENAME TO todos");
+      }
+    });
+    expect(res!.status()).toBe(500);
+    expect(await res!.json()).toEqual({
+      code: "internal",
+      message: "an internal error occurred",
+      details: null,
+      internal_message: "the request could not be completed",
+    });
+  });
 });
 
 test.describe("Everything is available as a JSON API", () => {
   // The README's API usage, with a plain HTTP client (no JSON content type,
-  // like the README's curl lines).
+  // like the README's curl lines): sign in, then send the session cookie back.
   test("Use the list without the browser", async () => {
+    const signIn = await fetch(`${baseUrl()}/auth/signin`, {
+      method: "POST",
+      body: JSON.stringify(OWNER),
+    });
+    expect(signIn.status).toBe(200);
+    const cookie = signIn.headers.getSetCookie()[0].split(";")[0];
+    expect(cookie).toMatch(/^session=[\w-]{43}$/);
+
     const call = async (method: string, path: string, body?: object) => {
       const res = await fetch(`${baseUrl()}${path}`, {
         method,
+        headers: { cookie },
         body: body && JSON.stringify(body),
       });
       expect(res.status).toBe(200);
@@ -365,8 +425,9 @@ test.describe("Everything is available as a JSON API", () => {
       return text ? JSON.parse(text) : undefined;
     };
 
+    const by = { createdBy: OWNER.email, updatedBy: OWNER.email };
     const milk = await call("POST", "/todos", { title: "Buy milk" });
-    expect(milk).toEqual({ id: milk.id, title: "Buy milk", done: false });
+    expect(milk).toEqual({ id: milk.id, title: "Buy milk", done: false, ...by });
     const dog = await call("POST", "/todos", { title: "Walk dog" });
     expect(await call("GET", "/todos")).toEqual({ todos: [dog, milk] });
 
@@ -374,15 +435,17 @@ test.describe("Everything is available as a JSON API", () => {
       id: milk.id,
       title: "Buy bread",
       done: false,
+      ...by,
     });
     expect(await call("PATCH", `/todos/${milk.id}`, { done: true })).toEqual({
       id: milk.id,
       title: "Buy bread",
       done: true,
+      ...by,
     });
     expect(await call("DELETE", `/todos/${dog.id}`)).toBeUndefined();
     expect(await call("GET", "/todos")).toEqual({
-      todos: [{ id: milk.id, title: "Buy bread", done: true }],
+      todos: [{ id: milk.id, title: "Buy bread", done: true, ...by }],
     });
   });
 });
@@ -428,7 +491,7 @@ test.describe("Built beyond the spec", () => {
     await newTitle.press("Enter");
     await newTitle.fill("Walk dog");
     posts.release();
-    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(titles(page)).toHaveText(["Buy milk"]);
     await expect(newTitle).toHaveValue("Walk dog");
   });
 
@@ -442,7 +505,7 @@ test.describe("Built beyond the spec", () => {
     await title.press("Enter");
     await title.press("Enter");
     patches.release();
-    await expect(items(page).locator("span")).toHaveText(["Buy bread"]);
+    await expect(titles(page)).toHaveText(["Buy bread"]);
     expect(patches.seen).toEqual(['{"title":"Buy bread"}']);
   });
 });

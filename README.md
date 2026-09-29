@@ -21,8 +21,8 @@ Personal lists — each person seeing only their own todos — are planned as a 
 
 ## The app (Encore.ts + React)
 
-Change 01 (basic todos) is built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md)
-for which Encore facilities it uses.
+Changes 01 (basic todos) and 02 (users) are built. See
+[FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore facilities they use.
 
 ### Prerequisites
 
@@ -37,13 +37,17 @@ Run these in order from a fresh clone:
 ```sh
 npm ci                              # install
 npx playwright install chromium     # browser for the UI tests
-npm run build                       # generate the browser client, build the UI into web/dist
+npm run build                       # generate Encore's wrappers and the browser client, build the UI into web/dist
 npm run check                       # type-check browser and server code, lint
 encore test                         # server tests (Encore creates a throwaway test database)
 npm run test:e2e                    # browser tests; start and stop their own server on a free port
 npm run serve                       # start; open http://localhost:8102
 ```
 
+- **Accounts:** open the app, type an email and a password (at least 8
+  characters) and choose **Create account**. Next time, **Sign in**. Everyone
+  signed in shares one list; each todo shows who created it and who last
+  changed it. Todos from before accounts show neither.
 - **Ports** come from the environment. `API_PORT` (default 8102) is where
   `npm run serve` listens and where the hot-reload UI sends its requests;
   `WEB_PORT` (default 5202) is the hot-reload UI's own port. The browser tests
@@ -51,19 +55,31 @@ npm run serve                       # start; open http://localhost:8102
 - **Migrations** live in `todo/migrations/`. `npm run serve` and `encore test`
   apply pending ones on startup; there is no separate migrate command yet.
 - **Data** is in Encore's local Postgres. The browser tests use a separate
-  namespace (`e2e`), so they never touch your list.
+  namespace (`e2e`) and empty it at the start of each run, so they never
+  touch your list.
 - **Hot reload (optional):** with `npm run serve` running, run `npm run dev`
   in a second terminal and open http://localhost:5202.
 - **The browser client** `src/lib/client.ts` is generated from the endpoints
   by `npm run gen` (which `build` and `dev` run first) and is not committed.
+  Encore parses the browser code too, so `gen` first writes an empty
+  placeholder when the client is missing (a fresh clone).
 
 ### HTTP operations
 
-All bodies are JSON. A todo is `{ "id": number, "title": string, "done": boolean }`.
-Titles are trimmed; a blank title is rejected.
+All bodies are JSON. Everything except signing up and in needs the
+`session` cookie that signing up or in sets.
+
+A todo is `{ "id": number, "title": string, "done": boolean, "createdBy":
+string | null, "updatedBy": string | null }`; `createdBy` and `updatedBy`
+are emails, `null` for todos from before accounts. Titles are trimmed; a
+blank title is rejected.
 
 | Operation | Request | Success |
 | --- | --- | --- |
+| Create an account (and sign in) | `POST /auth/signup` `{ "email": "sam@example.com", "password": "at least 8 chars" }` | `200 { "user": { "id", "email" } }` + `Set-Cookie: session=…` |
+| Sign in | `POST /auth/signin` `{ "email", "password" }` | `200 { "user": { "id", "email" } }` + `Set-Cookie: session=…` |
+| Who am I | `GET /auth/me` | `200 { "id", "email" }` |
+| Sign out | `POST /auth/signout` | `200 { "signedOut": true }`, cookie cleared |
 | List todos, newest first | `GET /todos` | `200 { "todos": [Todo, ...] }` |
 | Add a todo | `POST /todos` `{ "title": "Buy milk" }` | `200 Todo` |
 | Rename and/or mark done | `PATCH /todos/:id` `{ "title"?: string, "done"?: boolean }` | `200 Todo` |
@@ -71,19 +87,28 @@ Titles are trimmed; a blank title is rejected.
 
 Errors use Encore's format, `{ "code": ..., "message": ... }`:
 
+- `401` / `unauthenticated` without a valid session, and for a wrong email
+  or password ("Wrong email or password.").
+- `409` / `already_exists` when signing up with an email that has an account
+  ("That email is already taken.").
 - `400` / `invalid_argument` for a blank title, a title containing a NUL
-  character, a non-numeric id or a malformed request.
+  character, an email that isn't one, a password under 8 characters, a
+  non-numeric id or a malformed request.
 - `404` / `not_found` for an id that names no todo, and for unknown routes.
 - `500` / `internal` for anything unexpected, with no internal details.
 
-With the app running on the default port:
+With the app running on the default port, curl keeps the session in a
+cookie jar (`-c` saves it, `-b` sends it):
 
 ```sh
-curl -s localhost:8102/todos
-curl -s -X POST localhost:8102/todos -d '{"title":"Buy milk"}'
-curl -s -X PATCH localhost:8102/todos/1 -d '{"title":"Buy bread"}'
-curl -s -X PATCH localhost:8102/todos/1 -d '{"done":true}'
-curl -s -X DELETE localhost:8102/todos/1
+curl -s -c jar localhost:8102/auth/signup -d '{"email":"sam@example.com","password":"correct horse"}'
+curl -s -c jar localhost:8102/auth/signin -d '{"email":"sam@example.com","password":"correct horse"}'
+curl -s -b jar localhost:8102/todos
+curl -s -b jar -X POST localhost:8102/todos -d '{"title":"Buy milk"}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"title":"Buy bread"}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"done":true}'
+curl -s -b jar -X DELETE localhost:8102/todos/1
+curl -s -b jar -c jar -X POST localhost:8102/auth/signout
 ```
 
 ## Validate the documents
