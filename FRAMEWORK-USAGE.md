@@ -18,7 +18,7 @@ official ecosystem, and which facility) or **custom** (and why).
 | Enter to add/save, Escape to cancel | native + one handler | Enter is native `<form>` submission; Escape is a single `onKeyDown` on the rename field |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
-| Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts`; tested against `bun run start` |
+| Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
 | Showing a failed Add | plain React | the server's `{error}` message in a `role="alert"` paragraph |
 | Browser tests | ecosystem | Playwright, driving the UI by accessible names against the production build |
 | Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this |

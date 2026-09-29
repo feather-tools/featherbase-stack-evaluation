@@ -62,7 +62,7 @@ database.
 | `bun run db:migrate` | Applies the committed migrations in `drizzle/` to `DATABASE_URL`. Run before the first start and after every upgrade; the server never migrates, resets or reseeds on startup. |
 | `bun run build` | Builds the UI into `dist/`. |
 | `bun run check` | Type-checks server, UI and tests, and validates the OpenSpec documents. |
-| `bun run test` | Runs the API and operations tests (the latter start and stop the real server on port 8124), then builds and runs the browser tests (ports 8113–8114). Each run uses disposable databases. |
+| `bun run test` | Runs the API tests, then builds and runs the browser tests (they start the production server on ports 8113–8114, which must be free). Each run uses disposable databases. |
 | `bun run test:api` / `bun run test:e2e` | Just one of the two. |
 | `bun run start` | Serves the API and the built UI on http://localhost:8103. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api`). Run each in its own terminal. |

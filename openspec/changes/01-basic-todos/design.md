@@ -81,7 +81,11 @@ running app need them:
 
 - The HTTP API itself and its shape (ENGINEERING.md requires documented HTTP
   operations).
-- 404 for a missing todo on rename, complete or delete.
+- 404 for a missing todo on rename, complete or delete (not tested: no
+  scenario covers it).
+- Stopping cleanly on SIGINT/SIGTERM (closes the listener and the database
+  client). The *Keep my todos — restart* browser test stops and restarts the
+  real server; the separate operations spec that tested this was withdrawn.
 - The list opens on the All filter (stated in the proposal, no scenario).
 - The rename field takes focus when it opens, so typing and Escape work
   straight after choosing Rename or double-clicking.
@@ -96,6 +100,7 @@ running app need them:
   message: the list stays as it was last confirmed, and a failed rename
   leaves the editor open. Failure feedback and retry are specified in changes
   04 and 05.
-- *Fresh checkout* (operations) is verified by running the README's commands
-  in a fresh clone, not by an automated test: that test would have to run the
-  whole suite from inside itself.
+- ENGINEERING.md's Setup rule (the README works on a fresh checkout) is
+  verified by running the README's commands in a fresh clone, not by an
+  automated test: that test would have to run the whole suite from inside
+  itself.

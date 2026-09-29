@@ -144,7 +144,7 @@ describe('Requirement: Keep my todos', () => {
 	})
 })
 
-describe('Security — Requirement: Errors don\'t reveal internals', () => {
+describe("Technical — Requirement: Errors don't reveal internals", () => {
 	test("Scenario: A title the database can't store", async () => {
 		const { status, error } = await api.api.todos.post({ title: 'Buy\u0000milk' })
 
@@ -162,17 +162,8 @@ describe('Security — Requirement: Errors don\'t reveal internals', () => {
 		expect(status).toBe(422)
 		expect(await titles()).toEqual(['Buy milk'])
 	})
-})
 
-describe('ENGINEERING: error responses', () => {
-	test('a missing todo is reported as not found', async () => {
-		const { status, error } = await api.api.todos({ id: 999999 }).delete()
-
-		expect(status).toBe(404)
-		expect(error?.value).toEqual({ error: 'Todo not found' })
-	})
-
-	test('never expose internal details such as SQL or stack traces', async () => {
+	test('Requirement: a database failure shows nothing about the database', async () => {
 		const brokenDb = createDb(testDb.url)
 		await brokenDb.$client.close()
 		const broken = treaty(createApp(brokenDb))
