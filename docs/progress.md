@@ -308,3 +308,60 @@ updated. 10 clone, its containers and servers removed.
 **Gotcha.** A break that doesn't compile leaves the old `web/dist` in
 place, so browser tests pass against the unbroken UI: check `npm run
 build` succeeded before trusting a "break it" run.
+
+## Two follow-ups on 02/04 (commit f443219, 2026-09-29)
+
+- After signing in or creating an account, focus is on "New todo title"
+  (it was left on nothing when the form went away).
+- After an add whose reply was lost, adding the same title, priority and
+  project again (Enter or Retry) reuses its idempotency key: one todo.
+- Tests: "After creating an account, focus is on the new todo title", "The
+  reply is lost and I press Enter again: one todo"; both failed before the
+  fix.
+
+## Change 06 — App layout (commits dbbdfee, 5286e48, 2026-09-29)
+
+**Built.** Full-height sidebar (My tasks, All tasks, Projects, every project
+with open counts, stars), top bar over the body with the account menu
+(initials; email, Light/Dark, Sign out), starred projects as tabs (per
+person, migration 5 + `GET/PUT/DELETE /stars`), Projects page with open and
+done counts and New project, filters above every list, priority badges that
+cycle, open high-priority rows with a red bar, one round done check per
+row with a select box on hover/focus, task actions in one menu, moving by
+menu, by dragging onto the sidebar and several at once, and a phone layout
+with "Open menu". Screenshots at 1440 and 390, light and dark, in
+`docs/screenshots/`.
+
+**Decisions.** shadcn/ui through its CLI, which needs Tailwind CSS 4 and
+React 19 (with React 18 its components lose their refs and menus open off
+screen). Views in the URL hash. Theme in a cookie, applied by an inline
+script before the first paint. Dropdown menus are non-modal (the modal ones
+hid the page with `aria-hidden` while it still had focusable controls,
+which axe flags). Details and "Built beyond the spec" in the change's
+design.md; spec gaps 21–26 logged.
+
+**Surprising.** Vite looked for a PostCSS config above the checkout and
+found the parent repository's Tailwind 3 one; inline empty PostCSS configs
+stop that. axe measured contrast while rows were still fading in; the
+check now waits for animations. Radix menus move focus a moment after an
+arrow key, so tests wait for the focused item rather than reading focus at
+once. One test's sign-out ended the session every later test shared; it
+now signs in on its own.
+
+**Encore's agent tooling.** Not needed beyond `encore test`, `encore gen`
+and the contract; the change is mostly browser-side.
+
+**Checklist.** 1 fresh clone, README in order: 42 server, 4 migration, 102
+browser tests pass; `git status` clean. 2 dev UI: `npm run serve` (created
+Garden, starred it, added, cycled priority, moved, deleted, dark, phone
+menu, all by accessible names) and `npm run dev` (added and deleted a
+todo). 3/6 API by hand: the stars endpoints and bad ids → 400/404, no
+session → 401. 4 every scenario has a test named after it. 5 broke four
+(badge order, stars shared between people, drop ignored, My tasks showing
+everything): each caught. 7 double-submit tests still pass. 8 `db.env`
+migrated to 5 with `npm run migrate` (then again: nothing to do); the
+migration only adds the `stars` table. My before-snapshot query had a
+quoting error, so there is no before/after comparison of the rows; after
+the migration there are 1 user, 4 todos and 0 projects. The development
+database kept its data and moved to 5. 9 records done. 10 the clone, its
+containers and my servers are stopped and removed.
