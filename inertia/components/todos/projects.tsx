@@ -1,76 +1,39 @@
 import { client } from '~/client'
+import { router } from '@inertiajs/react'
+import { type Data } from '@generated/data'
+import { MoreHorizontal, Plus } from 'lucide-react'
+import { type FormEvent, type ReactNode, useRef, useState } from 'react'
+import { reloadList } from '~/lib/list'
 import { focusFirst } from '~/lib/focus'
 import { useFeedback } from '~/lib/feedback'
-import { type Data } from '@generated/data'
-import { router } from '@inertiajs/react'
-import { reloadList } from '~/lib/list'
-import { Link } from '@adonisjs/inertia/react'
-import { type FormEvent, useRef, useState } from 'react'
 import { describe, isRetryable, statusOf } from '~/lib/api_errors'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
+import { Button } from '~/components/ui/button'
+import { StarButton } from '~/components/shell/star_button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '~/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '~/components/ui/dropdown-menu'
 
 export type Filter = 'all' | 'open' | 'done'
-
-/**
- * Which todos the page shows: every todo, those without a project, or one
- * project's.
- */
-export type ProjectView = 'all' | 'none' | number
-
-/**
- * The query string for a view and filter, leaving out the defaults.
- */
-export function viewQuery(project: ProjectView, filter: Filter) {
-  return {
-    ...(project === 'all' ? {} : { project: String(project) }),
-    ...(filter === 'all' ? {} : { filter }),
-  }
-}
-
-/**
- * Choosing which todos to see: all, those without a project, or one
- * project's. The filter (All, Open, Done) is kept.
- */
-export function ProjectsNav({
-  projects,
-  project,
-  filter,
-}: {
-  projects: Data.Project[]
-  project: ProjectView
-  filter: Filter
-}) {
-  const views: { view: ProjectView; label: string; count?: number }[] = [
-    { view: 'all', label: 'All todos' },
-    { view: 'none', label: 'No project' },
-    ...projects.map((each) => ({ view: each.id, label: each.title, count: each.todoCount })),
-  ]
-
-  return (
-    <nav className="projects-nav" aria-label="Projects">
-      {views.map(({ view, label, count }) => (
-        <Link
-          key={String(view)}
-          route="home"
-          qs={viewQuery(view, filter)}
-          className="projects-nav__item"
-          data-view={String(view)}
-          aria-current={project === view ? 'page' : undefined}
-          preserveScroll
-        >
-          {label}
-          {count !== undefined && <span className="todo-filters__count"> {count}</span>}
-        </Link>
-      ))}
-    </nav>
-  )
-}
 
 type Failure = { message: string; retry: boolean }
 
 /**
- * A project title form: creating ("New project title", "Create project") or
- * renaming ("Project title", "Save" and "Cancel"). Failures keep the text;
- * ones worth retrying offer Retry.
+ * A project title form: creating ("New project title", "Create project")
+ * or renaming ("Project title", "Save", "Cancel"). A title that breaks the
+ * rules isn't saved; the message is tied to the field and the text stays.
  */
 function ProjectTitleForm({
   initial,
@@ -79,6 +42,7 @@ function ProjectTitleForm({
   save,
   onCancel,
   idPrefix,
+  children,
 }: {
   initial: string
   fieldLabel: string
@@ -86,6 +50,7 @@ function ProjectTitleForm({
   save: (title: string) => Promise<unknown>
   onCancel?: () => void
   idPrefix: string
+  children?: ReactNode
 }) {
   const [title, setTitle] = useState(initial)
   const [failure, setFailure] = useState<Failure | null>(null)
@@ -119,17 +84,16 @@ function ProjectTitleForm({
   }
 
   return (
-    <form className="project-form" onSubmit={submit} noValidate>
-      <div className="field project-form__field">
-        <label className={onCancel ? 'sr-only' : 'field__label'} htmlFor={`${idPrefix}-title`}>
+    <form className="flex flex-wrap items-start gap-2" onSubmit={submit} noValidate>
+      <div className="min-w-0 flex-1 basis-48">
+        <Label className={onCancel ? 'sr-only' : 'mb-1.5'} htmlFor={`${idPrefix}-title`}>
           {fieldLabel}
-        </label>
-        <input
+        </Label>
+        <Input
           id={`${idPrefix}-title`}
           ref={field}
-          className="field__input"
           value={title}
-          autoFocus={Boolean(onCancel)}
+          autoFocus
           autoComplete="off"
           onChange={(event) => {
             setTitle(event.target.value)
@@ -142,68 +106,99 @@ function ProjectTitleForm({
           aria-describedby={failure ? errorId : undefined}
         />
         {failure && (
-          <span className="field__error" id={errorId} role="alert">
+          <span className="mt-1 block text-sm text-destructive" id={errorId} role="alert">
             {failure.message}
           </span>
         )}
       </div>
-      {failure?.retry ? (
-        <button type="button" className="btn btn--primary btn--sm" onClick={send}>
-          Retry
-        </button>
-      ) : (
-        <button type="submit" className="btn btn--primary btn--sm" disabled={saving || blank}>
-          {submitLabel}
-        </button>
-      )}
-      {onCancel && (
-        <button type="button" className="btn btn--secondary btn--sm" onClick={onCancel}>
-          Cancel
-        </button>
-      )}
+      <div className={onCancel ? 'flex gap-2' : 'flex w-full justify-end gap-2'}>
+        {children}
+        {failure?.retry ? (
+          <Button type="button" size={onCancel ? 'sm' : 'default'} onClick={send}>
+            Retry
+          </Button>
+        ) : (
+          <Button type="submit" size={onCancel ? 'sm' : 'default'} disabled={saving || blank}>
+            {submitLabel}
+          </Button>
+        )}
+        {onCancel && (
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
     </form>
   )
 }
 
-export function NewProjectForm() {
+/**
+ * "New project" (change 06): a dialog with "New project title" and
+ * "Create project". The new project appears on the Projects page and in
+ * the sidebar at once; the dialog closes and focus returns to New project.
+ */
+export function NewProjectDialog() {
+  const [open, setOpen] = useState(false)
   return (
-    <ProjectTitleForm
-      idPrefix="new-project"
-      initial=""
-      fieldLabel="New project title"
-      submitLabel="Create project"
-      save={async (title) => {
-        await client.request('projects.store', { body: { title } })
-        await reloadList()
-        focusFirst(['#new-project-title'])
-      }}
-    />
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus aria-hidden="true" />
+          New project
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>New project</DialogTitle>
+          <DialogDescription>
+            Projects hold related tasks. Anyone signed in sees them.
+          </DialogDescription>
+        </DialogHeader>
+        <ProjectTitleForm
+          idPrefix="new-project"
+          initial=""
+          fieldLabel="New project title"
+          submitLabel="Create project"
+          save={async (title) => {
+            await client.request('projects.store', { body: { title } })
+            await reloadList()
+            setOpen(false)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }
 
 /**
- * Renaming and deleting the project being viewed. A project that still has
- * todos can't be deleted; the server says why, and nothing changes.
+ * A project's header: its title (the view's title), its star, and a
+ * "Project actions" menu with Rename project and Delete project. Deleting
+ * works only once the project has no tasks; it then shows the Projects
+ * page. After renaming or cancelling, focus is on "Project actions".
  */
-export function ProjectActions({ project, filter }: { project: Data.Project; filter: Filter }) {
+export function ProjectHeader({
+  project,
+  starred,
+  children,
+}: {
+  project: Data.Project
+  starred: boolean
+  /** What follows the title (the filters). */
+  children?: ReactNode
+}) {
   const [renaming, setRenaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const deleting = useRef(false)
+  const opening = useRef(false)
   const feedback = useFeedback()
 
   function stopRenaming() {
     setRenaming(false)
-    focusFirst(['[data-action="rename-project"]'])
+    focusFirst(['[data-action="project-actions"]'])
   }
 
-  /**
-   * After deleting, show all todos and put focus on "All todos".
-   */
-  function showAll() {
-    router.visit('/', {
-      data: viewQuery('all', filter),
-      onSuccess: () => focusFirst(['[data-view="all"]']),
-    })
+  function showProjects() {
+    router.visit('/projects', { onSuccess: () => focusFirst(['#view-title']) })
   }
 
   async function destroy() {
@@ -214,62 +209,96 @@ export function ProjectActions({ project, filter }: { project: Data.Project; fil
     try {
       await client.request('projects.destroy', { params: { id: project.id } })
       feedback.saved()
-      showAll()
+      showProjects()
     } catch (failure) {
       if (statusOf(failure) === 404) {
         feedback.saved()
-        showAll()
+        showProjects()
       } else {
         feedback.clear()
         setError(describe(failure))
+        focusFirst(['[data-action="project-actions"]'])
       }
     } finally {
       deleting.current = false
     }
   }
 
-  if (renaming) {
-    return (
-      <ProjectTitleForm
-        key={project.id}
-        idPrefix={`project-${project.id}`}
-        initial={project.title}
-        fieldLabel="Project title"
-        submitLabel="Save"
-        onCancel={stopRenaming}
-        save={async (title) => {
-          await client.request('projects.update', { params: { id: project.id }, body: { title } })
-          await reloadList()
-          stopRenaming()
-        }}
-      />
-    )
-  }
-
   return (
-    <div className="project-actions">
-      <h2 className="project-actions__title">{project.title}</h2>
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm"
-        data-action="rename-project"
-        onClick={() => {
-          setError(null)
-          setRenaming(true)
-        }}
-      >
-        Rename project
-      </button>
-      <button
-        type="button"
-        className="btn btn--ghost btn--sm"
-        aria-describedby={error ? 'project-error' : undefined}
-        onClick={destroy}
-      >
-        Delete project
-      </button>
+    <div className="mb-4">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        {renaming ? (
+          <div className="min-w-0 flex-1">
+            <ProjectTitleForm
+              key={project.id}
+              idPrefix={`project-${project.id}`}
+              initial={project.title}
+              fieldLabel="Project title"
+              submitLabel="Save"
+              onCancel={stopRenaming}
+              save={async (title) => {
+                await client.request('projects.update', {
+                  params: { id: project.id },
+                  body: { title },
+                })
+                await reloadList()
+                stopRenaming()
+              }}
+            />
+          </div>
+        ) : (
+          <>
+            <h1
+              id="view-title"
+              tabIndex={-1}
+              className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]"
+            >
+              {project.title}
+            </h1>
+            <StarButton project={project} starred={starred} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Project actions"
+                  data-action="project-actions"
+                  aria-describedby={error ? 'project-error' : undefined}
+                  className="text-muted-foreground"
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                onCloseAutoFocus={(event) => {
+                  if (opening.current) {
+                    opening.current = false
+                    event.preventDefault()
+                  }
+                }}
+              >
+                <DropdownMenuItem
+                  onSelect={() => {
+                    opening.current = true
+                    setError(null)
+                    setRenaming(true)
+                  }}
+                >
+                  Rename project
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={destroy}>
+                  Delete project
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <p className="text-sm text-muted-foreground">Project</p>
+          </>
+        )}
+        {children}
+      </div>
       {error && (
-        <p className="field__error project-actions__error" id="project-error" role="alert">
+        <p className="mt-2 text-sm text-destructive" id="project-error" role="alert">
           {error}
         </p>
       )}

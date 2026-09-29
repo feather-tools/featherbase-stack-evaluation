@@ -5,11 +5,16 @@ import type { Page } from 'playwright'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { makePerson } from '#tests/support/people'
+import { chooseTaskAction, priorityOf } from '#tests/support/task_row'
 
 /**
  * Change 04, projects and title rules, in the browser, by role and
- * accessible name. Every test runs inside a transaction that is rolled back
- * afterwards.
+ * accessible name. Since change 06 projects are listed in the sidebar (each
+ * link named by the project, its open count as description), each project
+ * has its own page (/projects/:id), projects are created on the Projects
+ * page, a task moves from its actions menu and a project is renamed or
+ * deleted from its "Project actions" menu. Every test runs inside a
+ * transaction that is rolled back afterwards.
  */
 
 function list(page: Page, name = 'Todos') {
@@ -26,8 +31,21 @@ async function titles(page: Page) {
   return list(page).locator('.todo__title').allTextContents()
 }
 
-function projectsNav(page: Page) {
-  return page.getByRole('navigation', { name: 'Projects' })
+function sidebarLink(page: Page, name: string) {
+  return page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name, exact: true })
+}
+
+/**
+ * The description of a sidebar link: its open count, e.g. "2 open".
+ */
+async function openCount(page: Page, name: string) {
+  const id = await sidebarLink(page, name).getAttribute('aria-describedby')
+  return page.locator(`#${id}`).textContent()
+}
+
+async function projectAction(page: Page, item: string) {
+  await page.getByRole('button', { name: 'Project actions', exact: true }).click()
+  await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
 
 async function add(page: Page, title: string) {
@@ -39,14 +57,20 @@ async function add(page: Page, title: string) {
 test.group('Projects', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('Create a project: "Home" appears in my projects', async ({ visit, browserContext }) => {
+  test('Create a project: "Home" appears in my projects', async ({
+    visit,
+    browserContext,
+    assert,
+  }) => {
     await browserContext.loginAs(await makePerson())
-    const page = await visit('/')
+    const page = await visit('/projects')
 
+    await page.getByRole('button', { name: 'New project', exact: true }).click()
     await page.getByRole('textbox', { name: 'New project title', exact: true }).fill('Home')
     await page.getByRole('button', { name: 'Create project', exact: true }).click()
 
-    await projectsNav(page).getByRole('link', { name: 'Home 0', exact: true }).waitFor()
+    await sidebarLink(page, 'Home').waitFor()
+    assert.equal(await openCount(page, 'Home'), '0 open')
   })
 
   test('Move a todo: "Buy milk" shows under "Errands" with its title, priority and done state unchanged', async ({
@@ -58,29 +82,25 @@ test.group('Projects', (group) => {
     const home = await Project.create({ title: 'Home' })
     await Project.create({ title: 'Errands' })
     await Todo.create({ title: 'Buy milk', done: true, priority: 'high', projectId: home.id })
-    const page = await visit(`/?project=${home.id}`)
+    const page = await visit(`/projects/${home.id}`)
     const milk = row(page, 'Buy milk')
 
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'PATCH' && response.status() === 200
     )
-    await milk.getByRole('combobox', { name: 'Project' }).selectOption('Errands')
+    await chooseTaskAction(milk, 'Errands')
     await saved
     await page.getByText('No todos here yet.').waitFor()
-    await projectsNav(page).getByRole('link', { name: 'Errands 1', exact: true }).click()
+    await sidebarLink(page, 'Errands').click()
 
     const moved = row(page, 'Buy milk')
     await moved.waitFor()
     assert.deepEqual(await titles(page), ['Buy milk'])
     await page.assertChecked(moved.getByRole('checkbox', { name: 'Done' }))
-    assert.equal(await moved.getByRole('combobox', { name: 'Priority' }).inputValue(), 'high')
-    assert.equal(
-      await moved
-        .getByRole('combobox', { name: 'Project' })
-        .locator('option:checked')
-        .textContent(),
-      'Errands'
-    )
+    assert.equal(await priorityOf(moved), 'High')
+    const [todo] = await Todo.all()
+    const errands = await Project.findByOrFail('title', 'Errands')
+    assert.equal(todo.projectId, errands.id)
   })
 
   test('One project\'s open work: choosing "Errands" and "Open" shows only open todos in "Errands", with counts for "Errands"', async ({
@@ -99,18 +119,17 @@ test.group('Projects', (group) => {
     ])
     const page = await visit('/')
 
-    await projectsNav(page).getByRole('link', { name: 'Errands 2', exact: true }).click()
+    await sidebarLink(page, 'Errands').click()
     await page.getByRole('link', { name: 'Open 1', exact: true }).click()
 
-    await page.waitForURL((url) => url.search === `?project=${errands.id}&filter=open`)
+    await page.waitForURL(
+      (url) => url.pathname === `/projects/${errands.id}` && url.search === '?filter=open'
+    )
     assert.deepEqual(await titles(page), ['Buy milk'])
     await page.getByRole('link', { name: 'All 2', exact: true }).waitFor()
     await page.getByRole('link', { name: 'Done 1', exact: true }).waitFor()
-    await page.assertExists(
-      projectsNav(page)
-        .getByRole('link', { name: 'Errands 2', exact: true })
-        .and(page.locator('[aria-current="page"]'))
-    )
+    assert.equal(await sidebarLink(page, 'Errands').getAttribute('aria-current'), 'page')
+    assert.equal(await openCount(page, 'Errands'), '1 open')
   })
 
   test('adding a todo while viewing a project puts it in that project', async ({
@@ -120,7 +139,7 @@ test.group('Projects', (group) => {
   }) => {
     await browserContext.loginAs(await makePerson())
     const home = await Project.create({ title: 'Home' })
-    const page = await visit(`/?project=${home.id}`)
+    const page = await visit(`/projects/${home.id}`)
 
     await add(page, 'Water plants')
 
@@ -136,15 +155,15 @@ test.group('Projects', (group) => {
     await browserContext.loginAs(await makePerson())
     const errands = await Project.create({ title: 'Errands' })
     await Todo.create({ title: 'Buy milk', done: false, projectId: errands.id })
-    const page = await visit(`/?project=${errands.id}`)
+    const page = await visit(`/projects/${errands.id}`)
 
-    await page.getByRole('button', { name: 'Delete project', exact: true }).click()
+    await projectAction(page, 'Delete project')
 
     await page
       .getByRole('alert')
       .getByText('“Errands” still has todos. Move or delete them first.', { exact: true })
       .waitFor()
-    await projectsNav(page).getByRole('link', { name: 'Errands 1', exact: true }).waitFor()
+    assert.equal(await openCount(page, 'Errands'), '1 open')
     assert.deepEqual(await titles(page), ['Buy milk'])
     assert.lengthOf(await Project.all(), 1)
   })
@@ -152,16 +171,17 @@ test.group('Projects', (group) => {
   test('renaming and deleting an empty project', async ({ visit, browserContext, assert }) => {
     await browserContext.loginAs(await makePerson())
     const home = await Project.create({ title: 'Home' })
-    const page = await visit(`/?project=${home.id}`)
+    const page = await visit(`/projects/${home.id}`)
 
-    await page.getByRole('button', { name: 'Rename project', exact: true }).click()
+    await projectAction(page, 'Rename project')
     await page.getByRole('textbox', { name: 'Project title', exact: true }).fill('House')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await projectsNav(page).getByRole('link', { name: 'House 0', exact: true }).waitFor()
+    await sidebarLink(page, 'House').waitFor()
 
-    await page.getByRole('button', { name: 'Delete project', exact: true }).click()
-    await page.waitForURL((url) => url.search === '')
-    await page.assertNotExists(projectsNav(page).getByRole('link', { name: 'House 0' }))
+    await projectAction(page, 'Delete project')
+    await page.waitForURL((url) => url.pathname === '/projects')
+    await page.getByText('No projects yet.', { exact: true }).waitFor()
+    await page.assertNotExists(sidebarLink(page, 'House'))
     assert.lengthOf(await Project.all(), 0)
   })
 })
@@ -226,7 +246,7 @@ test.group('Titles follow clear rules', (group) => {
       .getByText("Title can't be longer than 200 characters (this one has 250)", { exact: true })
       .waitFor()
 
-    await broken.getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(broken, 'Rename')
     await list(page, 'Titles to fix')
       .getByRole('textbox', { name: 'Todo title', exact: true })
       .fill('Short again')

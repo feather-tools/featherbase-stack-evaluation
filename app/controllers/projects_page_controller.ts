@@ -9,7 +9,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 export default class ProjectsPageController {
   async index({ auth, inertia }: HttpContext) {
     return inertia.render('projects/index', {
-      shell: () => shellProps(auth.getUserOrFail()),
+      ...shellProps(auth.getUserOrFail()),
     })
   }
 }

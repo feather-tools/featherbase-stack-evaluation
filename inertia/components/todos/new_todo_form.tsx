@@ -3,11 +3,15 @@ import { useFeedback } from '~/lib/feedback'
 import { type FormEvent, useRef, useState } from 'react'
 import { describe, isRetryable } from '~/lib/api_errors'
 import { newIdempotencyKey, reloadList } from '~/lib/list'
-import { PrioritySelect, type Priority } from '~/components/todos/todo_item'
+import { PRIORITIES, type Priority } from '~/components/todos/todo_item'
+import { Input } from '~/components/ui/input'
+import { Button } from '~/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '~/components/ui/native-select'
 
 /**
  * Adding a todo. Add (and Enter) are unavailable while the title is blank.
- * A todo added while viewing a project goes into that project.
+ * A todo added while viewing a project goes into that project; in My tasks
+ * and All tasks it has no project (change 06).
  *
  * Every draft has an idempotency key, sent with the add and again with any
  * retry, so an add whose reply was lost can be retried without adding the
@@ -67,15 +71,14 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
   }
 
   return (
-    <form className="todo-new" onSubmit={submit} noValidate>
-      <div className="field todo-new__field">
-        <label className="field__label" htmlFor="new-todo-title">
+    <form className="flex flex-wrap items-start gap-2" onSubmit={submit} noValidate>
+      <div className="min-w-0 flex-1 basis-56">
+        <label className="sr-only" htmlFor="new-todo-title">
           New todo title
         </label>
-        <input
+        <Input
           id="new-todo-title"
           ref={field}
-          className="field__input"
           value={title}
           onChange={(event) => {
             setTitle(event.target.value)
@@ -85,31 +88,37 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
             if (error) idempotencyKey.current = newIdempotencyKey()
             setError(null)
           }}
-          placeholder="What needs doing?"
+          placeholder="Add a task"
           autoComplete="off"
           aria-invalid={error ? 'true' : 'false'}
           aria-describedby={error ? 'new-todo-error' : undefined}
         />
         {error && (
-          <span className="field__error" id="new-todo-error" role="alert">
+          <span className="mt-1 block text-sm text-destructive" id="new-todo-error" role="alert">
             {error.message}
           </span>
         )}
       </div>
-      <PrioritySelect
-        label="New todo priority"
+      <NativeSelect
+        aria-label="New todo priority"
         value={priority}
         disabled={saving}
-        onChange={setPriority}
-      />
+        onChange={(event) => setPriority(event.target.value as Priority)}
+      >
+        {PRIORITIES.map(({ value, label }) => (
+          <NativeSelectOption key={value} value={value}>
+            {label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
       {error?.retry ? (
-        <button type="button" className="btn btn--primary" onClick={add}>
+        <Button type="button" onClick={add}>
           Retry
-        </button>
+        </Button>
       ) : (
-        <button type="submit" className="btn btn--primary" disabled={saving || blank}>
+        <Button type="submit" disabled={saving || blank}>
           Add
-        </button>
+        </Button>
       )}
     </form>
   )

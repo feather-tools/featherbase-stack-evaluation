@@ -1,24 +1,16 @@
 import MarketingLayout from '~/layouts/marketing'
-
 export default function ServerError() {
   return (
-    <div className="home">
-      <article className="prose-card">
-        <div className="pc-top">
-          <span className="pc-status mono tag" style={{ color: '#c0392b' }}>
-            <span className="dot" /> 500
-          </span>
-        </div>
-        <div className="pc-lead">
-          <span>Something broke.</span>
-          <em>The server hit an unexpected error.</em>
-        </div>
-        <p className="pc-para">
-          Try again in a moment. If the problem persists, check the server logs for the underlying
-          exception.
-        </p>
-      </article>
-    </div>
+    <article className="rounded-xl border bg-card p-8 shadow-sm">
+      <p className="mb-3 font-mono text-xs text-muted-foreground">500</p>
+      <h1 className="mb-3 text-2xl font-semibold tracking-tight">
+        <span className="block">Something broke.</span>
+        <span className="block text-base font-normal text-muted-foreground">
+          The server hit an unexpected error.
+        </span>
+      </h1>
+      <p className="text-sm text-muted-foreground">Try again in a moment.</p>
+    </article>
   )
 }
 

@@ -3,6 +3,7 @@ import { test } from '@japa/runner'
 import type { Page } from 'playwright'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { makePerson } from '#tests/support/people'
+import { chooseTaskAction } from '#tests/support/task_row'
 
 /**
  * Change 04, reliable editing, in the browser, by role and accessible name.
@@ -44,10 +45,10 @@ test.group('Competing edits are caught', (group) => {
     const theirs = await samContext.newPage()
     await theirs.goto(mine.url())
 
-    await row(mine, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(mine, 'Buy milk'), 'Rename')
     await mine.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy soy milk')
 
-    await row(theirs, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(theirs, 'Buy milk'), 'Rename')
     await theirs.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
     await theirs.getByRole('button', { name: 'Save', exact: true }).click()
     await row(theirs, 'Buy oat milk').waitFor()
@@ -80,7 +81,7 @@ test.group('Competing edits are caught', (group) => {
     const sam = await makePerson('sam@example.com')
     const page = await visit('/')
 
-    await row(page, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
     await Todo.change(todo.id, { done: true }, { userId: sam.id })
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy soy milk')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -102,7 +103,7 @@ test.group('Competing edits are caught', (group) => {
     await browserContext.loginAs(await makePerson('me@example.com'))
     const page = await visit('/')
 
-    await row(page, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy soy milk')
     await todo.delete()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -140,7 +141,7 @@ test.group('Failed saves can be retried', (group) => {
         : route.continue()
     )
 
-    await row(page, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
     const field = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await field.fill('Buy bread')
     await page.getByRole('button', { name: 'Save', exact: true }).click()

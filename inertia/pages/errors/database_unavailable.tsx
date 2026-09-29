@@ -1,4 +1,5 @@
 import MarketingLayout from '~/layouts/marketing'
+import { buttonVariants } from '~/components/ui/button'
 
 /**
  * A page asked for while the database is unavailable (change 04, "An
@@ -9,25 +10,23 @@ import MarketingLayout from '~/layouts/marketing'
  */
 export default function DatabaseUnavailable({ retryUrl }: { retryUrl: string }) {
   return (
-    <div className="home">
-      <article className="prose-card">
-        <div className="pc-top">
-          <span className="pc-status mono tag" style={{ color: '#c0392b' }}>
-            <span className="dot" /> 503
-          </span>
-        </div>
-        <h1 className="pc-lead">
-          <span>The database is unavailable.</span>
-          <em>This page can&apos;t be shown until it is back.</em>
-        </h1>
-        <p className="pc-para">Nothing you saved before is lost. Try again in a moment.</p>
-        <p className="pc-para">
-          <a className="btn btn--primary" href={retryUrl}>
-            Try again
-          </a>
-        </p>
-      </article>
-    </div>
+    <article className="rounded-xl border bg-card p-8 shadow-sm">
+      <p className="mb-3 font-mono text-xs text-muted-foreground">503</p>
+      <h1 className="mb-3 text-2xl font-semibold tracking-tight">
+        <span className="block">The database is unavailable.</span>
+        <span className="block text-base font-normal text-muted-foreground">
+          This page can&apos;t be shown until it is back.
+        </span>
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        Nothing you saved before is lost. Try again in a moment.
+      </p>
+      <p className="mt-5">
+        <a className={buttonVariants()} href={retryUrl}>
+          Try again
+        </a>
+      </p>
+    </article>
   )
 }
 

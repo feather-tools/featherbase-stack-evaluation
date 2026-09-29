@@ -232,7 +232,10 @@ test.group('Upgrades keep existing todos: projects', (group) => {
     ])
     const before = await database.connection.from('todos').select('*').orderBy('id')
 
-    assert.deepEqual(await database.migrate(), [`database/migrations/${CHANGE_04}`])
+    assert.deepEqual(await database.migrate(), [
+      `database/migrations/${CHANGE_04}`,
+      `database/migrations/${CHANGE_06}`,
+    ])
     assert.deepEqual(await database.migrate(), [])
 
     const after = await database.connection.from('todos').select('*').orderBy('id')
@@ -242,5 +245,57 @@ test.group('Upgrades keep existing todos: projects', (group) => {
     )
     const projects = await database.connection.from('projects').select('*')
     assert.deepEqual(projects, [])
+  }).timeout(30_000)
+})
+
+const CHANGE_06 = '1790682074129_create_project_stars_table'
+
+test.group('Upgrades keep existing todos: stars', (group) => {
+  let database: UpgradeDatabase
+
+  group.each.setup(async () => {
+    database = await UpgradeDatabase.create()
+    await database.migrate()
+    await database.rollBackTo(CHANGE_06)
+    return () => database.destroy()
+  })
+
+  test('Adding stars keeps every user, project and todo exactly as it was, and nobody has starred anything', async ({
+    assert,
+  }) => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 8, 1, 9, minute))
+    const [user] = await database.connection
+      .table('users')
+      .insert({ email: 'me@example.com', password: 'x', created_at: at(0), updated_at: at(0) })
+      .returning('id')
+    const [project] = await database.connection
+      .table('projects')
+      .insert({ title: 'Home', created_at: at(1), updated_at: at(1) })
+      .returning('id')
+    await database.connection.table('todos').multiInsert([
+      {
+        title: 'Buy milk',
+        done: true,
+        priority: 'high',
+        project_id: project.id,
+        created_by_id: user.id,
+        last_changed_by_id: user.id,
+        created_at: at(2),
+        updated_at: at(3),
+      },
+      { title: 'Book dentist', done: false, priority: 'low', created_at: at(4), updated_at: at(4) },
+    ])
+    const snapshot = async () => ({
+      users: await database.connection.from('users').select('*').orderBy('id'),
+      projects: await database.connection.from('projects').select('*').orderBy('id'),
+      todos: await database.connection.from('todos').select('*').orderBy('id'),
+    })
+    const before = await snapshot()
+
+    assert.deepEqual(await database.migrate(), [`database/migrations/${CHANGE_06}`])
+    assert.deepEqual(await database.migrate(), [])
+
+    assert.deepEqual(await snapshot(), before)
+    assert.deepEqual(await database.connection.from('project_stars').select('*'), [])
   }).timeout(30_000)
 })

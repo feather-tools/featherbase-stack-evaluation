@@ -15,8 +15,44 @@ export interface Registry {
       paramsTuple: []
       params: {}
       query: {}
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['index']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['index']>>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['mine']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['mine']>>>
+    }
+  }
+  'all_tasks': {
+    methods: ["GET","HEAD"]
+    pattern: '/all'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['all']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['all']>>>
+    }
+  }
+  'projects_page': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/projects_page_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/projects_page_controller').default['index']>>>
+    }
+  }
+  'project_page': {
+    methods: ["GET","HEAD"]
+    pattern: '/projects/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['project']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_page_controller').default['project']>>>
     }
   }
   'new_account.create': {
@@ -151,6 +187,18 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'todos.move': {
+    methods: ["POST"]
+    pattern: '/api/todos/move'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/todo').moveTodosValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/todo').moveTodosValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['move']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['move']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'todos.update': {
     methods: ["PATCH"]
     pattern: '/api/todos/:id'
@@ -221,6 +269,42 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['destroy']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['destroy']>>>
+    }
+  }
+  'projects.starred': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/stars'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['starred']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['starred']>>>
+    }
+  }
+  'projects.star': {
+    methods: ["PUT"]
+    pattern: '/api/projects/:id/star'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['star']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['star']>>>
+    }
+  }
+  'projects.unstar': {
+    methods: ["DELETE"]
+    pattern: '/api/projects/:id/star'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['unstar']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/projects_controller').default['unstar']>>>
     }
   }
 }

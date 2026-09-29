@@ -47,7 +47,7 @@ export default class TodosPageController {
     return inertia.render('todos/index', {
       view,
       filter,
-      shell: () => shellProps(auth.getUserOrFail()),
+      ...shellProps(auth.getUserOrFail()),
       todos: async () => TodoTransformer.transform(await Todo.list(filter, scope)),
       counts: () => Todo.counts(scope),
       titlesToFix: async () => TodoTransformer.transform(await Todo.titlesToFix()),

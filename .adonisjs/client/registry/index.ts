@@ -12,6 +12,24 @@ const routes = {
     tokens: [{"old":"/","type":0,"val":"/","end":""}],
     types: placeholder as Registry['home']['types'],
   },
+  'all_tasks': {
+    methods: ["GET","HEAD"],
+    pattern: '/all',
+    tokens: [{"old":"/all","type":0,"val":"all","end":""}],
+    types: placeholder as Registry['all_tasks']['types'],
+  },
+  'projects_page': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects',
+    tokens: [{"old":"/projects","type":0,"val":"projects","end":""}],
+    types: placeholder as Registry['projects_page']['types'],
+  },
+  'project_page': {
+    methods: ["GET","HEAD"],
+    pattern: '/projects/:id',
+    tokens: [{"old":"/projects/:id","type":0,"val":"projects","end":""},{"old":"/projects/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['project_page']['types'],
+  },
   'new_account.create': {
     methods: ["GET","HEAD"],
     pattern: '/signup',
@@ -78,6 +96,12 @@ const routes = {
     tokens: [{"old":"/api/todos","type":0,"val":"api","end":""},{"old":"/api/todos","type":0,"val":"todos","end":""}],
     types: placeholder as Registry['todos.store']['types'],
   },
+  'todos.move': {
+    methods: ["POST"],
+    pattern: '/api/todos/move',
+    tokens: [{"old":"/api/todos/move","type":0,"val":"api","end":""},{"old":"/api/todos/move","type":0,"val":"todos","end":""},{"old":"/api/todos/move","type":0,"val":"move","end":""}],
+    types: placeholder as Registry['todos.move']['types'],
+  },
   'todos.update': {
     methods: ["PATCH"],
     pattern: '/api/todos/:id',
@@ -113,6 +137,24 @@ const routes = {
     pattern: '/api/projects/:id',
     tokens: [{"old":"/api/projects/:id","type":0,"val":"api","end":""},{"old":"/api/projects/:id","type":0,"val":"projects","end":""},{"old":"/api/projects/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['projects.destroy']['types'],
+  },
+  'projects.starred': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/stars',
+    tokens: [{"old":"/api/stars","type":0,"val":"api","end":""},{"old":"/api/stars","type":0,"val":"stars","end":""}],
+    types: placeholder as Registry['projects.starred']['types'],
+  },
+  'projects.star': {
+    methods: ["PUT"],
+    pattern: '/api/projects/:id/star',
+    tokens: [{"old":"/api/projects/:id/star","type":0,"val":"api","end":""},{"old":"/api/projects/:id/star","type":0,"val":"projects","end":""},{"old":"/api/projects/:id/star","type":1,"val":"id","end":""},{"old":"/api/projects/:id/star","type":0,"val":"star","end":""}],
+    types: placeholder as Registry['projects.star']['types'],
+  },
+  'projects.unstar': {
+    methods: ["DELETE"],
+    pattern: '/api/projects/:id/star',
+    tokens: [{"old":"/api/projects/:id/star","type":0,"val":"api","end":""},{"old":"/api/projects/:id/star","type":0,"val":"projects","end":""},{"old":"/api/projects/:id/star","type":1,"val":"id","end":""},{"old":"/api/projects/:id/star","type":0,"val":"star","end":""}],
+    types: placeholder as Registry['projects.unstar']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

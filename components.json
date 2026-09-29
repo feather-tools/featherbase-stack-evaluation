@@ -1,11 +1,11 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "new-york",
+  "style": "radix-nova",
   "rsc": false,
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "css/app.css",
+    "css": "inertia/css/app.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""
