@@ -47,3 +47,7 @@ Run 2 starts from impl/adonis @ f8cc3a3 (canonical spec with S1–S2), all five 
   cut to evidenced rules.
 - Elysia change 01 launched (guided). Encore not yet prepared.
 - Handoff written to STATE.md before context compaction.
+
+## 2026-09-29 — Adonis change 01 accepted
+
+Acceptance re-check ACCEPT at d1ea8eb (runs/01/adonis-run2/VERIFY-ACCEPT.md); merged into impl/adonis as 40a88a9. S18 follow-up sent to its session.
