@@ -523,3 +523,47 @@ between my two snapshots. The owner's preview runs against that database.
 
 **Next.** Owner decisions in `docs/spec-changes-for-upstream.md` (07 #1–11).
 Change 08 is being redesigned (schema changes after creation); not started.
+
+## Change 07 — re-check fixes (2026-09-29)
+
+The re-check of 484fabd (`runs/07/elysia/VERIFY-2.md`) confirmed F1–F4, F7,
+the five UX items, the time zones and stability. The rest is now fixed, each
+with a test that failed first:
+
+- **F6:** JSON numbers were rounded when the body was parsed, before any
+  check. The table routes now read bodies with `exactJson`: a literal with
+  more than 15 significant digits stays as its text. So 9007199254740991 is
+  saved exactly, and 0.12345678901234567 is refused.
+- **D77:** Currency 12.345 is refused (so kept flagged), not rounded; the
+  same for a Date with a time of day, and a Date & time finer than
+  milliseconds.
+- **F8:** Excel's 09:15 arrived as 09:14:59, because the browser truncated.
+  Both browser and server now round to the nearest second, checked over
+  every quarter hour of a day.
+- **F5:** a NUL in `:module`/`:table` gave a 500 on a listening server,
+  where the hook sees params still encoded. The raw path is now checked
+  too, and the test runs against the real server.
+- **`timeZone`** is now in the published document.
+- **Keyboard:**
+  - focus returns after Keep editing, rehearsal Cancel and the remove
+    dialog;
+  - a new type always shows its rehearsal ("All 3 values will convert");
+  - a double-click on Add row adds one row and keeps its editor (the first
+    click moved the button, so the second landed on the new row);
+  - undoing a paste removes the rows it added.
+- "Add 1 row?" is now singular.
+
+**Checked.**
+- `bun run check` and `bun run test`: 93 API tests and 121 browser tests.
+  The table suite passed three runs in a row.
+- A fresh clone passes install, migrate, build, check and test, and git
+  status stays clean.
+- The dev servers ran on free ports.
+- The verifier's API cases by hand.
+- Breaks on purpose (the exact-JSON parser, currency rounding, undo of added
+  rows): each caught.
+- The real database: the migration is a no-op, and before and after are
+  identical.
+
+**Next.** Owner decisions in `docs/spec-changes-for-upstream.md`. Change 08
+is not started.
