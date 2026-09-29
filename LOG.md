@@ -65,3 +65,7 @@ Elysia post-accept fixes accepted at f25293f (VERIFY-EXACT.md); merged into impl
 ## 2026-09-29 — Encore change 01 accepted
 
 ACCEPT at c48b8e9 (runs/01/encore/VERIFY-ACCEPT.md), finished by a sub-agent after the session died; merged into impl/encore. All three stacks have change 01 accepted.
+
+## 2026-09-29 evening — status before second compaction
+
+Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 building. Encore 01–02 accepted, 03–05 fixes re-checking, then 06. Change 07 = CRUD generator (D67/D68). STATE.md has the current snapshot.
