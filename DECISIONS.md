@@ -511,6 +511,12 @@ Never shown to implementation workers.
   later." Synced to all stacks; each stack starts 07 when its change-06
   layout passes verification. (Owner, 2026-09-29)
 
+- **D69 — Layout feedback and UI polish.** S28 (full-height sidebar, top bar
+  over the body, tabs inside the body above the filters, one round done check
+  per row) and ENGINEERING: builders may add tasteful hover effects and mild
+  animations that help usability, respecting reduced motion. (Owner,
+  2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
