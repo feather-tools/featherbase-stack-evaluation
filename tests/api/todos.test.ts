@@ -38,16 +38,10 @@ const titles = async () => {
 describe('Requirement: Add a todo', () => {
 	test('Scenario: Add', async () => {
 		await add('Buy bread')
-		const created = await add('Buy milk')
+		const created = await add('  Buy milk \t')
 
 		expect(created).toMatchObject({ title: 'Buy milk', done: false })
 		expect(await titles()).toEqual(['Buy milk', 'Buy bread'])
-	})
-
-	test('Rule: whitespace at either end is removed', async () => {
-		const created = await add('  Buy milk \t')
-
-		expect(created.title).toBe('Buy milk')
 	})
 
 	test('Scenario: Blank title — adding', async () => {

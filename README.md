@@ -84,13 +84,13 @@ bun run start
 
 All under `/api`, JSON in and out. A todo is
 `{"id": 1, "title": "Buy milk", "done": false, "createdAt": "2026-09-29T05:50:30.051Z"}`.
-Errors are `{"error": "<message>"}` and never include SQL or stack traces.
+Every error, including an unknown route, is `{"error": "<message>"}` and never includes SQL or stack traces.
 
 | Operation | Request | Success | Errors |
 |---|---|---|---|
 | List todos, newest first | `GET /api/todos` | 200, array of todos | — |
-| Add a todo | `POST /api/todos` with `{"title": "Buy milk"}` | 201, the todo | 422 blank title or title containing a NUL character, 400 malformed JSON |
-| Rename and/or complete | `PATCH /api/todos/:id` with `{"title"?: string, "done"?: boolean}` | 200, the todo | 404 no such todo, 422 blank title, NUL in title or bad id, 400 malformed JSON |
+| Add a todo | `POST /api/todos` with `{"title": "Buy milk"}` | 201, the todo | 422 title missing, not text, blank or containing a NUL character; 400 malformed JSON |
+| Rename and/or complete | `PATCH /api/todos/:id` with `{"title"?: string, "done"?: boolean}` | 200, the todo | 404 no such todo; 422 bad title (as above), `done` not true/false, or non-numeric id; 400 malformed JSON |
 | Delete | `DELETE /api/todos/:id` | 204, no body | 404 no such todo |
 
 Titles are trimmed of whitespace at either end; a title with nothing left is

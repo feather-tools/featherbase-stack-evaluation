@@ -24,6 +24,18 @@ const add = async (page: Page, ...titles: string[]) => {
 }
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// Holds requests with the given method until release(), so a test can look at
+// the page before the server has replied.
+const holdRequests = async (page: Page, method: string) => {
+	let release!: () => void
+	const held = new Promise<void>((resolve) => (release = resolve))
+	await page.route('**/api/todos**', async (route) => {
+		if (route.request().method() === method) await held
+		await route.continue()
+	})
+	return release
+}
+
 test.describe('Requirement: Add a todo', () => {
 	test('Scenario: Add — choosing Add', async ({ page }) => {
 		await add(page, 'Buy bread')
@@ -41,6 +53,30 @@ test.describe('Requirement: Add a todo', () => {
 
 		await expect(items(page)).toHaveCount(1)
 		await expect(items(page).first()).toContainText('Buy milk')
+	})
+
+	test('Scenario: Add — pressing Enter twice quickly adds it once', async ({ page }) => {
+		const release = await holdRequests(page, 'POST')
+		await newTitle(page).fill('Buy milk')
+		await newTitle(page).press('Enter')
+		await newTitle(page).press('Enter')
+		release()
+
+		await expect(items(page)).toHaveCount(1)
+		await page.reload()
+		await expect(items(page)).toHaveCount(1)
+	})
+
+	test('The list is shared: changes made elsewhere appear when I reload', async ({ page, request }) => {
+		await add(page, 'Buy milk')
+		const [milk]: { id: number }[] = await (await request.get('/api/todos')).json()
+
+		await request.post('/api/todos', { data: { title: 'Added elsewhere' } })
+		await request.patch(`/api/todos/${milk.id}`, { data: { title: 'Renamed elsewhere', done: true } })
+		await page.reload()
+
+		await expect(items(page)).toContainText(['Added elsewhere', 'Renamed elsewhere'])
+		await expect(item(page, 'Renamed elsewhere').getByRole('checkbox', { name: 'Done' })).toBeChecked()
 	})
 
 	test('Scenario: Blank title', async ({ page }) => {
@@ -202,12 +238,17 @@ test.describe('Requirement: Filter the list', () => {
 		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 2')
 		await expect(filter(page, 'Open')).toHaveAccessibleName('Open 3')
 
+		const release = await holdRequests(page, 'PATCH')
 		await item(page, 'Two').getByRole('checkbox', { name: 'Done' }).click()
 
+		// Straight away: the server has not replied yet.
 		await expect(items(page)).toHaveCount(1)
 		await expect(item(page, 'Two')).toHaveCount(0)
 		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 1')
 		await expect(filter(page, 'Open')).toHaveAccessibleName('Open 4')
+		release()
+		await page.reload()
+		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 1')
 	})
 })
 
@@ -219,6 +260,16 @@ test.describe('Requirement: Show an empty list clearly', () => {
 
 		await expect(items(page)).toHaveCount(0)
 		await expect(page.getByText('No done todos')).toBeVisible()
+	})
+
+	test('Scenario: Nothing done yet — the same for Open when every todo is done', async ({ page }) => {
+		await add(page, 'Buy milk')
+		await item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }).check()
+
+		await filter(page, 'Open').click()
+
+		await expect(items(page)).toHaveCount(0)
+		await expect(page.getByText('No open todos')).toBeVisible()
 	})
 
 	test('Scenario: No todos yet', async ({ page }) => {

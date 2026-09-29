@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { api, type Todo } from './api'
 import { TodoItem } from './TodoItem'
 
@@ -26,6 +26,10 @@ export function App() {
 	const [newTitle, setNewTitle] = useState('')
 	const [filter, setFilter] = useState<Filter>('All')
 	const [addError, setAddError] = useState<string | null>(null)
+	// One add at a time: a second Enter before the reply must not add it again.
+	// A ref, because two key presses can arrive before React re-renders.
+	const adding = useRef(false)
+	const [isAdding, setIsAdding] = useState(false)
 
 	useEffect(() => {
 		api.todos.get().then(({ data }) => data && setTodos(data))
@@ -33,14 +37,21 @@ export function App() {
 
 	const add = async (event: FormEvent) => {
 		event.preventDefault()
-		if (!newTitle.trim()) return
-		const { data, error } = await api.todos.post({ title: newTitle })
-		if (data) {
-			setTodos((current) => [data, ...current])
-			setNewTitle('')
-			setAddError(null)
-		} else {
-			setAddError(errorMessage(error?.value))
+		if (!newTitle.trim() || adding.current) return
+		adding.current = true
+		setIsAdding(true)
+		try {
+			const { data, error } = await api.todos.post({ title: newTitle })
+			if (data) {
+				setTodos((current) => [data, ...current])
+				setNewTitle('')
+				setAddError(null)
+			} else {
+				setAddError(errorMessage(error?.value))
+			}
+		} finally {
+			adding.current = false
+			setIsAdding(false)
 		}
 	}
 
@@ -80,7 +91,7 @@ export function App() {
 						setAddError(null)
 					}}
 				/>
-				<button type="submit" disabled={!newTitle.trim()}>
+				<button type="submit" disabled={!newTitle.trim() || isAdding}>
 					Add
 				</button>
 			</form>

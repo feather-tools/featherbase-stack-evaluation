@@ -92,8 +92,33 @@ running app need them:
 - Ticking Done shows at once, before the server replies; if the save fails the
   tick goes back. Needed so a todo "leaves the view straight away" (*Counts
   follow my changes*).
+- One add at a time: Add is unavailable, and Enter does nothing, until the
+  server has answered the add in progress. Pressing Enter twice quickly must
+  not create two todos (tested under *Scenario: Add*).
+- A failed Add keeps the typed text; its message clears as soon as you type.
+- The filter buttons tell screen readers which one is selected
+  (`aria-pressed`).
+- API error details: every error, including unknown routes, is JSON
+  `{error}`. Validation messages say what is wrong: "Title is required",
+  "Title must be text", "Title can't be blank", the NUL message, "Done must
+  be true or false"; a malformed JSON body gives 400 and a non-numeric id
+  422 "Invalid request". Not tested: no scenario covers them.
+- The server logs the cause of an unexpected error (never the failed query
+  or its parameters).
+- One test beyond the scenarios: *Errors don't reveal internals* is also
+  checked for a database failure (the API test "Requirement: a database
+  failure shows nothing about the database"), since the NUL scenario alone
+  does not exercise the generic 500 path.
+- Two tests are named after spec sentences rather than scenarios, at the
+  owner's request: "The list is shared: changes made elsewhere appear when I
+  reload" and the Open-filter case of *Nothing done yet*.
 
 ## Known gaps (left for later changes)
+
+- While the list is loading, and when loading fails, the page shows "No todos
+  yet". Awaiting the owner's decision on whether this goes into the spec.
+- Rename's Save can be submitted twice quickly; both requests save the same
+  title, so the result is the same.
 
 - A failed Add shows the server's message (*A title the database can't
   store* requires it). Other failed saves (rename, complete, delete) show no

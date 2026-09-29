@@ -1,5 +1,4 @@
-import { SQL } from 'bun'
-import { createTestDb } from './test-db'
+import { createTestDb, dropTestDb } from './test-db'
 
 // Used by the Playwright setup, which runs under Node:
 //   bun tests/support/test-db-cli.ts create      → prints the new database URL
@@ -10,11 +9,7 @@ if (command === 'create') {
 	const { url } = await createTestDb()
 	process.stdout.write(url)
 } else if (command === 'drop' && target) {
-	const name = new URL(target).pathname.slice(1)
-	if (!/^todo_elysia_t_[a-z0-9]+$/.test(name)) throw new Error('Refusing to drop a non-test database')
-	const admin = new SQL(process.env.DATABASE_URL!)
-	await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-	await admin.close()
+	await dropTestDb(new URL(target).pathname.slice(1))
 } else {
 	throw new Error('Usage: test-db-cli.ts create | drop <url>')
 }
