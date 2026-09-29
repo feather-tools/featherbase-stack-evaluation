@@ -35,6 +35,7 @@ contract or data changes.
   | A refused or failed Create project / Save project / Delete project | "New project title" / "Project title" / "Delete project" |
   | A refused Sign in or Create account | the button pressed |
   | Signing in or creating an account | "New todo title" |
+  | An add that got no reply (change 06 follow-up) | its "Unsaved todo title"; after its Retry succeeds, "New todo title" |
   | Cancelling a rename of a todo someone deleted | the next todo's Delete, else the previous one's, else "New todo title" |
 
 - Controls are no longer disabled while their own save is on its way:

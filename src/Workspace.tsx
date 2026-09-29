@@ -14,7 +14,7 @@ import AppSidebar from "./components/AppSidebar.tsx";
 import { ProjectHeader, ProjectsPage } from "./components/Projects.tsx";
 import TaskRow from "./components/TaskRow.tsx";
 import { PRIORITIES, type Priority } from "./tasks.ts";
-import { client } from "./api.ts";
+import { APIError, client } from "./api.ts";
 import type { todo } from "./lib/client.ts";
 import { ErrorAt, SaveStatus } from "./Problem.tsx";
 import { hrefOf, sameRoute, useRoute, type Route } from "./route.ts";
@@ -196,78 +196,139 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
 
   // ---- Adding ----
 
-  // An add whose reply never came: it may have been saved. The next add
-  // from the same box is that add again, corrected if I changed what I
-  // typed: its key is resent (so the server returns the todo if it was
-  // made), then the todo is changed to what the box holds now. One add, one
-  // todo, and the list shows what the server has.
-  const unsureAdd = useRef<AddAttempt | undefined>(undefined);
-  type Wanted = Omit<AddAttempt, "key">;
-  const wantedNow = useRef<Wanted>({ title: "", priority: "normal", projectId: null });
-  wantedNow.current = {
-    title: newTitle.trim(),
-    priority: newPriority,
-    // A project view adds to that project; My tasks and All tasks add without one.
-    projectId: route.kind === "project" ? route.id : null,
-  };
-
-  // Add, Enter and Retry all add what the box holds now.
-  function submitAdd() {
-    const wanted = wantedNow.current;
-    if (!wanted.title || adding.current) return;
-    const u = unsureAdd.current;
-    runAdd(u ?? { ...wanted, key: newKey() }, wanted);
+  // An add whose reply never came may have been saved. It waits, visible,
+  // as an "Unsaved todo" with its own title, priority and Retry; the add box
+  // stays free for other todos, which are always new adds. Retry resends
+  // the add's own key (so the server returns the todo if it was made, or
+  // makes it now), then changes the todo to what the card holds if I
+  // corrected it there. One intended add, one todo.
+  interface Unsaved {
+    id: number;
+    attempt: AddAttempt;
+    title: string;
+    priority: Priority;
+    // The todo, once the add is known to have been made.
+    made?: Todo;
   }
+  const [unsavedAdds, setUnsavedAdds] = useState<Unsaved[]>([]);
+  const unsavedNow = useRef(unsavedAdds);
+  unsavedNow.current = unsavedAdds;
+  const unsavedCount = useRef(0);
+  const retrying = useRef(new Set<number>());
+  const unsavedField = (id: number) => `#unsaved-title-${id}`;
+  const updateUnsaved = (id: number, change: Partial<Unsaved>) =>
+    setUnsavedAdds((us) => us.map((u) => (u.id === id ? { ...u, ...change } : u)));
+  // Puts a todo in the list where the server lists it (newest first).
+  const showTodo = (t: Todo) =>
+    setTodos((ts) =>
+      ts.some((x) => x.id === t.id)
+        ? ts.map((x) => (x.id === t.id ? t : x))
+        : [...ts, t].sort((a, b) => b.id - a.id),
+    );
 
   function add(e: FormEvent) {
     e.preventDefault();
-    submitAdd();
+    const title = newTitle.trim();
+    if (!title || adding.current) return;
+    // A project view adds to that project; My tasks and All tasks add without one.
+    runAdd({ key: newKey(), title, priority: newPriority, projectId: route.kind === "project" ? route.id : null });
   }
 
-  async function runAdd(attempt: AddAttempt, wanted: Wanted) {
+  async function runAdd(attempt: AddAttempt) {
     if (adding.current) return;
     adding.current = true;
     setAddPending(true);
     setFeedback({ kind: "saving" });
+    let focusTo: string = NEW_TODO;
     try {
-      const created = await client.todo.create(attempt);
-      unsureAdd.current = undefined;
-      let shown = created;
-      let correctionFailed = false;
-      const fix: { title?: string; priority?: Priority; projectId?: number | null } = {};
-      if (created.title !== wanted.title) fix.title = wanted.title;
-      if (created.priority !== wanted.priority) fix.priority = wanted.priority;
-      if (created.projectId !== wanted.projectId) fix.projectId = wanted.projectId;
-      if (Object.keys(fix).length > 0) {
-        try {
-          shown = await client.todo.update(created.id, { version: created.version, key: newKey(), ...fix });
-        } catch (err) {
-          if (outcomeOf(err).kind === "signed-out") return onSignedOut();
-          correctionFailed = true;
-        }
-      }
-      setTodos((ts) => (ts.some((t) => t.id === shown.id) ? ts.map((t) => (t.id === shown.id ? shown : t)) : [shown, ...ts]));
-      // Keep anything typed while the add was on its way.
-      setNewTitle((typed) => (typed.trim() === wanted.title ? "" : typed));
-      setNewPriority("normal");
-      setFeedback(
-        correctionFailed
-          ? { kind: "error", where: "new-todo", message: `Added “${created.title}”, but your change to it wasn't saved.` }
-          : { kind: "saved" },
-      );
+      showTodo(await client.todo.create(attempt));
+      setFeedback({ kind: "saved" });
     } catch (err) {
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
-      unsureAdd.current = o.kind === "failed" ? attempt : undefined;
-      setFeedback(
-        o.kind === "conflict" || o.kind === "gone"
-          ? { kind: "error", where: "new-todo", message: "Your todo wasn't saved." }
-          : errorAt("new-todo", o, submitAdd),
-      );
+      if (!(err instanceof APIError)) {
+        // No reply at all, so it may have been saved: it moves out of the
+        // box into its own card. (An answer like 503 says it wasn't.)
+        const id = ++unsavedCount.current;
+        setUnsavedAdds((us) => [...us, { id, attempt, title: attempt.title, priority: attempt.priority }]);
+        setFeedback({ kind: "error", where: `unsaved-${id}`, message: "Not saved: couldn't reach the server." });
+        focusTo = unsavedField(id);
+      } else {
+        // Refused for certain (a title rule, say): nothing was saved; the
+        // text stays in the box to fix.
+        setFeedback(
+          o.kind === "conflict" || o.kind === "gone"
+            ? { kind: "error", where: "new-todo", message: "Your todo wasn't saved." }
+            : errorAt("new-todo", o, () => runAdd(attempt)),
+        );
+        return;
+      }
     } finally {
       adding.current = false;
       setAddPending(false);
+      focusNext(focusTo);
+    }
+    // Saved, or moved into its card: the box is free again, keeping anything
+    // typed while the add was on its way.
+    setNewTitle((typed) => (typed.trim() === attempt.title ? "" : typed));
+    setNewPriority("normal");
+  }
+
+  // Saves an unsaved todo as its card holds it now.
+  async function retryUnsaved(id: number) {
+    const u = unsavedNow.current.find((x) => x.id === id);
+    if (!u || retrying.current.has(id)) return;
+    const title = u.title.trim();
+    if (!title) return;
+    retrying.current.add(id);
+    setFeedback({ kind: "saving" });
+    try {
+      let todo = u.made;
+      if (!todo) {
+        todo = await client.todo.create(u.attempt);
+        showTodo(todo);
+        updateUnsaved(id, { made: todo });
+      }
+      const fix: { title?: string; priority?: Priority } = {};
+      if (todo.title !== title) fix.title = title;
+      if (todo.priority !== u.priority) fix.priority = u.priority;
+      if (Object.keys(fix).length > 0) {
+        try {
+          todo = await client.todo.update(todo.id, { version: todo.version, key: newKey(), ...fix });
+        } catch (err) {
+          const o = outcomeOf(err);
+          // Someone changed it meanwhile: correct their version instead.
+          if (o.kind === "conflict") {
+            showTodo(o.current);
+            updateUnsaved(id, { made: o.current });
+          }
+          throw err;
+        }
+        showTodo(todo);
+      }
+      setUnsavedAdds((us) => us.filter((x) => x.id !== id));
+      setFeedback({ kind: "saved" });
       focusNext(NEW_TODO);
+    } catch (err) {
+      const o = outcomeOf(err);
+      if (o.kind === "signed-out") return onSignedOut();
+      if (o.kind === "gone") {
+        // Someone deleted it after it was made: nothing left to save.
+        if (u.made) drop(u.made.id);
+        setUnsavedAdds((us) => us.filter((x) => x.id !== id));
+        setFeedback({ kind: "error", where: "list", message: "That todo no longer exists." });
+        focusNext(NEW_TODO);
+        return;
+      }
+      // Keep what I typed, say why, and leave Retry there.
+      setFeedback({
+        kind: "error",
+        where: `unsaved-${id}`,
+        message: o.kind === "conflict" ? "Someone else changed this todo, so your correction wasn't saved." : o.message,
+      });
+      focusNext(unsavedField(id));
+    } finally {
+      retrying.current.delete(id);
     }
   }
 
@@ -674,6 +735,51 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                 </Button>
               </form>
               <ErrorAt feedback={feedback} where="new-todo" className="mt-2" />
+              {unsavedAdds.map((u) => (
+                <div
+                  key={u.id}
+                  role="group"
+                  aria-label="Unsaved todo"
+                  className="mt-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 motion-safe:animate-in motion-safe:fade-in"
+                >
+                  <p className="text-sm">
+                    This todo may not have been saved. <strong className="font-medium">Retry</strong> saves it once, as
+                    it is here.
+                  </p>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void retryUnsaved(u.id);
+                    }}
+                    className="mt-2 flex flex-wrap gap-2"
+                  >
+                    <Input
+                      id={`unsaved-title-${u.id}`}
+                      aria-label="Unsaved todo title"
+                      className="min-w-0 flex-1 basis-48 bg-background"
+                      value={u.title}
+                      onChange={(e) => updateUnsaved(u.id, { title: e.target.value })}
+                      {...describedBy(feedback, `unsaved-${u.id}`)}
+                    />
+                    <select
+                      aria-label="Unsaved todo priority"
+                      className="h-8 rounded-lg border border-input bg-background px-2 text-sm dark:bg-input/30"
+                      value={u.priority}
+                      onChange={(e) => updateUnsaved(u.id, { priority: e.target.value as Priority })}
+                    >
+                      {PRIORITIES.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Button type="submit" variant="outline" disabled={!u.title.trim()}>
+                      Retry
+                    </Button>
+                  </form>
+                  <ErrorAt feedback={feedback} where={`unsaved-${u.id}`} className="mt-2" />
+                </div>
+              ))}
               <ErrorAt feedback={feedback} where="list" className="mt-2" />
 
               {titleIssues.length > 0 && (

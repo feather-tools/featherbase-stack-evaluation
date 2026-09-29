@@ -105,26 +105,36 @@ test.describe("Failed saves can be retried", () => {
   });
 });
 
+// A lost add: the add reaches the server and is saved, but its reply never
+// arrives. The add then waits, visible, under "Unsaved todo" with its own
+// Retry (change 06 follow-up), and the add box is free for other todos.
+async function loseNextAdd(page: import("@playwright/test").Page) {
+  let reached = 0;
+  await page.route("**/todos", async (route) => {
+    if (route.request().method() !== "POST" || reached > 0) return route.continue();
+    await route.fetch();
+    reached++;
+    await route.abort("connectionreset");
+  });
+  return () => reached;
+}
+const unsaved = (page: import("@playwright/test").Page) => page.getByRole("group", { name: "Unsaved todo" });
+const unsavedTitle = (page: import("@playwright/test").Page) => unsaved(page).getByRole("textbox", { name: "Unsaved todo title" });
+
 test.describe("No duplicates from lost replies", () => {
   test("The reply is lost", async ({ page, request }) => {
     await open(page);
-    let reached = 0;
-    await page.route("**/todos", async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
-      // The add reaches the server and is saved; its reply never arrives.
-      await route.fetch();
-      reached++;
-      await route.abort("connectionreset");
-    });
+    const reached = await loseNextAdd(page);
     await newTitle(page).fill("Buy milk");
     await newTitle(page).press("Enter");
-    await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
-    expect(reached).toBe(1);
+    await expect(unsaved(page).getByRole("alert")).toHaveText("Not saved: couldn't reach the server.");
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    expect(reached()).toBe(1);
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
 
-    await page.unrouteAll();
-    await page.getByRole("button", { name: "Retry" }).click();
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
     await expect(titles(page)).toHaveText(["Buy milk"]);
+    await expect(unsaved(page)).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(newTitle(page)).toBeFocused();
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
@@ -188,18 +198,12 @@ test.describe("Readiness reflects the database", () => {
 test.describe("No duplicates from lost replies: Enter again", () => {
   test("The reply is lost and I press Enter again: one todo", async ({ page, request }) => {
     await open(page);
-    let lost = false;
-    await page.route("**/todos", async (route) => {
-      if (route.request().method() !== "POST" || lost) return route.continue();
-      lost = true;
-      await route.fetch();
-      await route.abort("connectionreset");
-    });
+    await loseNextAdd(page);
     await newTitle(page).fill("Buy milk");
     await newTitle(page).press("Enter");
-    await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
-    await expect(newTitle(page)).toHaveValue("Buy milk");
-    await newTitle(page).press("Enter");
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    await expect(unsavedTitle(page)).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(titles(page)).toHaveText(["Buy milk"]);
     await expect(page.getByRole("status")).toHaveText("Saved.");
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
@@ -207,31 +211,24 @@ test.describe("No duplicates from lost replies: Enter again", () => {
 });
 
 test.describe("No duplicates from lost replies: correcting a lost add", () => {
-  // The add reaches the server but its reply is lost; then I change what I
-  // typed and press Enter. That is the same add, corrected: one todo, and
+  // Correcting the unsaved todo and retrying is the same add: one todo, and
   // the list shows what the server has.
   for (const [change, fix] of [
     ["the priority", async (page: import("@playwright/test").Page) => {
-      await page.getByRole("combobox", { name: "New todo priority" }).selectOption("high");
+      await unsaved(page).getByRole("combobox", { name: "Unsaved todo priority" }).selectOption("high");
     }],
     ["the title", async (page: import("@playwright/test").Page) => {
-      await newTitle(page).fill("Buy milk and eggs");
+      await unsavedTitle(page).fill("Buy milk and eggs");
     }],
   ] as const) {
     test(`A lost add, then changing ${change} and pressing Enter: one todo, as corrected`, async ({ page, request }) => {
       await open(page);
-      let lost = false;
-      await page.route("**/todos", async (route) => {
-        if (route.request().method() !== "POST" || lost) return route.continue();
-        lost = true;
-        await route.fetch();
-        await route.abort("connectionreset");
-      });
+      await loseNextAdd(page);
       await newTitle(page).fill("Buy milk");
       await newTitle(page).press("Enter");
-      await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+      await expect(unsavedTitle(page)).toHaveValue("Buy milk");
       await fix(page);
-      await newTitle(page).press("Enter");
+      await unsavedTitle(page).press("Enter");
       const want = change === "the title" ? ["Buy milk and eggs", "normal"] : ["Buy milk", "high"];
       await expect(titles(page)).toHaveText([want[0]]);
       await expect(page.getByRole("status")).toHaveText("Saved.");
@@ -240,6 +237,67 @@ test.describe("No duplicates from lost replies: correcting a lost add", () => {
       await expect(titles(page)).toHaveText([want[0]]);
     });
   }
+
+  test("A lost add whose correction can't be saved keeps the correction and offers Retry", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await unsavedTitle(page).fill("Buy oat milk");
+    await page.route("**/todos/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionreset") : route.continue(),
+    );
+    await unsavedTitle(page).press("Enter");
+    await expect(unsaved(page).getByRole("alert")).toHaveText("Not saved: couldn't reach the server.");
+    await expect(unsavedTitle(page)).toHaveValue("Buy oat milk");
+    await expect(unsaved(page).getByRole("button", { name: "Retry" })).toBeVisible();
+    // The list shows what the server has: the todo as first added.
+    await expect(titles(page)).toHaveText(["Buy milk"]);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
+
+    await page.unroute("**/todos/*");
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    await expect(unsaved(page)).toHaveCount(0);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy oat milk"]);
+  });
+
+  test("A lost add corrected to a title that breaks the rules says which rule and keeps the text", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    const tooLong = "m".repeat(201);
+    await unsavedTitle(page).fill(tooLong);
+    await unsavedTitle(page).press("Enter");
+    await expect(unsaved(page).getByRole("alert")).toHaveText("Titles can be at most 200 characters.");
+    await expect(unsavedTitle(page)).toHaveValue(tooLong);
+    await expect(unsaved(page).getByRole("button", { name: "Retry" })).toBeVisible();
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk"]);
+
+    await unsavedTitle(page).fill("Buy oat milk");
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy oat milk"]);
+  });
+
+  test("A different todo added while one is unsaved is a new todo; the unsaved one waits", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(newTitle(page)).toHaveValue("");
+    await newTitle(page).fill("Walk dog");
+    await newTitle(page).press("Enter");
+    await expect(titles(page)).toHaveText(["Walk dog"]);
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    expect((await allTodos(request)).map((t) => t.title).sort()).toEqual(["Buy milk", "Walk dog"]);
+
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(["Walk dog", "Buy milk"]);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Walk dog", "Buy milk"]);
+  });
 });
 
 test.describe("No duplicates from lost replies: a lost rename", () => {

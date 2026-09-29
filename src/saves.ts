@@ -41,7 +41,14 @@ export function outcomeOf(err: unknown): Outcome {
 export const newKey = () => crypto.randomUUID();
 
 // Where an error belongs: next to the field or todo it is about.
-export type Where = "list" | "new-todo" | "new-project" | "project" | `todo-${number}` | `rename-${number}`;
+export type Where =
+  | "list"
+  | "new-todo"
+  | "new-project"
+  | "project"
+  | `todo-${number}`
+  | `rename-${number}`
+  | `unsaved-${number}`;
 
 // The list's one piece of feedback: what is happening now. Anything newer
 // replaces it, so an old "Saved." never sits next to a new failure.

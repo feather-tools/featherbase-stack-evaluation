@@ -77,13 +77,17 @@ VALID` would still refuse to mark such a todo done).
   version are reused (a retry), otherwise it gets a new key. (Reusing the
   old key for a new title made the server return the old stored title while
   the UI said "Saved.")
-- Adding: after an add whose reply never came, the next add from the box
-  (Enter, Add or Retry) is that add again. Its key is resent, so the server
-  returns the todo if it was made (or makes it now); if I changed the title,
-  priority or view meanwhile, that todo is then changed to match. One
-  intended add, one todo, and the list shows what the server has. (Giving a
-  changed add a new key made two todos, one of them missing from the list
-  until a reload.)
+- Adding: an add that got no reply at all may have been saved. It leaves
+  the add box and waits as an **Unsaved todo** card under it: its title and
+  priority (editable), what went wrong, and its own **Retry**. Retry (or
+  Enter in the card) resends the add's own key, so the server returns the
+  todo if it was made or makes it now, then changes the todo to what the
+  card holds if I corrected it. A correction that fails, or breaks a title
+  rule, keeps the card with my text, the reason (the rule's own message) and
+  Retry; the todo already made shows in the list as the server has it. The
+  add box is free meanwhile, and whatever I add there is a new todo. An
+  answer that says nothing was saved (a title rule, 503) keeps the text in
+  the box as before.
 - If a new title then meets a conflict whose current todo is one of my own
   unanswered saves (my email, that title, that save's version + 1), my
   earlier save landed: it isn't a competing edit, so the new title is saved

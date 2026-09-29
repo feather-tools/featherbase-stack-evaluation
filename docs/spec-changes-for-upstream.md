@@ -289,12 +289,14 @@ the shared spec.
   point to folders this repository doesn't have yet.
 - **Status:** fixed here.
 
-### 27. A lost add, then corrected
+### 27. A lost add, then corrected, or followed by another add
 
-- **Where:** 04 "No duplicates from lost replies"; 05 "Everything by keyboard".
-- **Question:** after an add's reply is lost, I fix a typo or change the
-  priority and press Enter. Is that the same add or a new one?
-- **Chosen:** the same add, corrected (owner, via the verifier): the first
-  request is resent and the todo changed to match. One intended add, one
-  todo.
+- **Where:** 04 "No duplicates from lost replies" and "Failed saves can be
+  retried"; 05 "Everything by keyboard".
+- **Question:** after an add's reply is lost, I fix a typo, or type a
+  different todo, and press Enter. Is that the lost add or a new one?
+- **Chosen (owner, via the verifier):** make it visible. The lost add waits
+  as an "Unsaved todo" card with its own editable title and priority and
+  Retry; retrying it is that add, corrected if I changed it (one todo). The
+  add box always adds a new todo.
 - **Status:** logged only.

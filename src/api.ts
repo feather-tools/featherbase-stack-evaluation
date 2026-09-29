@@ -15,4 +15,4 @@ export const isSignedOut = (err: unknown) =>
 export const hasCode = (err: unknown, code: ErrCode) =>
   err instanceof APIError && err.code === code;
 
-export { ErrCode };
+export { APIError, ErrCode };

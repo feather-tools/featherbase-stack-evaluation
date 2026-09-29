@@ -171,4 +171,5 @@ to its button when it closes.
 | The phone's sidebar closes itself after choosing a view | polish |
 | Sidebar entries highlight while a task is dragged over them | polish |
 | Back and Forward move between views; redirects replace their entry (tested) | polish |
+| An add with no reply waits as an "Unsaved todo" card with its own Retry (verifier finding F4) | polish |
 | Select boxes always show on touch screens | polish (spec gap 25) |
