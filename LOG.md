@@ -61,3 +61,7 @@ ACCEPT at fbf0a19 (runs/01/elysia/VERIFY-ACCEPT.md); merged into impl/elysia. Ro
 Adonis S19 round accepted at 01a863d (VERIFY-S19.md); merged into impl/adonis, repairing design.md/tasks.md there.
 
 Elysia post-accept fixes accepted at f25293f (VERIFY-EXACT.md); merged into impl/elysia.
+
+## 2026-09-29 — Encore change 01 accepted
+
+ACCEPT at c48b8e9 (runs/01/encore/VERIFY-ACCEPT.md), finished by a sub-agent after the session died; merged into impl/encore. All three stacks have change 01 accepted.

@@ -78,7 +78,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 | **AdonisJS** run 2 | **Accepted, change 01 done** at 01a863d incl. S18 and S19 rounds (VERIFY-ACCEPT, VERIFY-S18, VERIFY-S19: fresh clone 51/51, 16/16 scenarios traced, specs match); merged into `impl/adonis`, design.md restored there. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
 | **Elysia** | **Accepted, change 01 done** at f25293f incl. dev-proxy fix and exact-match tests (VERIFY, VERIFY-ACCEPT, VERIFY-POST, VERIFY-EXACT: 11+25 tests, 3 mutations caught); merged into `impl/elysia`. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
-| **Encore** | Verified NOT YET at 7f7d15d (runs/01/encore/VERIFY.md): all scenarios pass, but double-Enter duplicates, NUL → 500, ids → 500, 3 missing tests, no "Built beyond" section, build dirties client.ts, hardcoded 8102, starter toolbar script. Follow-up sent. No production path (encore run only; real DB unused; deferred to 03). | `local_e6c3d91f-5775-4cfc-8df1-842cd30a3fb7` | `claude/sharp-almeida-6962d0` |
+| **Encore** | **Accepted, change 01 done** at c48b8e9 (VERIFY-ACCEPT.md: 6+24 tests, 41/41 browser checks, 3 mutations caught); merged into `impl/encore`. Carry into 02: list field-clear/autofocus/opens-on-All as Built beyond; add a test protecting the internal-error masking middleware; pin "straight away" for done. | builder was a sub-agent; original session local_e6c3d91f… died | `claude/sharp-almeida-6962d0` |
 
 ### Phase 2 — unsupervised runs through change 05 (D57)
 
