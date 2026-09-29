@@ -80,6 +80,19 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 | **Elysia** | **Accepted, change 01 done** at f25293f incl. dev-proxy fix and exact-match tests (VERIFY, VERIFY-ACCEPT, VERIFY-POST, VERIFY-EXACT: 11+25 tests, 3 mutations caught); merged into `impl/elysia`. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | Verified NOT YET at 7f7d15d (runs/01/encore/VERIFY.md): all scenarios pass, but double-Enter duplicates, NUL → 500, ids → 500, 3 missing tests, no "Built beyond" section, build dirties client.ts, hardcoded 8102, starter toolbar script. Follow-up sent. No production path (encore run only; real DB unused; deferred to 03). | `local_e6c3d91f-5775-4cfc-8df1-842cd30a3fb7` | `claude/sharp-almeida-6962d0` |
 
+### Phase 2 — unsupervised runs through change 05 (D57)
+
+- Spec rewritten plainly for 02–05 (S22; dropped items listed in
+  spec/CHANGELOG.md). Agents get: repo spec + ENGINEERING.md, harness
+  HARNESS.md (environment only) and CHECKLIST.md (self-check = mirror of
+  VERIFY-CHECKLIST.md). Prompts: runs/02-05/<stack>-prompt.md.
+- Chips offered: Adonis task_b027fa29, Elysia task_7d8e1feb. Encore's run
+  launches only after its change-01 follow-up is verified and merged.
+- Agents stop after 05 and report. Then: coordinator verifies each stack
+  (sub-agent, VERIFY-CHECKLIST.md), owner tests by hand, spec gaps from
+  docs/spec-changes-for-upstream.md reconciled into spec/, then change 06
+  in a separate session per stack.
+
 ### Next steps
 
 1. When Adonis says ready: sub-agent re-check of just the fixes (fresh clone,
