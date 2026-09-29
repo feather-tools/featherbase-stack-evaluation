@@ -1,0 +1,747 @@
+{
+  "components": {
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "const": "invalid_argument"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a blank title, a non-numeric id). Nothing was saved."
+      },
+      "Conflict": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "const": "already_exists"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "That email is already taken."
+      },
+      "InternalError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "const": "internal"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "Something went wrong on the server, or it built a response that breaks this contract. No internal details are included."
+      },
+      "NotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "const": "not_found"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "No todo has this id."
+      },
+      "Unauthenticated": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "properties": {
+                    "code": {
+                      "const": "unauthenticated"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "description": "No valid session, or a wrong email or password."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "properties": {
+          "code": {
+            "description": "Encore error code, e.g. `invalid_argument`, `not_found`, `internal`.",
+            "type": "string"
+          },
+          "details": {
+            "description": "Always null here."
+          },
+          "internal_message": {
+            "description": "Development servers only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "type": "object"
+      },
+      "todo.Priority": {
+        "enum": [
+          "low",
+          "normal",
+          "high"
+        ],
+        "type": "string"
+      },
+      "todo.Todo": {
+        "additionalProperties": false,
+        "properties": {
+          "createdBy": {
+            "description": "Emails; null for todos from before accounts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "number"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/todo.Priority"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "done",
+          "priority",
+          "createdBy",
+          "updatedBy"
+        ],
+        "type": "object"
+      },
+      "todo.User": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "description": "Set by `POST /auth/signup` and `POST /auth/signin`.",
+        "in": "cookie",
+        "name": "session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. Every request is checked against this document before it is handled; a response that would break it becomes a 500.",
+    "title": "Todos API",
+    "version": "3"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/auth/me": {
+      "get": {
+        "operationId": "GET:todo.me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The signed-in person."
+      }
+    },
+    "/auth/signin": {
+      "post": {
+        "operationId": "POST:todo.signin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/todo.User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [],
+        "summary": "Signs in with an email and password."
+      }
+    },
+    "/auth/signout": {
+      "post": {
+        "description": "auth handler here too, so a valid session shows up in the auth data.\n",
+        "operationId": "POST:todo.signout",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "signedOut": {
+                      "enum": [
+                        true
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "signedOut"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [],
+        "summary": "Ends this session, if there is one, and clears its cookie. Encore runs the"
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "operationId": "POST:todo.signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "password": {
+                    "minLength": 8,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/todo.User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [],
+        "summary": "Creates an account and signs it in."
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "GET:todo.openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "This document.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [],
+        "summary": "The published API contract (OpenAPI 3.1), generated by `npm run contract`."
+      }
+    },
+    "/todos": {
+      "get": {
+        "operationId": "GET:todo.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "todos": {
+                      "items": {
+                        "$ref": "#/components/schemas/todo.Todo"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "todos"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Lists all todos, newest first."
+      },
+      "post": {
+        "operationId": "POST:todo.create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "priority": {
+                    "$ref": "#/components/schemas/todo.Priority"
+                  },
+                  "title": {
+                    "description": "Trimmed; must not be blank or contain NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdBy": {
+                      "description": "Emails; null for todos from before accounts.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "number"
+                    },
+                    "priority": {
+                      "$ref": "#/components/schemas/todo.Priority"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "done",
+                    "priority",
+                    "createdBy",
+                    "updatedBy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Adds a todo; the person adding it is its creator and last changer."
+      }
+    },
+    "/todos/{id}": {
+      "delete": {
+        "operationId": "DELETE:todo.remove",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Deletes a todo."
+      },
+      "patch": {
+        "operationId": "PATCH:todo.update",
+        "parameters": [
+          {
+            "allowEmptyValue": true,
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "priority": {
+                    "$ref": "#/components/schemas/todo.Priority"
+                  },
+                  "title": {
+                    "description": "Trimmed; must not be blank or contain NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdBy": {
+                      "description": "Emails; null for todos from before accounts.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "number"
+                    },
+                    "priority": {
+                      "$ref": "#/components/schemas/todo.Priority"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "done",
+                    "priority",
+                    "createdBy",
+                    "updatedBy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Renames a todo, marks it done or not done, and/or changes its priority."
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "The app's own origin",
+      "url": "/"
+    }
+  ]
+}

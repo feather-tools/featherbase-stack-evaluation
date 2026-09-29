@@ -74,7 +74,7 @@ test.describe("Add a todo", () => {
     await newTitle.press("Enter");
     posts.release();
     await expect(titles(page)).toHaveText(["Buy milk"]);
-    expect(posts.seen).toEqual(['{"title":"Buy milk"}']);
+    expect(posts.seen).toEqual(['{"title":"Buy milk","priority":"normal"}']);
     expect(await savedTitles()).toEqual(["Buy milk"]);
 
     // Add chosen twice quickly.
@@ -86,7 +86,7 @@ test.describe("Add a todo", () => {
     await page.getByRole("button", { name: "Add" }).dblclick();
     posts.release();
     await expect(titles(page)).toHaveText(["Buy milk"]);
-    expect(posts.seen).toEqual(['{"title":"Buy milk"}']);
+    expect(posts.seen).toEqual(['{"title":"Buy milk","priority":"normal"}']);
     expect(await savedTitles()).toEqual(["Buy milk"]);
   });
 
@@ -425,7 +425,7 @@ test.describe("Everything is available as a JSON API", () => {
       return text ? JSON.parse(text) : undefined;
     };
 
-    const by = { createdBy: OWNER.email, updatedBy: OWNER.email };
+    const by = { priority: "normal", createdBy: OWNER.email, updatedBy: OWNER.email };
     const milk = await call("POST", "/todos", { title: "Buy milk" });
     expect(milk).toEqual({ id: milk.id, title: "Buy milk", done: false, ...by });
     const dog = await call("POST", "/todos", { title: "Walk dog" });

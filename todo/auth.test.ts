@@ -89,6 +89,7 @@ describe("Show who did what", () => {
       id: milk.id,
       title: "Buy milk",
       done: false,
+      priority: "normal",
       createdBy: "me@example.com",
       updatedBy: "me@example.com",
     });
@@ -98,6 +99,7 @@ describe("Show who did what", () => {
         id: milk.id,
         title: "Buy oat milk",
         done: false,
+        priority: "normal",
         createdBy: "me@example.com",
         updatedBy: "them@example.com",
       },
@@ -108,6 +110,13 @@ describe("Show who did what", () => {
     await db.exec`INSERT INTO todos (title, done) VALUES ('Walk dog', true)`;
     const me = await signUp();
     const [old] = (await me.list()).todos;
-    expect(old).toEqual({ id: old.id, title: "Walk dog", done: true, createdBy: null, updatedBy: null });
+    expect(old).toEqual({
+      id: old.id,
+      title: "Walk dog",
+      done: true,
+      priority: "normal",
+      createdBy: null,
+      updatedBy: null,
+    });
   });
 });

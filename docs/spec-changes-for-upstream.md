@@ -98,3 +98,37 @@ the shared spec.
 - **Question:** when does a session end on its own?
 - **Chosen:** 30 days after signing in; then the app asks to sign in again.
 - **Status:** logged only.
+
+## 03-task-priority-and-contracts
+
+### 9. Choosing a priority when adding
+
+- **Where:** Requirement "Set a priority" ("A todo I add without choosing
+  one is normal").
+- **Question:** can I choose a priority while adding, or only change it
+  afterwards?
+- **Chosen:** both. The add form has a "New todo priority" list starting at
+  Normal; the API's `priority` on `POST /todos` is optional.
+- **Proposed wording:** "…each todo's priority, also when I add it…"
+- **Status:** logged only.
+
+### 10. "Every request is checked against the contract": unknown fields
+
+- **Where:** technical, "The contract is enforced both ways".
+- **Question:** is a request with a field the contract doesn't list a bad
+  request?
+- **Chosen:** no. Types, required fields, allowed values and formats are
+  checked (Encore's request validation); fields the contract doesn't list
+  are ignored, and the document says so. Responses, by contrast, are strict:
+  an unlisted field is a contract break (so a leaked field can't reach a
+  client).
+- **Proposed wording:** "…a bad one (a missing or wrongly typed field, or a
+  value that isn't allowed) is rejected…"
+- **Status:** logged only.
+
+### 11. "The app is upgraded" means: migrate, then start
+
+- **Where:** "Upgrade my list" and "Upgrades keep existing data".
+- **Chosen:** upgrading is `npm run migrate` followed by the new version's
+  `npm start`; the start never migrates.
+- **Status:** logged only; consistent with the spec.

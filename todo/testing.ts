@@ -1,6 +1,7 @@
 import { APIError } from "encore.dev/api";
 import { todo } from "~encore/clients";
 import { db } from "./db";
+import type { Priority } from "./todo";
 
 // Test helpers. Calls go through `~encore/clients`, so Encore's runtime runs
 // (request validation, auth checks, middleware); direct calls skip it.
@@ -22,8 +23,8 @@ export async function signUp(email = `person${++counter}@example.com`, password 
     user,
     session,
     list: () => todo.list(opts),
-    create: (p: { title: string }) => todo.create(p, opts),
-    update: (p: { id: number; title?: string; done?: boolean }) => todo.update(p, opts),
+    create: (p: { title: string; priority?: Priority }) => todo.create(p, opts),
+    update: (p: { id: number; title?: string; done?: boolean; priority?: Priority }) => todo.update(p, opts),
     remove: (p: { id: number }) => todo.remove(p, opts),
   };
 }

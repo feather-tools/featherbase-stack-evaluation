@@ -1,9 +1,16 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { client, isSignedOut } from "./api.ts";
-import { input, primary, secondary } from "./styles.ts";
+import { input, primary, secondary, select } from "./styles.ts";
 import type { todo } from "./lib/client.ts";
 
 type Todo = todo.Todo;
+type Priority = todo.Priority;
+
+const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: "low", label: "Low" },
+  { value: "normal", label: "Normal" },
+  { value: "high", label: "High" },
+];
 type Filter = "all" | "open" | "done";
 type Load = "loading" | "failed" | "loaded";
 
@@ -23,6 +30,7 @@ export default function TodoList({ user, onSignedOut }: Props) {
   const [load, setLoad] = useState<Load>("loading");
   const [filter, setFilter] = useState<Filter>("all");
   const [newTitle, setNewTitle] = useState("");
+  const [newPriority, setNewPriority] = useState<Priority>("normal");
   const [editing, setEditing] = useState<{ id: number; title: string }>();
   const [error, setError] = useState<string>();
   // One save per submit: refs, so a second Enter in the same tick sees them.
@@ -66,10 +74,11 @@ export default function TodoList({ user, onSignedOut }: Props) {
     adding.current = true;
     setAddPending(true);
     save(async () => {
-      const created = await client.todo.create({ title });
+      const created = await client.todo.create({ title, priority: newPriority });
       setTodos((ts) => [created, ...ts]);
       // Keep anything typed while the add was on its way.
       setNewTitle((typed) => (typed.trim() === title ? "" : typed));
+      setNewPriority("normal");
     }, "This title can't be saved.").finally(() => {
       adding.current = false;
       setAddPending(false);
@@ -99,6 +108,11 @@ export default function TodoList({ user, onSignedOut }: Props) {
   const toggle = (t: Todo) =>
     save(async () => {
       replace(await client.todo.update(t.id, { done: !t.done }));
+    }, "Your change couldn't be saved.");
+
+  const prioritize = (t: Todo, priority: Priority) =>
+    save(async () => {
+      replace(await client.todo.update(t.id, { priority }));
     }, "Your change couldn't be saved.");
 
   const remove = (t: Todo) =>
@@ -136,6 +150,18 @@ export default function TodoList({ user, onSignedOut }: Props) {
           onChange={(e) => setNewTitle(e.target.value)}
           placeholder="What needs doing?"
         />
+        <select
+          aria-label="New todo priority"
+          className={select}
+          value={newPriority}
+          onChange={(e) => setNewPriority(e.target.value as Priority)}
+        >
+          {PRIORITIES.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           className={primary}
@@ -234,6 +260,18 @@ export default function TodoList({ user, onSignedOut }: Props) {
                       <p className="text-xs text-gray-500">Last changed by {t.updatedBy}</p>
                     )}
                   </div>
+                  <select
+                    aria-label="Priority"
+                    className={select}
+                    value={t.priority}
+                    onChange={(e) => prioritize(t, e.target.value as Priority)}
+                  >
+                    {PRIORITIES.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     className={secondary}
