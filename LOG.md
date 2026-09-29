@@ -94,3 +94,5 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Elysia 07 ACCEPT (VERIFY-5, 3e5b094) after 5 rounds. impl/elysia fast-forwarded to a152cb7. Worktree elysia-change-tables created for 08. D79: date order per column; CSV formula guard.
 - 2026-09-30: Adonis 07 VERIFY-4: NOT YET (db3db78). E–H and D79 fixed; I: Excel ms hidden by the cell format are dropped; J: Long text trims spaces on typed paths. Sent back (round 5).
 - Elysia 08 ready at 274c138 (128 API and 146 browser tests; six 07 follow-ups; spec gaps 08 #1–7). New verifier launched → runs/08/elysia/VERIFY.md.
+- Adonis 07 VERIFY-5: NOT YET (bda5a50). I and J fixed; K: typing into a Long text cell moves the first character to the end; L: a bare CR breaks CSV rows and slips past the formula guard. D80: normalise line endings to 
+. Sent back; the L probe was added to the Elysia 08 check.

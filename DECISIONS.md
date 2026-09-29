@@ -591,6 +591,12 @@ Never shown to implementation workers.
   exports guard against spreadsheet formulas: text starting with = + - @ is
   exported so Excel treats it as text, and re-import restores it exactly.
 
+- **D80 — Line endings (coordinator, under D76).** Stored text uses \n for
+  line breaks. CRLF and a bare CR are turned into \n on every write path (API,
+  grid, paste, form, import), so every path agrees and round trips are exact.
+  CSV export quotes any field with a line break. The formula guard applies to
+  the start of the field. (Adonis 07 VERIFY-5 FAIL L.)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
