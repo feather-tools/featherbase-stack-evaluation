@@ -14,7 +14,7 @@ People need one shared place to note work and tick it off.
 ### New Capabilities
 - `basic-todos`: A shared todo list.
 - `ui`: Controls have plain names.
-- `security`: Text is shown as text; errors don't reveal internals.
+- `security`: Errors don't reveal internals.
 - `operations`: Runs from documented commands; stops cleanly; configured from the environment.
 
 ### Modified Capabilities
