@@ -8,6 +8,11 @@ import testUtils from '@adonisjs/core/services/test_utils'
  * Every test runs inside a transaction that is rolled back afterwards.
  */
 
+async function savedCount() {
+  const counts = await Todo.counts()
+  return counts.all
+}
+
 async function add(client: ApiClient, title: string) {
   const response = await client.post('/api/todos').withCsrfToken().json({ title })
   response.assertStatus(201)
@@ -45,14 +50,14 @@ test.group('Add a todo', (group) => {
 
     response.assertStatus(422)
     response.assertBodyContains({ errors: [{ field: 'title', message: "Title can't be blank" }] })
-    assert.equal((await Todo.counts()).all, 0)
+    assert.equal(await savedCount(), 0)
   })
 
   test('saves nothing when the title is missing', async ({ client, assert }) => {
     const response = await client.post('/api/todos').withCsrfToken().json({})
 
     response.assertStatus(422)
-    assert.equal((await Todo.counts()).all, 0)
+    assert.equal(await savedCount(), 0)
   })
 
   test('rejects a request without a CSRF token', async ({ client, assert }) => {
@@ -60,14 +65,14 @@ test.group('Add a todo', (group) => {
 
     response.assertStatus(403)
     response.assertBodyContains({ errors: [{ code: 'E_BAD_CSRF_TOKEN' }] })
-    assert.equal((await Todo.counts()).all, 0)
+    assert.equal(await savedCount(), 0)
   })
 
   test('answers malformed JSON with a 400 and saves nothing', async ({ client, assert }) => {
     const response = await client.post('/api/todos').withCsrfToken().unsafeJson('{"title":')
 
     response.assertStatus(400)
-    assert.equal((await Todo.counts()).all, 0)
+    assert.equal(await savedCount(), 0)
   })
 })
 
@@ -142,7 +147,8 @@ test.group('Mark a todo done', (group) => {
     const response = await change(client, todo.id, { done: 'yes' })
 
     response.assertStatus(422)
-    assert.isFalse((await Todo.findOrFail(todo.id)).done)
+    const saved = await Todo.findOrFail(todo.id)
+    assert.isFalse(saved.done)
   })
 })
 

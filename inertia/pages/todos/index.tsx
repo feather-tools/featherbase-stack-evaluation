@@ -1,0 +1,277 @@
+import Page from '~/components/page'
+import { client } from '~/client'
+import { type Data } from '@generated/data'
+import { router } from '@inertiajs/react'
+import { Link } from '@adonisjs/inertia/react'
+import { type FormEvent, useState } from 'react'
+import { type TuyauError } from '@tuyau/core/client'
+import SharedListLayout from '~/layouts/shared_list'
+
+type Filter = 'all' | 'open' | 'done'
+type Counts = Record<Filter, number>
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'Open' },
+  { value: 'done', label: 'Done' },
+]
+
+/**
+ * Turns a failed API call into a sentence for the person: the server's
+ * validation message when there is one, otherwise a generic retry hint.
+ */
+function describe(error: unknown) {
+  const failure = error as TuyauError
+  const serverMessage = (failure?.response as { errors?: { message?: string }[] } | undefined)
+    ?.errors?.[0]?.message
+
+  if (failure?.kind === 'network') return "Couldn't reach the server. Try again."
+  return serverMessage ?? 'Something went wrong. Try again.'
+}
+
+/**
+ * After any change, reload only the list and the counts from the server,
+ * so the current filter and its counts reflect what was saved.
+ */
+function reloadList() {
+  return new Promise<void>((resolve) =>
+    router.reload({ only: ['todos', 'counts'], onFinish: () => resolve() })
+  )
+}
+
+export default function TodosIndex({
+  filter,
+  todos,
+  counts,
+}: {
+  filter: Filter
+  todos: Data.Todo[]
+  counts: Counts
+}) {
+  const [error, setError] = useState<string | null>(null)
+
+  return (
+    <Page title="Todos">
+      <NewTodoForm />
+
+      <nav className="todo-filters" aria-label="Filter todos">
+        {FILTERS.map(({ value, label }) => (
+          <Link
+            key={value}
+            route="home"
+            qs={value === 'all' ? {} : { filter: value }}
+            className="todo-filters__item"
+            aria-current={filter === value ? 'page' : undefined}
+            preserveScroll
+          >
+            {label} <span className="todo-filters__count">{counts[value]}</span>
+          </Link>
+        ))}
+      </nav>
+
+      {error && (
+        <p className="field__error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {todos.length === 0 ? (
+        <p className="todo-empty">{filter === 'all' ? 'No todos yet.' : `No ${filter} todos.`}</p>
+      ) : (
+        <ul className="todo-list" aria-label="Todos">
+          {todos.map((todo) => (
+            <TodoItem key={todo.id} todo={todo} onError={setError} />
+          ))}
+        </ul>
+      )}
+    </Page>
+  )
+}
+
+TodosIndex.layout = [SharedListLayout]
+
+function NewTodoForm() {
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (saving) return
+
+    setSaving(true)
+    try {
+      await client.request('todos.store', { body: { title } })
+      setTitle('')
+      setError(null)
+      await reloadList()
+    } catch (failure) {
+      setError(describe(failure))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="todo-new" onSubmit={submit} noValidate>
+      <div className="field todo-new__field">
+        <label className="field__label" htmlFor="new-todo-title">
+          New todo title
+        </label>
+        <input
+          id="new-todo-title"
+          className="field__input"
+          value={title}
+          onChange={(event) => {
+            setTitle(event.target.value)
+            setError(null)
+          }}
+          placeholder="What needs doing?"
+          autoComplete="off"
+          aria-invalid={error ? 'true' : 'false'}
+          aria-describedby={error ? 'new-todo-error' : undefined}
+        />
+        {error && (
+          <span className="field__error" id="new-todo-error">
+            {error}
+          </span>
+        )}
+      </div>
+      <button type="submit" className="btn btn--primary" disabled={saving}>
+        Add
+      </button>
+    </form>
+  )
+}
+
+function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string | null) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  /**
+   * The checkbox shows the requested state while it is being saved, so a
+   * click visibly toggles it; it falls back to the saved state afterwards.
+   */
+  const [pendingDone, setPendingDone] = useState<boolean | null>(null)
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true)
+    try {
+      await action()
+      onError(null)
+      await reloadList()
+    } catch (failure) {
+      onError(describe(failure))
+    } finally {
+      setBusy(false)
+      setPendingDone(null)
+    }
+  }
+
+  if (editing) {
+    return (
+      <li className="todo">
+        <RenameForm todo={todo} onDone={() => setEditing(false)} />
+      </li>
+    )
+  }
+
+  return (
+    <li className={todo.done ? 'todo todo--done' : 'todo'}>
+      <input
+        type="checkbox"
+        className="todo__check"
+        aria-label="Done"
+        checked={pendingDone ?? todo.done}
+        disabled={busy}
+        onChange={(event) => {
+          const done = event.target.checked
+          setPendingDone(done)
+          run(() => client.request('todos.update', { params: { id: todo.id }, body: { done } }))
+        }}
+      />
+      <span className="todo__title">{todo.title}</span>
+      <div className="todo__actions">
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+        >
+          Rename
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          disabled={busy}
+          onClick={() => run(() => client.request('todos.destroy', { params: { id: todo.id } }))}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Renaming. A blank title keeps the editor open with what was typed and
+ * shows "Title can't be blank"; the saved title doesn't change. Cancel (or
+ * Escape) closes the editor and shows the saved title.
+ */
+function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
+  const [title, setTitle] = useState(todo.title)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const inputId = `todo-title-${todo.id}`
+  const errorId = `todo-title-error-${todo.id}`
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (saving) return
+
+    setSaving(true)
+    try {
+      await client.request('todos.update', { params: { id: todo.id }, body: { title } })
+      await reloadList()
+      onDone()
+    } catch (failure) {
+      setError(describe(failure))
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="todo-rename" onSubmit={submit} noValidate>
+      <div className="field todo-rename__field">
+        <input
+          id={inputId}
+          className="field__input"
+          aria-label="Todo title"
+          value={title}
+          autoFocus
+          onChange={(event) => {
+            setTitle(event.target.value)
+            setError(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') onDone()
+          }}
+          aria-invalid={error ? 'true' : 'false'}
+          aria-describedby={error ? errorId : undefined}
+        />
+        {error && (
+          <span className="field__error" id={errorId}>
+            {error}
+          </span>
+        )}
+      </div>
+      <div className="todo__actions">
+        <button type="submit" className="btn btn--primary btn--sm" disabled={saving}>
+          Save
+        </button>
+        <button type="button" className="btn btn--secondary btn--sm" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}

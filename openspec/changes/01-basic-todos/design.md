@@ -91,10 +91,20 @@ field, and nothing is added.
 
 **Sign-in scaffolding stays in place but unused.** Change 02 adds users, so
 the kit's auth provider, config, `User` model, users migration, sign-up and
-sign-in controllers, validators and pages stay in the repo. Their routes are
-not registered. The users migration stays because the generated
-`database/schema.ts` gives the `User` model its columns, so change 01 creates
-an empty `users` table that nothing uses.
+sign-in controllers, validators and pages stay in the repo.
+
+Their routes stay registered but answer 404, through a one-line
+`accountsDisabled` middleware that throws the router's own "route not found"
+error. Unregistering them was tried first. It doesn't work in v7: the kit's
+controllers and pages refer to those routes by name, Tuyau type-checks the
+names against the registered routes, and type checking and the build fail.
+Change 02 turns accounts on by removing that middleware. The route names
+remain in the typed client, and change 03 must keep them out of the OpenAPI
+document while they are disabled.
+
+The users migration stays because the generated `database/schema.ts` gives
+the `User` model its columns, so change 01 creates an empty `users` table
+that nothing uses.
 
 **CSRF stays on**, as the kit ships it. Tuyau sends the `X-XSRF-TOKEN` header
 automatically. Curl users first `GET /` to receive the `XSRF-TOKEN` cookie

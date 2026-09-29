@@ -15,6 +15,7 @@ process.env.NODE_ENV = 'test'
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
 import { configure, processCLIArgs, run } from '@japa/runner'
+import { freePort } from '../tests/support/free_port.js'
 import { createTestDatabase } from '../tests/support/test_database.js'
 
 /**
@@ -39,6 +40,11 @@ const IMPORTER = (filePath: string) => {
  * the database config picks it up. It is dropped after the run.
  */
 const dropTestDatabase = await createTestDatabase(APP_ROOT)
+
+/**
+ * Serve the app under test on a free port, not the dev server's 8101.
+ */
+process.env.PORT = String(await freePort())
 
 new Ignitor(APP_ROOT, { importer: IMPORTER })
   .tap((app) => {

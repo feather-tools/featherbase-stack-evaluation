@@ -906,3 +906,111 @@ input {
     padding: 20px;
   }
 }
+
+/* ==========================================================================
+   Todos (change 01) — built only from the kit's tokens
+   ========================================================================== */
+
+.todo-new {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.todo-new__field {
+  flex: 1;
+}
+.todo-new .btn {
+  margin-top: 25px;
+}
+
+.todo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.todo-filters__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.todo-filters__item[aria-current='page'] {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--btn-fg);
+  font-weight: 600;
+}
+.todo-filters__item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.todo-filters__count {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.todo-list {
+  list-style: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.todo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+.todo:first-child {
+  border-top: none;
+}
+.todo__check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--ink);
+}
+.todo__title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.todo--done .todo__title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.todo__actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.todo-rename {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.todo-rename__field {
+  flex: 1;
+}
+.todo-empty {
+  padding: 28px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .todo,
+  .todo-rename {
+    flex-wrap: wrap;
+  }
+}
