@@ -83,3 +83,37 @@ None of these edits were made to the spec files.
    doesn't cover simultaneous runs (two deploys). *Built:* a lock makes the
    second wait; tested. *Proposed wording:* "…even if two runs start at the
    same time."
+
+### Change 04 — projects and reliable editing
+
+1. **What counts as a character.** "1 to 200 characters" and "emoji count as
+   characters" don't say how an emoji built from several code points counts
+   (👨‍👩‍👧 is five). *Built:* user-perceived characters (grapheme clusters), so
+   every emoji is one. *Proposed wording:* "…characters as people see them:
+   each emoji counts as one."
+2. **Which line breaks.** *Built:* LF, CR, VT, FF, NEL, U+2028, U+2029 inside
+   a title are refused; any Unicode whitespace at the ends is trimmed.
+   *Proposed wording:* "no line breaks of any kind inside".
+3. **How existing bad titles are "listed".** *Built:* a "Titles to fix"
+   section above the list, each with its reason, and the reason on the row;
+   the API carries `titleProblem` on every todo. Changing only done, priority
+   or project doesn't re-check the title. *Proposed wording:* "…listed with
+   the reason, and stay usable until renamed."
+4. **Which edits count as competing.** The scenario is two renames. *Built:*
+   a rename is refused if the todo changed in any way since the rename
+   started; done / priority / project clicks are last-write-wins (a quick
+   double click must not conflict with itself). *Proposed wording:* "When
+   someone else changed a todo after I started renaming it…"
+5. **Project names: unique? competing renames?** Not specified. *Built:*
+   names may repeat; project renames are last-write-wins. *Proposed wording:*
+   "Two projects may have the same name." / add a scenario if competing
+   project renames matter.
+6. **Where a new todo goes while a project is chosen.** *Built:* into that
+   project. *Proposed wording:* "A todo I add while viewing a project goes
+   into it."
+7. **Readiness address and access.** *Built:* `GET /api/health/ready`, no
+   sign-in, 200 `{ready: true}` or 503 `{ready: false, reason}`. *Proposed
+   wording:* name the address in the README requirement.
+8. **Deleting a todo someone just changed.** Not covered. *Built:* delete
+   isn't version-checked. *Proposed wording:* "Deleting always deletes; only
+   saves are checked for competing edits."

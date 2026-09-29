@@ -25,13 +25,20 @@ official ecosystem, and which facility) or **custom** (and why).
 | Published API contract (OpenAPI 3.1) | native (official plugin) | `@elysiajs/openapi` generates `/api/openapi/json` (3.1.2) and a Scalar UI at `/api/openapi` from the route schemas; shared shapes registered with `.model()` appear under `components.schemas`; the session cookie is an `apiKey` security scheme, added to guarded routes by the `auth` macro's `detail` |
 | Response checking | native + small custom mapping | A `response` schema per status on every route; Elysia validates each response. Its `VALIDATION` error with `type: 'response'` is mapped to 500 in `onError` (Elysia's default would be 422) |
 | JSON-only bodies | native | `parse: 'json'` on each route that takes a body (a group-wide `guard` also rejected the empty bodies of DELETE and sign-out) |
-| Priority values | native (ecosystem + framework) | Drizzle `pgEnum`; Elysia `t.UnionEnum` with an explicit `default: 'normal'` (otherwise the document shows the first value, low, as default) |
+| Priority values | native (ecosystem + framework) | Drizzle `pgEnum` with database default `normal`; Elysia `t.UnionEnum` with `default: undefined`. UnionEnum otherwise sets its first value as the default, and Elysia fills defaults into request bodies, so every change would have reset the priority |
 | Safe concurrent migrations | custom | `pg_advisory_lock` on a one-connection client before Drizzle's migrator, which reads applied migrations outside its transaction |
+| Title rules (1–200 characters, no line breaks) | native format + shared rule | A TypeBox format registered through Elysia's `elysia/type-system` `FormatRegistry`, so it runs with request validation; the rule itself (`src/shared/title.ts`, also used by the browser) counts graphemes with `Intl.Segmenter`, since TypeBox's `maxLength` counts UTF-16 units |
+| Competing edits | native (ecosystem) | A `version` column and one conditional Drizzle `update … where id and version`; no row back means gone (404) or changed (409 with the current todo) |
+| No duplicate adds | native (ecosystem) | A unique `request_id` and Drizzle `onConflictDoNothing({ target })`; a repeat reads back the first row |
+| Busy projects can't be deleted | native (database) | Foreign key `ON DELETE RESTRICT` (Drizzle `references`), with a count first for the message |
+| Database outage | native client + custom mapping | Bun's Postgres client fails fast and reconnects by itself; `onError` maps its connection error codes to 503 |
+| Readiness | custom | `GET /api/health/ready` compares `drizzle.__drizzle_migrations` with Drizzle's `readMigrationFiles`; Elysia has no health-check facility |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
 | Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
 | Showing a failed Add | plain React | the server's `{error}` message in a `role="alert"` paragraph |
 | Browser tests | ecosystem | Playwright, driving the UI by accessible names against the production build |
 | Disposable test databases | custom | `tests/support/test-db.ts` creates and migrates `todo_elysia_t_*` and drops it; no ecosystem tool does this. `migrateUpTo` applies only the first N migrations (a database as an older release left it) by giving Drizzle's migrator a copy of the journal cut short |
+| Taking the database away in tests | custom | `tests/support/db-proxy.ts`, a `node:net` TCP proxy in front of PostgreSQL that can stop and start; stopping the shared server would also stop the real database |
 | Free ports for browser tests | custom | `freePort()` asks the OS for one (`listen(0)`); `global-setup.ts` passes the URL to Playwright through `E2E_BASE_URL` |
 | Starting/stopping the server in browser tests | custom | `tests/e2e/server.ts`: the restart scenario needs to stop and restart the real server, which Playwright's `webServer` can't do mid-test |

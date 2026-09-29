@@ -19,7 +19,7 @@ export const deleteAllTodos = async (page: Page) => {
 
 export const newTitle = (page: Page) => page.getByRole('textbox', { name: 'New todo title' })
 export const addButton = (page: Page) => page.getByRole('button', { name: 'Add' })
-export const items = (page: Page) => page.getByRole('list').getByRole('listitem')
+export const items = (page: Page) => page.getByRole('list', { name: 'Todos' }).getByRole('listitem')
 // The row whose title is exactly `title` (not merely containing it).
 export const item = (page: Page, title: string) =>
 	items(page).filter({ has: page.getByText(title, { exact: true }) })
@@ -27,7 +27,7 @@ export const item = (page: Page, title: string) =>
 // the titles must be exactly those, in that order, and no others.
 export const shownTitles = (page: Page) => items(page).locator('.title')
 export const filter = (page: Page, name: 'All' | 'Open' | 'Done') =>
-	page.getByRole('button', { name: new RegExp(`^${name}\\b`) })
+	page.getByRole('navigation', { name: 'Filter todos' }).getByRole('button', { name: new RegExp(`^${name}\\b`) })
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

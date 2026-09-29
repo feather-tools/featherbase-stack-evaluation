@@ -101,7 +101,7 @@ describe('Requirement: Signed-in use only', () => {
 		const { data: todo } = await client.api.todos.post({ title: 'Buy milk' })
 
 		const add = await anonymous.api.todos.post({ title: 'Sneaky' })
-		const rename = await anonymous.api.todos({ id: todo!.id }).patch({ title: 'Sneaky' })
+		const rename = await anonymous.api.todos({ id: todo!.id }).patch({ title: 'Sneaky', version: todo!.version })
 		const remove = await anonymous.api.todos({ id: todo!.id }).delete()
 		const forged = await treaty(app, { headers: { cookie: 'session=made-up' } }).api.todos.get()
 
@@ -117,7 +117,7 @@ describe('Requirement: Show who did what', () => {
 		const them = await signUp(app, uniqueEmail('them'))
 		const { data: todo } = await me.client.api.todos.post({ title: 'Buy milk' })
 
-		await them.client.api.todos({ id: todo!.id }).patch({ title: 'Buy oat milk' })
+		await them.client.api.todos({ id: todo!.id }).patch({ title: 'Buy oat milk', version: todo!.version })
 
 		const shown = (await me.client.api.todos.get()).data?.find(({ id }) => id === todo!.id)
 		expect(shown?.title).toBe('Buy oat milk')

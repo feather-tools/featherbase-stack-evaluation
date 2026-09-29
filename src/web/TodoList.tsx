@@ -1,6 +1,17 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { api, errorMessage, type Priority, priorities, type Todo } from './api'
-import { priorityLabels, TodoItem } from './TodoItem'
+import {
+	api,
+	failure,
+	newRequestId,
+	type Priority,
+	type Project,
+	priorities,
+	sentence,
+	type Todo,
+	unreachable
+} from './api'
+import { type ProjectView, ProjectsBar } from './ProjectsBar'
+import { priorityLabels, type RenameResult, TodoItem } from './TodoItem'
 
 const filters = {
 	All: () => true,
@@ -15,88 +26,144 @@ const emptyMessages: Record<Filter, string> = {
 	Done: 'No done todos'
 }
 
+const inView = (view: ProjectView) => (todo: Todo) =>
+	view === 'all' ? true : view === 'none' ? todo.projectId === null : todo.projectId === view
+
 // onSignedOut: the server says the session has ended (401), so show sign-in again.
 export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	const [todos, setTodos] = useState<Todo[]>([])
+	const [projects, setProjects] = useState<Project[]>([])
 	// The list is only known to be empty once it has loaded.
 	const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading')
 	const [newTitle, setNewTitle] = useState('')
 	const [newPriority, setNewPriority] = useState<Priority>('normal')
 	const [filter, setFilter] = useState<Filter>('All')
-	const [addError, setAddError] = useState<string | null>(null)
+	const [view, setView] = useState<ProjectView>('all')
+	// retryable: the same request may succeed later (no connection, server trouble), unlike a rejected title.
+	const [addError, setAddError] = useState<{ message: string; retryable: boolean } | null>(null)
+	// Failed one-click changes, by todo id.
+	const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
 	// One add at a time: a second Enter before the reply must not add it again.
 	// A ref, because two key presses can arrive before React re-renders.
 	const adding = useRef(false)
 	const [isAdding, setIsAdding] = useState(false)
+	// Kept across retries of the same add, so a lost reply can't make a duplicate.
+	const addRequestId = useRef<string | null>(null)
 
 	useEffect(() => {
-		api.todos
-			.get()
-			.then(({ data, status }) => {
-				if (status === 401) return onSignedOut()
-				if (!data) return setLoadState('failed')
-				setTodos(data)
+		Promise.all([api.todos.get(), api.projects.get()])
+			.then(([todoResponse, projectResponse]) => {
+				if (todoResponse.status === 401 || projectResponse.status === 401) return onSignedOut()
+				if (!todoResponse.data || !projectResponse.data) return setLoadState('failed')
+				setTodos(todoResponse.data)
+				setProjects(projectResponse.data)
 				setLoadState('ready')
 			})
 			.catch(() => setLoadState('failed'))
+		// Loaded once; onSignedOut only matters if the session has ended.
 	}, [])
 
-	const add = async (event: FormEvent) => {
-		event.preventDefault()
+	const replace = (id: number, next: (todo: Todo) => Todo) =>
+		setTodos((current) => current.map((todo) => (todo.id === id ? next(todo) : todo)))
+	const forget = (id: number) => setTodos((current) => current.filter((todo) => todo.id !== id))
+	const setRowError = (id: number, message: string | null) =>
+		setRowErrors(({ [id]: _, ...others }) => (message ? { ...others, [id]: message } : others))
+
+	const add = async (event?: FormEvent) => {
+		event?.preventDefault()
 		if (!newTitle.trim() || adding.current) return
 		adding.current = true
 		setIsAdding(true)
+		addRequestId.current ??= newRequestId()
 		try {
-			const { data, error, status } = await api.todos.post({ title: newTitle, priority: newPriority })
+			const result = await api.todos.post({
+				title: newTitle,
+				priority: newPriority,
+				projectId: typeof view === 'number' ? view : null,
+				requestId: addRequestId.current
+			})
+			const { data, status } = result
 			if (status === 401) return onSignedOut()
 			if (data) {
-				setTodos((current) => [data, ...current])
+				setTodos((current) => [data, ...current.filter((todo) => todo.id !== data.id)])
 				setNewTitle('')
 				setNewPriority('normal')
 				setAddError(null)
+				addRequestId.current = null
 			} else {
-				setAddError(errorMessage(error?.value, "Couldn't add the todo"))
+				setAddError(failure(result, "Couldn't add the todo"))
 			}
+		} catch {
+			setAddError({ message: unreachable, retryable: true })
 		} finally {
 			adding.current = false
 			setIsAdding(false)
 		}
 	}
 
-	const replace = (id: number, next: (todo: Todo) => Todo) =>
-		setTodos((current) => current.map((todo) => (todo.id === id ? next(todo) : todo)))
-
-	const rename = async (id: number, title: string) => {
-		const { data, status } = await api.todos({ id }).patch({ title })
-		if (status === 401) onSignedOut()
-		if (data) replace(id, () => data)
-		return Boolean(data)
+	const rename = async (id: number, title: string, version: number): Promise<RenameResult> => {
+		try {
+			const result = await api.todos({ id }).patch({ title, version })
+			const { data, error, status } = result
+			if (status === 401) {
+				onSignedOut()
+				return { kind: 'failed', message: 'you were signed out', retryable: false }
+			}
+			if (data) {
+				replace(id, () => data)
+				return { kind: 'saved' }
+			}
+			if (status === 409) {
+				const { current } = error?.value as { current: Todo }
+				replace(id, () => current)
+				return { kind: 'conflict', current }
+			}
+			if (status === 404) return { kind: 'gone' }
+			const { message, retryable } = failure(result, "the server couldn't save it")
+			return { kind: 'failed', message: result.response ? message : message.toLowerCase(), retryable }
+		} catch {
+			return { kind: 'failed', message: unreachable.toLowerCase(), retryable: true }
+		}
 	}
 
-	// The checkbox follows the click at once; if saving fails it goes back.
-	const toggle = async (id: number, done: boolean) => {
-		replace(id, (todo) => ({ ...todo, done }))
-		const { data, status } = await api.todos({ id }).patch({ done })
-		if (status === 401) return onSignedOut()
-		replace(id, (todo) => data ?? { ...todo, done: !done })
-	}
-
-	// Like Done: shows at once, goes back if saving fails.
-	const reprioritise = async (id: number, priority: Priority) => {
-		const before = todos.find((todo) => todo.id === id)?.priority
-		replace(id, (todo) => ({ ...todo, priority }))
-		const { data, status } = await api.todos({ id }).patch({ priority })
-		if (status === 401) return onSignedOut()
-		replace(id, (todo) => data ?? { ...todo, priority: before ?? todo.priority })
+	// Done, priority and project show at once; if saving fails they go back and the row says so.
+	const change = async (id: number, changes: Partial<Pick<Todo, 'done' | 'priority' | 'projectId'>>) => {
+		const before = todos.find((todo) => todo.id === id)
+		if (!before) return
+		replace(id, (todo) => ({ ...todo, ...changes }))
+		setRowError(id, null)
+		const undo = (message: string) => {
+			replace(id, (todo) => ({ ...todo, ...Object.fromEntries(Object.keys(changes).map((key) => [key, before[key as keyof typeof changes]])) }))
+			setRowError(id, `Not saved: ${sentence(message)}`)
+		}
+		try {
+			const result = await api.todos({ id }).patch(changes)
+			const { data, status } = result
+			if (status === 401) return onSignedOut()
+			if (data) return replace(id, () => data)
+			if (status === 404) return forget(id)
+			undo(failure(result, "the server couldn't save it").message)
+		} catch {
+			undo(unreachable.toLowerCase())
+		}
 	}
 
 	const remove = async (id: number) => {
-		const { status } = await api.todos({ id }).delete()
-		if (status === 401) return onSignedOut()
-		if (status === 204) setTodos((current) => current.filter((todo) => todo.id !== id))
+		setRowError(id, null)
+		try {
+			const result = await api.todos({ id }).delete()
+			if (result.status === 401) return onSignedOut()
+			// 404: someone else deleted it already, which is what I wanted.
+			if (result.status === 204 || result.status === 404) return forget(id)
+			setRowError(id, `Not deleted: ${sentence(failure(result, "the server couldn't delete it").message)}`)
+		} catch {
+			setRowError(id, `Not deleted: ${sentence(unreachable.toLowerCase())}`)
+		}
 	}
 
-	const visible = todos.filter(filters[filter])
+	const scoped = todos.filter(inView(view))
+	const visible = scoped.filter(filters[filter])
+	const toFix = todos.filter((todo) => todo.titleProblem)
 
 	return (
 		<>
@@ -109,6 +176,7 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 					onChange={(event) => {
 						setNewTitle(event.target.value)
 						setAddError(null)
+						addRequestId.current = null
 					}}
 				/>
 				<select
@@ -127,23 +195,44 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 				</button>
 			</form>
 			{addError && (
-				<p className="error" role="alert">
-					{addError}
-				</p>
+				<div className="error" role="alert">
+					<span>Not added: {sentence(addError.message)} Your text is still here.</span>
+					{addError.retryable && (
+						<>
+							{' '}
+							<button type="button" onClick={() => add()} disabled={isAdding}>
+								Retry
+							</button>
+						</>
+					)}
+				</div>
+			)}
+
+			{loadState === 'ready' && (
+				<ProjectsBar projects={projects} view={view} onView={setView} onChanged={setProjects} onSignedOut={onSignedOut} />
 			)}
 
 			<nav className="filters" aria-label="Filter todos">
 				{(Object.keys(filters) as Filter[]).map((name) => (
-					<button
-						key={name}
-						type="button"
-						aria-pressed={filter === name}
-						onClick={() => setFilter(name)}
-					>
-						{name} <span className="count">{todos.filter(filters[name]).length}</span>
+					<button key={name} type="button" aria-pressed={filter === name} onClick={() => setFilter(name)}>
+						{name} <span className="count">{scoped.filter(filters[name]).length}</span>
 					</button>
 				))}
 			</nav>
+
+			{toFix.length > 0 && (
+				<section className="to-fix" aria-labelledby="to-fix-heading">
+					<h2 id="to-fix-heading">Titles to fix</h2>
+					<p>These titles were saved before today's title rules. Rename them to fix them; nothing was changed.</p>
+					<ul aria-label="Titles to fix">
+						{toFix.map((todo) => (
+							<li key={todo.id}>
+								<span className="title">{todo.title}</span> <span className="problem">{todo.titleProblem}</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
 
 			{loadState === 'loading' ? (
 				<p className="empty" role="status">
@@ -154,15 +243,19 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 					Couldn't load the todos. Reload the page to try again.
 				</p>
 			) : visible.length ? (
-				<ul className="todos">
+				<ul className="todos" aria-label="Todos">
 					{visible.map((todo) => (
 						<TodoItem
 							key={todo.id}
 							todo={todo}
-							onRename={(title) => rename(todo.id, title)}
-							onToggle={(done) => toggle(todo.id, done)}
-							onPrioritise={(priority) => reprioritise(todo.id, priority)}
+							projects={projects}
+							rowError={rowErrors[todo.id] ?? null}
+							onRename={(title, version) => rename(todo.id, title, version)}
+							onToggle={(done) => change(todo.id, { done })}
+							onPrioritise={(priority) => change(todo.id, { priority })}
+							onMove={(projectId) => change(todo.id, { projectId })}
 							onDelete={() => remove(todo.id)}
+							onGone={() => forget(todo.id)}
 						/>
 					))}
 				</ul>

@@ -1,11 +1,45 @@
 import { Elysia, t } from 'elysia'
+import { FormatRegistry } from 'elysia/type-system'
+import { MAX_TITLE_LENGTH, titleProblem } from '../shared/title'
 
 // Shapes shared by several routes. Registered as models, so the OpenAPI
 // document names them under components.schemas.
 export const priorities = ['low', 'normal', 'high'] as const
 
-// UnionEnum would otherwise document the first value, low, as the default.
-export const Priority = t.UnionEnum(priorities, { default: 'normal', error: 'Priority must be low, normal or high' })
+// No default: UnionEnum otherwise sets one (its first value), and Elysia fills
+// defaults into request bodies, so every change would reset the priority.
+// A todo added without one gets the database's default, normal.
+export const Priority = t.UnionEnum(priorities, {
+	default: undefined,
+	description: 'When adding, normal unless given',
+	error: 'Priority must be low, normal or high'
+})
+
+// The title rule as a schema format, so it runs with request validation.
+// (maxLength can't express it: TypeBox counts UTF-16 units, not characters.)
+FormatRegistry.Set('title', (value) => titleProblem(value) === null)
+
+const titleRule = `1 to ${MAX_TITLE_LENGTH} characters after trimming whitespace at either end (an emoji counts as one), with no line breaks.`
+
+// A title field whose error message says what is wrong. `found` is the request
+// body: it is the only detail Elysia passes to a schema's error function in production.
+export const titleSchema = (field: string, noun: string) =>
+	t.String({
+		format: 'title',
+		description: `${titleRule} Trimmed before saving.`,
+		error: ({ found }: { found: unknown }) => {
+			const value = typeof found === 'object' && found !== null && field in found ? (found as Record<string, unknown>)[field] : undefined
+			if (value === undefined) return `${noun} is required`
+			if (typeof value !== 'string') return `${noun} must be text`
+			return titleProblem(value, noun) ?? `${noun} is not allowed`
+		}
+	})
+
+export const RequestId = t.String({
+	format: 'uuid',
+	description: 'Chosen by the client once per add and reused on retry: a repeat returns the first result instead of adding again.',
+	error: 'Request id must be a UUID'
+})
 
 export const User = t.Object({ id: t.Number(), email: t.String() })
 
@@ -13,12 +47,24 @@ export const Todo = t.Object({
 	id: t.Number(),
 	title: t.String(),
 	done: t.Boolean(),
-	priority: t.UnionEnum(priorities, { default: 'normal' }),
+	priority: t.UnionEnum(priorities, { default: undefined }),
+	projectId: t.Nullable(t.Number(), { description: 'Null when the todo is in no project' }),
+	version: t.Number({ description: 'Goes up by one on every change. Send it back when renaming.' }),
+	titleProblem: t.Nullable(t.String(), {
+		description: 'Why this title breaks the title rules (it was saved before they existed), or null'
+	}),
 	createdAt: t.Date(),
 	createdBy: t.Nullable(User, { description: 'Null for todos from before accounts' }),
 	updatedBy: t.Nullable(User, { description: 'Null for todos from before accounts, until someone changes them' })
 })
 
+export const Project = t.Object({ id: t.Number(), name: t.String(), createdAt: t.Date() })
+
 export const ErrorBody = t.Object({ error: t.String() }, { description: 'What went wrong, in plain words' })
 
-export const contract = new Elysia({ name: 'contract' }).model({ Todo, User, Error: ErrorBody })
+export const Conflict = t.Object(
+	{ error: t.String(), current: Todo },
+	{ description: 'Someone else changed the todo since the version you sent; `current` is how it is now' }
+)
+
+export const contract = new Elysia({ name: 'contract' }).model({ Todo, Project, User, Error: ErrorBody, Conflict })

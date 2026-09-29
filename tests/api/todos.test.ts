@@ -59,7 +59,7 @@ describe('Requirement: Add a todo', () => {
 	test('Scenario: Blank title — renaming', async () => {
 		const todo = await add('Buy milk')
 
-		const { status } = await api.api.todos({ id: todo.id }).patch({ title: '   ' })
+		const { status } = await api.api.todos({ id: todo.id }).patch({ title: '   ', version: todo.version })
 
 		expect(status).toBe(422)
 		expect(await titles()).toEqual(['Buy milk'])
@@ -69,7 +69,7 @@ describe('Requirement: Add a todo', () => {
 		const lower = await add('Buy milk')
 		await add('Buy bread')
 
-		await api.api.todos({ id: lower.id }).patch({ title: 'Buy oat milk' })
+		await api.api.todos({ id: lower.id }).patch({ title: 'Buy oat milk', version: lower.version })
 		await api.api.todos({ id: lower.id }).patch({ done: true })
 
 		expect(await titles()).toEqual(['Buy bread', 'Buy oat milk'])
@@ -80,7 +80,7 @@ describe('Requirement: Rename a todo', () => {
 	test('Scenario: Rename with the button', async () => {
 		const todo = await add('Buy milk')
 
-		const { data, status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy bread' })
+		const { data, status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy bread', version: todo.version })
 
 		expect(status).toBe(200)
 		expect(data).toMatchObject({ id: todo.id, title: 'Buy bread', done: false })
@@ -117,7 +117,7 @@ describe('Requirement: Keep my todos', () => {
 		const milk = await add('Buy milk')
 		const bread = await add('Buy bread')
 		const eggs = await add('Buy eggs')
-		await api.api.todos({ id: milk.id }).patch({ title: 'Buy oat milk' })
+		await api.api.todos({ id: milk.id }).patch({ title: 'Buy oat milk', version: milk.version })
 		await api.api.todos({ id: bread.id }).patch({ done: true })
 		await api.api.todos({ id: eggs.id }).delete()
 		const before = (await api.api.todos.get()).data
@@ -148,7 +148,7 @@ describe("Technical — Requirement: Errors don't reveal internals", () => {
 	test("Scenario: A title the database can't store — renaming", async () => {
 		const todo = await add('Buy milk')
 
-		const { status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy\u0000bread' })
+		const { status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy\u0000bread', version: todo.version })
 
 		expect(status).toBe(422)
 		expect(await titles()).toEqual(['Buy milk'])
@@ -165,8 +165,9 @@ describe("Technical — Requirement: Errors don't reveal internals", () => {
 		const { status, error } = await broken.api.todos.get()
 		console.error = originalError
 
+		// A closed connection counts as the database being unavailable (change 04).
 		const body: unknown = error?.value
-		expect(status).toBe(500)
-		expect(body).toEqual({ error: 'Something went wrong' })
+		expect(status).toBe(503)
+		expect(body).toEqual({ error: "Can't save right now: the database is unavailable. Try again shortly." })
 	})
 })

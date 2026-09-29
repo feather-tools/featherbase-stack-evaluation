@@ -54,10 +54,10 @@ test.describe('Requirement: Add a todo', () => {
 	test('The list is shared: changes made elsewhere appear when I reload', async ({ page }) => {
 		await add(page, 'Buy milk')
 		const request = page.request
-		const [milk]: { id: number }[] = await (await request.get('/api/todos')).json()
+		const [milk]: { id: number; version: number }[] = await (await request.get('/api/todos')).json()
 
 		await request.post('/api/todos', { data: { title: 'Added elsewhere' } })
-		await request.patch(`/api/todos/${milk.id}`, { data: { title: 'Renamed elsewhere', done: true } })
+		await request.patch(`/api/todos/${milk.id}`, { data: { title: 'Renamed elsewhere', done: true, version: milk.version } })
 		await page.reload()
 
 		await expect(shownTitles(page)).toHaveText(['Added elsewhere', 'Renamed elsewhere'])
@@ -311,7 +311,7 @@ test.describe("Technical — Requirement: Errors don't reveal internals", () => 
 		await addButton(page).click()
 
 		await expect(page.getByRole('alert')).toHaveText(
-			"Title can't be saved: it contains a character that isn't allowed"
+			"Not added: Title can't be saved: it contains a character that isn't allowed. Your text is still here."
 		)
 		await expect(newTitle(page)).toHaveValue('Buy\u0000milk')
 		await expect(items(page)).toHaveCount(0)

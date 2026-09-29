@@ -2,7 +2,8 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createApp } from '../../src/server/app'
 import { createDb, type Db } from '../../src/server/db'
-import { runMigrations } from '../../src/server/migrate'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
+import { migrationsFolder, runMigrations } from '../../src/server/migrate'
 import { todos } from '../../src/server/schema'
 import { PASSWORD, signUp, uniqueEmail } from '../support/accounts'
 import { createTestDb } from '../support/test-db'
@@ -43,6 +44,13 @@ const dumpTables = async (url: string) => {
 	return dump
 }
 
+const shippedMigrations = readMigrationFiles({ migrationsFolder }).length
+
+// Rows reduced to the columns `like` has, so columns added by later migrations don't count.
+const sameColumnsAs = (rows: Record<string, unknown>[], like: Record<string, unknown>[]) =>
+	rows.map((row) => Object.fromEntries(Object.keys(like[0]).map((key) => [key, row[key]])))
+const withPriority = (rows: Record<string, unknown>[]) => rows.map((row) => ({ ...row, priority: 'normal' }))
+
 // A database as change 02 left it (migrations 0000 and 0001), with two people's todos in it.
 const populatedChange02Db = async () => {
 	const old = await createTestDb({ migrations: 2 })
@@ -70,7 +78,17 @@ describe('Requirement: Set a priority', () => {
 		expect(data?.priority).toBe('high')
 		const after = await list()
 		expect(after.map(({ title }) => title)).toEqual(['Buy eggs', 'Buy milk', 'Buy bread'])
-		expect(after[1]).toEqual({ ...before[1], priority: 'high' })
+		expect(after[1]).toEqual({ ...before[1], priority: 'high', version: before[1].version + 1 })
+	})
+
+	test('Requirement: Set a priority — changing anything else keeps it', async () => {
+		const milk = await add('Buy milk')
+		await me.client.api.todos({ id: milk.id }).patch({ priority: 'high' })
+
+		await me.client.api.todos({ id: milk.id }).patch({ done: true })
+		const renamed = await me.client.api.todos({ id: milk.id }).patch({ title: 'Buy oat milk', version: milk.version + 2 })
+
+		expect(renamed.data).toMatchObject({ title: 'Buy oat milk', done: true, priority: 'high' })
 	})
 
 	test('Scenario: Add without choosing', async () => {
@@ -100,7 +118,7 @@ describe('Requirement: Existing todos become normal', () => {
 			await runMigrations(old.url)
 
 			const after = await dumpTables(old.url)
-			expect(after.todos).toEqual(before.todos.map((todo: object) => ({ ...todo, priority: 'normal' })))
+			expect(sameColumnsAs(after.todos, withPriority(before.todos))).toEqual(withPriority(before.todos))
 			const { client } = await signUp(createApp(olderApp))
 			const shown = (await client.api.todos.get()).data!
 			expect(
@@ -135,7 +153,7 @@ describe('Technical — Requirement: A published API contract', () => {
 		const signIn = find('Sign in')
 		const addTodo = find('Add a todo')
 		const listTodos = find('List todos, newest first')
-		const change = find('Rename, complete or reprioritise a todo')
+		const change = find('Rename, complete, reprioritise or move a todo')
 		const remove = find('Delete a todo')
 
 		// It tells a bad request from a missing todo from a server error, each with the Error shape.
@@ -234,8 +252,8 @@ describe('Technical — Requirement: Upgrades keep existing data', () => {
 			const afterSecond = await dumpTables(old.url)
 
 			expect(afterFirst.users).toEqual(before.users)
-			expect(afterFirst.todos).toEqual(before.todos.map((todo: object) => ({ ...todo, priority: 'normal' })))
-			expect(afterFirst.migrations.length).toBe(before.migrations.length + 1)
+			expect(sameColumnsAs(afterFirst.todos, withPriority(before.todos))).toEqual(withPriority(before.todos))
+			expect(afterFirst.migrations.length).toBe(shippedMigrations)
 			expect(afterSecond).toEqual(afterFirst)
 		} finally {
 			await old.drop()
@@ -248,7 +266,7 @@ describe('Technical — Requirement: Upgrades keep existing data', () => {
 			await Promise.all([runMigrations(old.url), runMigrations(old.url), runMigrations(old.url)])
 
 			const after = await dumpTables(old.url)
-			expect(after.migrations.length).toBe(3)
+			expect(after.migrations.length).toBe(shippedMigrations)
 			expect(after.todos.map(({ priority }: { priority: string }) => priority)).toEqual(['normal', 'normal', 'normal'])
 		} finally {
 			await old.drop()
@@ -269,7 +287,7 @@ describe('Technical — Requirement: Upgrades keep existing data', () => {
 			await sql`drop type priority`
 			await runMigrations(old.url)
 			const after = await dumpTables(old.url)
-			expect(after.todos).toEqual(before.todos.map((todo: object) => ({ ...todo, priority: 'normal' })))
+			expect(sameColumnsAs(after.todos, withPriority(before.todos))).toEqual(withPriority(before.todos))
 		} finally {
 			await sql.close()
 			await old.drop()

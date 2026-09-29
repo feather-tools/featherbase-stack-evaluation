@@ -28,7 +28,7 @@ bun run spec:check
 
 ## The application (Elysia on Bun, React with Vite)
 
-Changes 1 (Basic Todos), 2 (Users) and 3 (Priority and API contracts) are implemented. The server is Elysia on
+Changes 1 (Basic Todos), 2 (Users), 3 (Priority and API contracts) and 4 (Projects and reliable editing) are implemented. The server is Elysia on
 Bun; the UI is React built with Vite; data lives in PostgreSQL. See
 [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which framework facilities are
 used, and each change's `design.md` for its decisions.
@@ -64,7 +64,7 @@ database.
 | `bun run check` | Type-checks server, UI and tests, and validates the OpenSpec documents. |
 | `bun run test` | Runs the API tests, then builds and runs the browser tests (they start the production server on free ports). Each run uses disposable databases. |
 | `bun run test:api` / `bun run test:e2e` | Just one of the two. |
-| `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). |
+| `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
 
@@ -80,8 +80,10 @@ bun --env-file=/path/to/db.env run db:migrate
 bun --env-file=/path/to/db.env run start
 ```
 
-Every existing todo is kept; change 3's migration gives each one priority
-`normal` and changes nothing else.
+Every existing todo is kept. Change 3's migration gives each one priority
+`normal`; change 4's puts none in a project and leaves every title as it
+was, even ones that break the new title rules (the app lists those under
+**Titles to fix**).
 
 A full check from a clean clone:
 
@@ -95,14 +97,33 @@ bun run test
 bun run start
 ```
 
-### Accounts
+### Using the app
 
 Open the app and choose **Create an account**: an email and a password of at
 least 8 characters. You are then signed in and see the shared list; everyone
 signed in sees every todo, with who created it and who last changed it. Todos
-from before accounts existed show no creator. **Sign out** is at the top of the
-list. Each todo has a priority (Low, Normal or High) you can change from its
-row; new todos are Normal unless you pick another next to the title field. There is no password reset or email verification.
+from before accounts existed show no creator. **Sign out** is at the top.
+There is no password reset or email verification.
+
+- **Priority.** Each todo is Low, Normal or High, changed from its row; new
+  todos are Normal unless you pick another next to the title field.
+- **Projects.** Create one with **Create project**; choose **All projects**,
+  **No project** or a project to see just those todos (the All / Open / Done
+  filters and counts follow). A todo added while a project is chosen goes into
+  it; each row's **Project** select moves it or takes it out. **Rename
+  project** and **Delete project** appear when a project is chosen; a project
+  that still has todos can't be deleted.
+- **Title rules.** Todo titles and project names are 1 to 200 characters after
+  trimming (an emoji counts as one) with no line breaks. Todos saved before
+  these rules that break them are listed under **Titles to fix**, unchanged,
+  until someone renames them.
+- **Competing edits.** If someone else saved the todo while you were renaming
+  it, your save is refused and you see their title next to yours; **Save mine
+  anyway** saves yours deliberately. If it was deleted, you're told, and your
+  text stays in the field.
+- **Failures.** If a save can't reach the server or the database is down,
+  you're told it wasn't saved, your text stays, and **Retry** sends it again
+  (an add is never made twice).
 
 ### HTTP operations
 
@@ -113,11 +134,13 @@ is generated from the same route schemas that check every request and
 response, so it can't drift from the server. A response that would break it
 becomes a 500 instead.
 
-All under `/api`, JSON in and out (other body types get 400). Every error, including an unknown route, is
-`{"error": "<message>"}` and never includes SQL, stack traces or passwords.
+All under `/api`, JSON in and out (other body types get 400). Every error,
+including an unknown route, is `{"error": "<message>"}` and never includes
+SQL, stack traces or passwords. **503** means the database is unavailable:
+nothing was saved; send the same request again later.
 
 Signing in sets an HttpOnly cookie named `session` (valid 30 days); send it
-with every todo request. Without it, todo operations answer
+with every todo and project request. Without it they answer
 401 `{"error": "Sign in first"}`.
 
 | Operation | Request | Success | Errors |
@@ -127,30 +150,47 @@ with every todo request. Without it, todo operations answer
 | Who am I | `GET /api/auth/me` | 200 `{"user"}` | 401 |
 | Sign out | `POST /api/auth/sign-out` | 204, clears the cookie | — |
 | List todos, newest first | `GET /api/todos` | 200, array of todos | 401 |
-| Add a todo | `POST /api/todos` with `{"title": "Buy milk", "priority"?: "low" \| "normal" \| "high"}` | 201, the todo (priority `normal` unless given) | 401; 422 title missing, not text, blank or containing a NUL character, or another priority; 400 malformed JSON |
-| Rename, complete and/or reprioritise | `PATCH /api/todos/:id` with `{"title"?: string, "done"?: boolean, "priority"?: "low" \| "normal" \| "high"}` | 200, the todo | 401; 404 no such todo; 422 bad title (as above), `done` not true/false, another priority, or non-numeric id; 400 malformed JSON |
-| Delete | `DELETE /api/todos/:id` | 204, no body | 401; 404 no such todo |
+| Add a todo | `POST /api/todos` with `{"title", "priority"?, "projectId"?, "requestId"?}` | 201, the todo | 401; 422 title breaks the rules, unknown priority or project; 400 malformed JSON |
+| Change a todo | `PATCH /api/todos/:id` with any of `{"title", "done", "priority", "projectId", "version"}`; `version` is required with `title` | 200, the todo | 401; 404 no such todo; **409** `{"error", "current"}` someone changed it since `version`; 422 as above |
+| Delete a todo | `DELETE /api/todos/:id` | 204, no body | 401; 404 no such todo |
+| List projects by name | `GET /api/projects` | 200, array of `{"id", "name", "createdAt"}` | 401 |
+| Create a project | `POST /api/projects` with `{"name", "requestId"?}` | 201, the project | 401; 422 name breaks the title rules |
+| Rename a project | `PATCH /api/projects/:id` with `{"name"}` | 200, the project | 401; 404; 422 |
+| Delete a project | `DELETE /api/projects/:id` | 204 | 401; 404; **409** it still has todos |
+| Readiness | `GET /api/health/ready` (no sign-in) | 200 `{"ready": true}` | 503 `{"ready": false, "reason"}`: database unreachable or not fully migrated |
 
 A todo is:
 
 ```json
-{"id": 1, "title": "Buy milk", "done": false, "priority": "normal", "createdAt": "2026-09-29T05:50:30.051Z",
+{"id": 1, "title": "Buy milk", "done": false, "priority": "normal", "projectId": null,
+ "version": 1, "titleProblem": null, "createdAt": "2026-09-29T05:50:30.051Z",
  "createdBy": {"id": 1, "email": "sam@example.com"}, "updatedBy": {"id": 1, "email": "sam@example.com"}}
 ```
 
-`createdBy` and `updatedBy` are `null` for todos from before accounts. Titles
-are trimmed of whitespace at either end; a title with nothing left is rejected.
-Renaming or completing never changes a todo's place in the list.
+- `createdBy` and `updatedBy` are `null` for todos from before accounts.
+- `titleProblem` says why a title saved before the title rules breaks them,
+  or is `null`.
+- `version` goes up by one on every change. To rename, send the version you
+  started from: if someone changed the todo since, nothing is saved and you
+  get 409 with `current`, the todo as it is now. Sending the same change again
+  (a retry after a lost reply) succeeds rather than conflicting.
+- `requestId` (a UUID you choose once per add) makes an add safe to retry: a
+  repeat returns the todo or project the first attempt created.
+- Priority is `low`, `normal` (the default) or `high`. Titles are trimmed;
+  renaming or completing never changes a todo's place in the list.
 
 With curl, keep the session in a cookie jar:
 
 ```sh
 curl -c jar.txt -X POST localhost:8103/api/auth/sign-up -H 'content-type: application/json' -d '{"email":"sam@example.com","password":"correct horse"}'
 curl -c jar.txt -X POST localhost:8103/api/auth/sign-in -H 'content-type: application/json' -d '{"email":"sam@example.com","password":"correct horse"}'
-curl -b jar.txt -X POST localhost:8103/api/todos -H 'content-type: application/json' -d '{"title":"Buy milk"}'
+curl -b jar.txt -X POST localhost:8103/api/projects -H 'content-type: application/json' -d '{"name":"Errands"}'
+curl -b jar.txt -X POST localhost:8103/api/todos -H 'content-type: application/json' -d '{"title":"Buy milk","projectId":1,"requestId":"0b6f7c1e-4c1a-4d8e-9a57-2f0c1d2e3f4a"}'
 curl -b jar.txt localhost:8103/api/todos
-curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"done":true}'
-curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"priority":"high"}'
+curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"done":true,"priority":"high"}'
+curl -b jar.txt -X PATCH localhost:8103/api/todos/1 -H 'content-type: application/json' -d '{"title":"Buy oat milk","version":2}'
 curl -b jar.txt -X DELETE localhost:8103/api/todos/1
+curl -b jar.txt -X DELETE localhost:8103/api/projects/1
+curl localhost:8103/api/health/ready
 curl -b jar.txt -c jar.txt -X POST localhost:8103/api/auth/sign-out
 ```

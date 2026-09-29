@@ -14,8 +14,22 @@ const adminUrl = () => {
 export const dropTestDb = async (name: string) => {
 	if (!/^todo_elysia_t_[a-z0-9]+$/.test(name)) throw new Error('Refusing to drop a non-test database')
 	const admin = new SQL(adminUrl())
-	await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
-	await admin.close()
+	try {
+		// FORCE can't end a connection another role holds briefly (such as a
+		// PostgreSQL background worker): wait for it to go and try again.
+		for (let attempt = 1; ; attempt++) {
+			try {
+				await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+				return
+			} catch (error) {
+				const errno = (error as { errno?: string }).errno
+				if (attempt >= 20 || (errno !== '42501' && errno !== '55006')) throw error
+				await Bun.sleep(250)
+			}
+		}
+	} finally {
+		await admin.close()
+	}
 }
 
 // Applies only the first `count` migrations, as an older version of the app would have.

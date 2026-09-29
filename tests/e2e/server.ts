@@ -37,7 +37,7 @@ export const startServer = async (databaseUrl: string, port: number) => {
 	const deadline = Date.now() + 15_000
 	while (Date.now() < deadline) {
 		try {
-			if ((await fetch(`http://localhost:${port}/`)).ok) return child
+			if ((await fetch(`http://localhost:${port}/api/health/ready`)).ok) return child
 		} catch {}
 		await new Promise((resolve) => setTimeout(resolve, 100))
 	}

@@ -1,4 +1,4 @@
-import { bigint, boolean, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { bigint, boolean, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { priorities } from './contract'
 
 const id = () => bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity()
@@ -25,6 +25,14 @@ export const sessions = pgTable('sessions', {
 
 export const priority = pgEnum('priority', priorities)
 
+export const projects = pgTable('projects', {
+	id: id(),
+	name: text('name').notNull(),
+	createdAt: createdAt(),
+	// Chosen by the client once per add, so a retried add can't create a second project.
+	requestId: uuid('request_id').unique()
+})
+
 export const todos = pgTable('todos', {
 	id: id(),
 	title: text('title').notNull(),
@@ -35,5 +43,11 @@ export const todos = pgTable('todos', {
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 	// Null for todos from before accounts existed.
 	createdById: bigint('created_by_id', { mode: 'number' }).references(() => users.id, { onDelete: 'set null' }),
-	updatedById: bigint('updated_by_id', { mode: 'number' }).references(() => users.id, { onDelete: 'set null' })
+	updatedById: bigint('updated_by_id', { mode: 'number' }).references(() => users.id, { onDelete: 'set null' }),
+	// Restrict: the database refuses to delete a project that still has todos.
+	projectId: bigint('project_id', { mode: 'number' }).references(() => projects.id, { onDelete: 'restrict' }),
+	// +1 on every change; a rename must name the version it started from.
+	version: integer('version').notNull().default(1),
+	// Chosen by the client once per add, so a retried add can't create a second todo.
+	requestId: uuid('request_id').unique()
 })

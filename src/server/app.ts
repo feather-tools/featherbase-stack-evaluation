@@ -2,6 +2,9 @@ import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
 import { authRoutes } from './auth'
 import type { Db } from './db'
+import { isDatabaseUnavailable } from './errors'
+import { healthRoutes } from './health'
+import { projectRoutes } from './projects'
 import { todoRoutes } from './todos'
 
 const somethingWentWrong = { error: 'Something went wrong' }
@@ -28,6 +31,10 @@ export const createApp = (db: Db) =>
 				case 'NOT_FOUND':
 					return status(404, { error: 'Not found' })
 				default:
+					// Nothing was saved; say so plainly. Bun's client reconnects once the database is back.
+					if (isDatabaseUnavailable(error)) {
+						return status(503, { error: "Can't save right now: the database is unavailable. Try again shortly." })
+					}
 					logCause(error)
 					return status(500, somethingWentWrong)
 			}
@@ -40,7 +47,7 @@ export const createApp = (db: Db) =>
 						title: 'Todos API',
 						version: '3.0.0',
 						description:
-							'A shared todo list. Sign up or sign in first: the server sets a `session` cookie that every todo operation needs. Every error body is `{"error": "…"}`: 400 malformed JSON, 401 not signed in, 404 no such todo, 409 email taken, 422 bad input, 500 server error.'
+							'A shared todo list. Sign up or sign in first: the server sets a `session` cookie that every todo operation needs. Every error body is `{"error": "…"}`: 400 malformed JSON, 401 not signed in, 404 no such todo or project, 409 email taken or a competing change or a project that still has todos, 422 bad input, 500 server error, 503 database unavailable (nothing was saved; try again).'
 					},
 					components: {
 						securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'session' } }
@@ -50,5 +57,7 @@ export const createApp = (db: Db) =>
 		)
 		.use(authRoutes(db))
 		.use(todoRoutes(db))
+		.use(projectRoutes(db))
+		.use(healthRoutes(db))
 
 export type App = ReturnType<typeof createApp>

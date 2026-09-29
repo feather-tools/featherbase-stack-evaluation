@@ -1,5 +1,5 @@
 import { type FormEvent, useRef, useState } from 'react'
-import { api, errorMessage, type User } from './api'
+import { api, failure, type User } from './api'
 
 type Mode = 'sign-in' | 'sign-up'
 
@@ -19,12 +19,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 		setBusy(true)
 		try {
 			const credentials = { email: email.trim(), password }
-			const { data, error } =
+			const result =
 				mode === 'sign-in'
 					? await api.auth['sign-in'].post(credentials)
 					: await api.auth['sign-up'].post(credentials)
-			if (data) onSignedIn(data.user)
-			else setError(errorMessage(error?.value, mode === 'sign-in' ? "Couldn't sign in" : "Couldn't sign up"))
+			if (result.data) onSignedIn(result.data.user)
+			else setError(failure(result, mode === 'sign-in' ? "Couldn't sign in" : "Couldn't sign up").message)
 		} catch {
 			setError("Couldn't reach the server")
 		} finally {

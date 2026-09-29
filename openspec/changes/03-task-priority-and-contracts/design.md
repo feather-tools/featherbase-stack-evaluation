@@ -48,6 +48,11 @@ describe.
   untouched.
 - API: optional `priority` on add (missing → `normal`) and on change. Anything
   else → 422 "Priority must be low, normal or high".
+- *Corrected in change 04:* the request schema first carried
+  `default: 'normal'`. Elysia fills schema defaults into request bodies, so
+  every change without a priority (ticking Done, renaming) reset it to
+  normal. The schema now has `default: undefined`; a missing priority on add
+  gets the database default.
 - UI: a "Priority" select on each row (Low / Normal / High), and a "New todo
   priority" select next to the new-todo field, set to Normal. Changing it saves
   at once, like ticking Done, and goes back if saving fails. High is shown in
