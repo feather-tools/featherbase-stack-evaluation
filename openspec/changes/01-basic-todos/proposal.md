@@ -13,6 +13,7 @@ People need one shared place to note work and tick it off.
 
 ### New Capabilities
 - `basic-todos`: A shared todo list.
+- `technical`: Errors don't reveal internals.
 
 ### Modified Capabilities
 None.

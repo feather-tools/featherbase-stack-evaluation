@@ -6,6 +6,8 @@ These constraints support the product behavior; they do not prescribe a particul
 
 A reviewer checks each section. Each rule is here because an agent broke it,
 misread it or flagged it as missing, or it proved useful; its reason follows.
+Rules that are testable from outside and felt by users live in the
+`technical` spec instead.
 
 ### Framework
 
@@ -14,13 +16,6 @@ misread it or flagged it as missing, or it proved useful; its reason follows.
   each capability as native or custom in FRAMEWORK-USAGE.md.
   *Why: agents in earlier projects hand-rolled migrations and skipped the
   framework's typed contracts.*
-
-### Security
-
-- Error responses never reveal internal details such as SQL statements or
-  stack traces, in any mode.
-  *Why: AdonisJS change 01 (both runs) — a title containing a NUL character
-  returned a 500 whose body showed the SQL statement, even in production.*
 
 ### UI
 
