@@ -533,6 +533,20 @@ test.describe('Requirement: Edit like a spreadsheet', () => {
 		await expect(page.getByRole('dialog', { name: 'Acme' })).toBeVisible()
 	})
 
+	test('Requirement: Edit like a spreadsheet — a double-clicked Add row adds one row, ready to type in', async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
+		await addRecord(page, table, { name: 'Acme' })
+		await openTable(page, table)
+
+		await page.getByRole('button', { name: 'Add row' }).dblclick()
+		await expect(page.getByRole('textbox', { name: 'Name, row 2' })).toBeFocused()
+		await page.keyboard.type('Kovai')
+		await page.keyboard.press('Enter')
+		await expect.poll(async () => (await recordsOf(page, table)).map(({ values }) => values.name)).toEqual(['Acme', 'Kovai'])
+		// One row was added, not two.
+		await expect(grid(page).getByRole('row')).toHaveCount(3)
+	})
+
 	test('Requirement: Edit like a spreadsheet — a choice picker starts on the current value, and one key acts once', async ({ page }) => {
 		const options = (values: string[]) => ({ options: values.map((value) => ({ value })) })
 		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [

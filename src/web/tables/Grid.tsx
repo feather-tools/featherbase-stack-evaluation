@@ -362,9 +362,10 @@ export function Grid(props: GridProps) {
 
 	const addRow = (count = 1, edit = true) => {
 		const added: Draft[] = Array.from({ length: count }, () => ({ key: draftKey.current--, cells: {}, requestId: newRequestId(), saving: false, missing: [] }))
+		// The row count now, not at the last render: two adds before a render land on two rows.
+		const row = loaded.length + draftsRef.current.length
 		setDrafts((current) => [...current, ...added])
 		if (edit) {
-			const row = loaded.length + drafts.length
 			setActive({ row, col: 0 })
 			setAnchor(null)
 			hadFocus.current = true
@@ -550,7 +551,11 @@ export function Grid(props: GridProps) {
 		hadFocus.current = true
 	}
 
+	// When Add row was pressed. The new row moves the button down, so the second
+	// press of a double-click lands on that row: it belongs to the button, not the cell.
+	const addRowPressedAt = useRef(0)
 	const onCellMouseDown = (event: MouseEvent, row: number, col: number) => {
+		if (event.detail > 1 && performance.now() - addRowPressedAt.current < 800) return event.preventDefault()
 		if (editingRef.current) commit(editingRef.current.draft)
 		if (event.shiftKey) moveTo({ row, col }, true)
 		else {
@@ -770,7 +775,19 @@ export function Grid(props: GridProps) {
 					</div>
 				</div>
 				<div className="sticky left-0 border-t bg-card" style={{ width: '100%' }}>
-					<Button type="button" variant="ghost" size="sm" className="m-1 text-muted-foreground" onClick={() => addRow()}>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						className="m-1 text-muted-foreground"
+						// The new row's editor keeps the focus: a second click doesn't take it back,
+						// and a double-click adds one row.
+						onMouseDown={(event) => {
+							event.preventDefault()
+							addRowPressedAt.current = performance.now()
+						}}
+						onClick={(event) => event.detail <= 1 && addRow()}
+					>
 						<Plus aria-hidden="true" /> Add row
 					</Button>
 				</div>
