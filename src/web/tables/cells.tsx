@@ -328,7 +328,7 @@ function FormChoice({ id, column, text, onText, invalid, describedBy, multiple }
 										: value
 							)
 						}
-						className={cn('rounded-full border px-2 py-0.5 text-xs transition-colors', on ? colourFor(options, value) : 'text-muted-foreground hover:bg-muted')}
+						className={cn('rounded-full border px-2 py-0.5 text-xs transition-colors', on ? colourFor(options, value) : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
 					>
 						{value}
 					</button>

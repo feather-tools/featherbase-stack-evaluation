@@ -531,7 +531,7 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 										{column.source !== undefined && (
 											<div className="flex flex-wrap items-center gap-1.5 text-xs">
 												{samples.map((sample, each) => (
-													<span key={each} className="max-w-48 truncate rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+													<span key={each} className="max-w-48 truncate rounded-full bg-muted px-2 py-0.5 text-neutral-700 dark:text-neutral-300">
 														{String(sample)}
 													</span>
 												))}

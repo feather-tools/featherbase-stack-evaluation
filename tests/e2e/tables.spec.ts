@@ -759,34 +759,49 @@ test.describe('Requirement: Export', () => {
 })
 
 test.describe('Requirement: Screen readers can follow — tables', () => {
-	test('Requirement: Screen readers can follow — automated accessibility check of tables (WCAG 2.2 AA)', async ({ browser }) => {
-		const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL })
-		const page = await context.newPage()
-		await signUp(page)
-		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
-			...suppliers,
-			{ name: 'City', type: 'singleChoice', settings: { options: [{ value: 'Chennai' }, { value: 'Madurai' }] } }
-		])
-		await addRecord(page, table, { name: 'Acme', rating: 4, active: true, city: 'Chennai' })
-		await page.request.post(table.path, { data: { values: { name: 'Kovai' }, flagged: { rating: 'n/a' } } })
-		const scan = async (what: string) => {
-			// Once panels have finished sliding and fading in.
-			await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
-			const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-			expect(violations.map(({ id, nodes }) => `${what}: ${id} (${nodes.length}) ${nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([])
-		}
+	for (const theme of ['light', 'dark'] as const)
+		test(`Requirement: Screen readers can follow — automated accessibility check of tables (WCAG 2.2 AA, ${theme})`, async ({ browser }) => {
+			const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, colorScheme: theme })
+			const page = await context.newPage()
+			await signUp(page)
+			await context.addCookies([{ name: 'theme', value: theme, url: process.env.E2E_BASE_URL! }])
+			const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
+				...suppliers,
+				{ name: 'City', type: 'singleChoice', settings: { options: [{ value: 'Chennai' }, { value: 'Madurai' }] } }
+			])
+			await addRecord(page, table, { name: 'Acme', rating: 4, active: true, city: 'Chennai' })
+			await page.request.post(table.path, { data: { values: { name: 'Kovai' }, flagged: { rating: 'n/a' } } })
+			const scan = async (what: string) => {
+				// Once panels have finished sliding and fading in.
+				await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
+				const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+				expect(violations.map(({ id, nodes }) => `${what}: ${id} (${nodes.length}) ${nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([])
+			}
 
-		await openTable(page, table)
-		await scan('grid')
-		await row(page, 1).getByRole('rowheader').click()
-		await expect(page.getByRole('dialog', { name: 'Acme' })).toBeVisible()
-		await scan('form')
-		await page.goto('/tables/new')
-		await scan('designer')
-		await page.goto(`/tables/${table.id}/columns`)
-		await scan('columns')
-		await context.close()
-	})
+			await openTable(page, table)
+			await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^(?!.*dark)/)
+			await scan('grid')
+			await cell(page, 1, 4).click()
+			await page.keyboard.press('Enter')
+			await expect(page.getByRole('listbox')).toBeVisible()
+			await scan('choice picker')
+			await page.keyboard.press('Escape')
+			await row(page, 1).getByRole('rowheader').click()
+			await expect(page.getByRole('dialog', { name: 'Acme' })).toBeVisible()
+			await scan('form')
+			await page.goto('/tables/new')
+			await scan('designer')
+			// The upload review: sample values and how many fit, under each column.
+			await page.getByRole('tab', { name: 'Upload a file' }).click()
+			await page.getByLabel('Excel or CSV file').setInputFiles(
+				xlsxFile('suppliers.xlsx', [['Name', 'Rating', 'Phone'], ...Array.from({ length: 30 }, (_, n) => [`Supplier ${n}`, n === 3 ? 'n/a' : n, `+91 98000 ${40000 + n}`])])
+			)
+			await expect(page.getByText("1 of 30 values don't fit")).toBeVisible()
+			await scan('upload review')
+			await page.goto(`/tables/${table.id}/columns`)
+			await scan('columns')
+			await context.close()
+		})
 })
 
 // Stars (change 06) are unaffected; this file only needs the password for sign-in helpers.

@@ -248,7 +248,7 @@ export function RecordSheet({ table, linkTargets, record, onClose, returnFocus, 
 													</li>
 												))}
 											</ul>
-											<label className="w-fit cursor-pointer rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground hover:bg-muted">
+											<label className="w-fit cursor-pointer rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground">
 												Add files
 												<input
 													type="file"
