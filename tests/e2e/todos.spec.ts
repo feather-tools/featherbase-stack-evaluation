@@ -276,6 +276,31 @@ test.describe('Requirement: Show an empty list clearly', () => {
 		await expect(items(page)).toHaveCount(0)
 		await expect(page.getByText('No todos yet')).toBeVisible()
 	})
+
+	test('Scenario: Loading or failed, not empty — while loading', async ({ page }) => {
+		const release = await holdRequests(page, 'GET')
+		await page.reload()
+
+		await expect(page.getByRole('status')).toHaveText('Loading todos…')
+		await expect(page.getByText('No todos yet')).toHaveCount(0)
+
+		release()
+		await expect(page.getByText('No todos yet')).toBeVisible()
+		await expect(page.getByRole('status')).toHaveCount(0)
+	})
+
+	test('Scenario: Loading or failed, not empty — when loading fails', async ({ page }) => {
+		await page.route('**/api/todos', (route) =>
+			route.request().method() === 'GET'
+				? route.fulfill({ status: 500, json: { error: 'Something went wrong' } })
+				: route.continue()
+		)
+		await page.reload()
+
+		await expect(page.getByRole('alert')).toHaveText("Couldn't load the todos. Reload the page to try again.")
+		await expect(page.getByText('No todos yet')).toHaveCount(0)
+		await expect(items(page)).toHaveCount(0)
+	})
 })
 
 test.describe("Technical — Requirement: Errors don't reveal internals", () => {

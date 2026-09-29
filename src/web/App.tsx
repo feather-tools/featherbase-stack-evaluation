@@ -23,6 +23,8 @@ const errorMessage = (body: unknown) =>
 
 export function App() {
 	const [todos, setTodos] = useState<Todo[]>([])
+	// The list is only known to be empty once it has loaded.
+	const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading')
 	const [newTitle, setNewTitle] = useState('')
 	const [filter, setFilter] = useState<Filter>('All')
 	const [addError, setAddError] = useState<string | null>(null)
@@ -32,7 +34,14 @@ export function App() {
 	const [isAdding, setIsAdding] = useState(false)
 
 	useEffect(() => {
-		api.todos.get().then(({ data }) => data && setTodos(data))
+		api.todos
+			.get()
+			.then(({ data }) => {
+				if (!data) return setLoadState('failed')
+				setTodos(data)
+				setLoadState('ready')
+			})
+			.catch(() => setLoadState('failed'))
 	}, [])
 
 	const add = async (event: FormEvent) => {
@@ -114,7 +123,15 @@ export function App() {
 				))}
 			</nav>
 
-			{visible.length ? (
+			{loadState === 'loading' ? (
+				<p className="empty" role="status">
+					Loading todos…
+				</p>
+			) : loadState === 'failed' ? (
+				<p className="error" role="alert">
+					Couldn't load the todos. Reload the page to try again.
+				</p>
+			) : visible.length ? (
 				<ul className="todos">
 					{visible.map((todo) => (
 						<TodoItem

@@ -36,7 +36,7 @@ lockfile is removed so there is one source of locked dependencies.
 | Typed browser client | Eden Treaty (`treaty<App>`) | native |
 | Serving the built UI | `@elysiajs/static` over `dist/`, `index.html` at `/`, port 8103 (production only) | native |
 | Development | Vite on 5203 proxies `/api` to Elysia (`bun --watch`) on 8103 | native |
-| Browser state | React `useState`; the whole list is loaded once, filters and counts derive from it on the client | plain React |
+| Browser state | React `useState`; the whole list is loaded once, filters and counts derive from it on the client. A load state (`loading` / `failed` / `ready`) means the empty messages appear only once the list has really loaded | plain React |
 | Tests | `bun test` with Eden `treaty(app)` for API scenarios; Playwright for browser scenarios via the HARNESS accessible names, including a real restart of the production server | ecosystem |
 | Test databases | each run creates `todo_elysia_t_<random>`, migrates it and drops it | custom helper (no ecosystem tool does this) |
 
@@ -115,8 +115,6 @@ running app need them:
 
 ## Known gaps (left for later changes)
 
-- While the list is loading, and when loading fails, the page shows "No todos
-  yet". Awaiting the owner's decision on whether this goes into the spec.
 - Rename's Save can be submitted twice quickly; both requests save the same
   title, so the result is the same.
 
