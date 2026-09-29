@@ -16,6 +16,11 @@ import { type Outcome, ProjectHeader, ProjectsPage } from './Projects'
 import { AppName, Sidebar, StarredTabs, TopBar } from './Shell'
 import type { RenameResult } from './TaskRow'
 import { type AddResult, TaskView } from './TaskView'
+import { ColumnsPage } from './tables/ColumnsPage'
+import type { DataTable } from './tables/client'
+import { Designer } from './tables/Designer'
+import { ImportPage } from './tables/ImportPage'
+import { TablePage } from './tables/TablePage'
 import { useView, type View } from './view'
 
 const byName = (projects: Project[]) =>
@@ -37,6 +42,20 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 	// Goes up whenever an action starts, so earlier feedback anywhere clears.
 	const [activity, setActivity] = useState(0)
 	const focusLater = useFocusAfterRender()
+	// Tables people made (change 07); undefined until loaded.
+	const [tables, setTables] = useState<DataTable[] | undefined>(undefined)
+	const refreshTables = async () => {
+		const result = await api.tables.get()
+		if (result.data) {
+			setTables(result.data)
+			return result.data
+		}
+		if (result.status === 401) onSignedOut()
+		return undefined
+	}
+	useEffect(() => {
+		void refreshTables()
+	}, [])
 
 	useEffect(() => {
 		Promise.all([api.todos.get(), api.projects.get()])
@@ -354,7 +373,15 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 	)
 
 	const sidebar = (
-		<Sidebar view={view} go={go} projects={projects} openCounts={counts.open} onToggleStar={toggleStar} onDropTodo={move} />
+		<Sidebar
+			view={view}
+			go={go}
+			projects={projects}
+			openCounts={counts.open}
+			onToggleStar={toggleStar}
+			onDropTodo={move}
+			tables={tables}
+		/>
 	)
 	const currentProject = view.kind === 'project' ? projects.find(({ id }) => id === view.id) : undefined
 	const scoped = (view: View) =>
@@ -377,7 +404,59 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 		</>
 	)
 
-	const content =
+	// The tables' pages (change 07).
+	const tableView = view.kind === 'newTable' || view.kind === 'table' || view.kind === 'tableColumns' || view.kind === 'tableImport'
+	const currentTable = 'id' in view && view.kind !== 'project' ? tables?.find(({ id }) => id === view.id) : undefined
+	const tableContent = !tableView ? null : tables === undefined ? (
+		<p className="text-sm text-muted-foreground" role="status">
+			Loading tables…
+		</p>
+	) : view.kind === 'newTable' ? (
+		<>
+			<Designer
+				tables={tables}
+				onCreated={(table) => setTables((current) => [...(current ?? []), table])}
+				onOpen={(table) => {
+					go({ kind: 'table', id: table.id })
+					focusLater('#view-heading')
+				}}
+				onStatus={setStatus}
+			/>
+			{statusLine}
+		</>
+	) : !currentTable ? (
+		<p className="text-sm text-muted-foreground">This table doesn't exist. It may have been removed.</p>
+	) : view.kind === 'tableColumns' ? (
+		<>
+			<ColumnsPage
+				table={currentTable}
+				tables={tables}
+				view={view}
+				go={go}
+				onChanged={async () => void (await refreshTables())}
+				onStatus={setStatus}
+			/>
+			{statusLine}
+		</>
+	) : view.kind === 'tableImport' ? (
+		<>
+			<ImportPage
+				table={currentTable}
+				view={view}
+				go={go}
+				onChanged={async () => (await refreshTables())?.find(({ id }) => id === currentTable.id)}
+				onStatus={setStatus}
+			/>
+			{statusLine}
+		</>
+	) : (
+		<>
+			{statusLine}
+			<TablePage key={currentTable.id} table={currentTable} tables={tables} view={view} go={go} onStatus={setStatus} />
+		</>
+	)
+
+	const content = tableContent ?? (
 		loadState === 'loading' ? (
 			<p className="text-sm text-muted-foreground" role="status">
 				Loading todos…
@@ -442,7 +521,7 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 					forget([id])
 				}}
 			/>
-		)
+		))
 
 	return (
 		<div className="grid min-h-svh md:grid-cols-[15rem_minmax(0,1fr)]">

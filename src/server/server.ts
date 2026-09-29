@@ -11,18 +11,24 @@ export const renderPage = (html: string, theme: unknown) =>
 
 // The whole server: the API, plus the built UI from `ui` (a folder) in production.
 // The browser's views have addresses (change 06); each is the same page. Only
-// these (/, /my-tasks, /projects, /projects/:id): any other unknown path is still a 404.
+// these (/, /my-tasks, /projects, /projects/:id, and the tables' pages): any other unknown path is still a 404.
 export const createServer = async (db: Db, { ui }: { ui?: string } = {}) => {
 	const server = new Elysia().use(createApp(db))
 	if (!ui) return server
-	const html = await Bun.file(join(ui, 'index.html')).text()
-	const page = ({ cookie }: { cookie: Record<string, { value?: unknown }> }) =>
-		new Response(renderPage(html, cookie.theme?.value), { headers: { 'content-type': 'text/html; charset=utf-8' } })
+	// Read on each request (it's small): a new build is served without a restart.
+	const page = async ({ cookie }: { cookie: Record<string, { value?: unknown }> }) =>
+		new Response(renderPage(await Bun.file(join(ui, 'index.html')).text(), cookie.theme?.value), {
+			headers: { 'content-type': 'text/html; charset=utf-8' }
+		})
 	const hidden = { detail: { hide: true } }
 	return server
 		.get('/', page, hidden)
 		.get('/my-tasks', page, hidden)
 		.get('/projects', page, hidden)
 		.get('/projects/:id', page, hidden)
+		.get('/tables/new', page, hidden)
+		.get('/tables/:id', page, hidden)
+		.get('/tables/:id/columns', page, hidden)
+		.get('/tables/:id/import', page, hidden)
 		.use(await staticPlugin({ assets: ui, prefix: '/', indexHTML: false }))
 }

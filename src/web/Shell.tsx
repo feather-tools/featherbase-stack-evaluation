@@ -1,4 +1,4 @@
-import { FolderClosed, Folders, ListChecks, ListTodo, LogOut, Menu, Moon, Star, Sun, User, X } from 'lucide-react'
+import { FolderClosed, Folders, ListChecks, ListTodo, LogOut, Menu, Moon, Plus, Sheet as Sheet2, Star, Sun, Table2, User, X } from 'lucide-react'
 import { type DragEvent, type MouseEvent, type ReactNode, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -71,12 +71,14 @@ type SidebarProps = {
 	onToggleStar: (project: Project) => void
 	// A todo dragged onto My tasks (null) or a project.
 	onDropTodo: (todoId: number, projectId: number | null) => void
+	// Tables people made (change 07), listed under their module.
+	tables?: { id: number; name: string; module: { id: number; name: string } }[]
 }
 
 const entry =
 	'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground'
 
-export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTodo }: SidebarProps) {
+export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTodo, tables = [] }: SidebarProps) {
 	const [dropTarget, setDropTarget] = useState<string | null>(null)
 	// The sidebar is drawn twice (beside the page, and in the phone menu): ids must differ.
 	const uid = useId()
@@ -156,7 +158,52 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 					</li>
 				))}
 			</ul>
+			<TablesSection view={view} go={go} tables={tables} uid={uid} />
 		</nav>
+	)
+}
+
+// Tables under their module, and New table (change 07).
+function TablesSection({ view, go, tables, uid }: Pick<SidebarProps, 'view' | 'go'> & { tables: NonNullable<SidebarProps['tables']>; uid: string }) {
+	const modules = [...new Map(tables.map((table) => [table.module.id, table.module])).values()]
+	const current = view.kind === 'table' || view.kind === 'tableColumns' || view.kind === 'tableImport' ? view.id : null
+	return (
+		<div className="mt-3 flex flex-col gap-0.5">
+			<p id={`${uid}-tables`} className="flex items-center gap-2 px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+				<Table2 aria-hidden="true" className="size-3.5" /> Tables
+			</p>
+			<ul aria-labelledby={`${uid}-tables`} className="flex flex-col gap-0.5">
+				{modules.map((module) => (
+					<li key={module.id}>
+						<p id={`${uid}-module-${module.id}`} className="px-2 pt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+							{module.name}
+						</p>
+						<ul aria-labelledby={`${uid}-module-${module.id}`} className="flex flex-col gap-0.5">
+							{tables
+								.filter((table) => table.module.id === module.id)
+								.map((table) => (
+									<li key={table.id} className="flex">
+										<ViewLink
+											view={{ kind: 'table', id: table.id }}
+											current={current === table.id ? { kind: 'table', id: table.id } : view}
+											go={go}
+											className={cn(entry, 'pl-4')}
+										>
+											<Sheet2 aria-hidden="true" className="size-4 shrink-0" />
+											<span className="min-w-0 [overflow-wrap:anywhere]">{table.name}</span>
+										</ViewLink>
+									</li>
+								))}
+						</ul>
+					</li>
+				))}
+				<li className="flex">
+					<ViewLink view={{ kind: 'newTable' }} current={view} go={go} className={entry}>
+						<Plus aria-hidden="true" className="size-4" /> New table
+					</ViewLink>
+				</li>
+			</ul>
+		</div>
 	)
 }
 
