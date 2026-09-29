@@ -5,6 +5,9 @@ import type { Db } from './db'
 import { isDatabaseUnavailable } from './errors'
 import { healthRoutes } from './health'
 import { projectRoutes } from './projects'
+import { TableError } from './tables/ddl'
+import { tableDocumentsFrom } from './tables/openapi'
+import { tableRoutes } from './tables/routes'
 import { todoRoutes } from './todos'
 
 const somethingWentWrong = { error: 'Something went wrong' }
@@ -31,6 +34,8 @@ export const createApp = (db: Db) =>
 				case 'NOT_FOUND':
 					return status(404, { error: 'Not found' })
 				default:
+					// A refused table change or record write (change 07): its status and message.
+					if (error instanceof TableError) return status(error.status, { error: error.message, ...error.details })
 					// Nothing was saved; say so plainly. Bun's client reconnects once the database is back.
 					if (isDatabaseUnavailable(error)) {
 						return status(503, { error: "Can't save right now: the database is unavailable. Try again shortly." })
@@ -39,10 +44,11 @@ export const createApp = (db: Db) =>
 					return status(500, somethingWentWrong)
 			}
 		})
-		.use(apiDocs)
+		.use(apiDocs(tableDocumentsFrom(db)))
 		.use(authRoutes(db))
 		.use(todoRoutes(db))
 		.use(projectRoutes(db))
 		.use(healthRoutes(db))
+		.use(tableRoutes(db))
 
 export type App = ReturnType<typeof createApp>

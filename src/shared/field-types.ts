@@ -1,0 +1,518 @@
+// The field-type registry (change 07): one entry per column type, used by the
+// server (database type, constraints, validation, API document, filters) and
+// the browser (parsing typed, pasted and imported values, display, export).
+// The grid editors and form controls are keyed by the same names in
+// src/web/tables/editors.tsx.
+
+export const fieldTypes = [
+	'text',
+	'longText',
+	'number',
+	'wholeNumber',
+	'currency',
+	'percent',
+	'yesNo',
+	'date',
+	'dateTime',
+	'singleChoice',
+	'multipleChoice',
+	'email',
+	'phone',
+	'url',
+	'link',
+	'attachment'
+] as const
+export type FieldType = (typeof fieldTypes)[number]
+
+export type ChoiceOption = { value: string; colour?: string }
+export type ColumnSettings = {
+	options?: ChoiceOption[]
+	currency?: string
+	// Link to another table: the target table's id.
+	linkTableId?: number
+}
+
+// A stored value as the API carries it.
+export type Value = string | number | boolean | string[] | null
+export type Parsed = { ok: true; value: Value } | { ok: false; reason: string }
+
+export type Operator =
+	| 'is'
+	| 'isNot'
+	| 'contains'
+	| 'notContains'
+	| 'isEmpty'
+	| 'isNotEmpty'
+	| 'eq'
+	| 'neq'
+	| 'lt'
+	| 'lte'
+	| 'gt'
+	| 'gte'
+	| 'before'
+	| 'after'
+	| 'onOrBefore'
+	| 'onOrAfter'
+	| 'isAnyOf'
+	| 'hasAnyOf'
+	| 'hasAllOf'
+	| 'isYes'
+	| 'isNo'
+	| 'hasFiles'
+	| 'hasNoFiles'
+
+export const operatorLabels: Record<Operator, string> = {
+	is: 'is',
+	isNot: 'is not',
+	contains: 'contains',
+	notContains: "doesn't contain",
+	isEmpty: 'is empty',
+	isNotEmpty: 'is not empty',
+	eq: '=',
+	neq: '≠',
+	lt: '<',
+	lte: '≤',
+	gt: '>',
+	gte: '≥',
+	before: 'is before',
+	after: 'is after',
+	onOrBefore: 'is on or before',
+	onOrAfter: 'is on or after',
+	isAnyOf: 'is any of',
+	hasAnyOf: 'has any of',
+	hasAllOf: 'has all of',
+	isYes: 'is yes',
+	isNo: 'is no',
+	hasFiles: 'has files',
+	hasNoFiles: 'has no files'
+}
+// Operators that take no value.
+export const unaryOperators: Operator[] = ['isEmpty', 'isNotEmpty', 'isYes', 'isNo', 'hasFiles', 'hasNoFiles']
+
+// An .xlsx cell, as SheetJS writes it.
+export type ExcelCell = { t: 'n' | 's' | 'b' | 'd'; v: number | string | boolean | Date; z?: string } | null
+
+type Json = Record<string, unknown>
+
+export type FieldTypeInfo = {
+	label: string
+	// Short description in the type picker.
+	hint: string
+	// The column's SQL type, and a CHECK on `col` (a quoted identifier), if any.
+	sqlType: (settings: ColumnSettings) => string | null
+	check?: (col: string, settings: ColumnSettings) => string | null
+	parse: (raw: unknown, settings: ColumnSettings) => Parsed
+	// Shown in the grid and written to CSV.
+	format: (value: Value, settings: ColumnSettings) => string
+	excel: (value: Value, settings: ColumnSettings) => ExcelCell
+	jsonSchema: (settings: ColumnSettings) => Json
+	operators: Operator[]
+	// Numbers are right-aligned.
+	numeric?: boolean
+	// Attachment is kept outside the table and edited in the form only.
+	formOnly?: boolean
+}
+
+// ── Parsing helpers ─────────────────────────────────────────────────────────
+
+const empty = (raw: unknown) => raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '')
+const text = (raw: unknown) => (typeof raw === 'string' ? raw : String(raw)).trim()
+const ok = (value: Value): Parsed => ({ ok: true, value })
+const fail = (reason: string): Parsed => ({ ok: false, reason })
+
+// "1,234.50", "1 234,5", "(12)", "-3", "₹ 1,20,000" → a canonical decimal string, or null.
+export const parseDecimal = (raw: unknown, { symbols = [] as string[] } = {}): string | null => {
+	if (typeof raw === 'number') return Number.isFinite(raw) ? String(raw) : null
+	let s = text(raw)
+	// Whole symbols only ("Rs." must not take a decimal point with it).
+	for (const symbol of [...symbols].sort((a, b) => b.length - a.length)) s = s.split(symbol).join('')
+	s = s.replace(/\s/g, '')
+	let negative = false
+	if (/^\(.*\)$/.test(s)) {
+		negative = true
+		s = s.slice(1, -1)
+	}
+	if (s.startsWith('-')) {
+		negative = !negative
+		s = s.slice(1)
+	} else if (s.startsWith('+')) s = s.slice(1)
+	if (!s) return null
+	// A comma as the decimal separator when there's no dot and it isn't a thousands group ("1,5" or "12,75").
+	if (!s.includes('.') && /^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.')
+	// Thousands separators: Western (1,234,567) and Indian (12,34,567) groupings.
+	if (/^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(s)) s = s.replaceAll(',', '')
+	if (!/^\d+(\.\d+)?$|^\.\d+$/.test(s)) return null
+	s = s.replace(/^0+(?=\d)/, '')
+	if (s.startsWith('.')) s = `0${s}`
+	return `${negative && !/^0(\.0*)?$/.test(s) ? '-' : ''}${s}`
+}
+
+const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const pad = (n: number) => String(n).padStart(2, '0')
+const validDate = (y: number, m: number, d: number) => {
+	if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1) return false
+	return d <= new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+const isoDate = (y: number, m: number, d: number) => (validDate(y, m, d) ? `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}` : null)
+const fullYear = (y: number) => (y < 100 ? (y < 70 ? 2000 + y : 1900 + y) : y)
+
+// Day first (DD/MM/YYYY), as used in India, unless that can't be a date and month-first can.
+export const parseDateText = (raw: string): string | null => {
+	const s = raw.trim()
+	let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+	if (m) return isoDate(+m[1], +m[2], +m[3])
+	m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s)
+	if (m) return isoDate(fullYear(+m[3]), +m[2], +m[1]) ?? isoDate(fullYear(+m[3]), +m[1], +m[2])
+	m = /^(\d{1,2})[\s-]([A-Za-z]{3,9})[\s,-]+(\d{2}|\d{4})$/.exec(s)
+	if (m) {
+		const month = months.indexOf(m[2].slice(0, 3).toLowerCase()) + 1
+		return month ? isoDate(fullYear(+m[3]), month, +m[1]) : null
+	}
+	m = /^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(s)
+	if (m) {
+		const month = months.indexOf(m[1].slice(0, 3).toLowerCase()) + 1
+		return month ? isoDate(+m[3], month, +m[2]) : null
+	}
+	return null
+}
+
+const excelSerialDate = (n: number) => {
+	// Excel day 25569 is 1970-01-01 (and 60 is the fictional 1900-02-29).
+	if (!Number.isFinite(n) || n < 1 || n > 2958465) return null
+	return new Date(Math.round((n - 25569) * 86400000))
+}
+
+const parseDate = (raw: unknown): Parsed => {
+	if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? fail('is not a date') : ok(raw.toISOString().slice(0, 10))
+	if (typeof raw === 'number') {
+		const date = excelSerialDate(raw)
+		return date ? ok(date.toISOString().slice(0, 10)) : fail('is not a date')
+	}
+	const s = text(raw)
+	const date = parseDateText(s) ?? parseDateText(s.replace(/[T\s].*$/, ''))
+	return date ? ok(date) : fail('is not a date (use DD/MM/YYYY)')
+}
+
+const parseDateTime = (raw: unknown): Parsed => {
+	if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? fail('is not a date and time') : ok(raw.toISOString())
+	if (typeof raw === 'number') {
+		const date = excelSerialDate(raw)
+		return date ? ok(date.toISOString()) : fail('is not a date and time')
+	}
+	const s = text(raw)
+	if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) {
+		const date = new Date(/Z|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s}Z`)
+		return Number.isNaN(date.getTime()) ? fail('is not a date and time') : ok(date.toISOString())
+	}
+	const m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s)
+	const day = parseDateText(m ? m[1] : s)
+	if (!day) return fail('is not a date and time (use DD/MM/YYYY HH:mm)')
+	let hours = m ? +m[2] : 0
+	if (m?.[5]) hours = (hours % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0)
+	if (hours > 23 || (m && +m[3] > 59)) return fail('is not a time of day')
+	return ok(new Date(`${day}T${pad(hours)}:${m ? m[3] : '00'}:${m?.[4] ?? '00'}Z`).toISOString())
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const phonePattern = /^\+?[\d\s().-]+$/
+const sqlString = (s: string) => `'${s.replaceAll("'", "''")}'`
+
+const optionValues = (settings: ColumnSettings) => (settings.options ?? []).map(({ value }) => value)
+const matchOption = (s: string, settings: ColumnSettings) =>
+	optionValues(settings).find((option) => option.toLowerCase() === s.toLowerCase())
+
+const textType = (label: string, hint: string, extra: Partial<FieldTypeInfo> = {}): FieldTypeInfo => ({
+	label,
+	hint,
+	sqlType: () => 'text',
+	parse: (raw) => (empty(raw) ? ok(null) : ok(text(raw))),
+	format: (value) => (value === null ? '' : String(value)),
+	excel: (value) => (value === null ? null : { t: 's', v: String(value) }),
+	jsonSchema: () => ({ type: ['string', 'null'] }),
+	operators: ['is', 'isNot', 'contains', 'notContains', 'isEmpty', 'isNotEmpty'],
+	...extra
+})
+
+const numberFormatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 10 })
+const moneyFormatter = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const currencySymbol = (settings: ColumnSettings) => settings.currency ?? '₹'
+const numberOperators: Operator[] = ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'isEmpty', 'isNotEmpty']
+const dateOperators: Operator[] = ['is', 'before', 'after', 'onOrBefore', 'onOrAfter', 'isEmpty', 'isNotEmpty']
+
+export const registry: Record<FieldType, FieldTypeInfo> = {
+	text: textType('Text', 'A short line of text', {
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const s = text(raw)
+			return /[\r\n]/.test(s) ? fail('has a line break (use Long text)') : ok(s)
+		}
+	}),
+	longText: textType('Long text', 'Several lines of text', {
+		parse: (raw) => (empty(raw) ? ok(null) : ok(typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : String(raw))),
+		operators: ['contains', 'notContains', 'isEmpty', 'isNotEmpty']
+	}),
+	number: {
+		label: 'Number',
+		hint: 'Any number, with decimals',
+		sqlType: () => 'numeric',
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const decimal = parseDecimal(raw)
+			return decimal === null ? fail('is not a number') : ok(Number(decimal))
+		},
+		format: (value) => (value === null ? '' : numberFormatter.format(Number(value))),
+		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) }),
+		jsonSchema: () => ({ type: ['number', 'null'] }),
+		operators: numberOperators,
+		numeric: true
+	},
+	wholeNumber: {
+		label: 'Whole number',
+		hint: 'A number without decimals',
+		sqlType: () => 'bigint',
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const decimal = parseDecimal(raw)
+			if (decimal === null || !/^-?\d+$/.test(decimal)) return fail('is not a whole number')
+			const n = Number(decimal)
+			return Number.isSafeInteger(n) ? ok(n) : fail('is too large')
+		},
+		format: (value) => (value === null ? '' : numberFormatter.format(Number(value))),
+		excel: (value) => (value === null ? null : { t: 'n', v: Number(value), z: '0' }),
+		jsonSchema: () => ({ type: ['integer', 'null'] }),
+		operators: numberOperators,
+		numeric: true
+	},
+	currency: {
+		label: 'Currency',
+		hint: 'Money, to two decimal places',
+		sqlType: () => 'numeric(18,2)',
+		parse: (raw, settings) => {
+			if (empty(raw)) return ok(null)
+			const decimal = parseDecimal(raw, { symbols: ['₹', '$', '€', '£', 'Rs.', 'Rs', 'INR', currencySymbol(settings)] })
+			if (decimal === null) return fail('is not an amount')
+			const n = Math.round(Number(decimal) * 100) / 100
+			return Math.abs(n) >= 1e16 ? fail('is too large') : ok(n)
+		},
+		format: (value, settings) => (value === null ? '' : `${currencySymbol(settings)}${moneyFormatter.format(Number(value))}`),
+		excel: (value, settings) =>
+			value === null ? null : { t: 'n', v: Number(value), z: `"${currencySymbol(settings)}"#,##0.00` },
+		jsonSchema: () => ({ type: ['number', 'null'], description: 'Two decimal places' }),
+		operators: numberOperators,
+		numeric: true
+	},
+	percent: {
+		label: 'Percent',
+		hint: 'A percentage: 12 means 12%',
+		sqlType: () => 'numeric',
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const decimal = parseDecimal(typeof raw === 'string' ? raw.replace(/%\s*$/, '') : raw)
+			return decimal === null ? fail('is not a percentage') : ok(Number(decimal))
+		},
+		format: (value) => (value === null ? '' : `${numberFormatter.format(Number(value))}%`),
+		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) / 100, z: '0.##%' }),
+		jsonSchema: () => ({ type: ['number', 'null'], description: '12 means 12%' }),
+		operators: numberOperators,
+		numeric: true
+	},
+	yesNo: {
+		label: 'Yes/No',
+		hint: 'A tick: yes or no',
+		sqlType: () => 'boolean',
+		parse: (raw) => {
+			if (typeof raw === 'boolean') return ok(raw)
+			if (empty(raw)) return ok(null)
+			const s = text(raw).toLowerCase()
+			if (['yes', 'y', 'true', '1', '✓', '✔', 'x'].includes(s)) return ok(true)
+			if (['no', 'n', 'false', '0'].includes(s)) return ok(false)
+			return fail('is not yes or no')
+		},
+		format: (value) => (value === null ? '' : value ? 'Yes' : 'No'),
+		excel: (value) => (value === null ? null : { t: 'b', v: Boolean(value) }),
+		jsonSchema: () => ({ type: ['boolean', 'null'] }),
+		operators: ['isYes', 'isNo']
+	},
+	date: {
+		label: 'Date',
+		hint: 'A calendar date',
+		sqlType: () => 'date',
+		parse: (raw) => (empty(raw) ? ok(null) : parseDate(raw)),
+		format: (value) => {
+			if (value === null) return ''
+			const [y, m, d] = String(value).split('-')
+			return `${d}/${m}/${y}`
+		},
+		excel: (value) => (value === null ? null : { t: 'd', v: new Date(`${value}T00:00:00Z`), z: 'dd-mmm-yyyy' }),
+		jsonSchema: () => ({ type: ['string', 'null'], format: 'date' }),
+		operators: dateOperators
+	},
+	dateTime: {
+		label: 'Date & time',
+		hint: 'A date with a time of day',
+		sqlType: () => 'timestamptz',
+		parse: (raw) => (empty(raw) ? ok(null) : parseDateTime(raw)),
+		format: (value) => {
+			if (value === null) return ''
+			const iso = String(value)
+			const [y, m, d] = iso.slice(0, 10).split('-')
+			return `${d}/${m}/${y} ${iso.slice(11, 16)}`
+		},
+		excel: (value) => (value === null ? null : { t: 'd', v: new Date(String(value)), z: 'dd-mmm-yyyy hh:mm' }),
+		jsonSchema: () => ({ type: ['string', 'null'], format: 'date-time' }),
+		operators: dateOperators
+	},
+	singleChoice: {
+		label: 'Single choice',
+		hint: 'One of a list of options',
+		sqlType: () => 'text',
+		check: (col, settings) => {
+			const values = optionValues(settings)
+			return values.length ? `${col} IN (${values.map(sqlString).join(', ')})` : `${col} IS NULL`
+		},
+		parse: (raw, settings) => {
+			if (empty(raw)) return ok(null)
+			const option = matchOption(text(raw), settings)
+			return option === undefined ? fail('is not one of the options') : ok(option)
+		},
+		format: (value) => (value === null ? '' : String(value)),
+		excel: (value) => (value === null ? null : { t: 's', v: String(value) }),
+		jsonSchema: (settings) => ({ type: ['string', 'null'], enum: [...optionValues(settings), null] }),
+		operators: ['is', 'isNot', 'isAnyOf', 'isEmpty', 'isNotEmpty']
+	},
+	multipleChoice: {
+		label: 'Multiple choice',
+		hint: 'Any number of options from a list',
+		sqlType: () => 'text[]',
+		check: (col, settings) => `${col} <@ ARRAY[${optionValues(settings).map(sqlString).join(', ')}]::text[]`,
+		parse: (raw, settings) => {
+			if (empty(raw) || (Array.isArray(raw) && raw.length === 0)) return ok(null)
+			const parts = (Array.isArray(raw) ? raw.map(String) : text(raw).split(/[;,\n]/))
+				.map((part) => part.trim())
+				.filter(Boolean)
+			const chosen: string[] = []
+			for (const part of parts) {
+				const option = matchOption(part, settings)
+				if (option === undefined) return fail(`"${part}" is not one of the options`)
+				if (!chosen.includes(option)) chosen.push(option)
+			}
+			return ok(chosen.length ? chosen : null)
+		},
+		format: (value) => (Array.isArray(value) ? value.join(', ') : ''),
+		excel: (value) => (Array.isArray(value) && value.length ? { t: 's', v: value.join(', ') } : null),
+		jsonSchema: (settings) => ({
+			type: ['array', 'null'],
+			items: { type: 'string', enum: optionValues(settings) },
+			uniqueItems: true
+		}),
+		operators: ['hasAnyOf', 'hasAllOf', 'isEmpty', 'isNotEmpty']
+	},
+	email: textType('Email', 'An email address', {
+		check: (col) => `${col} ~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'`,
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const s = text(raw).replace(/^mailto:/i, '')
+			return emailPattern.test(s) ? ok(s) : fail('is not an email address')
+		},
+		jsonSchema: () => ({ type: ['string', 'null'], format: 'email' }),
+		operators: ['is', 'contains', 'isEmpty', 'isNotEmpty']
+	}),
+	phone: textType('Phone', 'A phone number', {
+		check: (col) => `${col} ~ '^\\+?[0-9 ().-]+$'`,
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const s = text(raw)
+			const digits = s.replace(/\D/g, '').length
+			return phonePattern.test(s) && digits >= 5 && digits <= 20 ? ok(s) : fail('is not a phone number')
+		},
+		operators: ['is', 'contains', 'isEmpty', 'isNotEmpty']
+	}),
+	url: textType('URL', 'A web address', {
+		check: (col) => `${col} ~ '^https?://[^[:space:]]+$'`,
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			let s = text(raw)
+			if (!/^[a-z]+:\/\//i.test(s) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s)) s = `https://${s}`
+			try {
+				const url = new URL(s)
+				return /^https?:$/.test(url.protocol) && !/\s/.test(s) ? ok(s) : fail('is not a web address')
+			} catch {
+				return fail('is not a web address')
+			}
+		},
+		jsonSchema: () => ({ type: ['string', 'null'], format: 'uri' }),
+		operators: ['is', 'contains', 'isEmpty', 'isNotEmpty']
+	}),
+	link: {
+		label: 'Link to another table',
+		hint: 'A record in another table',
+		sqlType: () => 'bigint',
+		// A title is matched to an id by the server (it knows the other table).
+		parse: (raw) => {
+			if (empty(raw)) return ok(null)
+			const decimal = parseDecimal(raw)
+			const n = decimal === null ? Number.NaN : Number(decimal)
+			return Number.isSafeInteger(n) && n > 0 ? ok(n) : fail('is not a record in the linked table')
+		},
+		format: (value) => (value === null ? '' : `#${value}`),
+		excel: (value) => (value === null ? null : { t: 'n', v: Number(value) }),
+		jsonSchema: () => ({ type: ['integer', 'null'], minimum: 1, description: "The linked record's id" }),
+		operators: ['is', 'isEmpty', 'isNotEmpty']
+	},
+	attachment: {
+		label: 'Attachment',
+		hint: 'Files, added in the form',
+		sqlType: () => null,
+		parse: () => fail('files are added in the form'),
+		format: (value) => (value ? `${value} file${value === 1 ? '' : 's'}` : ''),
+		excel: (value) => (value ? { t: 'n', v: Number(value) } : null),
+		jsonSchema: () => ({ type: 'integer', readOnly: true, description: 'How many files; add them in the form' }),
+		operators: ['hasFiles', 'hasNoFiles'],
+		formOnly: true
+	}
+}
+
+export const typeByLabel = (label: string) =>
+	fieldTypes.find((type) => registry[type].label.toLowerCase() === label.trim().toLowerCase())
+
+// ── Inference ───────────────────────────────────────────────────────────────
+
+export type Inference = { type: FieldType; settings: ColumnSettings; misfits: number; total: number }
+
+// Date & time before Date: the date parser also accepts (and drops) a time.
+const candidates: FieldType[] = ['yesNo', 'wholeNumber', 'number', 'currency', 'percent', 'dateTime', 'date', 'email', 'url', 'phone']
+
+// The narrowest type most values fit, with how many don't. Codes with leading
+// zeros stay text; few distinct values in many rows become a single choice.
+export const inferType = (raw: unknown[]): Inference => {
+	const values = raw.filter((value) => !empty(value))
+	const total = values.length
+	if (!total) return { type: 'text', settings: {}, misfits: 0, total }
+	const strings = values.map((value) => (value instanceof Date ? value.toISOString() : String(value).trim()))
+	const leadingZeros = strings.some((s) => /^0\d/.test(s))
+	const misfitsOf = (type: FieldType, settings: ColumnSettings = {}) =>
+		values.filter((value) => !registry[type].parse(value, settings).ok).length
+	// Enough fit: at least 90% of values, and never a guess from one value in a large column.
+	const good = (misfits: number) => total - misfits >= Math.max(1, Math.ceil(total * 0.9))
+
+	for (const type of candidates) {
+		if (leadingZeros && ['wholeNumber', 'number', 'currency', 'percent'].includes(type)) continue
+		// Numbers that are all 0/1 are counts, not yes/no.
+		if (type === 'yesNo' && strings.every((s) => /^[01]$/.test(s))) continue
+		if (type === 'currency' && !strings.some((s) => /[₹$€£]|Rs\.?|INR/.test(s))) continue
+		if (type === 'percent' && !strings.some((s) => /%\s*$/.test(s))) continue
+		if (type === 'phone' && !strings.some((s) => /^\+|\d[\s-]\d/.test(s))) continue
+		if (type === 'dateTime' && !strings.some((s) => /\d:\d{2}/.test(s))) continue
+		const misfits = misfitsOf(type)
+		if (good(misfits)) return { type, settings: {}, misfits, total }
+	}
+	const distinct = [...new Set(strings)]
+	if (total >= 20 && distinct.length <= 12 && distinct.length < total / 2 && !strings.some((s) => s.length > 40)) {
+		return { type: 'singleChoice', settings: { options: distinct.sort().map((value) => ({ value })) }, misfits: 0, total }
+	}
+	if (strings.some((s) => /\n/.test(s) || s.length >= 250)) return { type: 'longText', settings: {}, misfits: 0, total }
+	return { type: 'text', settings: {}, misfits: 0, total }
+}
+
+// Choice colours offered in the designer (pill backgrounds with readable text).
+export const choiceColours = ['sky', 'green', 'amber', 'rose', 'violet', 'teal', 'orange', 'slate'] as const

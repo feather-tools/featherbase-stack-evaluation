@@ -1,7 +1,7 @@
 // Recognising database errors. Drizzle wraps the driver's error in `cause`.
 type PostgresFailure = { code?: string; errno?: string }
 
-const postgresFailure = (error: unknown): PostgresFailure | undefined => {
+export const postgresFailure = (error: unknown): PostgresFailure | undefined => {
 	for (let current = error; current instanceof Error; current = current.cause) {
 		if (current.name === 'PostgresError' || 'errno' in current) return current as PostgresFailure
 	}

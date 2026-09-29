@@ -223,7 +223,20 @@ describe('Technical — Requirement: A published API contract', () => {
 				'/api/projects',
 				'/api/projects/{id}',
 				'/api/projects/{id}/star',
-				'/api/health/ready'
+				'/api/health/ready',
+				// Change 07: managing tables (each table's own record API is listed once it exists).
+				'/api/tables',
+				'/api/tables/modules',
+				'/api/tables/{id}',
+				'/api/tables/{id}/columns',
+				'/api/tables/{id}/columns/{columnId}',
+				'/api/tables/{id}/title-column',
+				'/api/tables/{id}/import',
+				'/api/tables/{id}/view',
+				'/api/tables/{id}/records/{recordId}/activity',
+				'/api/tables/{id}/records/{recordId}/comments',
+				'/api/tables/{id}/records/{recordId}/files',
+				'/api/tables/files/{id}'
 			])
 		} finally {
 			await rm(ui, { recursive: true })

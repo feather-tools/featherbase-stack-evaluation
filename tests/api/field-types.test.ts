@@ -1,0 +1,112 @@
+import { describe, expect, test } from 'bun:test'
+import { fieldTypes, inferType, registry } from '../../src/shared/field-types'
+
+// Change 07: the one registry that parses typed, pasted and imported values.
+
+const parse = (type: keyof typeof registry, raw: unknown, settings = {}) => {
+	const parsed = registry[type].parse(raw, settings)
+	return parsed.ok ? parsed.value : `✗ ${parsed.reason}`
+}
+
+describe('Requirement: Import from Excel', () => {
+	test('Scenario: Import a supplier list — suggested types', () => {
+		// 120 rows: the third column holds Yes/No; the fifth has three non-numbers.
+		const rows = Array.from({ length: 120 }, (_, n) => [
+			`Supplier ${n + 1}`,
+			['Chennai', 'Coimbatore', 'Madurai'][n % 3],
+			n % 4 ? 'Yes' : 'No',
+			`0${4400 + n}`,
+			[17, 42, 99].includes(n) ? 'n/a' : `${1000 + n}.5`
+		])
+		const column = (index: number) => inferType(rows.map((row) => row[index]))
+
+		expect(column(0)).toEqual({ type: 'text', settings: {}, misfits: 0, total: 120 })
+		expect(column(1)).toEqual({
+			type: 'singleChoice',
+			settings: { options: [{ value: 'Chennai' }, { value: 'Coimbatore' }, { value: 'Madurai' }] },
+			misfits: 0,
+			total: 120
+		})
+		expect(column(2)).toEqual({ type: 'yesNo', settings: {}, misfits: 0, total: 120 })
+		// Leading zeros: kept as text, not numbers.
+		expect(column(3).type).toBe('text')
+		expect(column(4)).toEqual({ type: 'number', settings: {}, misfits: 3, total: 120 })
+	})
+
+	test('Requirement: Import from Excel — other suggestions', () => {
+		expect(inferType(['12', '40', '7']).type).toBe('wholeNumber')
+		expect(inferType(['₹1,200.50', '₹99']).type).toBe('currency')
+		expect(inferType(['12%', '7.5 %']).type).toBe('percent')
+		expect(inferType(['12/03/2019', '01/07/2021']).type).toBe('date')
+		expect(inferType(['12/03/2019 10:30', '01/07/2021 09:00']).type).toBe('dateTime')
+		expect(inferType(['ops@acme.in', 'sales@balaji.in']).type).toBe('email')
+		expect(inferType(['https://acme.in', 'www.balaji.in']).type).toBe('url')
+		expect(inferType(['+91 44 2345 6789', '044-2345 6789']).type).toBe('phone')
+		expect(inferType(['1', '0', '1']).type).toBe('wholeNumber')
+		expect(inferType(['', null, undefined]).type).toBe('text')
+	})
+})
+
+describe('Requirement: Edit like a spreadsheet', () => {
+	test('Requirement: Edit like a spreadsheet — one parser per type for typed and pasted values', () => {
+		expect(parse('number', '1,234.50')).toBe(1234.5)
+		expect(parse('number', '12,34,567')).toBe(1234567)
+		expect(parse('number', '(12)')).toBe(-12)
+		expect(parse('number', '1,5')).toBe(1.5)
+		expect(parse('number', 'n/a')).toBe('✗ is not a number')
+		expect(parse('wholeNumber', '1,200')).toBe(1200)
+		expect(parse('wholeNumber', '1.5')).toBe('✗ is not a whole number')
+		expect(parse('wholeNumber', '9007199254740993')).toBe('✗ is too large')
+		expect(parse('currency', 'Rs. 1,20,000.505')).toBe(120000.51)
+		expect(parse('percent', '12.5 %')).toBe(12.5)
+		expect(parse('yesNo', 'Y')).toBe(true)
+		expect(parse('yesNo', 'false')).toBe(false)
+		expect(parse('yesNo', 'maybe')).toBe('✗ is not yes or no')
+		expect(parse('date', '12/03/2019')).toBe('2019-03-12')
+		expect(parse('date', '12/25/2020')).toBe('2020-12-25')
+		expect(parse('date', '3 Mar 2021')).toBe('2021-03-03')
+		expect(parse('date', 43831)).toBe('2020-01-01')
+		expect(parse('date', '31/02/2020')).toBe('✗ is not a date (use DD/MM/YYYY)')
+		expect(parse('dateTime', '12/03/2019 2:30 pm')).toBe('2019-03-12T14:30:00.000Z')
+		const cities = { options: [{ value: 'Chennai' }, { value: 'Madurai' }] }
+		expect(parse('singleChoice', 'chennai', cities)).toBe('Chennai')
+		expect(parse('singleChoice', 'Salem', cities)).toBe('✗ is not one of the options')
+		expect(parse('multipleChoice', 'madurai; Chennai, chennai', cities)).toEqual(['Madurai', 'Chennai'])
+		expect(parse('email', 'mailto:ops@acme.in')).toBe('ops@acme.in')
+		expect(parse('email', 'kovai@')).toBe('✗ is not an email address')
+		expect(parse('url', 'acme.in/about')).toBe('https://acme.in/about')
+		expect(parse('phone', '12')).toBe('✗ is not a phone number')
+		expect(parse('text', 'two\nlines')).toBe('✗ has a line break (use Long text)')
+		expect(parse('text', '  Acme  ')).toBe('Acme')
+		expect(parse('text', '')).toBeNull()
+	})
+
+	test('Requirement: Edit like a spreadsheet — shown and exported by type', () => {
+		expect(registry.currency.format(120000.5, { currency: '₹' })).toBe('₹1,20,000.50')
+		expect(registry.percent.format(12, {})).toBe('12%')
+		expect(registry.date.format('2019-03-12', {})).toBe('12/03/2019')
+		expect(registry.yesNo.format(true, {})).toBe('Yes')
+		expect(registry.multipleChoice.format(['A', 'B'], {})).toBe('A, B')
+		expect(registry.percent.excel(12, {})).toEqual({ t: 'n', v: 0.12, z: '0.##%' })
+		expect(registry.date.excel('2019-03-12', {})).toEqual({ t: 'd', v: new Date('2019-03-12T00:00:00Z'), z: 'dd-mmm-yyyy' })
+		// Every type is in the registry with the words people use.
+		expect(fieldTypes.map((type) => registry[type].label)).toEqual([
+			'Text',
+			'Long text',
+			'Number',
+			'Whole number',
+			'Currency',
+			'Percent',
+			'Yes/No',
+			'Date',
+			'Date & time',
+			'Single choice',
+			'Multiple choice',
+			'Email',
+			'Phone',
+			'URL',
+			'Link to another table',
+			'Attachment'
+		])
+	})
+})

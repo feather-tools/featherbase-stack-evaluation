@@ -1,0 +1,549 @@
+import { BASIC } from '@hyperjump/json-schema/experimental'
+import { validate as validateOpenApi31 } from '@hyperjump/json-schema/openapi-3-1'
+import { validate as validateOpenApi } from '@readme/openapi-parser'
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createApp } from '../../src/server/app'
+import { createDb, type Db } from '../../src/server/db'
+import { signUp } from '../support/accounts'
+import { createTestDb } from '../support/test-db'
+
+// Change 07: tables people create, through the API (the browser does the same).
+
+let testDb: Awaited<ReturnType<typeof createTestDb>>
+let db: Db
+let app: ReturnType<typeof createApp>
+let me: Awaited<ReturnType<typeof signUp>>
+let sam: Awaited<ReturnType<typeof signUp>>
+
+beforeAll(async () => {
+	testDb = await createTestDb()
+	db = createDb(testDb.url)
+	app = createApp(db)
+	me = await signUp(app)
+	sam = await signUp(app)
+})
+
+afterAll(async () => {
+	await db.$client.close()
+	await testDb.drop()
+})
+
+type Json = Record<string, any>
+// A plain HTTP call, as any client would make it.
+const call = async (method: string, path: string, body?: unknown, cookie = me.cookie) => {
+	const response = await app.handle(
+		new Request(`http://localhost${path}`, {
+			method,
+			headers: { 'content-type': 'application/json', cookie },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		})
+	)
+	const text = await response.text()
+	return { status: response.status, body: (text ? JSON.parse(text) : null) as Json }
+}
+
+let counter = 0
+// A fresh module per test, so tests don't see each other's tables.
+const newTable = async (columns: Json[], name = 'Suppliers') => {
+	const module = `Purchasing ${++counter}`
+	const { status, body } = await call('POST', '/api/tables', { name, module, columns })
+	if (status !== 201) throw new Error(`Couldn't create the table: ${JSON.stringify(body)}`)
+	return body
+}
+const add = async (table: Json, values: Json, flagged?: Json) => call('POST', table.path, { values, flagged })
+const list = async (table: Json, query = '') => (await call('GET', `${table.path}${query}`)).body
+const columnId = (table: Json, name: string) => table.columns.find((column: Json) => column.name === name).id
+const sql = () => new SQL(testDb.url)
+
+const suppliers = [
+	{ name: 'Name', type: 'text', required: true },
+	{ name: 'Rating', type: 'wholeNumber' },
+	{ name: 'Active', type: 'yesNo' }
+]
+
+describe('Requirement: One designer, three ways in', () => {
+	test('Scenario: Design a table on screen', async () => {
+		const table = await newTable(suppliers)
+
+		expect(table.name).toBe('Suppliers')
+		expect(table.module.name).toBe(`Purchasing ${counter}`)
+		expect(table.columns.map(({ name, type, required, unique }: Json) => ({ name, type, required, unique }))).toEqual([
+			{ name: 'Name', type: 'text', required: true, unique: false },
+			{ name: 'Rating', type: 'wholeNumber', required: false, unique: false },
+			{ name: 'Active', type: 'yesNo', required: false, unique: false }
+		])
+		expect(table.titleColumnId).toBe(columnId(table, 'Name'))
+		const listed = (await call('GET', '/api/tables')).body.find(({ id }: Json) => id === table.id)
+		expect(listed.path).toBe(`/api/data/purchasing_${counter}/suppliers`)
+		// Ready for rows.
+		expect(await list(table)).toEqual({ records: [], total: 0 })
+	})
+
+	test('Requirement: One designer, three ways in — names are checked', async () => {
+		const blank = await call('POST', '/api/tables', { name: ' ', module: 'Purchasing', columns: suppliers })
+		const twice = await call('POST', '/api/tables', { name: 'X', module: 'Purchasing', columns: [{ name: 'Name', type: 'text' }, { name: 'name', type: 'text' }] })
+		const noOptions = await call('POST', '/api/tables', { name: 'X', module: 'Purchasing', columns: [{ name: 'City', type: 'singleChoice' }] })
+		const badType = await call('POST', '/api/tables', { name: 'X', module: 'Purchasing', columns: [{ name: 'A', type: 'varchar' }] })
+		const badDefault = await call('POST', '/api/tables', { name: 'X', module: 'Purchasing', columns: [{ name: 'Rating', type: 'wholeNumber', defaultValue: 'lots' }] })
+
+		expect([blank, twice, noOptions, badType, badDefault].map(({ status, body }) => [status, body.error])).toEqual([
+			[422, "A table name can't be blank"],
+			[422, 'There is already a column called "name"'],
+			[422, '"City" needs at least one option'],
+			[422, 'Unknown column type'],
+			[422, 'The default for "Rating" is not a whole number']
+		])
+	})
+})
+
+describe('Technical — Requirement: Real tables in module schemas', () => {
+	test('Scenario: Look in the database', async () => {
+		const table = await newTable([
+			...suppliers,
+			{ name: 'Price', type: 'currency' },
+			{ name: 'Since', type: 'date' },
+			{ name: 'Tags', type: 'multipleChoice', settings: { options: [{ value: 'Local' }, { value: 'Export' }] } }
+		])
+		const db = sql()
+		try {
+			const columns = await db`
+				select column_name, data_type, is_nullable from information_schema.columns
+				where table_schema = ${table.module.schemaName} and table_name = 'suppliers' order by ordinal_position`
+			expect(table.module.schemaName).toBe(`purchasing_${counter}`)
+			expect(columns.map(({ column_name, data_type }: Json) => `${column_name} ${data_type}`)).toEqual([
+				'id bigint',
+				'created_at timestamp with time zone',
+				'created_by bigint',
+				'modified_at timestamp with time zone',
+				'modified_by bigint',
+				'version integer',
+				'flagged_values jsonb',
+				'request_id uuid',
+				'name text',
+				'rating bigint',
+				'active boolean',
+				'price numeric',
+				'since date',
+				'tags ARRAY'
+			])
+			// Real constraints: Name is required, Tags only takes its options.
+			const refusal = (statement: string) => db.unsafe(statement).then(() => 'accepted', (error: Error) => error.message)
+			const name = columnId(table, 'Name')
+			const tags = columnId(table, 'Tags')
+			expect(await refusal(`insert into ${table.module.schemaName}.suppliers (rating) values (1)`)).toBe(
+				`new row for relation "suppliers" violates check constraint "t${table.id}_c${name}_required"`
+			)
+			expect(await refusal(`insert into ${table.module.schemaName}.suppliers (name, tags) values ('A', '{Other}')`)).toBe(
+				`new row for relation "suppliers" violates check constraint "t${table.id}_c${tags}_type"`
+			)
+			// Other tools can read it directly.
+			const added = await add(table, { name: 'Acme Traders', rating: 4, active: true, price: '₹1,20,000.50', since: '12/03/2019', tags: ['Local'] })
+			expect([added.status, added.body.error]).toEqual([201, undefined])
+			const [row] = await db.unsafe(`select name, rating::int as rating, active, price::text, since::text, tags from ${table.module.schemaName}.suppliers`)
+			expect(row).toEqual({ name: 'Acme Traders', rating: 4, active: true, price: '120000.50', since: '2019-03-12', tags: ['Local'] })
+		} finally {
+			await db.close()
+		}
+	})
+})
+
+describe('Technical — Requirement: Every table has an API', () => {
+	test('Scenario: Use a new table through the API', async () => {
+		const table = await newTable(suppliers)
+		const doc = (await call('GET', '/api/openapi/json')).body
+
+		// Only what the document says: the paths, and what a record's values are.
+		const base = `/api/data/${table.module.schemaName}/suppliers`
+		const listOp = doc.paths[base].get
+		const addOp = doc.paths[base].post
+		expect([listOp.summary, addOp.summary]).toEqual([`List Suppliers (Purchasing ${counter})`, `Add a record to Suppliers (Purchasing ${counter})`])
+		const input = doc.components.schemas[addOp.requestBody.content['application/json'].schema.properties.values.$ref.split('/').pop()]
+		expect(Object.keys(input.properties)).toEqual(['name', 'rating', 'active'])
+		expect(input.required).toEqual(['name'])
+		expect(input.properties.rating.type).toEqual(['integer', 'null'])
+
+		const added = await call('POST', base, { values: { name: 'Acme Traders', rating: 4, active: true } })
+		const listed = await call('GET', base)
+
+		expect(added.status).toBe(201)
+		expect(listed.body.total).toBe(1)
+		expect(listed.body.records.map(({ values }: Json) => values)).toEqual([{ name: 'Acme Traders', rating: 4, active: true }])
+		expect((await call('GET', `${base}/${added.body.id}`)).body.title).toBe('Acme Traders')
+		// Still valid OpenAPI 3.1, with the table in it.
+		const checked = await validateOpenApi31('https://spec.openapis.org/oas/3.1/schema-base', structuredClone(doc), BASIC)
+		expect(checked.valid).toBe(true)
+		expect(await validateOpenApi(structuredClone(doc) as never)).toEqual({ valid: true, warnings: [], specification: 'OpenAPI' })
+	})
+
+	test('Requirement: Every table has an API — bad values are 422s that name the column, never 500s', async () => {
+		const table = await newTable([...suppliers, { name: 'Email', type: 'email', unique: true }])
+		await add(table, { name: 'Acme', email: 'ops@acme.in' })
+		const cases = await Promise.all([
+			add(table, { rating: 4 }),
+			add(table, { name: 'B', rating: 'n/a' }),
+			add(table, { name: 'B', email: 'ops@acme.in' }),
+			add(table, { name: 'B', colour: 'red' }),
+			call('GET', `${table.path}?filter=${encodeURIComponent('[{"column":"rating","op":"contains","value":"4"}]')}`),
+			call('GET', `${table.path}?filter=nope`),
+			call('GET', `${table.path}/2.5`),
+			call('GET', `${table.path}/999999`),
+			call('GET', '/api/data/nowhere/nothing')
+		])
+		expect(cases.map(({ status, body }) => [status, body.error])).toEqual([
+			[422, 'Name is required'],
+			[422, 'Rating is not a whole number'],
+			[422, 'Email must be unique: "ops@acme.in" is already used'],
+			[422, 'Unknown column "colour"'],
+			[422, '"Rating" can\'t be filtered with "contains"'],
+			[422, 'filter must be JSON'],
+			[422, 'Record id must be a whole number'],
+			[404, 'Record not found'],
+			[404, 'Table not found']
+		])
+	})
+})
+
+describe('Requirement: Change a table without losing data', () => {
+	test("Scenario: Change a column's type", async () => {
+		const table = await newTable([
+			{ name: 'Name', type: 'text', required: true },
+			{ name: 'Rating', type: 'text' }
+		])
+		for (const [name, rating] of [
+			['Acme', '4'],
+			['Balaji', 'n/a'],
+			['Kovai', '5'],
+			['Madurai', 'n/a'],
+			['Salem', '']
+		])
+			await add(table, { name, rating })
+		const rating = columnId(table, 'Rating')
+
+		const rehearsal = await call('PATCH', `/api/tables/${table.id}/columns/${rating}`, { type: 'wholeNumber', dryRun: true })
+
+		expect(rehearsal.status).toBe(200)
+		expect(rehearsal.body.conversion.converts).toBe(2)
+		expect(rehearsal.body.conversion.flags.map(({ title, value, reason }: Json) => ({ title, value, reason }))).toEqual([
+			{ title: 'Balaji', value: 'n/a', reason: 'is not a whole number' },
+			{ title: 'Madurai', value: 'n/a', reason: 'is not a whole number' }
+		])
+		// Nothing changed yet.
+		expect(rehearsal.body.table.columns.find(({ id }: Json) => id === rating).type).toBe('text')
+		expect((await list(table)).records.map(({ values }: Json) => values.rating)).toEqual(['4', 'n/a', '5', 'n/a', null])
+
+		// Keep them flagged.
+		const applied = await call('PATCH', `/api/tables/${table.id}/columns/${rating}`, { type: 'wholeNumber' })
+		expect(applied.body.conversion.flags.length).toBe(2)
+		const after = (await list(table)).records
+		expect(after.map(({ values, flagged }: Json) => [values.rating, flagged.rating ?? null])).toEqual([
+			[4, null],
+			[null, 'n/a'],
+			[5, null],
+			[null, 'n/a'],
+			[null, null]
+		])
+		// Fixing a flagged value clears its flag.
+		const balaji = after[1]
+		const fixed = await call('PATCH', `${table.path}/${balaji.id}`, { values: { rating: 3 }, version: balaji.version })
+		expect([fixed.body.values.rating, fixed.body.flagged]).toEqual([3, {}])
+		// And back to text keeps every value, including the flagged one.
+		await call('PATCH', `/api/tables/${table.id}/columns/${rating}`, { type: 'text' })
+		expect((await list(table)).records.map(({ values }: Json) => values.rating)).toEqual(['4', '3', '5', 'n/a', null])
+	})
+
+	test('Requirement: Change a table without losing data — rename, move, add, remove', async () => {
+		const table = await newTable(suppliers)
+		await add(table, { name: 'Acme', rating: 4, active: true })
+		const rating = columnId(table, 'Rating')
+
+		const renamed = await call('PATCH', `/api/tables/${table.id}/columns/${rating}`, { name: 'Score' })
+		expect(renamed.body.table.columns.map(({ name, dbName }: Json) => `${name}:${dbName}`)).toEqual(['Name:name', 'Score:score', 'Active:active'])
+		expect((await list(table)).records[0].values).toEqual({ name: 'Acme', score: 4, active: true })
+
+		const moved = await call('PATCH', `/api/tables/${table.id}/columns/${rating}`, { position: 2 })
+		expect(moved.body.table.columns.map(({ name }: Json) => name)).toEqual(['Name', 'Active', 'Score'])
+
+		const requiredNoDefault = await call('POST', `/api/tables/${table.id}/columns`, { name: 'City', type: 'text', required: true })
+		expect([requiredNoDefault.status, requiredNoDefault.body.error]).toEqual([422, '"City" is required, so its 1 existing record need a default value'])
+		const withDefault = await call('POST', `/api/tables/${table.id}/columns`, { name: 'City', type: 'text', required: true, defaultValue: 'Chennai' })
+		expect(withDefault.status).toBe(201)
+		expect((await list(table)).records[0].values.city).toBe('Chennai')
+
+		const rehearsal = await call('DELETE', `/api/tables/${table.id}/columns/${rating}?dryRun=true`)
+		expect(rehearsal.body).toEqual({ column: 'Score', values: 1, removed: false })
+		const unconfirmed = await call('DELETE', `/api/tables/${table.id}/columns/${rating}`)
+		expect([unconfirmed.status, unconfirmed.body.error]).toEqual([422, 'Type the column\'s name, "Score", to remove it and its 1 value(s)'])
+		const removed = await call('DELETE', `/api/tables/${table.id}/columns/${rating}?confirm=Score`)
+		expect(removed.body).toEqual({ column: 'Score', values: 1, removed: true })
+		expect((await list(table)).records[0].values).toEqual({ name: 'Acme', active: true, city: 'Chennai' })
+	})
+
+	test('Requirement: Change a table without losing data — required and unique name what breaks them', async () => {
+		const table = await newTable([
+			{ name: 'Name', type: 'text' },
+			{ name: 'Code', type: 'text' }
+		])
+		await add(table, { name: 'A', code: 'X1' })
+		await add(table, { name: 'B', code: 'X1' })
+		await add(table, { code: 'X2' })
+
+		const unique = await call('PATCH', `/api/tables/${table.id}/columns/${columnId(table, 'Code')}`, { unique: true })
+		const required = await call('PATCH', `/api/tables/${table.id}/columns/${columnId(table, 'Name')}`, { required: true })
+
+		expect([unique.status, unique.body.error]).toEqual([422, '"Code" can\'t be unique: "X1" is used more than once'])
+		expect([required.status, required.body.error]).toEqual([422, '"Name" can\'t be required: 1 record(s) have no value'])
+	})
+})
+
+describe('Requirement: Saves never overwrite someone else\'s change', () => {
+	test('Scenario: Two people edit one record', async () => {
+		const table = await newTable(suppliers)
+		const { body: acme } = await add(table, { name: 'Acme', rating: 4 })
+
+		const samSaves = await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 3 }, version: acme.version }, sam.cookie)
+		const mine = await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 5 }, version: acme.version })
+
+		expect(samSaves.status).toBe(200)
+		expect(mine.status).toBe(409)
+		expect(mine.body.error).toBe('Someone else changed this record since you loaded it')
+		expect([mine.body.current.values.rating, mine.body.current.modifiedBy.email]).toEqual([3, sam.email])
+		// Keep mine: save again on the current version.
+		const keep = await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 5 }, version: mine.body.current.version })
+		expect([keep.status, keep.body.values.rating]).toEqual([200, 5])
+	})
+})
+
+describe('Requirement: Edit like a spreadsheet', () => {
+	test('Requirement: Edit like a spreadsheet — a value that doesn\'t fit is kept, flagged, never dropped', async () => {
+		const table = await newTable([...suppliers, { name: 'Since', type: 'date' }])
+
+		const added = await add(table, { name: 'Kovai' }, { rating: 'n/a', since: '31/02/2020', active: 'yes' })
+
+		expect(added.status).toBe(201)
+		// "yes" fits Yes/No, so it's a value; the others stay as typed, flagged.
+		expect([added.body.values, added.body.flagged]).toEqual([
+			{ name: 'Kovai', rating: null, active: true, since: null },
+			{ rating: 'n/a', since: '31/02/2020' }
+		])
+		const db = sql()
+		const [row] = await db.unsafe(`select rating, flagged_values from ${table.module.schemaName}.suppliers`)
+		await db.close()
+		expect(row.rating).toBeNull()
+		expect(Object.values(row.flagged_values)).toEqual(['n/a', '31/02/2020'])
+	})
+
+	test('Scenario: Undo', async () => {
+		const table = await newTable(suppliers)
+		const { body: acme } = await add(table, { name: 'Acme', rating: 4 })
+		const changed = await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 5 }, version: acme.version })
+
+		// Undo is saving the old value back, on the version I have now.
+		const undone = await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 4 }, version: changed.body.version })
+
+		expect([undone.status, undone.body.values.rating]).toEqual([200, 4])
+		expect((await call('GET', `${table.path}/${acme.id}`)).body.values.rating).toBe(4)
+	})
+})
+
+describe('Requirement: Filter, sort, hide and search', () => {
+	test('Scenario: Arrange a table', async () => {
+		const table = await newTable([...suppliers, { name: 'Phone', type: 'phone' }])
+		for (const [name, rating, active] of [
+			['Acme', 4, true],
+			['Balaji', 5, true],
+			['Kovai', 5, false],
+			['Madurai', 3, true],
+			['Salem', 4, true]
+		] as const)
+			await add(table, { name, rating, active, phone: '+91 44 2345 6789' })
+		const arrangement = {
+			filters: [{ column: 'active', op: 'isYes' }],
+			sorts: [
+				{ column: 'rating', direction: 'desc' },
+				{ column: 'name', direction: 'asc' }
+			],
+			hidden: ['phone']
+		}
+		const query = `?filter=${encodeURIComponent(JSON.stringify(arrangement.filters))}&sort=${encodeURIComponent(JSON.stringify(arrangement.sorts))}`
+
+		const shown = await list(table, query)
+		const saved = await call('PUT', `/api/tables/${table.id}/view`, arrangement)
+
+		expect(shown.records.map(({ values }: Json) => `${values.name} ${values.rating}`)).toEqual(['Balaji 5', 'Acme 4', 'Salem 4', 'Madurai 3'])
+		expect(shown.total).toBe(4)
+		expect(saved.status).toBe(200)
+		// Remembered for me, and only me.
+		expect((await call('GET', `/api/tables/${table.id}/view`)).body).toEqual(arrangement)
+		expect((await call('GET', `/api/tables/${table.id}/view`, undefined, sam.cookie)).body).toEqual({})
+		// Search looks in every column.
+		expect((await list(table, '?q=madu')).records.map(({ values }: Json) => values.name)).toEqual(['Madurai'])
+	})
+
+	test('Requirement: Filter, sort, hide and search — operators by type', async () => {
+		const options = { options: [{ value: 'Chennai' }, { value: 'Madurai' }, { value: 'Salem' }] }
+		const table = await newTable([
+			{ name: 'Name', type: 'text' },
+			{ name: 'City', type: 'singleChoice', settings: options },
+			{ name: 'Since', type: 'date' },
+			{ name: 'Price', type: 'currency' }
+		])
+		await add(table, { name: 'Acme', city: 'Chennai', since: '2019-03-12', price: 100 })
+		await add(table, { name: 'Balaji', city: 'Madurai', since: '2021-07-01', price: 250.5 })
+		await add(table, { name: 'Kovai', since: '2016-11-15', price: 99.99 })
+		const names = async (filters: Json[]) => (await list(table, `?filter=${encodeURIComponent(JSON.stringify(filters))}`)).records.map(({ values }: Json) => values.name)
+
+		expect(await names([{ column: 'city', op: 'isAnyOf', value: ['Chennai', 'Madurai'] }])).toEqual(['Acme', 'Balaji'])
+		expect(await names([{ column: 'city', op: 'isEmpty' }])).toEqual(['Kovai'])
+		expect(await names([{ column: 'since', op: 'before', value: '01/01/2020' }])).toEqual(['Acme', 'Kovai'])
+		expect(await names([{ column: 'price', op: 'gte', value: '100' }])).toEqual(['Acme', 'Balaji'])
+		expect(await names([{ column: 'name', op: 'contains', value: 'LA' }])).toEqual(['Balaji'])
+	})
+})
+
+describe('Requirement: A form for every record', () => {
+	test('Scenario: Comment on a record', async () => {
+		const table = await newTable(suppliers)
+		const { body: acme } = await add(table, { name: 'Acme', rating: 5 })
+		await call('PATCH', `${table.path}/${acme.id}`, { values: { rating: 4 }, version: acme.version }, sam.cookie)
+
+		const comment = await call('POST', `/api/tables/${table.id}/records/${acme.id}/comments`, { body: 'Called about delays' })
+		const activity = (await call('GET', `/api/tables/${table.id}/records/${acme.id}/activity`)).body
+
+		expect(comment.status).toBe(201)
+		expect(activity.map(({ kind, by, body, changes }: Json) => ({ kind, by, body, changes }))).toEqual([
+			{ kind: 'comment', by: me.email, body: 'Called about delays', changes: [] },
+			{ kind: 'changed', by: sam.email, body: null, changes: [{ column: 'Rating', from: '5', to: '4' }] },
+			{ kind: 'created', by: me.email, body: null, changes: [{ column: 'Name', from: '', to: 'Acme' }, { column: 'Rating', from: '', to: '5' }] }
+		])
+		expect(Date.now() - Date.parse(activity[0].at)).toBeLessThan(60_000)
+	})
+})
+
+describe('Requirement: Import from Excel', () => {
+	test('Scenario: Import a supplier list', async () => {
+		const table = await newTable([
+			{ name: 'Supplier name', type: 'text', required: true },
+			{ name: 'City', type: 'text' },
+			{ name: 'Active', type: 'yesNo' },
+			{ name: 'GSTIN', type: 'text' },
+			{ name: 'Turnover', type: 'number' }
+		])
+		// 120 rows under a header in row 1; three turnovers aren't numbers.
+		const rows = Array.from({ length: 120 }, (_, n) => [
+			`Supplier ${n + 1}`,
+			['Chennai', 'Madurai'][n % 2],
+			n % 3 ? 'Yes' : 'No',
+			`33AAACA${String(n).padStart(4, '0')}F1Z5`,
+			[17, 42, 99].includes(n) ? 'n/a' : String(1000 + n)
+		])
+		const request: Json = {
+			rows,
+			rowNumbers: rows.map((_, n) => n + 2),
+			mapping: [0, 1, 2, 3, 4].map((source) => ({ source, column: table.columns[source].dbName })),
+			mode: 'add'
+		}
+
+		const dryRun = await call('POST', `/api/tables/${table.id}/import`, { ...request, dryRun: true })
+		expect(dryRun.body).toEqual({
+			added: 117,
+			updated: 0,
+			unchanged: 0,
+			failed: [
+				{ row: 19, reason: 'Turnover: "n/a" is not a number' },
+				{ row: 44, reason: 'Turnover: "n/a" is not a number' },
+				{ row: 101, reason: 'Turnover: "n/a" is not a number' }
+			],
+			unmatched: [],
+			dryRun: true
+		})
+		expect((await list(table)).total).toBe(0)
+
+		const imported = await call('POST', `/api/tables/${table.id}/import`, { ...request, dryRun: false })
+
+		expect({ ...imported.body, dryRun: true } as Json).toEqual(dryRun.body)
+		const all = await list(table, '?limit=500')
+		expect(all.total).toBe(117)
+		expect(all.records[0].values).toEqual({ supplier_name: 'Supplier 1', city: 'Chennai', active: false, gstin: '33AAACA0000F1Z5', turnover: 1000 })
+	})
+
+	test('Requirement: Import from Excel — required, unique and links are checked row by row', async () => {
+		const cities = await newTable([{ name: 'City', type: 'text', required: true }], 'Cities')
+		await add(cities, { city: 'Chennai' })
+		const table = await newTable([
+			{ name: 'Name', type: 'text', required: true },
+			{ name: 'Code', type: 'text', unique: true },
+			{ name: 'City', type: 'link', settings: { linkTableId: cities.id } }
+		])
+		await add(table, { name: 'Existing', code: 'C1' })
+		const rows = [
+			['Acme', 'C2', 'chennai'],
+			['', 'C3', ''],
+			['Balaji', 'C1', ''],
+			['Kovai', 'C2', ''],
+			['Madurai', 'C5', 'Atlantis']
+		]
+
+		const result = await call('POST', `/api/tables/${table.id}/import`, {
+			rows: rows as unknown,
+			rowNumbers: [4, 5, 6, 7, 8],
+			mapping: [0, 1, 2].map((source) => ({ source, column: table.columns[source].dbName })),
+			mode: 'add',
+			dryRun: false
+		} as Json)
+
+		expect(result.body.added).toBe(1)
+		expect(result.body.failed).toEqual([
+			{ row: 5, reason: 'Name is required' },
+			{ row: 6, reason: 'Code "C1" is already used' },
+			{ row: 7, reason: 'Code "C2" is also in row 4' },
+			{ row: 8, reason: 'City: "Atlantis" is not a record in Cities' }
+		])
+		const acme = (await list(table, `?q=acme`)).records[0]
+		expect([acme.values.city, acme.links.city]).toEqual([1, 'Chennai'])
+	})
+})
+
+describe('Requirement: Import into an existing table', () => {
+	test('Scenario: Update prices', async () => {
+		const table = await newTable(
+			[
+				{ name: 'Code', type: 'text', required: true, unique: true },
+				{ name: 'Product', type: 'text' },
+				{ name: 'Price', type: 'currency' }
+			],
+			'Products'
+		)
+		for (const [code, product, price] of [
+			['P1', 'Pump', 100],
+			['P2', 'Valve', 50],
+			['P3', 'Pipe', 10]
+		] as const)
+			await add(table, { code, product, price })
+
+		const result = await call('POST', `/api/tables/${table.id}/import`, {
+			// The file has codes and new prices; a blank price leaves it alone.
+			rows: [
+				['P1', '120'],
+				['P2', ''],
+				['P9', '75'],
+				['P3', '10']
+			],
+			rowNumbers: [2, 3, 4, 5],
+			mapping: [
+				{ source: 0, column: 'code' },
+				{ source: 1, column: 'price' }
+			],
+			mode: 'update',
+			matchOn: 'code',
+			dryRun: false
+		})
+
+		expect(result.body).toEqual({ added: 0, updated: 1, unchanged: 2, failed: [], unmatched: [{ row: 4, value: 'P9' }], dryRun: false })
+		expect((await list(table)).records.map(({ values }: Json) => values)).toEqual([
+			{ code: 'P1', product: 'Pump', price: 120 },
+			{ code: 'P2', product: 'Valve', price: 50 },
+			{ code: 'P3', product: 'Pipe', price: 10 }
+		])
+	})
+})

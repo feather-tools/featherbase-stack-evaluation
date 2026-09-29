@@ -54,30 +54,57 @@ export const repairDocument = (document: JsonObject): JsonObject => {
 	return repaired
 }
 
+// Paths and component schemas generated outside Elysia's routes: each table's
+// record API (change 07), whose routes are generic.
+export type ExtraDocument = () => Promise<{ paths: JsonObject; schemas: JsonObject }>
+
+const withExtra = (document: JsonObject, extra: { paths: JsonObject; schemas: JsonObject }): JsonObject => {
+	const components = isObject(document.components) ? document.components : {}
+	const schemas = isObject(components.schemas) ? components.schemas : {}
+	return {
+		...document,
+		paths: { ...(isObject(document.paths) ? document.paths : {}), ...extra.paths },
+		components: { ...components, schemas: { ...schemas, ...extra.schemas } }
+	}
+}
+
 // The published contract: /api/openapi/json, browsable at /api/openapi.
-export const apiDocs = new Elysia({ name: 'api-docs' })
-	// Local: runs only for the plugin's own routes. The plugin caches its
-	// document, so the repair returns a copy rather than changing it.
-	.onAfterHandle(({ path, responseValue }) => {
-		if (path.endsWith(specPath) && isObject(responseValue)) return repairDocument(responseValue)
-	})
-	.use(
-		openapi({
-			path: '/openapi',
-			specPath,
-			// Only the API. In production the built UI is served from the same
-			// server, and its routes ("" and "/*") would otherwise be listed as operations.
-			exclude: { paths: [/^(?!\/api\/)/] },
-			documentation: {
-				info: {
-					title: 'Todos API',
-					version: '3.0.0',
-					description:
-						'A shared todo list. Sign up or sign in first: the server sets a `session` cookie that every todo operation needs. Every error body is `{"error": "…"}`: 400 malformed JSON, 401 not signed in, 404 no such todo or project, 409 email taken or a competing change or a project that still has todos, 422 bad input, 500 server error, 503 database unavailable (nothing was saved; try again).'
-				},
-				components: {
-					securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'session' } }
-				}
-			}
+export const apiDocs = (extra?: ExtraDocument) =>
+	new Elysia({ name: 'api-docs' })
+		// Local: runs only for the plugin's own routes. The plugin caches its
+		// document, so the repair returns a copy rather than changing it.
+		.onAfterHandle(async ({ path, responseValue }) => {
+			if (!path.endsWith(specPath) || !isObject(responseValue)) return
+			if (!extra) return repairDocument(responseValue)
+		try {
+			return repairDocument(withExtra(responseValue, await extra()))
+		} catch (error) {
+			// The rest of the API is still described; say plainly what is missing.
+			console.error('API document without table APIs:', error instanceof Error ? (error.cause ?? error).toString() : error)
+			const info = isObject(responseValue.info) ? responseValue.info : {}
+			return repairDocument({
+				...responseValue,
+				info: { ...info, description: `${String(info.description ?? '')}\n\nThe tables' own APIs are missing from this copy: the database could not be read.` }
+			})
+		}
 		})
-	)
+		.use(
+			openapi({
+				path: '/openapi',
+				specPath,
+				// Only the API. In production the built UI is served from the same
+				// server, and its routes ("" and "/*") would otherwise be listed as operations.
+				exclude: { paths: [/^(?!\/api\/)/] },
+				documentation: {
+					info: {
+						title: 'Todos API',
+						version: '3.0.0',
+						description:
+							'A shared todo list. Sign up or sign in first: the server sets a `session` cookie that every todo operation needs. Every error body is `{"error": "…"}`: 400 malformed JSON, 401 not signed in, 404 no such todo or project, 409 email taken or a competing change or a project that still has todos, 422 bad input, 500 server error, 503 database unavailable (nothing was saved; try again).'
+					},
+					components: {
+						securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'session' } }
+					}
+				}
+			})
+		)
