@@ -490,6 +490,12 @@ Never shown to implementation workers.
   Not adopted: fixed endpoint paths (fought the frameworks, D7) and dropping
   tests/verification. (Owner, 2026-09-29)
 
+- **D66 — Owner away; no chips.** Owner checks in by phone (Remote Control on
+  the coordinator session). Every new builder or verifier is a sub-agent the
+  coordinator manages; no chips. The running Encore 02–05 chip is left to
+  finish (already running on the relaxed rules); later Encore work goes to a
+  sub-agent. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
