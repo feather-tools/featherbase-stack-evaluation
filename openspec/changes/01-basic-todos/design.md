@@ -74,6 +74,30 @@ change succeeds, the page asks Inertia to reload only the `todos` and
 as the save returns. An unknown filter in the page URL shows All. The API
 rejects an unknown filter with a 422.
 
+**Loading and failure are never shown as empty** (scenario "Loading or
+failed, not empty"). There are three ways the list reaches the screen:
+
+1. **Opening the page.** Inertia sends the list inside the page itself, so
+   the first render already has it: there is no loading moment. If the
+   server can't load the list, it answers the error page ("Something
+   broke."), never an empty Todos page. Test: "a first load that fails shows
+   an error, never 'No todos yet'" (forces a real database failure).
+2. **Choosing a filter**, and
+3. **Refreshing after a change** (the partial reload of `todos` and
+   `counts`). Both are Inertia visits. While one is in flight the page shows
+   "Loading…" (`role="status"`) and hides the empty message; the list stays
+   as it was until the new one arrives. If the server can't be reached it
+   says "Couldn't load the list. Check your connection and try again."
+   (`role="alert"`), again without an empty message; a server error swaps in
+   the error page. A small hook (`useListState`) follows Inertia's own
+   router events (`start`, `success`, `networkError`, `httpException`,
+   `finish`) to do this. Tests: "while the list loads it says so" (delays the
+   request) and "a list that can't be loaded says so" (aborts it).
+
+"No todos yet" and "No open/done todos." therefore appear only when the list
+the server sent really is empty. The cost: "Loading…" shows briefly after
+every change, while the list refreshes.
+
 **Titles.** VineJS trims the title (JavaScript's `trim`, so tabs, line
 breaks and other Unicode whitespace too) and rejects one with nothing left (422),
 on add and rename. A title containing a NUL character (`\u0000`) is also
