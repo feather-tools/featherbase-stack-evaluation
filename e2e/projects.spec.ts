@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
 import { withE2eDatabase } from "./db";
 import {
   addProject,
@@ -8,23 +8,27 @@ import {
   filterButton,
   item,
   newTitle,
+  createProject,
+  moveTodo,
   open,
-  projectButton,
+  sidebarLink,
   titles,
+  todoAction,
+  viewTitle,
 } from "./helpers";
 
 test.beforeEach(async ({ request }) => clearAll(request));
 
+const priorityOf = (page: Page, title: string) => item(page, title).getByRole("button", { name: /^Priority: / });
+
 test.describe("Manage projects", () => {
   test("Create a project", async ({ page, request }) => {
     await open(page);
-    const title = page.getByRole("textbox", { name: "New project title" });
-    await title.fill("Home");
-    await title.press("Enter");
-    await expect(projectButton(page, "Home")).toBeVisible();
-    await expect(title).toHaveValue("");
+    await createProject(page, "Home");
+    await expect(sidebarLink(page, "Home")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "New project title" })).toHaveValue("");
     await page.reload();
-    await expect(projectButton(page, "Home")).toBeVisible();
+    await expect(sidebarLink(page, "Home")).toBeVisible();
     expect((await (await request.get("/projects")).json()).projects.map((p: { title: string }) => p.title)).toEqual([
       "Home",
     ]);
@@ -33,14 +37,15 @@ test.describe("Manage projects", () => {
   test("Rename and delete a project", async ({ page, request }) => {
     await addProject(request, "Home");
     await open(page);
-    await projectButton(page, "Home").click();
+    await sidebarLink(page, "Home").click();
     await page.getByRole("button", { name: "Rename project" }).click();
     await page.getByRole("textbox", { name: "Project title", exact: true }).fill("House");
     await page.getByRole("button", { name: "Save project" }).click();
-    await expect(projectButton(page, "House")).toBeVisible();
+    await expect(sidebarLink(page, "House")).toBeVisible();
+    await expect(viewTitle(page)).toHaveText("House");
     await page.getByRole("button", { name: "Delete project" }).click();
-    await expect(projectButton(page, "House")).toHaveCount(0);
-    await expect(projectButton(page, "All projects")).toHaveAttribute("aria-pressed", "true");
+    await expect(sidebarLink(page, "House")).toHaveCount(0);
+    await expect(viewTitle(page)).toHaveText("Projects");
   });
 });
 
@@ -49,17 +54,17 @@ test.describe("Put todos in projects", () => {
     const home = await addProject(request, "Home");
     const errands = await addProject(request, "Errands");
     await addTodo(request, "Buy milk", { projectId: home, done: true, priority: "high" });
-    await open(page);
+    await open(page, "all-tasks");
     const milk = item(page, "Buy milk");
-    await expect(milk.getByRole("combobox", { name: "Project" })).toHaveValue(String(home));
-    await milk.getByRole("combobox", { name: "Project" }).selectOption({ label: "Errands" });
-    await expect(milk.getByRole("combobox", { name: "Project" })).toHaveValue(String(errands));
+    await expect(milk.locator('[data-part="where"]')).toHaveText("Home");
+    await moveTodo(page, "Buy milk", "Errands");
+    await expect(milk.locator('[data-part="where"]')).toHaveText("Errands");
 
-    await projectButton(page, "Errands").click();
+    await sidebarLink(page, "Errands").click();
     await expect(titles(page)).toHaveText(["Buy milk"]);
-    await expect(milk.getByRole("combobox", { name: "Priority" })).toHaveValue("high");
+    await expect(priorityOf(page, "Buy milk")).toHaveAccessibleName("Priority: High");
     await expect(milk.getByRole("checkbox", { name: "Done" })).toBeChecked();
-    await projectButton(page, "Home").click();
+    await sidebarLink(page, "Home").click();
     await expect(page.getByText("No todos yet.", { exact: true })).toBeVisible();
 
     const [saved] = await allTodos(request);
@@ -69,16 +74,18 @@ test.describe("Put todos in projects", () => {
   test("Take a todo out of its project", async ({ page, request }) => {
     const home = await addProject(request, "Home");
     await addTodo(request, "Buy milk", { projectId: home });
-    await open(page);
-    await item(page, "Buy milk").getByRole("combobox", { name: "Project" }).selectOption({ label: "No project" });
-    await projectButton(page, "No project").click();
+    await open(page, `projects/${home}`);
+    await moveTodo(page, "Buy milk", "My tasks");
+    await expect(page.getByText("No todos yet.", { exact: true })).toBeVisible();
+    await sidebarLink(page, "My tasks").click();
     await expect(titles(page)).toHaveText(["Buy milk"]);
+    expect((await allTodos(request))[0].projectId).toBe(null);
   });
 
   test("A todo added while a project is chosen goes into it", async ({ page, request }) => {
     const home = await addProject(request, "Home");
     await open(page);
-    await projectButton(page, "Home").click();
+    await sidebarLink(page, "Home").click();
     await newTitle(page).fill("Fix sink");
     await newTitle(page).press("Enter");
     await expect(titles(page)).toHaveText(["Fix sink"]);
@@ -97,18 +104,18 @@ test.describe("View by project", () => {
     await addTodo(request, "Get stamps", { projectId: errands });
     await open(page);
 
-    await projectButton(page, "Errands").click();
+    await sidebarLink(page, "Errands").click();
     await filterButton(page, "Open").click();
     await expect(titles(page)).toHaveText(["Get stamps", "Buy milk"]);
     await expect(filterButton(page, "All")).toHaveText("All 3");
     await expect(filterButton(page, "Open")).toHaveText("Open 2");
     await expect(filterButton(page, "Done")).toHaveText("Done 1");
 
-    await projectButton(page, "No project").click();
+    await sidebarLink(page, "My tasks").click();
     await expect(titles(page)).toHaveText(["Call mum"]);
     await expect(filterButton(page, "All")).toHaveText("All 1");
 
-    await projectButton(page, "All projects").click();
+    await sidebarLink(page, "All tasks").click();
     await expect(filterButton(page, "All")).toHaveText("All 5");
     await expect(filterButton(page, "Open")).toHaveText("Open 4");
   });
@@ -119,11 +126,11 @@ test.describe("Keep projects that still have todos", () => {
     const errands = await addProject(request, "Errands");
     await addTodo(request, "Buy milk", { projectId: errands });
     await open(page);
-    await projectButton(page, "Errands").click();
+    await sidebarLink(page, "Errands").click();
     await page.getByRole("button", { name: "Delete project" }).click();
     await expect(page.getByRole("alert")).toHaveText("This project still has todos. Move or delete them first.");
     await page.reload();
-    await projectButton(page, "Errands").click();
+    await sidebarLink(page, "Errands").click();
     await expect(titles(page)).toHaveText(["Buy milk"]);
     expect((await (await request.get("/projects")).json()).projects).toEqual([{ id: errands, title: "Errands" }]);
   });
@@ -139,7 +146,7 @@ test.describe("Titles follow clear rules", () => {
     await expect(page.getByRole("alert")).toHaveText("Titles can be at most 200 characters.");
     await expect(newTitle(page)).toHaveValue(tooLong);
 
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     const title = page.getByRole("textbox", { name: "Todo title", exact: true });
     await title.fill(tooLong);
     await title.press("Enter");
@@ -187,7 +194,8 @@ test.describe("Titles follow clear rules", () => {
 // Not asked for by change 04; listed in design.md under "Built beyond the spec".
 test.describe("Built beyond the spec", () => {
   test("Choosing Create project twice quickly makes one project (polish)", async ({ page, request }) => {
-    await open(page);
+    await open(page, "projects");
+    await page.getByRole("button", { name: "New project" }).click();
     const posts: string[] = [];
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
@@ -201,7 +209,7 @@ test.describe("Built beyond the spec", () => {
     await page.getByRole("textbox", { name: "New project title" }).fill("Home");
     await page.getByRole("button", { name: "Create project" }).dblclick();
     release();
-    await expect(projectButton(page, "Home")).toHaveCount(1);
+    await expect(sidebarLink(page, "Home")).toHaveCount(1);
     expect(posts).toHaveLength(1);
     expect((await (await request.get("/projects")).json()).projects.map((p: { title: string }) => p.title)).toEqual([
       "Home",

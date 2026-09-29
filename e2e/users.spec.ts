@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, expect, Page, request as playwrightRequest, test } from "@playwright/test";
 import { withE2eDatabase } from "./db";
 import { baseUrl } from "./server";
+import { signOut, todoAction } from "./helpers";
 import { OWNER, OWNER_STATE, SAM, SIGNED_OUT } from "./users";
 
 // These tests start signed out unless they say otherwise.
@@ -28,9 +29,14 @@ async function expectSignInForm(page: Page) {
   await expect(newTitle(page)).toHaveCount(0);
 }
 
+// The list is showing, and the account menu says who is signed in.
 async function expectList(page: Page, who: string) {
   await expect(newTitle(page)).toBeVisible();
-  await expect(page.getByText(`Signed in as ${who}`, { exact: true })).toBeVisible();
+  const account = page.getByRole("button", { name: "Account" });
+  await account.click();
+  await expect(page.getByRole("menu").getByText(who, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 async function clearTodos(request: APIRequestContext) {
@@ -65,10 +71,10 @@ test.describe("Sign up", () => {
     await fillCredentials(page, who);
     await page.getByRole("button", { name: "Create account" }).focus();
     await page.keyboard.press("Enter");
-    await expectList(page, who.email);
     await expect(newTitle(page)).toBeFocused();
     await page.waitForTimeout(300);
     await expect(newTitle(page)).toBeFocused();
+    await expectList(page, who.email);
   });
 
   test("Email already used", async ({ page }) => {
@@ -107,7 +113,7 @@ test.describe("Sign in and out", () => {
     await fillCredentials(page, OWNER);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expectList(page, OWNER.email);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expectSignInForm(page);
     await page.reload();
     await expectSignInForm(page);
@@ -161,7 +167,7 @@ test.describe("Passwords are never exposed", () => {
     await newTitle(page).fill("Buy milk");
     await newTitle(page).press("Enter");
     await expect(item(page, "Buy milk")).toHaveCount(1);
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await fillCredentials(page, who);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expectList(page, who.email);
@@ -189,7 +195,7 @@ test.describe("Show who did what", () => {
 
     const sam = await (await samContext(browser)).newPage();
     await sam.goto("/");
-    await item(sam, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(sam, "Buy milk", "Rename");
     await sam.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy oat milk");
     await sam.getByRole("button", { name: "Save" }).click();
     await expect(item(sam, "Buy oat milk").getByText(`Last changed by ${SAM.email}`, { exact: true })).toBeVisible();

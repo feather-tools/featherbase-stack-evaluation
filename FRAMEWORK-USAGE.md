@@ -35,7 +35,12 @@ official ecosystem facility used) or **custom** (and why).
 | Browser API client | native | `encore gen client` (`npm run gen`, run by `build`, `dev` and `check`), from the same app model the published contract is generated from, so an incompatible server change fails `npm run check`. writes the typed `src/lib/client.ts`. It isn't committed: it embeds the checkout's local app id, so committing it dirtied every fresh clone. `requestInit: { credentials: "include" }` sends the session cookie from the hot-reload UI; Encore's local CORS allows credentials |
 | Serving the UI | native | `api.static` in `web/web.ts` serves the Vite build from `web/dist` |
 | Ports | native (CLI flag) | `encore run --port`, fed from `API_PORT` by `npm run serve`; Vite reads `WEB_PORT` and `API_PORT` in `vite.config.ts` |
-| UI | native (ecosystem) | React + Vite + Tailwind from the starter; component state with `useState`; a global `:focus-visible` outline in `src/index.css` |
+| UI | native (ecosystem) | React 19 + Vite + Tailwind CSS 4 (`@tailwindcss/vite`); component state with `useState`; a global `:focus-visible` outline in `src/index.css` |
+| Component library (change 06) | official ecosystem | shadcn/ui set up with its CLI (`components.json`, `src/components/ui/`): Sidebar (with its phone sheet), DropdownMenu, Checkbox, Button, Input; lucide-react icons. React 19 because the generated components pass `ref` as a prop |
+| Views (change 06) | custom | A small hash-route hook (`src/route.ts`): `#/my-tasks`, `#/all-tasks`, `#/projects`, `#/projects/<id>`. Encore's `api.static` has no single-page fallback and the paths belong to the API |
+| Starred projects (change 06) | native | `api()` endpoints in `todo/stars.ts` (`GET /stars`, `PUT`/`DELETE /stars/:projectId`), migration 5 (`stars` table, cascading deletes) |
+| Drag to move (change 06) | custom | Native HTML5 drag and drop (shadcn has none); the actions menu and "Move selected to" are the keyboard routes |
+| Light / dark theme (change 06) | custom | A `theme` cookie; an inline script in `index.html` sets the `dark` class before the first paint; shadcn's CSS variables do the rest |
 | Migration tests | custom | Vitest (`npm run test:migrate`, `vitest.scripts.config.ts`) against throwaway `todo_encore_t_*` databases on a real Postgres |
 | Focus after actions, current-only feedback | custom | React state: a "focus next" selector applied after render, and one feedback slot ("Saving…", "Saved." or an error) in `src/TodoList.tsx` / `src/saves.ts`; errors are `role="alert"` next to their field, tied with `aria-describedby` / `aria-invalid` |
 | Accessibility checks | official ecosystem | `@axe-core/playwright` in `e2e/usability.spec.ts` |

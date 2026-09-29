@@ -46,6 +46,9 @@ export async function signUp(email = `person${++counter}@example.com`, password 
     createProject: (p: { title: string; key?: string }) => todo.createProject(p, opts),
     renameProject: (p: { id: number; title: string }) => todo.renameProject(p, opts),
     deleteProject: (p: { id: number }) => todo.deleteProject(p, opts),
+    listStars: () => todo.listStars(opts),
+    star: (projectId: number) => todo.star({ projectId }, opts),
+    unstar: (projectId: number) => todo.unstar({ projectId }, opts),
   };
 }
 

@@ -3,7 +3,7 @@ import { db } from "./db";
 
 // The schema version this build expects: the newest file in ./migrations.
 // A server test fails if they differ.
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const PROBE_TIMEOUT_MS = 2_000;
 const TRUST_MS = 1_000;

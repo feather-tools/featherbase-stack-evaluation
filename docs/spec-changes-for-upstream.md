@@ -222,3 +222,66 @@ the shared spec.
   message (exactly one) and checks the field's `aria-describedby` and
   `aria-invalid`. No screen reader was run.
 - **Status:** logged only.
+
+## 06-app-layout
+
+### 21. "My tasks" in a shared list
+
+- **Where:** "My tasks and All tasks"; proposal "Rules at a glance".
+- **Question:** the requirement says "my personal tasks — those without a
+  project", but everyone still shares one list (personal lists come later).
+  Are other people's project-less tasks "mine"?
+- **Chosen:** the rule at a glance, literally: My tasks = every task with no
+  project, whoever made it; All tasks labels them "My tasks".
+- **Proposed wording:** "My tasks shows the tasks that are in no project
+  (until personal lists, everyone's)."
+- **Status:** logged only.
+
+### 22. Views and addresses
+
+- **Where:** "The app shell"; design.md asks "how the shell and views map to
+  routes".
+- **Chosen:** views live in the URL hash (`#/my-tasks`, `#/all-tasks`,
+  `#/projects`, `#/projects/<id>`), so a reload keeps the view. The default
+  view is My tasks. Listed under "Built beyond the spec".
+- **Status:** logged only.
+
+### 23. Name of the account button
+
+- **Where:** ENGINEERING.md's list of shell names.
+- **Question:** the list names every shell control except the account
+  button.
+- **Chosen:** "Account" (its visible text is the initials); the menu's
+  entries are "Light", "Dark" (radio items) and "Sign out".
+- **Status:** logged only.
+
+### 24. "Stands out" and "look done" are shown, not measured
+
+- **Where:** "Priority at a glance".
+- **Chosen:** an open high-priority row gets a red inset bar and a heavier
+  title; tests check the bar is drawn (`box-shadow`) and that a done row's
+  title is struck through. Whether it "stands out" enough is a judgement
+  for the screenshots.
+- **Status:** logged only.
+
+### 25. Selecting on a touch screen
+
+- **Where:** "A calm task row" and "Works on a phone".
+- **Question:** the select box appears on hover or focus; touch screens
+  have no hover, and focusing a row there means tapping a control that does
+  something else. Yet every action must be reachable on a phone.
+- **Chosen:** where the main pointer is coarse (a touch screen,
+  `pointer: coarse`), the select boxes always show. With a mouse or
+  keyboard they follow the spec. The browser tests run with a mouse, so this
+  is only seen on real touch devices (not checked here).
+- **Proposed wording:** "…appear only when I hover or focus a row (always on
+  touch screens)…"
+- **Status:** logged only.
+
+### 26. README's product table links a change that doesn't exist
+
+- **Where:** README "Product evolution", row 6.
+- **Found:** it links `06-declarative-project-framework`; the change in the
+  repository is `06-app-layout` (then 07 tables, 08 rebuild on tables).
+  Left as written (owner's text).
+- **Status:** logged only.

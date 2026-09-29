@@ -54,13 +54,16 @@ test.describe("Set a priority", () => {
     const { todos } = await (await request.get("/todos")).json();
     await request.patch(`/todos/${todos[1].id}`, { data: { version: 1, done: true } });
     await page.goto("/");
-    const priority = item(page, "Buy milk").getByRole("combobox", { name: "Priority" });
-    await expect(priority).toHaveValue("normal");
-    await priority.selectOption({ label: "High" });
+    const priority = item(page, "Buy milk").getByRole("button", { name: /^Priority: / });
+    await expect(priority).toHaveAccessibleName("Priority: Normal");
+    // The badge cycles Low → Normal → High (change 06).
+    await priority.click();
 
     const asLeft = async () => {
       await expect(titles(page)).toHaveText(["Pay rent", "Buy milk", "Walk dog"]);
-      await expect(item(page, "Buy milk").getByRole("combobox", { name: "Priority" })).toHaveValue("high");
+      await expect(item(page, "Buy milk").getByRole("button", { name: /^Priority: / })).toHaveAccessibleName(
+        "Priority: High",
+      );
       await expect(item(page, "Buy milk").getByRole("checkbox", { name: "Done" })).toBeChecked();
     };
     await asLeft();
@@ -74,9 +77,9 @@ test.describe("Set a priority", () => {
     await expect(page.getByRole("combobox", { name: "New todo priority" })).toHaveValue("normal");
     await newTitle.fill("Call Sam");
     await newTitle.press("Enter");
-    await expect(item(page, "Call Sam").getByRole("combobox", { name: "Priority" })).toHaveValue("normal");
+    await expect(item(page, "Call Sam").getByRole("button", { name: /^Priority: / })).toHaveAccessibleName("Priority: Normal");
     await page.reload();
-    await expect(item(page, "Call Sam").getByRole("combobox", { name: "Priority" })).toHaveValue("normal");
+    await expect(item(page, "Call Sam").getByRole("button", { name: /^Priority: / })).toHaveAccessibleName("Priority: Normal");
   });
 });
 

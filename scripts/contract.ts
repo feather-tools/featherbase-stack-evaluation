@@ -22,7 +22,7 @@ const CODES = {
   invalid_argument: { status: 400, name: "InvalidArgument", description: "The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`." },
   failed_precondition: { status: 400, name: "FailedPrecondition", description: "The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed." },
   unauthenticated: { status: 401, name: "Unauthenticated", description: "No valid session, or a wrong email or password." },
-  not_found: { status: 404, name: "NotFound", description: "Nothing has this id (it may have been deleted)." },
+  not_found: { status: 404, name: "NotFound", description: "Nothing has this id (it may have been deleted), or the id can't name anything." },
   already_exists: { status: 409, name: "AlreadyExists", description: "That email is already taken." },
   aborted: { status: 409, name: "Aborted", description: "Someone else changed the todo after the `version` you sent. Nothing was saved; `details.current` is the todo as it is now. Send its `version` to save anyway." },
   internal: { status: 500, name: "Internal", description: "Something went wrong on the server, or it built a response that breaks this contract. No internal details are included." },
@@ -94,6 +94,9 @@ const OPERATIONS: Record<string, Operation> = {
     auth: true,
     errors: ["invalid_argument", "failed_precondition", "unauthenticated", "not_found"],
   },
+  "GET:todo.listStars": { auth: true, errors: ["unauthenticated"] },
+  "PUT:todo.star": { auth: true, errors: ["invalid_argument", "unauthenticated", "not_found"] },
+  "DELETE:todo.unstar": { auth: true, errors: ["invalid_argument", "unauthenticated", "not_found"] },
   "GET:todo.ready": { auth: false, errors: [] },
   "GET:todo.openapi": {
     auth: false,
@@ -257,7 +260,7 @@ export function buildContract(encore: Json): Json {
     openapi: "3.1.0",
     info: {
       title: "Todos API",
-      version: "4",
+      version: "5",
       description:
         "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. " +
         "Every request is checked against this document before it is handled; a response that would break it becomes a 500.",

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, Page, request as playwrightRequest, test } from "@playwright/test";
 import { withE2eDatabase } from "./db";
-import { addProject, addTodo, allTodos, clearAll, item, items, newTitle, open, titles } from "./helpers";
+import { addProject, addTodo, allTodos, clearAll, item, items, newTitle, open, sidebarLink, titles, todoAction } from "./helpers";
 import { baseUrl } from "./server";
 import { SAM, SIGNED_OUT } from "./users";
 
@@ -43,33 +43,44 @@ test.describe("Everything by keyboard", () => {
     await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay rent", "Walk dog"]);
     expect(await focused(page)).toEqual({ name: "New todo title", todo: null, enabled: true });
 
-    // Rename.
-    await tabTo(page, "Rename", "Pay rent");
+    // Rename, from the task's actions menu (change 06).
+    await tabTo(page, "Task actions", "Pay rent");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+    expect(await focused(page)).toEqual({ name: "Rename", todo: null, enabled: true });
     await page.keyboard.press("Enter");
     expect(await focused(page)).toEqual({ name: "Todo title", todo: null, enabled: true });
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Pay the rent");
     await page.keyboard.press("Enter");
     await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay the rent", "Walk dog"]);
-    expect(await focused(page)).toEqual({ name: "Rename", todo: "Pay the rent", enabled: true });
+    expect(await focused(page)).toEqual({ name: "Task actions", todo: "Pay the rent", enabled: true });
 
     // Cancel another rename.
-    await tabTo(page, "Rename", "Walk dog");
+    await tabTo(page, "Task actions", "Walk dog");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.type(" twice");
     await page.keyboard.press("Escape");
     await expect(titles(page)).toHaveText(["Buy milk", "Call mum", "Pay the rent", "Walk dog"]);
-    expect(await focused(page)).toEqual({ name: "Rename", todo: "Walk dog", enabled: true });
+    expect(await focused(page)).toEqual({ name: "Task actions", todo: "Walk dog", enabled: true });
 
-    // Delete.
-    await tabTo(page, "Delete", "Call mum", true);
+    // Delete: the last entry in the menu, one ArrowUp away (the menu loops).
+    await tabTo(page, "Task actions", "Call mum", true);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitem", { name: "Rename" })).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    // The menu moves focus a moment after the key.
+    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+    expect(await focused(page)).toEqual({ name: "Delete", todo: null, enabled: true });
     await page.keyboard.press("Enter");
     await expect(titles(page)).toHaveText(["Buy milk", "Pay the rent", "Walk dog"]);
-    expect(await focused(page)).toEqual({ name: "Delete", todo: "Pay the rent", enabled: true });
+    expect(await focused(page)).toEqual({ name: "Task actions", todo: "Pay the rent", enabled: true });
 
     // Carry on tabbing and typing.
     await page.keyboard.press("Shift+Tab");
-    expect(await focused(page)).toEqual({ name: "Rename", todo: "Pay the rent", enabled: true });
+    expect(await focused(page)).toEqual({ name: "Priority: Normal", todo: "Pay the rent", enabled: true });
     expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy milk", "Pay the rent", "Walk dog"]);
   });
 
@@ -86,7 +97,7 @@ test.describe("Everything by keyboard", () => {
   // Someone deletes the todo while I rename it; saving says it's gone.
   async function renameDeleted(page: Page, request: import("@playwright/test").APIRequestContext, title: string) {
     const doomed = (await allTodos(request)).find((t) => t.title === title)!;
-    await item(page, title).getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, title, "Rename");
     await request.delete(`/todos/${doomed.id}`);
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy oat milk");
     await page.keyboard.press("Enter");
@@ -95,13 +106,13 @@ test.describe("Everything by keyboard", () => {
     );
   }
 
-  test("Cancelling a rename of a deleted todo moves focus to the next todo's Delete", async ({ page, request }) => {
+  test("Cancelling a rename of a deleted todo moves focus to the next todo's actions", async ({ page, request }) => {
     for (const t of ["Walk dog", "Buy milk"]) await addTodo(request, t);
     await open(page);
     await renameDeleted(page, request, "Buy milk");
     await page.keyboard.press("Escape");
     await expect(titles(page)).toHaveText(["Walk dog"]);
-    expect(await focused(page)).toEqual({ name: "Delete", todo: "Walk dog", enabled: true });
+    expect(await focused(page)).toEqual({ name: "Task actions", todo: "Walk dog", enabled: true });
   });
 
   test("Cancelling a rename of the only, deleted todo moves focus to the new todo title", async ({ page, request }) => {
@@ -120,8 +131,8 @@ test.describe("Everything by keyboard", () => {
       ["New todo title", null],
       ["New todo priority", null],
       ["Done", "Buy milk"],
-      ["Priority", "Buy milk"],
-      ["Rename", "Buy milk"],
+      ["Priority: Normal", "Buy milk"],
+      ["Task actions", "Buy milk"],
     ] as const) {
       await tabTo(page, name, todo);
       const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
@@ -144,7 +155,8 @@ test.describe("Everything by keyboard: focus after a refused save", () => {
   }
 
   test("A refused Create project pressed by keyboard leaves focus on the project title", async ({ page }) => {
-    await open(page);
+    await open(page, "projects");
+    await page.getByRole("button", { name: "New project" }).click();
     await page.getByRole("textbox", { name: "New project title" }).fill("x".repeat(201));
     await tabTo(page, "Create project");
     await page.keyboard.press("Enter");
@@ -158,7 +170,7 @@ test.describe("Everything by keyboard: focus after a refused save", () => {
   test("A refused Save project pressed by keyboard leaves focus on the project title", async ({ page, request }) => {
     await addProject(request, "Home");
     await open(page);
-    await page.getByRole("group", { name: "Project" }).getByRole("button", { name: "Home", exact: true }).click();
+    await sidebarLink(page, "Home").click();
     await page.getByRole("button", { name: "Rename project" }).click();
     await page.getByRole("textbox", { name: "Project title", exact: true }).fill("x".repeat(201));
     await tabTo(page, "Save project");
@@ -198,12 +210,12 @@ test.describe("Feedback says what's happening now", () => {
     await open(page);
     const status = page.getByRole("status");
 
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy bread");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(status).toHaveText("Saved.");
 
-    await item(page, "Walk dog").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Walk dog", "Rename");
     const field = page.getByRole("textbox", { name: "Todo title", exact: true });
     await field.fill("w".repeat(201));
     await field.press("Enter");
@@ -258,16 +270,14 @@ test.describe("Works on any screen", () => {
   test("A phone with long titles", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedLong(request);
-    await open(page);
+    await open(page, "all-tasks");
     await expect(titles(page)).toHaveText([LONG_WORD, LONG_SENTENCE, "Buy milk"]);
     await expectFits(page, 390);
     for (const row of await items(page).all()) {
       for (const control of [
         row.getByRole("checkbox", { name: "Done" }),
-        row.getByRole("combobox", { name: "Priority" }),
-        row.getByRole("combobox", { name: "Project" }),
-        row.getByRole("button", { name: "Rename" }),
-        row.getByRole("button", { name: "Delete" }),
+        row.getByRole("button", { name: /^Priority: / }),
+        row.getByRole("button", { name: "Task actions" }),
       ]) {
         await control.scrollIntoViewIfNeeded();
         await expect(control).toBeInViewport({ ratio: 1 });
@@ -278,10 +288,10 @@ test.describe("Works on any screen", () => {
     // And they work.
     await item(page, LONG_WORD).getByRole("checkbox", { name: "Done" }).click();
     await expect(item(page, LONG_WORD).getByRole("checkbox", { name: "Done" })).not.toBeChecked();
-    await item(page, LONG_SENTENCE).getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, LONG_SENTENCE, "Rename");
     await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Quarterly review");
     await page.getByRole("button", { name: "Save" }).click();
-    await item(page, "Buy milk").getByRole("button", { name: "Delete" }).click();
+    await todoAction(page, "Buy milk", "Delete");
     await expect(titles(page)).toHaveText([LONG_WORD, "Quarterly review"]);
     await expectFits(page, 390);
   });
@@ -292,9 +302,9 @@ test.describe("Works on any screen", () => {
       await page.setViewportSize({ width, height: 900 });
       await seedLong(request);
       await withE2eDatabase((db) => db.query("INSERT INTO todos (title) VALUES ($1)", ["x".repeat(260)]));
-      await open(page);
+      await open(page, "all-tasks");
       await expectFits(page, width);
-      await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+      await todoAction(page, "Buy milk", "Rename");
       await expectFits(page, width);
       if (width === 1440) await page.screenshot({ path: "test-results/screenshots/desktop-1440.png", fullPage: true });
     });
@@ -326,7 +336,7 @@ test.describe("Screen readers can follow", () => {
   test("Hear an error", async ({ page, request }) => {
     await addTodo(request, "Buy milk");
     await open(page);
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     const alerts = await countAlerts(page, "Titles can be at most 200 characters.");
     const field = page.getByRole("textbox", { name: "Todo title", exact: true });
     await field.fill("m".repeat(201));
@@ -353,7 +363,8 @@ test.describe("Screen readers can follow", () => {
     const done = item(page, "Buy milk").getByRole("checkbox", { name: "Done" });
     await expect(done).toHaveAccessibleDescription("Buy milk");
     await expect(done).toBeChecked();
-    await expect(item(page, "Buy milk").getByRole("button", { name: "Delete" })).toHaveAccessibleDescription("Buy milk");
+    await expect(item(page, "Buy milk").getByRole("button", { name: "Task actions" })).toHaveAccessibleDescription("Buy milk");
+    await expect(item(page, "Buy milk").getByRole("button", { name: "Priority: Normal" })).toHaveAccessibleDescription("Buy milk");
     await expect(page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^All\b/ })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -361,8 +372,14 @@ test.describe("Screen readers can follow", () => {
   });
 
   test("No automated accessibility violations on any screen", async ({ page, request, browser }) => {
-    const check = async (what: string) => {
-      const { violations } = await new AxeBuilder({ page }).analyze();
+    // An open menu is rendered at the end of <body>, outside every landmark,
+    // as Radix does for all pop-ups; axe's best-practice "region" rule is
+    // skipped for that one screen only.
+    const check = async (what: string, { menuOpen = false } = {}) => {
+      // Rows and menus fade in; check what people see once they have.
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      const axe = new AxeBuilder({ page });
+      const { violations } = await (menuOpen ? axe.disableRules(["region"]) : axe).analyze();
       expect(
         violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
         what,
@@ -383,8 +400,27 @@ test.describe("Screen readers can follow", () => {
     await addTodo(request, "Buy milk", { done: true, projectId: home });
     const walk = await addTodo(request, "Walk dog", { priority: "high" });
     await withE2eDatabase((db) => db.query("INSERT INTO todos (title) VALUES ($1)", ["y".repeat(210)]));
-    await open(page);
+    await request.put(`/stars/${home}`);
+    await open(page, "all-tasks");
     await check("the list");
+
+    // Selecting, the account menu, the Projects page, a project, dark.
+    await item(page, "Walk dog").hover();
+    await item(page, "Walk dog").getByRole("checkbox", { name: "Select" }).check();
+    await check("a selection");
+    await page.getByRole("button", { name: "Account" }).click();
+    await check("the account menu", { menuOpen: true });
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await page.keyboard.press("Escape");
+    await check("dark");
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitemradio", { name: "Light" }).click();
+    await page.keyboard.press("Escape");
+    await sidebarLink(page, "Projects").click();
+    await check("the Projects page");
+    await sidebarLink(page, "Home").click();
+    await check("a project");
+    await sidebarLink(page, "All tasks").click();
 
     // An error next to its field.
     await newTitle(page).fill("z".repeat(201));
@@ -393,7 +429,7 @@ test.describe("Screen readers can follow", () => {
     await check("an error");
 
     // A rename in progress, then a conflict.
-    await item(page, "Walk dog").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Walk dog", "Rename");
     await check("a rename");
     const sam = await playwrightRequest.newContext({ baseURL: baseUrl(), storageState: SIGNED_OUT });
     if (!(await sam.post("/auth/signup", { data: SAM })).ok()) await sam.post("/auth/signin", { data: SAM });
@@ -409,5 +445,8 @@ test.describe("Screen readers can follow", () => {
     await page.reload();
     await expect(newTitle(page)).toBeVisible();
     await check("a phone");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(sidebarLink(page, "Projects")).toBeVisible();
+    await check("the phone's menu");
   });
 });

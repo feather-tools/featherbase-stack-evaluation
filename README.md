@@ -22,7 +22,8 @@ Personal lists — each person seeing only their own todos — are planned as a 
 ## The app (Encore.ts + React)
 
 Changes 01 (basic todos), 02 (users), 03 (priority and API contracts), 04
-(projects and reliable editing) and 05 (everyday usability) are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
+(projects and reliable editing), 05 (everyday usability) and 06 (app
+layout) are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
 facilities they use.
 
 ### Prerequisites
@@ -86,11 +87,22 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   characters) and choose **Create account**. Next time, **Sign in**. Everyone
   signed in shares one list; each todo shows who created it and who last
   changed it. Todos from before accounts show neither.
-- **Projects:** create one under "Projects" ("New project title", then
-  **Create project**). Choose a project, "No project" or "All projects" to
-  see those todos; the All/Open/Done counts follow. Move a todo with its
-  "Project" list. A project with todos can't be deleted. A todo added while
-  a project is chosen goes into it.
+- **Layout (change 06):** the sidebar has **My tasks** (todos without a
+  project), **All tasks** (every todo, labelled with its project or "My
+  tasks"), **Projects** and every project, each with its number of open
+  todos. The top bar holds your account button (your initials): its menu
+  shows your email, **Light** / **Dark** and **Sign out**. The theme is
+  remembered on this browser. On a phone, **Open menu** shows the sidebar.
+- **Projects:** choose **Projects**, then **New project**. Choose a project
+  in the sidebar or on the Projects page to see its todos; the All/Open/Done
+  counts follow. Star a project (the star next to it) to pin it as a tab at
+  the top of the page; your stars are yours alone. A todo added while
+  viewing a project goes into it; in My tasks or All tasks it has no
+  project. A project with todos can't be deleted.
+- **Moving todos:** a todo's **Task actions** menu (⋯) → the project or My
+  tasks; or drag the todo onto a project or My tasks in the sidebar; or tick
+  several todos' **Select** boxes (they show when you point at or tab to a
+  todo) and use **Move selected to**.
 - **Titles** (todos and projects) are 1 to 200 characters after trimming,
   with no line breaks. Todos saved before these rules that break them are
   listed under "Titles to fix"; they are never changed for you.
@@ -99,11 +111,13 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   **Save mine anyway** saves yours deliberately. A save that fails (no
   connection, database down) keeps what you typed and offers **Retry**,
   which never adds a todo twice.
-- **Readiness:** `GET /ready` answers `200 { "ready": true, "schemaVersion": 4 }`
+- **Readiness:** `GET /ready` answers `200 { "ready": true, "schemaVersion": 5 }`
   only when the database answers and is migrated; otherwise `503`.
-- **Priority:** each todo is low, normal or high; choose it in the todo's
-  "Priority" list, or before adding with "New todo priority". It starts at
-  Normal.
+- **Priority:** each todo is low, normal or high, shown as a badge (a flag
+  for High, a down arrow for Low). Choosing the badge cycles Low → Normal →
+  High; the Task actions menu also has Priority. Choose it before adding
+  with "New todo priority". It starts at Normal. Open high-priority todos
+  have a red bar.
 - **Ports** come from the environment. `API_PORT` (default 8102) is where
   `npm run serve` and `npm start` listen and where the hot-reload UI sends
   its requests; `WEB_PORT` (default 5202) is the hot-reload UI's own port.
@@ -136,8 +150,10 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   focus is always outlined.
 - One status line under the header says "Saving…" or "Saved."; an error
   replaces it and appears next to the field or todo it is about.
-- Screenshots: [phone, 390 px](docs/screenshots/phone-390.png),
-  [desktop, 1440 px](docs/screenshots/desktop-1440.png).
+- Screenshots (change 06): 1440 px [light](docs/screenshots/app-1440-light.png)
+  and [dark](docs/screenshots/app-1440-dark.png); 390 px
+  [light](docs/screenshots/app-390-light.png) and
+  [dark](docs/screenshots/app-390-dark.png).
 
 What was checked, and how:
 
@@ -194,9 +210,12 @@ A todo is `{ "id": number, "title": string, "done": boolean, "priority":
 | Create a project | `POST /projects` `{ "title": "Home" }` | `200 Project` |
 | Rename a project | `PATCH /projects/:id` `{ "title": "House" }` | `200 Project` |
 | Delete a project (only if empty) | `DELETE /projects/:id` | `200` |
-| Readiness | `GET /ready` (no sign-in) | `200 { "ready": true, "schemaVersion": 4 }` |
+| Readiness | `GET /ready` (no sign-in) | `200 { "ready": true, "schemaVersion": 5 }` |
 | The API contract | `GET /openapi.json` | `200` OpenAPI 3.1 document |
 | Delete a todo | `DELETE /todos/:id` | `200` |
+| My starred projects, oldest star first | `GET /stars` | `200 { "projectIds": [number, ...] }` |
+| Star a project (again changes nothing) | `PUT /stars/:projectId` | `200 { "projectIds": [...] }` |
+| Unstar a project | `DELETE /stars/:projectId` | `200 { "projectIds": [...] }` |
 
 Errors use Encore's format, `{ "code": ..., "message": ... }`:
 
@@ -232,6 +251,8 @@ curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":2,"done":true}'
 curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":3,"priority":"high"}'
 curl -s -b jar -X POST localhost:8102/projects -H 'Idempotency-Key: 7f1c' -d '{"title":"Home"}'
 curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":4,"projectId":1}'
+curl -s -b jar -X PUT localhost:8102/stars/1
+curl -s -b jar localhost:8102/stars
 curl -s localhost:8102/ready
 curl -s -b jar -X DELETE localhost:8102/todos/1
 curl -s -b jar -c jar -X POST localhost:8102/auth/signout

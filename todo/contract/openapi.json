@@ -59,7 +59,7 @@
             }
           }
         },
-        "description": "Nothing has this id (it may have been deleted)."
+        "description": "Nothing has this id (it may have been deleted), or the id can't name anything."
       },
       "Unauthenticated": {
         "content": {
@@ -376,7 +376,7 @@
   "info": {
     "description": "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. Every request is checked against this document before it is handled; a response that would break it becomes a 500.",
     "title": "Todos API",
-    "version": "4"
+    "version": "5"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -937,6 +937,178 @@
         },
         "security": [],
         "summary": "Ready only when the database answers and is migrated to SCHEMA_VERSION."
+      }
+    },
+    "/stars": {
+      "get": {
+        "operationId": "GET:todo.listStars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "My starred projects, oldest star first. Stars are mine alone."
+      }
+    },
+    "/stars/{projectId}": {
+      "delete": {
+        "description": "one that isn't starred (or no longer exists) changes nothing.\n",
+        "operationId": "DELETE:todo.unstar",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Unstars a project for me; the project itself doesn't change. Unstarring"
+      },
+      "put": {
+        "operationId": "PUT:todo.star",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Stars a project for me. Starring it again changes nothing."
       }
     },
     "/todos": {

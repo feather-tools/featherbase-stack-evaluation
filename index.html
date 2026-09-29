@@ -5,6 +5,15 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Todos</title>
+    <!-- The theme is applied before anything is drawn, so a dark page never
+         flashes light (src/theme.ts switches it later). -->
+    <script>
+      (function () {
+        var dark = /(?:^|;\s*)theme=dark(?:;|$)/.test(document.cookie);
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

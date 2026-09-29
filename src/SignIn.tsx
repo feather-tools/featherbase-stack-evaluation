@@ -1,6 +1,8 @@
+import { ListTodoIcon } from "lucide-react";
 import { FormEvent, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { client, ErrCode, hasCode } from "./api.ts";
-import { input, primary, secondary } from "./styles.ts";
 import type { todo } from "./lib/client.ts";
 
 const MESSAGES: Partial<Record<ErrCode, string>> = {
@@ -8,6 +10,9 @@ const MESSAGES: Partial<Record<ErrCode, string>> = {
   [ErrCode.AlreadyExists]: "That email is already taken.",
   [ErrCode.InvalidArgument]: "Enter an email address and a password of at least 8 characters.",
 };
+
+// Busy, not disabled: a disabled button drops keyboard focus.
+const BUSY = "aria-disabled:cursor-wait aria-disabled:opacity-50";
 
 // Sign in, or create an account, with an email and a password.
 export default function SignIn({ onSignedIn }: { onSignedIn: (user: todo.User) => void }) {
@@ -38,45 +43,48 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (user: todo.User) =
   }
 
   return (
-    <main className="mx-auto max-w-sm px-4 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Todos</h1>
-      <p className="mt-2 text-gray-600">Sign in to see the list.</p>
-      <form onSubmit={submit} noValidate className="mt-6 flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm font-medium text-gray-700">
-          Email
-          <input
-            type="email"
-            autoComplete="username"
-            className={input}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium text-gray-700">
-          Password
-          <input
-            type="password"
-            autoComplete="current-password"
-            className={input}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
-          </p>
-        )}
-        <div className="flex gap-2">
-          {/* Busy, not disabled: a disabled button drops keyboard focus. */}
-          <button type="submit" data-action="signin" className={primary} aria-disabled={pending || undefined}>
-            Sign in
-          </button>
-          <button type="submit" data-action="signup" className={secondary} aria-disabled={pending || undefined}>
-            Create account
-          </button>
-        </div>
-      </form>
+    <main className="flex min-h-svh items-center justify-center bg-muted/40 px-4 py-12">
+      <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <ListTodoIcon aria-hidden className="size-6" />
+          Todos
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">Sign in to see the list.</p>
+        <form onSubmit={submit} noValidate className="mt-6 flex flex-col gap-4">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Email
+            <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Password
+            <Input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" data-action="signin" className={`flex-1 ${BUSY}`} aria-disabled={pending || undefined}>
+              Sign in
+            </Button>
+            <Button
+              type="submit"
+              data-action="signup"
+              variant="outline"
+              className={`flex-1 ${BUSY}`}
+              aria-disabled={pending || undefined}
+            >
+              Create account
+            </Button>
+          </div>
+        </form>
+      </div>
     </main>
   );
 }

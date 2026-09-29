@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { client, isSignedOut } from "./api.ts";
 import SignIn from "./SignIn.tsx";
-import TodoList from "./TodoList.tsx";
+import Workspace from "./Workspace.tsx";
 import type { todo } from "./lib/client.ts";
 
 type Session =
@@ -27,20 +27,20 @@ function App() {
   switch (session.state) {
     case "checking":
       return (
-        <p role="status" className="mx-auto max-w-xl px-4 py-12 text-gray-500">
+        <p role="status" className="mx-auto max-w-xl px-4 py-12 text-muted-foreground">
           Loading…
         </p>
       );
     case "failed":
       return (
-        <p role="alert" className="mx-auto max-w-xl px-4 py-12 text-red-700">
+        <p role="alert" className="mx-auto max-w-xl px-4 py-12 text-destructive">
           Couldn't reach the app. Reload to try again.
         </p>
       );
     case "signed-out":
       return <SignIn onSignedIn={(user) => setSession({ state: "signed-in", user, justSignedIn: true })} />;
     case "signed-in":
-      return <TodoList user={session.user} onSignedOut={signedOut} justSignedIn={session.justSignedIn} />;
+      return <Workspace user={session.user} onSignedOut={signedOut} justSignedIn={session.justSignedIn} />;
   }
 }
 

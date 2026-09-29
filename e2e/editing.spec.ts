@@ -1,6 +1,6 @@
 import { Browser, expect, request as playwrightRequest, test } from "@playwright/test";
 import { startE2eDatabase, stopE2eDatabase } from "./db";
-import { addTodo, allTodos, clearAll, item, newTitle, open, titles } from "./helpers";
+import { addTodo, allTodos, clearAll, item, newTitle, open, titles, todoAction } from "./helpers";
 import { baseUrl } from "./server";
 import { SAM, SIGNED_OUT } from "./users";
 
@@ -38,8 +38,8 @@ test.describe("Competing edits are caught", () => {
     await open(page);
     const sam = await samPage(browser);
 
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
-    await item(sam, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
+    await todoAction(sam, "Buy milk", "Rename");
     await renameBox(sam).fill("Buy oat milk");
     await renameBox(sam).press("Enter");
     await expect(titles(sam)).toHaveText(["Buy oat milk"]);
@@ -55,7 +55,7 @@ test.describe("Competing edits are caught", () => {
     await expect(page.getByRole("button", { name: "Save mine anyway" })).toBeFocused();
     await page.getByRole("button", { name: "Save mine anyway" }).click();
     await expect(titles(page)).toHaveText(["Buy whole milk"]);
-    await expect(item(page, "Buy whole milk").getByRole("button", { name: "Rename" })).toBeFocused();
+    await expect(item(page, "Buy whole milk").getByRole("button", { name: "Task actions" })).toBeFocused();
     const [saved] = await allTodos(request);
     expect([saved.title, saved.version]).toEqual(["Buy whole milk", 3]);
     await sam.context().close();
@@ -64,11 +64,11 @@ test.describe("Competing edits are caught", () => {
   test("Someone deleted it", async ({ page, request, browser }) => {
     await addTodo(request, "Buy milk");
     await open(page);
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     await renameBox(page).fill("Buy oat milk");
 
     const sam = await samPage(browser);
-    await item(sam, "Buy milk").getByRole("button", { name: "Delete" }).click();
+    await todoAction(sam, "Buy milk", "Delete");
     await expect(item(sam, "Buy milk")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Save" }).click();
@@ -88,7 +88,7 @@ test.describe("Failed saves can be retried", () => {
     await page.route("**/todos/*", (route) =>
       route.request().method() === "PATCH" ? route.abort("internetdisconnected") : route.continue(),
     );
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     await renameBox(page).fill("Buy bread");
     await renameBox(page).press("Enter");
     await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
@@ -99,7 +99,7 @@ test.describe("Failed saves can be retried", () => {
     await expect(renameBox(page)).toBeFocused();
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(titles(page)).toHaveText(["Buy bread"]);
-    await expect(item(page, "Buy bread").getByRole("button", { name: "Rename" })).toBeFocused();
+    await expect(item(page, "Buy bread").getByRole("button", { name: "Task actions" })).toBeFocused();
     const [saved] = await allTodos(request);
     expect([saved.title, saved.version]).toEqual(["Buy bread", 2]);
   });
@@ -166,7 +166,7 @@ test.describe("Readiness reflects the database", () => {
   test("Database down", async () => {
     const api = await probe();
     const up = await api.get("/ready");
-    expect([up.status(), await up.json()]).toEqual([200, { ready: true, schemaVersion: 4 }]);
+    expect([up.status(), await up.json()]).toEqual([200, { ready: true, schemaVersion: 5 }]);
     stopE2eDatabase();
     try {
       await waitForReady(503);
@@ -222,7 +222,7 @@ test.describe("No duplicates from lost replies: a lost rename", () => {
       await route.fetch();
       await route.abort("connectionreset");
     });
-    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await todoAction(page, "Buy milk", "Rename");
     await renameBox(page).fill("Buy bread");
     await renameBox(page).press("Enter");
     await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
