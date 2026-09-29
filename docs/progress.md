@@ -73,3 +73,75 @@ list, last changer, taken message): each test failed. 6 bad input: 4xx, no
 internals. 7 double submit: one sign-up (new test). 8 real data: not yet
 (no production start; `db.env` untouched and empty). 9 records: done.
 10 cleanup: temp copies and their containers removed.
+
+## Change 03 — Priority and API contracts (commit 90d77fa, 2026-09-29)
+
+**Built.** Priority (low/normal/high, default normal; migration 3 makes
+existing todos normal). An OpenAPI 3.1 contract served at `/openapi.json`,
+enforced both ways: Encore's own request validation, plus a middleware that
+validates every typed response with Ajv and turns a mismatch into a logged
+500. A production start (`npm run build:prod` → `encore build docker`;
+`npm start` runs the image with an infra config written from
+`DATABASE_URL`) and a separate `npm run migrate`. The real database
+(`db.env`) is migrated and holds a user and todos added through the
+production start: some done, one renamed, one deleted, one high
+(docs/real-data.md).
+
+**Decisions.** The contract is Encore's generated document plus a
+finishing script with a table of what Encore can't know (auth, errors,
+cookies, validation rules); committed so it is identical in every clone,
+and `npm run check` fails when it is stale. Requests stay open (unknown
+fields ignored, as Encore does); responses are strict. The migration
+runner is custom but uses Encore's files and Encore's `schema_migrations`
+table; I chose it over golang-migrate because a failed golang-migrate run
+leaves the database "dirty" until forced by hand, and the spec asks for a
+plain retry. Browser types still come from `encore gen client` (the same
+app model as the document); `check` regenerates it first, so a server field
+rename fails the browser's type check (verified).
+
+**Spec gaps logged** (items 9–11): choosing a priority when adding (yes),
+unknown request fields (ignored; responses strict), "upgraded" means
+migrate, then start.
+
+**Surprising about Encore.**
+- `encore gen client --lang=openapi` is experimental and emits OpenAPI
+  3.0.0 with `T | null` encoded as `anyOf [T, nullable boolean]`, no
+  security, one generic error, no validators, and the local app id in the
+  title. Literal unions do become proper enums.
+- The self-hosted image doesn't run migrations on start, and Encore has no
+  migrate command for self-hosting.
+- `encore build docker` hangs forever inside a `git worktree` (the CLI
+  spins in `cmdutil.WorkspaceRoot`; found with `sample`). It works in an
+  ordinary clone, so production checks run from temp clones.
+- The infra-config schema says only passwords can come from the
+  environment; host, user and database name are fixed strings, so the start
+  script writes the file at start time. `--skip-config` builds need
+  `hosted_services`, `hosted_gateways` and `cors: {}` in that file, none of
+  which are in the published schema; without `cors` the runtime refuses to
+  start ("missing CORS configuration for gateway").
+- The hiding middleware also hid causes from the production logs; it now
+  logs the original error first.
+- JSON imports (`with { type: "json" }`) bundle fine; Node's type stripping
+  needs explicit `.ts` import extensions for the scripts.
+
+**Encore's agent tooling.**
+- Helped: `call_endpoint`/traces for the new endpoints; `search_docs` for
+  cookies.
+- Didn't: `query_database` is read-only (no DDL, not even `INSERT`), so
+  breaking the dev database on purpose went through `encore db conn-uri
+  --superuser` + `psql`. No MCP tool or skill covers self-hosting,
+  `encore build docker` or infra config; `get_docs` 404s on those pages and
+  the answers came from `llms-full.txt`, the published JSON schema and
+  probing the image. `get_metadata` wasn't needed: the source was faster.
+
+**Checklist.** 1 fresh copy: pass (after fixing three lint errors the first
+run caught). 2 dev UI: signed in, added "Call Sam" (normal), set a todo
+High, reloaded. 3 production start: built from a clone, migrated a
+throwaway database twice (second a no-op), started on a free port, walked
+the README's API flow with curl, UI and `/openapi.json` served, clean
+shutdown. 4 scenarios: all tested by name; priority walked in a real
+browser. 5 broke four (no response check, wrong migration default, any
+priority accepted, server field rename): each caught. 6 bad input: 4xx.
+7 one action, one effect: unchanged (priority is a single select event).
+8 real data: migrated, identical to the baseline. 9 records: done.
+10 cleanup: temp copies, their containers and throwaway databases removed.
