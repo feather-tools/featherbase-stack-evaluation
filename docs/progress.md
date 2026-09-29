@@ -145,3 +145,82 @@ priority accepted, server field rename): each caught. 6 bad input: 4xx.
 7 one action, one effect: unchanged (priority is a single select event).
 8 real data: migrated, identical to the baseline. 9 records: done.
 10 cleanup: temp copies, their containers and throwaway databases removed.
+
+## Change 04 — Projects and reliable editing (commit 7916844, 2026-09-29)
+
+**Built.** Projects (create, rename, delete; delete refused while it has
+todos), moving todos, viewing by project with the filters and counts. Title
+rules for todos and projects (1–200 code points after trimming, no line
+breaks), with older breaking titles listed under "Titles to fix". Competing
+edits via a required `version` (`409 aborted` with the current todo; "Save
+mine anyway"). Retry with the same `Idempotency-Key` for every save, so a
+lost reply never doubles anything. A fast database-outage answer (`503`)
+and `GET /ready` (database reachable and at `SCHEMA_VERSION`).
+
+**Scope change mid-change.** A coordinator session wrote, on Siraj's
+behalf, that production hardening is deferred (no more production start or
+migration-step work) and asked me to `git merge impl/encore` for the
+updated ENGINEERING.md and change 03 wording. The merge was refused by the
+permission check, so it is **not merged**; Siraj can merge it. The spec
+files for 04 and 05 are identical on that branch. I followed the relaxed
+checklist as it now reads in `encore-harness/CHECKLIST.md`: step 3 used
+the README's API against a fresh development server. The change 03
+production start is kept but not extended; `npm run migrate` still worked
+unchanged for the real-data step.
+
+**Decisions.** Conflicts cover every field change, not only renames; delete
+isn't version-checked. Keys live on the rows (`create_key`, `change_key`),
+so a retried change whose first attempt landed returns the todo instead of
+a conflict. Titles count code points (Postgres's `char_length`). A todo
+added while a project is chosen goes into it.
+
+**Spec gaps logged** (items 12–17): code points vs graphemes, which changes
+conflict, `failed_precondition` for a busy project, unique project titles
+and where new todos go, `/ready`'s address and answer, the first second of
+an outage.
+
+**Surprising about Encore.**
+- With the database container stopped, every request **hung 30 seconds**
+  in Encore's connection pool, then failed with `500`. That `500` came from
+  the **auth handler**, which runs outside service middleware, and its
+  `internal_message` ("timeout establishing connection") leaked. The auth
+  handler now does its own outage check and hides its own errors.
+- `encore run` reconnects by itself when its Postgres container restarts
+  on a new port (a few seconds).
+- `MaxLen` and friends run before trimming and can't express "characters
+  after trimming", so the title rules are custom.
+- `APIError.aborted(...).withDetails({ current })` carries the current todo
+  to the client untouched; the generated client exposes it as `err.details`.
+- `projectId?: number | null` keeps `null` and "absent" apart, so one
+  field can both move a todo out of its project and leave it alone.
+- The daemon tracks apps by folder: a fresh copy re-created at the same
+  path kept its old app id for containers while `.encore/manifest.json` got
+  a new one. Tests find the e2e database container by the namespace id
+  from `encore namespace list` instead.
+- Contexts created in a Playwright worker inherit the config's
+  `storageState`, so a "plain" readiness probe carried a session cookie and
+  ran the auth handler; the tests now ask `/ready` explicitly signed out,
+  like a load balancer.
+
+**Encore's agent tooling.**
+- Helped: the response-contract middleware immediately refused every new
+  endpoint until the contract described it. `query_database` (read-only)
+  confirmed the development data kept its rows through migration 4.
+  `get_traces` / the run log showed the pool errors during the outage.
+- Didn't: nothing in the MCP or skills covers database outages, pool
+  timeouts or readiness; `query_database` can't stop or break anything, so
+  outage tests use `docker stop` on Encore's container. The skills' auth
+  guidance doesn't mention that auth handlers bypass service middleware.
+
+**Checklist.** 1 fresh copy: pass (after two fixes it caught: migration
+tests that assumed version 3 was the newest, and the e2e container lookup).
+2 dev UI: created "Errands", moved "Buy milk", viewed Errands + Open,
+busy delete refused, a 201-character title refused with the text kept.
+3 API by hand: the README's curl lines, verbatim, against a fresh
+development server. 4 scenarios: all tested by name. 5 broke four
+(version check, idempotent create, 200-character limit, outage
+pre-check): each caught. 6 bad input: 4xx. 7 double submit: one project
+(new test). 8 real data: `db.env` migrated to 4, baseline rows identical,
+new columns as specified; the development database kept its rows too.
+9 records: done. 10 cleanup: temp copies, their containers and throwaway
+databases removed.
