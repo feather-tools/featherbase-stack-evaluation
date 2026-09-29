@@ -263,6 +263,40 @@ test.group('Todos page', (group) => {
     await page.assertNotExists(list(page))
   })
 
+  test('Show an empty list clearly: choosing "Open" when every todo is done shows a message', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Open', 0).waitFor()
+
+    await filterLink(page, 'Open', 0).click()
+
+    await page.getByText('No open todos.').waitFor()
+    await page.assertNotExists(list(page))
+  })
+
+  test('Find controls by name: every control is announced by its plain name', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await page.assertExists(page.getByRole('textbox', { name: 'New todo title', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Add', exact: true }))
+    await page.assertExists(filterLink(page, 'All', 1))
+    await page.assertExists(filterLink(page, 'Open', 1))
+    await page.assertExists(filterLink(page, 'Done', 0))
+    const row = item(page, 'Buy milk')
+    await page.assertExists(row.getByRole('checkbox', { name: 'Done', exact: true }))
+    await page.assertExists(row.getByRole('button', { name: 'Rename', exact: true }))
+    await page.assertExists(row.getByRole('button', { name: 'Delete', exact: true }))
+
+    await row.getByRole('button', { name: 'Rename', exact: true }).click()
+    await page.assertExists(page.getByRole('textbox', { name: 'Todo title', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Save', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Cancel', exact: true }))
+  })
+
   test('Nothing done yet: choosing "Done" with no done todos shows a message', async ({
     visit,
   }) => {

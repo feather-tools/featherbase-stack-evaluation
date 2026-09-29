@@ -2,15 +2,16 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import app from '@adonisjs/core/services/app'
 import { freePort } from '#tests/support/free_port'
+import { createServer } from 'node:net'
 import { spawn, type ChildProcess } from 'node:child_process'
 
 /**
- * "Keep my todos": changes survive stopping and starting the app.
+ * Running the real app as a separate process: "Keep my todos" (basic-todos)
+ * and "Stops cleanly" / "Configured from the environment" (operations).
  *
- * This runs the real server as a separate process against the run's
- * throwaway database, so its writes are real commits (a separate process
- * can't see the other tests' rolled-back transactions). The table is emptied
- * afterwards.
+ * The server runs against the run's throwaway database, so its writes are
+ * real commits (a separate process can't see the other tests' rolled-back
+ * transactions). The table is emptied afterwards.
  */
 
 type TodoJson = { id: number; title: string; done: boolean }
@@ -41,20 +42,27 @@ class ServerProcess {
     throw new Error(`server on port ${this.port} did not become ready`)
   }
 
+  /**
+   * Asks the app to stop (SIGTERM) and waits for it to exit. Returns how
+   * long that took, in milliseconds.
+   */
   async stop() {
     const child = this.#child
-    if (!child || child.exitCode !== null) return
+    if (!child || child.exitCode !== null) return 0
+    const startedAt = Date.now()
     const exited = new Promise((resolve) => child.once('exit', resolve))
     child.kill('SIGTERM')
     await exited
+    return Date.now() - startedAt
   }
 
   /**
    * Browser-like request: keeps cookies and sends the CSRF token the way the
-   * Todos page (Tuyau) does.
+   * Todos page (Tuyau) does. The token cookie comes from GET /api/todos, not
+   * the page, so this works before the browser assets have been built.
    */
   async request(method: string, path: string, body?: unknown) {
-    if (!this.#cookies.has('XSRF-TOKEN')) await this.#remember(await fetch(`${this.url}/`))
+    if (!this.#cookies.has('XSRF-TOKEN')) this.#remember(await fetch(`${this.url}/api/todos`))
 
     const response = await fetch(`${this.url}${path}`, {
       method,
@@ -84,7 +92,18 @@ class ServerProcess {
   }
 }
 
-test.group('Keep my todos', (group) => {
+/**
+ * Whether nothing is listening on the port any more.
+ */
+function portIsFree(port: number) {
+  return new Promise<boolean>((resolve) => {
+    const probe = createServer()
+    probe.once('error', () => resolve(false))
+    probe.listen(port, 'localhost', () => probe.close(() => resolve(true)))
+  })
+}
+
+test.group('Running the app as its own process', (group) => {
   let server: ServerProcess
 
   group.each.setup(async () => {
@@ -121,5 +140,41 @@ test.group('Keep my todos', (group) => {
         { title: 'Buy milk', done: true },
       ]
     )
+  }).timeout(60_000)
+
+  test('Stop and start again: it stops within seconds, frees its port and starts on it again', async ({
+    assert,
+  }) => {
+    await server.start()
+
+    const stoppedIn = await server.stop()
+
+    assert.isBelow(stoppedIn, 5000)
+    assert.isTrue(await portIsFree(server.port))
+    await server.start()
+    assert.deepEqual(await server.list(), [])
+  }).timeout(60_000)
+
+  test('Point at another database: it uses the database given in DATABASE_URL', async ({
+    assert,
+  }) => {
+    /**
+     * .env points at the development database; this run's DATABASE_URL
+     * (inherited by the app process) points at its throwaway database. A row
+     * written straight into the throwaway database must show up in the app.
+     */
+    assert.match(new URL(process.env.DATABASE_URL!).pathname, /^\/todo_adonis_t_/)
+    await db.table('todos').insert({
+      title: 'Written straight to the test database',
+      done: false,
+      created_at: new Date(),
+      updated_at: new Date(),
+    })
+
+    await server.start()
+
+    const todos = await server.list()
+    const titles = todos.map((todo) => todo.title)
+    assert.deepEqual(titles, ['Written straight to the test database'])
   }).timeout(60_000)
 })

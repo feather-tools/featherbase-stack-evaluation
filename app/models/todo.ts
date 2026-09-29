@@ -1,6 +1,12 @@
+import { errors } from '@adonisjs/lucid'
 import db from '@adonisjs/lucid/services/db'
 import { TodoSchema } from '#database/schema'
 import { scope } from '@adonisjs/lucid/orm'
+
+/**
+ * The largest id the `increments` (Postgres integer) column can hold.
+ */
+const LARGEST_ID = 2_147_483_647
 
 export const TODO_FILTERS = ['all', 'open', 'done'] as const
 export type TodoFilter = (typeof TODO_FILTERS)[number]
@@ -23,6 +29,18 @@ export default class Todo extends TodoSchema {
   static newestFirst = scope((query) => {
     query.orderBy('created_at', 'desc').orderBy('id', 'desc')
   })
+
+  /**
+   * The todo with this id, or Lucid's not-found error (a 404). An id outside
+   * the column's range can't exist, so it is not found rather than sent to
+   * Postgres, which would reject it as a server error.
+   */
+  static findByIdOrFail(id: number) {
+    if (!Number.isSafeInteger(id) || id < 1 || id > LARGEST_ID) {
+      throw new errors.E_ROW_NOT_FOUND(this)
+    }
+    return this.findOrFail(id)
+  }
 
   /**
    * The todos a filter shows, newest first.

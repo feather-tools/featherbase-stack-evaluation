@@ -194,3 +194,12 @@ descriptive names rather than a change 01 scenario name.
 | Done shown by strike-through as well as the checkbox | `app.css` | 05 (non-colour meaning) |
 | Narrow-screen layout (rows wrap under 520px) | `app.css` | 05 (320–1440px layouts) |
 | Text cursor on a title, and the Rename tooltip mentioning double-click | page, `app.css` | polish |
+| A blank rename keeps the editor open with the typed text and an error | `RenameForm` | 04 (rejection preserves draft input) |
+| Error messages inline under the field (add, rename) and at page level (done, delete) | page | 05 (explain the current state) |
+| `aria-current="page"` on the active filter | filter links | 05 (accessible states) |
+| An id beyond the database's integer range answers 404, like any missing todo | `Todo.findByIdOrFail`; API test "answers 404 for an id beyond the database integer range" | 03 (missing-record errors) |
+| Browser tab title "Todos - AdonisJS" | `Page` title + the kit's app name | polish |
+| Theme choice remembered in a cookie (`app_theme`) | the kit's theme toggle | polish |
+
+Not yet built: titles have no length limit in change 01. Change 04 adds the
+1–200 code point rule and the other title rules.

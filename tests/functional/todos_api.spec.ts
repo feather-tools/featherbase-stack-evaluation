@@ -1,5 +1,6 @@
 import Todo from '#models/todo'
 import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
 import type { ApiClient } from '@japa/api-client'
 import testUtils from '@adonisjs/core/services/test_utils'
 
@@ -104,6 +105,26 @@ test.group('Rename a todo', (group) => {
 
     response.assertStatus(404)
     response.assertBodyContains({ errors: [{ code: 'E_ROW_NOT_FOUND' }] })
+  })
+
+  test('answers 404 for an id beyond the database integer range', async ({ client }) => {
+    const renamed = await change(client, 99_999_999_999, { title: 'Buy bread' })
+    renamed.assertStatus(404)
+    renamed.assertBodyContains({ errors: [{ code: 'E_ROW_NOT_FOUND' }] })
+
+    const deleted = await client.delete('/api/todos/99999999999').withCsrfToken()
+    deleted.assertStatus(404)
+  })
+
+  test('Add a todo: spaces at either end of a title are removed, when renaming too', async ({
+    client,
+  }) => {
+    const todo = await add(client, 'Buy milk')
+
+    const response = await change(client, todo.id, { title: '  Buy  bread  ' })
+
+    response.assertStatus(200)
+    response.assertBodyContains({ data: { title: 'Buy  bread' } })
   })
 })
 
@@ -210,37 +231,42 @@ test.group('Filter the list', (group) => {
   })
 })
 
-test.group('Error responses never expose internal details', (group) => {
+test.group("Errors don't reveal internals", (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('Error responses never expose internals: a title containing a NUL character is a client error', async ({
+  test("A title the database can't store: I'm told it can't be saved, and nothing about the database", async ({
     client,
     assert,
   }) => {
     const added = await client.post('/api/todos').withCsrfToken().json({ title: 'Buy\u0000milk' })
 
     added.assertStatus(422)
-    added.assertBodyContains({ errors: [{ field: 'title' }] })
-    assert.notMatch(added.text(), /insert|select|todos/i)
+    added.assertBodyContains({
+      errors: [{ field: 'title', message: "Title contains a character that can't be saved" }],
+    })
+    assert.notMatch(added.text(), /insert|select|todos|stack/i)
     assert.equal(await savedCount(), 0)
 
     const todo = await add(client, 'Buy milk')
     const renamed = await change(client, todo.id, { title: 'Buy\u0000bread' })
 
     renamed.assertStatus(422)
-    assert.notMatch(renamed.text(), /update|select|todos/i)
+    assert.notMatch(renamed.text(), /update|select|todos|stack/i)
     const saved = await Todo.findOrFail(todo.id)
     assert.equal(saved.title, 'Buy milk')
   })
 
-  test('Error responses never expose internals: a server error answers with a generic message only', async ({
+  test("Errors don't reveal internals: a server error answers a generic message only", async ({
     client,
   }) => {
     /**
-     * An id beyond Postgres's integer range makes the lookup fail inside the
-     * database: a genuine server error whose raw message contains the SQL.
+     * Force a genuine database failure: rename the table inside this test's
+     * transaction (Postgres rolls schema changes back too), so the next query
+     * fails with an error whose raw message contains the SQL statement.
      */
-    const response = await change(client, 99_999_999_999, { done: true })
+    await db.rawQuery('ALTER TABLE todos RENAME TO todos_hidden_for_this_test')
+
+    const response = await client.get('/api/todos')
 
     response.assertStatus(500)
     response.assertBody({ errors: [{ message: 'Internal server error' }] })

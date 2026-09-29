@@ -31,7 +31,7 @@ export default class TodosController {
   }
 
   async update({ params, request, serialize }: HttpContext) {
-    const todo = await Todo.findOrFail(params.id)
+    const todo = await Todo.findByIdOrFail(params.id)
     const changes = await request.validateUsing(updateTodoValidator)
 
     todo.merge(changes)
@@ -41,7 +41,7 @@ export default class TodosController {
   }
 
   async destroy({ params, response }: HttpContext) {
-    const todo = await Todo.findOrFail(params.id)
+    const todo = await Todo.findByIdOrFail(params.id)
     await todo.delete()
 
     return response.noContent()
