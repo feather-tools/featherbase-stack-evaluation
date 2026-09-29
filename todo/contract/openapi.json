@@ -686,7 +686,6 @@
         "operationId": "POST:todo.createProject",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
             "explode": true,
             "in": "header",
@@ -767,7 +766,6 @@
         "operationId": "DELETE:todo.deleteProject",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "explode": false,
             "in": "path",
             "name": "id",
@@ -824,7 +822,6 @@
         "operationId": "PATCH:todo.renameProject",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "explode": false,
             "in": "path",
             "name": "id",
@@ -989,7 +986,6 @@
         "operationId": "POST:todo.create",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
             "explode": true,
             "in": "header",
@@ -1174,7 +1170,6 @@
         "operationId": "DELETE:todo.remove",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "explode": false,
             "in": "path",
             "name": "id",
@@ -1218,7 +1213,6 @@
         "operationId": "PATCH:todo.update",
         "parameters": [
           {
-            "allowEmptyValue": true,
             "explode": false,
             "in": "path",
             "name": "id",
@@ -1230,7 +1224,6 @@
             "style": "simple"
           },
           {
-            "allowEmptyValue": true,
             "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
             "explode": true,
             "in": "header",
@@ -1266,8 +1259,10 @@
                     "type": "string"
                   },
                   "version": {
-                    "description": "The version the change was based on. If the todo has changed since, the",
-                    "type": "number"
+                    "description": "The todo's `version` you last saw. If it has changed since, the change is refused with `aborted`.",
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
                   }
                 },
                 "required": [

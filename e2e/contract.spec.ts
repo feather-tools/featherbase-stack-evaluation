@@ -1,4 +1,5 @@
 import SwaggerParser from "@apidevtools/swagger-parser";
+import { validate as validateOpenApi31 } from "@hyperjump/json-schema/openapi-3-1";
 import { APIRequestContext, expect, Page, request as playwrightRequest, test } from "@playwright/test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
@@ -117,6 +118,9 @@ test.describe("A published API contract", () => {
     const doc = await (await api.get("/openapi.json")).json();
     await SwaggerParser.validate(structuredClone(doc));
     expect(doc.openapi).toBe("3.1.0");
+    // swagger-parser is lenient about 3.1; the official 3.1 schema is not.
+    const official = await validateOpenApi31("https://spec.openapis.org/oas/3.1/schema-base", doc, "BASIC");
+    expect(official.valid ? [] : official.errors).toEqual([]);
 
     const ajv = new Ajv2020({ strict: false });
     addFormats.default(ajv);

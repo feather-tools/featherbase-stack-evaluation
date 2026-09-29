@@ -33,6 +33,7 @@
     "@axe-core/playwright": "^4.13.0",
     "@eslint/js": "^9.13.0",
     "@fission-ai/openspec": "1.13.2",
+    "@hyperjump/json-schema": "^1.17.8",
     "@playwright/test": "^1.63.0",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",

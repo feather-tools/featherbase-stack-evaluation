@@ -68,10 +68,11 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (user: todo.User) =
           </p>
         )}
         <div className="flex gap-2">
-          <button type="submit" data-action="signin" className={primary} disabled={pending}>
+          {/* Busy, not disabled: a disabled button drops keyboard focus. */}
+          <button type="submit" data-action="signin" className={primary} aria-disabled={pending || undefined}>
             Sign in
           </button>
-          <button type="submit" data-action="signup" className={secondary} disabled={pending}>
+          <button type="submit" data-action="signup" className={secondary} aria-disabled={pending || undefined}>
             Create account
           </button>
         </div>

@@ -83,6 +83,36 @@ test.describe("Everything by keyboard", () => {
     expect(await focused(page)).toEqual({ name: "Done", todo: "Walk dog", enabled: true });
   });
 
+  // Someone deletes the todo while I rename it; saving says it's gone.
+  async function renameDeleted(page: Page, request: import("@playwright/test").APIRequestContext, title: string) {
+    const doomed = (await allTodos(request)).find((t) => t.title === title)!;
+    await item(page, title).getByRole("button", { name: "Rename" }).click();
+    await request.delete(`/todos/${doomed.id}`);
+    await page.getByRole("textbox", { name: "Todo title", exact: true }).fill("Buy oat milk");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(
+      "This todo no longer exists. Your text is kept above; it won't be added again.",
+    );
+  }
+
+  test("Cancelling a rename of a deleted todo moves focus to the next todo's Delete", async ({ page, request }) => {
+    for (const t of ["Walk dog", "Buy milk"]) await addTodo(request, t);
+    await open(page);
+    await renameDeleted(page, request, "Buy milk");
+    await page.keyboard.press("Escape");
+    await expect(titles(page)).toHaveText(["Walk dog"]);
+    expect(await focused(page)).toEqual({ name: "Delete", todo: "Walk dog", enabled: true });
+  });
+
+  test("Cancelling a rename of the only, deleted todo moves focus to the new todo title", async ({ page, request }) => {
+    await addTodo(request, "Buy milk");
+    await open(page);
+    await renameDeleted(page, request, "Buy milk");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(items(page)).toHaveCount(0);
+    expect(await focused(page)).toEqual({ name: "New todo title", todo: null, enabled: true });
+  });
+
   test("Focus is always visible", async ({ page, request }) => {
     await addTodo(request, "Buy milk");
     await open(page);
@@ -97,6 +127,67 @@ test.describe("Everything by keyboard", () => {
       const outline = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
       expect(outline, `${name} shows focus`).not.toBe("none");
     }
+  });
+});
+
+test.describe("Everything by keyboard: focus after a refused save", () => {
+  // Waits for the refusal, lets every pending render and focus move settle,
+  // then checks where focus is, twice, to catch a late move.
+  async function settledFocus(page: Page, alert: string) {
+    await expect(page.getByRole("alert")).toHaveText(alert);
+    await expect(page.getByText("Saving…")).toHaveCount(0);
+    await page.waitForTimeout(300);
+    const first = await focused(page);
+    await page.waitForTimeout(300);
+    expect(await focused(page)).toEqual(first);
+    return first;
+  }
+
+  test("A refused Create project pressed by keyboard leaves focus on the project title", async ({ page }) => {
+    await open(page);
+    await page.getByRole("textbox", { name: "New project title" }).fill("x".repeat(201));
+    await tabTo(page, "Create project");
+    await page.keyboard.press("Enter");
+    expect(await settledFocus(page, "Titles can be at most 200 characters.")).toEqual({
+      name: "New project title",
+      todo: null,
+      enabled: true,
+    });
+  });
+
+  test("A refused Save project pressed by keyboard leaves focus on the project title", async ({ page, request }) => {
+    await addProject(request, "Home");
+    await open(page);
+    await page.getByRole("group", { name: "Project" }).getByRole("button", { name: "Home", exact: true }).click();
+    await page.getByRole("button", { name: "Rename project" }).click();
+    await page.getByRole("textbox", { name: "Project title", exact: true }).fill("x".repeat(201));
+    await tabTo(page, "Save project");
+    await page.keyboard.press("Enter");
+    expect(await settledFocus(page, "Titles can be at most 200 characters.")).toEqual({
+      name: "Project title",
+      todo: null,
+      enabled: true,
+    });
+  });
+
+  test("A refused Create account pressed by keyboard leaves focus on Create account", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: SIGNED_OUT });
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "Email" }).fill(SAM.email);
+    await page.getByLabel("Password").fill(SAM.password);
+    // Make sure the email is taken.
+    const api = await playwrightRequest.newContext({ baseURL: baseUrl(), storageState: SIGNED_OUT });
+    await api.post("/auth/signup", { data: SAM });
+    await api.dispose();
+    await tabTo(page, "Create account");
+    await page.keyboard.press("Enter");
+    expect(await settledFocus(page, "That email is already taken.")).toEqual({
+      name: "Create account",
+      todo: null,
+      enabled: true,
+    });
+    await context.close();
   });
 });
 

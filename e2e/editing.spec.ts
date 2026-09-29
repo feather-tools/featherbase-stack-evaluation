@@ -184,3 +184,70 @@ test.describe("Readiness reflects the database", () => {
     await api.dispose();
   });
 });
+
+test.describe("No duplicates from lost replies: a lost rename", () => {
+  // The first rename reaches the server and is saved as "Buy bread"; its
+  // reply never arrives. Returns the Idempotency-Key of every rename sent.
+  async function loseFirstRename(page: import("@playwright/test").Page, request: import("@playwright/test").APIRequestContext) {
+    const milk = await addTodo(request, "Buy milk");
+    await open(page);
+    const sent: { key: string; body: unknown }[] = [];
+    let lost = false;
+    await page.route("**/todos/*", async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      sent.push({ key: route.request().headers()["idempotency-key"], body: route.request().postDataJSON() });
+      if (lost) return route.continue();
+      lost = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    await item(page, "Buy milk").getByRole("button", { name: "Rename" }).click();
+    await renameBox(page).fill("Buy bread");
+    await renameBox(page).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+    const [stored] = await allTodos(request);
+    expect([stored.id, stored.title, stored.version]).toEqual([milk.id, "Buy bread", 2]);
+    return sent;
+  }
+
+  test("After a lost rename reply, a new title saved with Enter is the one stored", async ({ page, request }) => {
+    const sent = await loseFirstRename(page, request);
+    await renameBox(page).fill("Buy rice");
+    await renameBox(page).press("Enter");
+
+    await expect(titles(page)).toHaveText(["Buy rice"]);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    const [stored] = await allTodos(request);
+    expect([stored.title, stored.version]).toEqual(["Buy rice", 3]);
+    // The new title went with a new request identity.
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(sent.slice(1).every((s) => s.key !== sent[0].key)).toBe(true);
+    expect(sent.at(-1)!.body).toEqual({ version: 2, title: "Buy rice" });
+    await page.reload();
+    await expect(titles(page)).toHaveText(["Buy rice"]);
+  });
+
+  test("After a lost rename reply, a new title saved with Retry is the one stored", async ({ page, request }) => {
+    const sent = await loseFirstRename(page, request);
+    await renameBox(page).fill("Buy rice");
+    await page.getByRole("button", { name: "Retry" }).click();
+
+    await expect(titles(page)).toHaveText(["Buy rice"]);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    const [stored] = await allTodos(request);
+    expect([stored.title, stored.version]).toEqual(["Buy rice", 3]);
+    expect(sent.slice(1).every((s) => s.key !== sent[0].key)).toBe(true);
+  });
+
+  test("After a lost rename reply, saving the same title again changes it once", async ({ page, request }) => {
+    const sent = await loseFirstRename(page, request);
+    await renameBox(page).press("Enter");
+
+    await expect(titles(page)).toHaveText(["Buy bread"]);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    const [stored] = await allTodos(request);
+    expect([stored.title, stored.version]).toEqual(["Buy bread", 2]);
+    expect(sent.map((s) => s.key)).toEqual([sent[0].key, sent[0].key]);
+  });
+});

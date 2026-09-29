@@ -33,13 +33,16 @@ experimental):
 - `info.title` and `servers` embed the checkout's local app id and dev URL,
   so the raw output differs between clones.
 - It includes the static UI route (`/{path}`).
+- Every path and header parameter carries `allowEmptyValue: true`, which
+  OpenAPI 3.1 allows only on query parameters (found by an independent
+  verifier; swagger-parser accepts it, the official 3.1 schema doesn't).
 
 `scripts/contract.ts` keeps Encore's paths, request and response schemas and
 fixes the rest: 3.1 nullability (`type: ["string", "null"]`), a cookie
 security scheme, `Set-Cookie` on sign-up/in/out, per-operation error
 responses with Encore's error codes, the validation rules, strict response
 objects (`additionalProperties: false`, so a leaked field is a contract
-break), a fixed title and a relative server. What Encore can't know is in
+break), a fixed title and a relative server, and drops `allowEmptyValue`. What Encore can't know is in
 one table in that script (which operations need sign-in, which errors each
 can return, extra rules). The script fails if Encore reports an operation
 the table doesn't describe, so a new endpoint can't be published
@@ -113,7 +116,9 @@ or a Docker image to the prerequisites.
   /todos` answers `500`; in-process, a spied query returns a row without a
   title → the client call fails with `internal`.
 - "Use the API from the document alone": a browser-suite test fetches
-  `/openapi.json`, validates it as OpenAPI 3.1, then signs in, adds, lists,
+  `/openapi.json`, validates it as OpenAPI 3.1 with swagger-parser and with
+  the official 3.1 schema (`@hyperjump/json-schema/openapi-3-1`, since
+  swagger-parser is lenient about 3.1), then signs in, adds, lists,
   changes and deletes using only paths, methods and the cookie name from the
   document, checks each response against the document's schema, and
   provokes a 400, a 404 and a 500 whose statuses and codes the document

@@ -71,7 +71,15 @@ const OPERATIONS: Record<string, Operation> = {
   "PATCH:todo.update": {
     auth: true,
     errors: ["invalid_argument", "failed_precondition", "unauthenticated", "not_found", "aborted"],
-    body: { title: TITLE },
+    body: {
+      title: TITLE,
+      version: {
+        type: "integer",
+        minimum: 1,
+        maximum: 2147483647,
+        description: "The todo's `version` you last saw. If it has changed since, the change is refused with `aborted`.",
+      },
+    },
   },
   "DELETE:todo.remove": { auth: true, errors: ["invalid_argument", "unauthenticated", "not_found"] },
   "GET:todo.titleProblems": { auth: true, errors: ["unauthenticated"] },
@@ -181,6 +189,9 @@ export function buildContract(encore: Json): Json {
         };
       }
       for (const param of (out.parameters as Json[] | undefined) ?? []) {
+        // Encore marks every parameter allowEmptyValue; OpenAPI 3.1 allows it
+        // only on query parameters, and none of ours may be empty.
+        delete param.allowEmptyValue;
         if (param.in === "header" && String(param.name).toLowerCase() === "idempotency-key") param.description = KEY_HEADER;
       }
       const byStatus = new Map<number, Code[]>();

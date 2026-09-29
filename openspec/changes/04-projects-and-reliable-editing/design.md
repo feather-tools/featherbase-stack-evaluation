@@ -52,7 +52,13 @@ VALID` would still refuse to mark such a todo done).
 ## Competing edits
 
 - Todos get `version` (starts at 1, +1 on every change). `PATCH` must carry
-  the version the client saw; the update is `… WHERE id = $id AND version
+  the version the client saw, a whole number from 1 to 2147483647 (the
+  column is a 32-bit `INTEGER`): `Min<1> & Max<2147483647>` on the field,
+  plus a whole-number check in the handler (Encore has no integer type), so
+  `1.5`, `1e30` or `2^31` get `400 invalid_argument` instead of a `500` from
+  Postgres. The contract says `integer`, `minimum`, `maximum`. Project ids
+  in bodies that can't name a project get `400 failed_precondition`; ids in
+  paths get `404`; the update is `… WHERE id = $id AND version
   = $version`. No row → the todo is gone (`404`), or it changed
   (`409 aborted`, `details.current` = the todo now).
 - The UI's rename shows "Changed meanwhile to: <their title>" next to my
@@ -65,7 +71,17 @@ VALID` would still refuse to mark such a todo done).
 ## Failed saves and lost replies
 
 - Every save the UI makes carries an idempotency key, generated once per
-  intended change and reused by Retry.
+  intended change and reused by Retry. A key belongs to one value: for a
+  rename, Save, Enter and Retry all save what the field holds now; if that
+  is the title of an earlier save whose reply never came, its key and
+  version are reused (a retry), otherwise it gets a new key. (Reusing the
+  old key for a new title made the server return the old stored title while
+  the UI said "Saved.")
+- If a new title then meets a conflict whose current todo is one of my own
+  unanswered saves (my email, that title, that save's version + 1), my
+  earlier save landed: it isn't a competing edit, so the new title is saved
+  on top of it with a new key. "Saved." shows only when the todo the server
+  returns has the title I sent.
 - Create: `todos.create_key` (and `projects.create_key`) is unique; a
   repeated key returns the todo it made instead of adding another.
 - Change: the row keeps the key of its last change (`change_key`). A
@@ -143,3 +159,5 @@ since `400` can be `invalid_argument` or `failed_precondition`, and adds
 | A todo's controls wait while its own save is on its way | polish |
 | "Titles to fix" has a "Fix title" button that opens the rename | polish |
 | Projects can be renamed and deleted in the UI ("Rename project", "Delete project") | polish (the spec asks for it; no scenario) |
+| A version outside 1 to 2147483647, or not whole, is `400` (verifier finding) | polish |
+| After a lost rename reply, a new title is saved as a new request, on top of my own landed save (verifier finding) | polish |

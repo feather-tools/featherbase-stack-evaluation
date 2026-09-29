@@ -43,10 +43,18 @@ interface Editing {
   title: string;
   // The version I opened; a save against an older one is refused.
   version: number;
-  key: string;
+  // Saves whose reply never came: any may have been stored. Saving one of
+  // their titles again reuses its key (a retry); a new title gets a new key.
+  unsure?: Attempt[];
   // Their version, when someone else saved first.
   theirs?: Todo;
   gone?: boolean;
+}
+
+interface Attempt {
+  title: string;
+  key: string;
+  version: number;
 }
 
 interface Props {
@@ -172,41 +180,81 @@ export default function TodoList({ user, onSignedOut }: Props) {
   // ---- Renaming ----
 
   function startRename(t: Todo) {
-    setEditing({ id: t.id, title: t.title, version: t.version, key: newKey() });
+    setEditing({ id: t.id, title: t.title, version: t.version });
     setFeedback(undefined);
+  }
+
+  // Save, Enter and Retry all save what the field holds now.
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  function saveRename() {
+    const ed = editingNow.current;
+    if (!ed || ed.gone || ed.theirs) return;
+    const title = ed.title.trim();
+    const again = ed.unsure?.findLast((a) => a.title === title);
+    runRename(ed, title, again?.key ?? newKey(), again?.version ?? ed.version);
   }
 
   function rename(e: FormEvent) {
     e.preventDefault();
-    if (editing && !editing.gone && !editing.theirs) runRename(editing);
+    saveRename();
   }
 
-  async function runRename(ed: Editing) {
-    const title = ed.title.trim();
+  async function runRename(ed: Editing, title: string, key: string, version = ed.version) {
     if (!title || renaming.current) return;
     renaming.current = true;
     setRenamePending(true);
     setFeedback({ kind: "saving" });
     try {
-      replace(await client.todo.update(ed.id, { version: ed.version, title, key: ed.key }));
-      setEditing(undefined);
-      setFeedback({ kind: "saved" });
-      focusNext(control(ed.id, "rename"));
-    } catch (err) {
-      const o = outcomeOf(err);
-      if (o.kind === "signed-out") return onSignedOut();
-      if (o.kind === "conflict") {
-        replace(o.current);
-        setEditing((cur) => cur && { ...cur, theirs: o.current });
-        setFeedback(undefined);
-        focusNext(control(ed.id, "save-anyway"));
-      } else if (o.kind === "gone") {
-        setEditing((cur) => cur && { ...cur, gone: true, theirs: undefined });
-        setFeedback(undefined);
-        focusNext(RENAME_FIELD);
-      } else {
-        setFeedback(errorAt(`rename-${ed.id}`, o, () => runRename(ed)));
-        focusNext(RENAME_FIELD);
+      for (;;) {
+        try {
+          const saved = await client.todo.update(ed.id, { version, title, key });
+          replace(saved);
+          // "Saved." only for what the server stored.
+          if (saved.title !== title) {
+            setEditing((cur) => cur && { ...cur, version: saved.version, unsure: undefined, theirs: saved });
+            setFeedback(undefined);
+            focusNext(control(ed.id, "save-anyway"));
+            return;
+          }
+          setEditing(undefined);
+          setFeedback({ kind: "saved" });
+          focusNext(control(ed.id, "rename"));
+          return;
+        } catch (err) {
+          const o = outcomeOf(err);
+          if (o.kind === "signed-out") return onSignedOut();
+          // My own earlier save whose reply was lost is what changed it:
+          // not a competing edit. Save the new title on top of it.
+          const mineLanded =
+            o.kind === "conflict" &&
+            o.current.updatedBy === user.email &&
+            ed.unsure?.some((a) => a.title === o.current.title && a.version + 1 === o.current.version);
+          if (o.kind === "conflict" && mineLanded) {
+            replace(o.current);
+            ed = { ...ed, unsure: undefined };
+            version = o.current.version;
+            key = newKey();
+            setEditing((cur) => cur && { ...cur, version, unsure: undefined });
+            continue;
+          }
+          if (o.kind === "conflict") {
+            replace(o.current);
+            setEditing((cur) => cur && { ...cur, theirs: o.current });
+            setFeedback(undefined);
+            focusNext(control(ed.id, "save-anyway"));
+          } else if (o.kind === "gone") {
+            setEditing((cur) => cur && { ...cur, gone: true, theirs: undefined });
+            setFeedback(undefined);
+            focusNext(RENAME_FIELD);
+          } else {
+            const attempt = { title, key, version };
+            if (o.kind === "failed") setEditing((cur) => cur && { ...cur, unsure: [...(cur.unsure ?? []), attempt] });
+            setFeedback(errorAt(`rename-${ed.id}`, o, saveRename));
+            focusNext(RENAME_FIELD);
+          }
+          return;
+        }
       }
     } finally {
       renaming.current = false;
@@ -217,9 +265,9 @@ export default function TodoList({ user, onSignedOut }: Props) {
   // Deliberately save over their change: against their version, as a new save.
   function saveMineAnyway() {
     if (!editing?.theirs) return;
-    const mine = { ...editing, version: editing.theirs.version, key: newKey(), theirs: undefined };
+    const mine = { ...editing, version: editing.theirs.version, unsure: undefined, theirs: undefined };
     setEditing(mine);
-    runRename(mine);
+    runRename(mine, mine.title.trim(), newKey());
   }
 
   function cancelRename() {

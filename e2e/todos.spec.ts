@@ -485,6 +485,47 @@ test.describe("Built beyond the spec", () => {
     }
   });
 
+  test("A version that isn't a whole number from 1 to 2147483647 is refused (change 04)", async ({ request }) => {
+    const t = await (await request.post("/todos", { data: { title: "Buy milk" } })).json();
+    // Raw JSON, so numbers like 1e30 reach the server as written.
+    for (const version of ["1.5", "1e30", "2147483648", "9007199254740993", "0", "-1"]) {
+      const res = await request.patch(`/todos/${t.id}`, {
+        headers: { "content-type": "application/json" },
+        data: `{"version":${version},"title":"Buy bread"}`,
+      });
+      expect([version, res.status(), (await res.json()).code]).toEqual([version, 400, "invalid_argument"]);
+    }
+    // The largest version is accepted as a version (it is just not this todo's).
+    const largest = await request.patch(`/todos/${t.id}`, { data: { version: 2147483647, title: "Buy bread" } });
+    expect([largest.status(), (await largest.json()).code]).toEqual([409, "aborted"]);
+    const { todos } = await (await request.get("/todos")).json();
+    expect(todos.map((x: { title: string; version: number }) => [x.title, x.version])).toEqual([["Buy milk", 1]]);
+  });
+
+  test("Every numeric input outside its range is a 4xx, never a 500 (change 04)", async ({ request }) => {
+    const t = await (await request.post("/todos", { data: { title: "Buy milk" } })).json();
+    const json = { "content-type": "application/json" };
+    for (const n of ["1.5", "1e30", "2147483648", "9223372036854775808", "0", "-1"]) {
+      const answers = [
+        await request.post("/todos", { headers: json, data: `{"title":"Walk dog","projectId":${n}}` }),
+        await request.patch(`/todos/${t.id}`, { headers: json, data: `{"version":1,"projectId":${n}}` }),
+      ];
+      for (const res of answers) {
+        expect([n, res.status(), (await res.json()).code]).toEqual([n, 400, "failed_precondition"]);
+      }
+      for (const res of [
+        await request.patch(`/todos/${n}`, { data: { version: 1, done: true } }),
+        await request.delete(`/todos/${n}`),
+        await request.patch(`/projects/${n}`, { data: { title: "Home" } }),
+        await request.delete(`/projects/${n}`),
+      ]) {
+        expect([n, res.status(), (await res.json()).code]).toEqual([n, 404, "not_found"]);
+      }
+    }
+    const { todos } = await (await request.get("/todos")).json();
+    expect(todos.map((x: { title: string; version: number }) => [x.title, x.version])).toEqual([["Buy milk", 1]]);
+  });
+
   test("Typing the next title while an add is saving keeps it (polish)", async ({ page }) => {
     await open(page);
     const posts = await holdRequests(page, "POST", "**/todos");

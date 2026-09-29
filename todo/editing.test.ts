@@ -58,6 +58,19 @@ describe("No duplicates from lost replies", () => {
   });
 });
 
+describe("Competing edits are caught: versions", () => {
+  it("A version that isn't a whole number from 1 to 2147483647 is refused", async () => {
+    const milk = await me.create({ title: "Buy milk" });
+    for (const version of [1.5, 1e30, 2 ** 31, 0, -1]) {
+      const err = await errorOf(me.update({ id: milk.id, version, title: "Buy bread" }));
+      expect([version, err.code]).toEqual([version, ErrCode.InvalidArgument]);
+    }
+    const err = await errorOf(me.update({ id: milk.id, version: 2 ** 31 - 1, title: "Buy bread" }));
+    expect(err.code).toBe(ErrCode.Aborted);
+    expect((await me.list()).todos.map((t) => [t.title, t.version])).toEqual([["Buy milk", 1]]);
+  });
+});
+
 describe("Readiness reflects the database", () => {
   it("SCHEMA_VERSION is the newest migration", () => {
     const newest = Math.max(

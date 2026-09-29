@@ -20,6 +20,8 @@ interface Props {
 }
 
 const NEW_PROJECT = "#new-project-title";
+const PROJECT_TITLE = "#project-title";
+const DELETE_PROJECT = '[data-action="delete-project"]';
 const RENAME_PROJECT = '[data-action="rename-project"]';
 const ALL_PROJECTS = '[aria-label="Project"] [data-view="all"]';
 
@@ -32,8 +34,9 @@ export default function Projects(props: Props) {
   const selected = typeof view === "number" ? projects.find((p) => p.id === view) : undefined;
 
   // Runs one save at a time. A failure keeps the typed text, is shown at
-  // `where`, and offers Retry when that might work.
-  async function save(where: Where, run: () => Promise<void>, retry: () => void, after: string) {
+  // `where`, offers Retry when that might work, and puts focus on `field`.
+  // (Busy buttons aren't disabled: a disabled button drops keyboard focus.)
+  async function save(where: Where, field: string, run: () => Promise<void>, retry: () => void, after: string) {
     if (saving.current) return;
     saving.current = true;
     setPending(true);
@@ -50,10 +53,9 @@ export default function Projects(props: Props) {
         setView("all");
         setFeedback({ kind: "error", where: "project", message: "That project no longer exists." });
         focusNext(ALL_PROJECTS);
-      } else if (o.kind === "conflict") {
-        setFeedback({ kind: "error", where, message: "Not saved." });
       } else {
-        setFeedback(errorAt(where, o, retry));
+        setFeedback(o.kind === "conflict" ? { kind: "error", where, message: "Not saved." } : errorAt(where, o, retry));
+        focusNext(field);
       }
     } finally {
       saving.current = false;
@@ -69,6 +71,7 @@ export default function Projects(props: Props) {
     const attempt = () =>
       save(
         "new-project",
+        NEW_PROJECT,
         async () => {
           const made = await client.todo.createProject({ title, key });
           setProjects((ps) => (ps.some((p) => p.id === made.id) ? ps : [...ps, made]));
@@ -88,6 +91,7 @@ export default function Projects(props: Props) {
     const attempt = () =>
       save(
         "project",
+        PROJECT_TITLE,
         async () => {
           const saved = await client.todo.renameProject(id, { title });
           setProjects((ps) => ps.map((p) => (p.id === saved.id ? saved : p)));
@@ -105,6 +109,7 @@ export default function Projects(props: Props) {
     const attempt = () =>
       save(
         "project",
+        DELETE_PROJECT,
         async () => {
           await client.todo.deleteProject(id);
           setProjects((ps) => ps.filter((p) => p.id !== id));
@@ -161,7 +166,7 @@ export default function Projects(props: Props) {
           >
             Rename project
           </button>
-          <button type="button" className={secondary} onClick={remove}>
+          <button type="button" data-action="delete-project" className={secondary} onClick={remove}>
             Delete project
           </button>
         </div>
@@ -169,6 +174,7 @@ export default function Projects(props: Props) {
       {selected && renaming !== undefined && (
         <form onSubmit={rename} className="mt-2 flex flex-wrap gap-2">
           <input
+            id="project-title"
             aria-label="Project title"
             className={input}
             value={renaming}
@@ -177,7 +183,7 @@ export default function Projects(props: Props) {
             onKeyDown={(e) => e.key === "Escape" && cancelRename()}
             {...describedBy(feedback, "project")}
           />
-          <button type="submit" className={primary} disabled={!renaming.trim() || pending}>
+          <button type="submit" className={primary} disabled={!renaming.trim()} aria-disabled={pending || undefined}>
             Save project
           </button>
           <button type="button" className={secondary} onClick={cancelRename}>
@@ -197,7 +203,7 @@ export default function Projects(props: Props) {
           placeholder="New project"
           {...describedBy(feedback, "new-project")}
         />
-        <button type="submit" className={secondary} disabled={!newTitle.trim() || pending}>
+        <button type="submit" className={secondary} disabled={!newTitle.trim()} aria-disabled={pending || undefined}>
           Create project
         </button>
       </form>

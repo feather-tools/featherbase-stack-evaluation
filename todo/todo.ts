@@ -1,5 +1,5 @@
 import { api, APIError, Header } from "encore.dev/api";
-import { MatchesRegexp } from "encore.dev/validate";
+import { Max, MatchesRegexp, Min } from "encore.dev/validate";
 import { getAuthData } from "~encore/auth";
 import { db } from "./db";
 import { requireProject } from "./projects";
@@ -40,8 +40,9 @@ interface CreateRequest {
 interface UpdateRequest {
   id: number;
   // The version the change was based on. If the todo has changed since, the
-  // change is refused with `aborted` and the todo as it is now.
-  version: number;
+  // change is refused with `aborted` and the todo as it is now. A whole
+  // number from 1 to 2147483647 (the column is a 32-bit integer).
+  version: number & Min<1> & Max<2147483647>;
   title?: string & MatchesRegexp<"^[^\x00]*$">;
   done?: boolean;
   priority?: Priority;
@@ -150,6 +151,8 @@ export const update = api(
   { expose: true, method: "PATCH", path: "/todos/:id", auth: true },
   async ({ id, version, title, done, priority, projectId, key }: UpdateRequest): Promise<Todo> => {
     checkId(id);
+    // Encore checks the range; only whole numbers can be a version.
+    if (!Number.isInteger(version)) throw APIError.invalidArgument("version must be a whole number");
     const newTitle = title === undefined ? null : cleanTitle(title);
     const moving = projectId !== undefined;
     if (projectId != null) await requireProject(projectId);

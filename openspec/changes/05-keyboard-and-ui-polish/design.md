@@ -32,9 +32,15 @@ contract or data changes.
   | Retry | where the retried action would put it |
   | Creating a project | "New project title" |
   | Renaming a project | "Rename project"; deleting one: "All projects" |
+  | A refused or failed Create project / Save project / Delete project | "New project title" / "Project title" / "Delete project" |
+  | A refused Sign in or Create account | the button pressed |
+  | Cancelling a rename of a todo someone deleted | the next todo's Delete, else the previous one's, else "New todo title" |
 
 - Controls are no longer disabled while their own save is on its way:
-  Chrome drops focus from a control that becomes disabled. A second change
+  Chrome drops focus from a control that becomes disabled. That includes
+  Create project, Save project, Sign in and Create account: while busy
+  they are `aria-disabled` (dimmed, wait cursor) and a ref ignores a second
+  press; they are still `disabled` while their field is blank. A second change
   to a busy todo is ignored instead (so one action is still one save).
 - Every button, field and select shows a visible outline when focused
   from the keyboard.
@@ -112,3 +118,4 @@ contract or data changes.
 | Todo controls described by their todo's title | polish |
 | axe runs on every screen, not only the list | polish |
 | "Saving…" shown while a save is on its way (tested) | polish (the spec names it) |
+| Focus after refused project and sign-in actions (verifier finding) | polish |
