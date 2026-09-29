@@ -15,10 +15,17 @@ const emptyMessages: Record<Filter, string> = {
 	Done: 'No done todos'
 }
 
+// The server's {error} message, or a fallback when there is none (e.g. no connection).
+const errorMessage = (body: unknown) =>
+	typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string'
+		? body.error
+		: "Couldn't add the todo"
+
 export function App() {
 	const [todos, setTodos] = useState<Todo[]>([])
 	const [newTitle, setNewTitle] = useState('')
 	const [filter, setFilter] = useState<Filter>('All')
+	const [addError, setAddError] = useState<string | null>(null)
 
 	useEffect(() => {
 		api.todos.get().then(({ data }) => data && setTodos(data))
@@ -27,10 +34,13 @@ export function App() {
 	const add = async (event: FormEvent) => {
 		event.preventDefault()
 		if (!newTitle.trim()) return
-		const { data } = await api.todos.post({ title: newTitle })
+		const { data, error } = await api.todos.post({ title: newTitle })
 		if (data) {
 			setTodos((current) => [data, ...current])
 			setNewTitle('')
+			setAddError(null)
+		} else {
+			setAddError(errorMessage(error?.value))
 		}
 	}
 
@@ -65,12 +75,20 @@ export function App() {
 					aria-label="New todo title"
 					placeholder="What needs doing?"
 					value={newTitle}
-					onChange={(event) => setNewTitle(event.target.value)}
+					onChange={(event) => {
+						setNewTitle(event.target.value)
+						setAddError(null)
+					}}
 				/>
 				<button type="submit" disabled={!newTitle.trim()}>
 					Add
 				</button>
 			</form>
+			{addError && (
+				<p className="error" role="alert">
+					{addError}
+				</p>
+			)}
 
 			<nav className="filters" aria-label="Filter todos">
 				{(Object.keys(filters) as Filter[]).map((name) => (

@@ -61,3 +61,7 @@ button:disabled {
 .empty {
 	color: #57606a;
 }
+.error {
+	color: #cf222e;
+	margin: 0.5rem 0 0;
+}

@@ -3,8 +3,17 @@ import { Elysia, t } from 'elysia'
 import type { Db } from './db'
 import { todos } from './schema'
 
-// A title must contain something other than whitespace; it is trimmed before saving.
-const title = t.String({ pattern: '\\S', error: "Title can't be blank" })
+// A title must contain something other than whitespace, and no NUL character
+// (PostgreSQL text can't store one). It is trimmed before saving.
+const title = t.String({
+	pattern: '^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$',
+	// `found` is the request body; it is the only detail Elysia passes in production.
+	error: ({ found }: { found: unknown }) =>
+		typeof found === 'object' && found !== null && 'title' in found &&
+		typeof found.title === 'string' && found.title.includes('\0')
+			? "Title can't be saved: it contains a character that isn't allowed"
+			: "Title can't be blank"
+})
 
 const columns = {
 	id: todos.id,
@@ -26,7 +35,8 @@ export const createApp = (db: Db) =>
 				case 'NOT_FOUND':
 					return status(404, { error: 'Not found' })
 				default:
-					console.error('Unhandled error:', error instanceof Error ? error.message : error)
+					// Log the underlying cause, not the failed query and its parameters.
+					console.error('Unhandled error:', error instanceof Error ? (error.cause ?? error).toString() : error)
 					return status(500, { error: 'Something went wrong' })
 			}
 		})

@@ -144,6 +144,26 @@ describe('Requirement: Keep my todos', () => {
 	})
 })
 
+describe('Security — Requirement: Errors don\'t reveal internals', () => {
+	test("Scenario: A title the database can't store", async () => {
+		const { status, error } = await api.api.todos.post({ title: 'Buy\u0000milk' })
+
+		const body: unknown = error?.value
+		expect(status).toBe(422)
+		expect(body).toEqual({ error: "Title can't be saved: it contains a character that isn't allowed" })
+		expect(await titles()).toEqual([])
+	})
+
+	test("Scenario: A title the database can't store — renaming", async () => {
+		const todo = await add('Buy milk')
+
+		const { status } = await api.api.todos({ id: todo.id }).patch({ title: 'Buy\u0000bread' })
+
+		expect(status).toBe(422)
+		expect(await titles()).toEqual(['Buy milk'])
+	})
+})
+
 describe('ENGINEERING: error responses', () => {
 	test('a missing todo is reported as not found', async () => {
 		const { status, error } = await api.api.todos({ id: 999999 }).delete()

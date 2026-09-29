@@ -234,6 +234,40 @@ test.describe('Requirement: Show an empty list clearly', () => {
 	})
 })
 
+test.describe('UI — Requirement: Controls have plain names', () => {
+	test('Scenario: Find controls by name', async ({ page }) => {
+		await expect(page.getByRole('textbox', { name: 'New todo title', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible()
+		for (const name of ['All', 'Open', 'Done']) {
+			await expect(page.getByRole('button', { name: new RegExp(`^${name} \\d+$`) })).toBeVisible()
+		}
+
+		await add(page, 'Buy milk')
+		const todo = item(page, 'Buy milk')
+		await expect(todo.getByRole('checkbox', { name: 'Done', exact: true })).toBeVisible()
+		await expect(todo.getByRole('button', { name: 'Rename', exact: true })).toBeVisible()
+		await expect(todo.getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
+
+		await todo.getByRole('button', { name: 'Rename', exact: true }).click()
+		await expect(page.getByRole('textbox', { name: 'Todo title', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+		await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
+	})
+})
+
+test.describe("Security — Requirement: Errors don't reveal internals", () => {
+	test("Scenario: A title the database can't store", async ({ page }) => {
+		await newTitle(page).fill('Buy\u0000milk')
+		await addButton(page).click()
+
+		await expect(page.getByRole('alert')).toHaveText(
+			"Title can't be saved: it contains a character that isn't allowed"
+		)
+		await expect(newTitle(page)).toHaveValue('Buy\u0000milk')
+		await expect(items(page)).toHaveCount(0)
+	})
+})
+
 test.describe('Requirement: Keep my todos', () => {
 	test('Scenario: Come back later — reload', async ({ page }) => {
 		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')

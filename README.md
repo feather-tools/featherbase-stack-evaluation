@@ -62,7 +62,7 @@ database.
 | `bun run db:migrate` | Applies the committed migrations in `drizzle/` to `DATABASE_URL`. Run before the first start and after every upgrade; the server never migrates, resets or reseeds on startup. |
 | `bun run build` | Builds the UI into `dist/`. |
 | `bun run check` | Type-checks server, UI and tests, and validates the OpenSpec documents. |
-| `bun run test` | Runs the API tests, then builds and runs the browser tests. Each run uses disposable databases. |
+| `bun run test` | Runs the API and operations tests (the latter start and stop the real server on port 8124), then builds and runs the browser tests (ports 8113–8114). Each run uses disposable databases. |
 | `bun run test:api` / `bun run test:e2e` | Just one of the two. |
 | `bun run start` | Serves the API and the built UI on http://localhost:8103. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api`). Run each in its own terminal. |
@@ -89,8 +89,8 @@ Errors are `{"error": "<message>"}` and never include SQL or stack traces.
 | Operation | Request | Success | Errors |
 |---|---|---|---|
 | List todos, newest first | `GET /api/todos` | 200, array of todos | — |
-| Add a todo | `POST /api/todos` with `{"title": "Buy milk"}` | 201, the todo | 422 blank title, 400 malformed JSON |
-| Rename and/or complete | `PATCH /api/todos/:id` with `{"title"?: string, "done"?: boolean}` | 200, the todo | 404 no such todo, 422 blank title or bad id, 400 malformed JSON |
+| Add a todo | `POST /api/todos` with `{"title": "Buy milk"}` | 201, the todo | 422 blank title or title containing a NUL character, 400 malformed JSON |
+| Rename and/or complete | `PATCH /api/todos/:id` with `{"title"?: string, "done"?: boolean}` | 200, the todo | 404 no such todo, 422 blank title, NUL in title or bad id, 400 malformed JSON |
 | Delete | `DELETE /api/todos/:id` | 204, no body | 404 no such todo |
 
 Titles are trimmed of whitespace at either end; a title with nothing left is

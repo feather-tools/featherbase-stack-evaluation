@@ -45,13 +45,16 @@ lockfile is removed so there is one source of locked dependencies.
 | Method | Path | Body | Success | Errors |
 |---|---|---|---|---|
 | GET | `/api/todos` | — | 200 todos, newest first | — |
-| POST | `/api/todos` | `{title}` | 201 todo | 422 blank title |
+| POST | `/api/todos` | `{title}` | 201 todo | 422 blank title or title containing NUL |
 | PATCH | `/api/todos/:id` | `{title?, done?}` | 200 todo | 404, 422 |
 | DELETE | `/api/todos/:id` | — | 204 | 404 |
 
 A todo is `{id, title, done, createdAt}`. Every error body is `{error}`; a
 malformed JSON body gives 400 and a non-numeric id gives 422. Titles are trimmed on the server; a
-title with no non-whitespace character fails validation.
+title with no non-whitespace character, or with a NUL character (PostgreSQL
+text can't store one), fails validation with its own message. The Elysia
+`error` function reads `found` (the request body): in production mode that is
+the only detail Elysia passes to it.
 
 ### Storage
 
@@ -88,6 +91,11 @@ running app need them:
 
 ## Known gaps (left for later changes)
 
-- A failed save shows no message: the list stays as it was last confirmed
-  (a failed rename leaves the editor open). Failure feedback and retry are
-  specified in changes 04 and 05.
+- A failed Add shows the server's message (*A title the database can't
+  store* requires it). Other failed saves (rename, complete, delete) show no
+  message: the list stays as it was last confirmed, and a failed rename
+  leaves the editor open. Failure feedback and retry are specified in changes
+  04 and 05.
+- *Fresh checkout* (operations) is verified by running the README's commands
+  in a fresh clone, not by an automated test: that test would have to run the
+  whole suite from inside itself.
