@@ -68,7 +68,7 @@ official ecosystem, and which facility) or **custom** (and why).
 | Grid column order, visibility, sizing | ecosystem | TanStack Table v8 (headless) |
 | Grid row virtualisation | ecosystem | TanStack Virtual |
 | Grid keyboard, range selection, copy/paste, undo, autosave, conflicts | custom | the WAI-ARIA grid pattern by hand in `src/web/tables/Grid.tsx`; no headless grid library does keyboard editing, TSV paste and per-record save queues with versions |
-| Excel and CSV read/write | ecosystem | SheetJS Community Edition 0.20.3 from the SheetJS CDN tarball, loaded on demand; dates written as Excel day numbers so no time zone shifts them |
+| Excel and CSV read/write | ecosystem | SheetJS Community Edition 0.20.3 from the SheetJS CDN tarball, loaded on demand; dates written as Excel day numbers so no time zone shifts them. Read with `raw` (CSV cells stay text as written) and `cellNF` (a percent-formatted cell becomes the percentage it shows); CSV is written by our own `csvOf` with each type's exact `csv` text |
 | Dates in the tables client | native + one option | Eden `treaty<App>(origin, { parseDate: false })`, so a Text cell that looks like a date stays text |
 | Form, dialogs, pickers | ecosystem (shadcn/ui) | Sheet, AlertDialog, Popover, Command, Tabs, RadioGroup, Switch, Textarea; the per-type composition is ours — `src/web/tables/cells.tsx` |
 | Comments, history, files | native (ecosystem) | Drizzle tables; files as `bytea` through Elysia's `t.File` |

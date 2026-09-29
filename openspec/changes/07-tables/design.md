@@ -391,6 +391,32 @@ The verifier found values changed without a word (F1, F2, F3, F6), focus lost
   Underflow (1e-400) is refused by the shared parser, so it is flagged
   whether typed, pasted, entered in the form or imported.
 
+## Decisions from the fourth check (2026-09-29)
+
+- **An export re-imported into its table changes nothing (F10).** CSV
+  holds plain exact values: numbers with no currency symbol, grouping or %,
+  a percentage as the percentage (12.345, not 0.12345), and a date and time
+  with its seconds (and milliseconds) when it has any. Symbols and grouping
+  belong only to .xlsx cell formats. Tests re-import both formats for
+  every type and expect "0 to update".
+- **Read what the sheet shows.** A cell Excel shows as 12.5% (value 0.125,
+  format `0.0%`) arrives as "12.5%", which Percent reads as 12.5. A CSV
+  file is read with SheetJS's `raw`: its cells stay text exactly as
+  written, for each column's parser to read. Without it, SheetJS turned
+  00042 into 42 and 12/03/2019 into 3 December.
+- **Excel's own limits.** An .xlsx date-time keeps its seconds; Excel's
+  fraction of a day isn't exact, so milliseconds don't survive an .xlsx
+  round trip (CSV keeps them). A whole number past Excel's 15 digits is
+  written as a text cell, so it stays exact.
+- **A new table and its rows are one step (F11).** `POST /api/tables` takes
+  `import` (rows, row numbers, and which file column fills each column) and
+  imports in the same transaction, so a table is never left empty by a
+  failed import. The designer shows the 50,000-row limit before anything
+  is made, and holds its button while it runs.
+- **Underflow, the last form (F12):** a plain literal with a non-zero digit
+  that parses to 0 (or subnormal) is kept as text, so it's refused.
+- **Text limits count characters** (code points), not UTF-16 units.
+
 ## Built beyond the spec
 
 - A request id on grid-created rows, so a retried add can't duplicate.

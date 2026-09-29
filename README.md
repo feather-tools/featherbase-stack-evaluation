@@ -332,6 +332,9 @@ A value must have its column's JSON shape: an object or a list is refused
 (422), except a list of options for Multiple choice. The body of a write is
 a JSON object. Text holds at most 10,000 characters (Long text 1,000,000); a
 request over 64 MB is 413, and one sent without its length (chunked) is 411.
+`POST /api/tables` can take `import` (rows, row numbers and which file column
+fills each column, by position): the table and its rows are made together, or
+not at all. An import takes at most 50,000 rows.
 
 | Operation | Request | Success | Errors |
 |---|---|---|---|
