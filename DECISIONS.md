@@ -453,6 +453,14 @@ Never shown to implementation workers.
   02–05 ran without the tooling (it arrived after); Encore 02–05 is the first
   run with it — a finding in itself. (Owner, 2026-09-29)
 
+- **D61 — Change 06 by sub-agents, per stack as it's ready.** As each stack
+  finishes 05 and passes the coordinator's verification, a builder sub-agent
+  (not a chip) starts its change 06 immediately. Sub-agents read the repo's
+  official rules, skills and llms.txt; MCP servers are not connected to
+  sub-agents unless the coordinator session is reconfigured and restarted —
+  recorded as a known difference. Owner keeps Elysia's 02–05 as built.
+  (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

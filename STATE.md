@@ -106,6 +106,8 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 - Adonis: chip at change 04 (02 13ad26f, 03 959a1bf committed); let it reach 05.
 - Encore: 01 accepted; 02–05 chip offered (task_4fbaa296) with official tooling
   (D60). Prompt: runs/02-05/encore-prompt.md.
+- D61: change 06 = builder sub-agent per stack, launched as soon as that
+  stack's 05 passes verification (Elysia first).
 - Official agent tooling committed on every impl branch (D60); Adonis and
   Elysia 02–05 ran without it (arrived later) — they get it for change 06.
 
