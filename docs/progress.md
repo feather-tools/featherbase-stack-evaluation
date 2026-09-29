@@ -365,3 +365,29 @@ quoting error, so there is no before/after comparison of the rows; after
 the migration there are 1 user, 4 todos and 0 projects. The development
 database kept its data and moved to 5. 9 records done. 10 the clone, its
 containers and my servers are stopped and removed.
+
+## Change 06 verifier findings (commit ab77e5d, 2026-09-29)
+
+**Fixed**, each with a test that failed before the fix:
+- F1 focus: closing a starred tab by keyboard → the next tab's close
+  button, else the view's main control ("New todo title", or "New project"
+  on the Projects page); a failed Move to → that todo's "Task actions"; a
+  failed Move selected to → "Move selected to"; signing in onto
+  `#/projects` → "New project".
+- F2 target size: sidebar stars and tab close buttons are 24 × 24. The axe
+  test now runs with the WCAG 2.2 AA tags (it used axe's defaults, which
+  leave target-size off).
+- F3 Back: redirects from a gone project, and deleting the project you're
+  viewing, replace the history entry instead of pushing one.
+- A lost add followed by a changed title or priority is the same add,
+  corrected: its key is resent and the todo changed to match. One todo,
+  and the list matches the server.
+- My tasks' subtitle: "Tasks in no project, from everyone who shares this
+  list".
+- README product table copied from the canonical spec README.
+
+**Checklist.** Fresh clone, README in order: 42 server, 4 migration, 112
+browser tests pass; git status clean. The new tests were run red against
+the unfixed build first (11 failures, including axe target-size). No
+schema change. Screenshots retaken. Clone, containers and dev server
+removed.
