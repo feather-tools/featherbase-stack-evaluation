@@ -197,3 +197,7 @@ Drafted from research/crud-generator-brief.md for owner review (D67); approved b
 ## S28 — 06: shell placement and one checkbox per row (2026-09-29)
 
 Owner, from Elysia screenshots: two checkboxes per row looked ugly; starred tabs sat above the sidebar. Now: full-height sidebar with the app name; top bar over the body only; tabs at the top of the body, then title and filters, then add box and list; one round done check per row, the select box only on hover/focus or while selecting. Prototype updated.
+
+## S29 — 06: account menu and theme (2026-09-29)
+
+Owner: round avatar with initials opens a menu (email, light/dark switch, Sign out). Theme follows what AdonisJS built: light by default, a toggle, remembered per browser in a cookie, rendered server-side without a flash.

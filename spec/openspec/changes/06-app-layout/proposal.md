@@ -37,6 +37,9 @@ A clickable prototype the owner approved is in `prototype.html` in this change.
   while a selection is active.
 - Sidebar counts are open tasks. Priority badge cycles Low → Normal → High → Low.
 - Moving a task changes only its project.
+- Account button = round avatar with initials (from the email); its menu shows
+  the email, a light/dark switch and Sign out. Theme: light by default,
+  remembered per browser (a cookie), rendered without a flash.
 
 ## Capabilities
 
