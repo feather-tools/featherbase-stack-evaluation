@@ -1,9 +1,35 @@
 import { type TuyauError } from '@tuyau/core/client'
 
-type ErrorBody = { errors?: { message?: string; field?: string }[] }
+type ErrorBody = {
+  errors?: { message?: string; field?: string; code?: string }[]
+  current?: unknown
+}
 
 function bodyOf(error: unknown) {
   return (error as TuyauError)?.response as ErrorBody | undefined
+}
+
+export function statusOf(error: unknown) {
+  return (error as { status?: number })?.status
+}
+
+export function codeOf(error: unknown) {
+  return bodyOf(error)?.errors?.[0]?.code
+}
+
+/**
+ * The todo as it is now, sent with a 409 edit conflict.
+ */
+export function currentOf<T>(error: unknown) {
+  return bodyOf(error)?.current as T | undefined
+}
+
+/**
+ * Whether trying the same request again may work: the server couldn't be
+ * reached, or the database was unavailable (change 04).
+ */
+export function isRetryable(error: unknown) {
+  return (error as TuyauError)?.kind === 'network' || statusOf(error) === 503
 }
 
 /**
@@ -11,7 +37,9 @@ function bodyOf(error: unknown) {
  * message when there is one, otherwise a generic retry hint.
  */
 export function describe(error: unknown) {
-  if ((error as TuyauError)?.kind === 'network') return "Couldn't reach the server. Try again."
+  if ((error as TuyauError)?.kind === 'network') {
+    return "Couldn't reach the server, so this wasn't saved."
+  }
   return bodyOf(error)?.errors?.[0]?.message ?? 'Something went wrong. Try again.'
 }
 

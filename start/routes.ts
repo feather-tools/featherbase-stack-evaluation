@@ -29,6 +29,12 @@ router
   .use(middleware.guest())
 
 /**
+ * Liveness and readiness (change 04), for load balancers and operators.
+ */
+router.get('health/live', [controllers.HealthChecks, 'live'])
+router.get('health/ready', [controllers.HealthChecks, 'ready'])
+
+/**
  * The API's contract (OpenAPI 3.1), for anyone.
  */
 router.get('api/openapi.json', [controllers.ApiDocs, 'show'])
@@ -48,12 +54,22 @@ router
         router.delete('session', [controllers.Session, 'destroy'])
 
         router.get('todos', [controllers.Todos, 'index'])
+        router.get('todos/titles-to-fix', [controllers.Todos, 'titlesToFix'])
         router.post('todos', [controllers.Todos, 'store'])
         router
           .patch('todos/:id', [controllers.Todos, 'update'])
           .where('id', router.matchers.number())
         router
           .delete('todos/:id', [controllers.Todos, 'destroy'])
+          .where('id', router.matchers.number())
+
+        router.get('projects', [controllers.Projects, 'index'])
+        router.post('projects', [controllers.Projects, 'store'])
+        router
+          .patch('projects/:id', [controllers.Projects, 'update'])
+          .where('id', router.matchers.number())
+        router
+          .delete('projects/:id', [controllers.Projects, 'destroy'])
           .where('id', router.matchers.number())
       })
       .use(middleware.auth())

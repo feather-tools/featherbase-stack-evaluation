@@ -20,7 +20,7 @@ function responseSchema(schema: SchemaTypes): JsonSchema {
  * rejecting them, so the document says they are allowed.
  */
 function requestSchema(validator: VineValidator<any, any>): JsonSchema {
-  return { ...(validator.toJSONSchema() as JsonSchema), additionalProperties: true }
+  return describeTitle({ ...(validator.toJSONSchema() as JsonSchema), additionalProperties: true })
 }
 
 function queryParameters(validator: VineValidator<any, any>) {
@@ -36,12 +36,36 @@ function queryParameters(validator: VineValidator<any, any>) {
   }))
 }
 
-const ID_PARAMETER = {
-  name: 'id',
-  in: 'path',
-  required: true,
-  description: "The todo's id. An id that can't exist (not a positive whole number) is a 404.",
-  schema: { type: 'integer', minimum: 1 },
+function idParameter(of: 'todo' | 'project') {
+  return {
+    name: 'id',
+    in: 'path',
+    required: true,
+    description: `The ${of}'s id. An id that can't exist (not a positive whole number) is a 404.`,
+    schema: { type: 'integer', minimum: 1 },
+  }
+}
+
+const IDEMPOTENCY_KEY_PARAMETER = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: false,
+  description:
+    'A UUID made once for this add and sent again with every retry of it: a retry after a lost reply returns the todo already added instead of adding another.',
+  schema: { type: 'string', format: 'uuid' },
+}
+
+const TITLE_RULES =
+  '1 to 200 characters after trimming whitespace at either end (an emoji counts as one character), with no line breaks and no NUL character.'
+
+/**
+ * VineJS can't describe the title rule's character count (a custom rule), so
+ * the document states it in words.
+ */
+function describeTitle(schema: JsonSchema) {
+  const properties = schema.properties as Record<string, JsonSchema> | undefined
+  if (properties?.title) properties.title = { ...properties.title, description: TITLE_RULES }
+  return schema
 }
 
 const DESCRIPTION = `The shared todo list's JSON API.
@@ -55,16 +79,23 @@ signing in included) also need the URL-decoded value of \`XSRF-TOKEN\` in an
 \`X-XSRF-TOKEN\` header. Then \`POST /api/signup\` or \`POST /api/session\`.
 
 **Errors.** \`400\` malformed JSON or wrong email/password, \`401\` not signed
-in, \`403\` missing CSRF token, \`404\` no such todo, \`422\` a field is
-wrong (each error names it), \`500\` a server error (a generic message; the
-details are only in the server log). Error bodies never contain internals.`
+in, \`403\` missing CSRF token, \`404\` no such todo or project, \`409\` a
+conflict (someone else changed the todo, or the project still has todos),
+\`422\` a field is wrong (each error names it), \`500\` a server error (a
+generic message; the details are only in the server log), \`503\` the
+database is unavailable (nothing was saved; try again). Error bodies never
+contain internals.
+
+**Readiness.** \`GET /health/ready\` answers 200 when the database answers
+and is fully migrated, 503 otherwise.`
 
 export function openApiDocument() {
   const paths: Record<string, Record<string, unknown>> = {}
 
   for (const [name, operation] of Object.entries(operations)) {
     const parameters = [
-      ...(operation.hasId ? [ID_PARAMETER] : []),
+      ...(operation.hasId ? [idParameter(operation.hasId)] : []),
+      ...(operation.idempotent ? [IDEMPOTENCY_KEY_PARAMETER] : []),
       ...(operation.query ? queryParameters(operation.query) : []),
     ]
 
@@ -108,7 +139,7 @@ export function openApiDocument() {
 
   return {
     openapi: '3.1.0',
-    info: { title: 'Todos API', version: '3.0.0', description: DESCRIPTION },
+    info: { title: 'Todos API', version: '4.0.0', description: DESCRIPTION },
     paths,
     components: {
       securitySchemes: {

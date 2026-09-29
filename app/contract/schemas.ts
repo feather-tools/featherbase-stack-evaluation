@@ -10,6 +10,7 @@ import { PRIORITIES } from '#models/todo'
  */
 
 const id = () => vine.number().withoutDecimals().min(1)
+const count = () => vine.number().withoutDecimals().min(0)
 
 /**
  * A timestamp in ISO 8601 with its offset, e.g. 2026-09-29T09:05:12.927+00:00.
@@ -32,10 +33,13 @@ export const todoSchema = vine.object({
   updatedAt: timestamp(),
   createdBy: userSchema.clone().nullable(),
   lastChangedBy: userSchema.clone().nullable(),
+  projectId: id().nullable(),
+  /** Increments with every change; send it back to avoid overwriting others' changes. */
+  version: vine.number().withoutDecimals().min(1),
+  /** Why the stored title breaks the title rules (it predates them), or null. */
+  titleProblem: vine.string().nullable(),
 })
 export type TodoJson = Infer<typeof todoSchema>
-
-const count = () => vine.number().withoutDecimals().min(0)
 
 export const todoListSchema = vine.object({
   data: vine.array(todoSchema.clone()),
@@ -45,6 +49,20 @@ export const todoListSchema = vine.object({
 })
 
 export const oneTodoSchema = vine.object({ data: todoSchema.clone() })
+export const todosSchema = vine.object({ data: vine.array(todoSchema.clone()) })
+
+export const projectSchema = vine.object({
+  id: id(),
+  title: vine.string().minLength(1),
+  /** How many todos are in the project. */
+  todoCount: count(),
+  createdAt: timestamp(),
+  updatedAt: timestamp(),
+})
+export type ProjectJson = Infer<typeof projectSchema>
+
+export const oneProjectSchema = vine.object({ data: projectSchema.clone() })
+export const projectListSchema = vine.object({ data: vine.array(projectSchema.clone()) })
 export const oneUserSchema = vine.object({ data: userSchema.clone() })
 
 /**
@@ -71,6 +89,25 @@ export const clientErrorSchema = vine.object({
       message: vine.string(),
       code: vine.string().optional(),
     })
+  ),
+})
+
+/**
+ * 409 on a todo change sent with an old version: the todo as it is now.
+ */
+export const conflictErrorSchema = vine.object({
+  errors: vine.array(
+    vine.object({ message: vine.string(), code: vine.literal('E_EDIT_CONFLICT') })
+  ),
+  current: todoSchema.clone(),
+})
+
+/**
+ * 503: the database can't be reached; nothing was saved.
+ */
+export const unavailableErrorSchema = vine.object({
+  errors: vine.array(
+    vine.object({ message: vine.string(), code: vine.literal('E_DATABASE_UNAVAILABLE') })
   ),
 })
 

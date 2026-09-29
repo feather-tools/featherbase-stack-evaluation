@@ -1,7 +1,20 @@
-import Todo from '#models/todo'
+import Todo, { projectScope } from '#models/todo'
+import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 import TodoTransformer from '#transformers/todo_transformer'
+import EditConflictException from '#exceptions/edit_conflict_exception'
 import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#validators/todo'
+
+/**
+ * The Idempotency-Key header of an add: a UUID the client makes once per
+ * todo it means to add, and sends again when it retries.
+ */
+const idempotencyKeyValidator = vine.create({
+  idempotencyKey: vine.string().uuid().optional(),
+})
+idempotencyKeyValidator.messagesProvider = new SimpleMessagesProvider({
+  'idempotencyKey.uuid': 'The Idempotency-Key header must be a UUID',
+})
 
 /**
  * The JSON API for todos (/api/todos). It is the only way todos are changed:
@@ -11,12 +24,14 @@ import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#v
  */
 export default class TodosController {
   /**
-   * The todos one filter shows, newest first, plus how many todos each
-   * filter holds.
+   * The todos one view shows (a filter, within all todos, one project, or
+   * those without a project), newest first, plus how many todos each filter
+   * holds in that view.
    */
   async index({ request, serialize }: HttpContext) {
-    const { filter = 'all' } = await request.validateUsing(listTodosValidator)
-    const [todos, counts] = await Promise.all([Todo.list(filter), Todo.counts()])
+    const { filter = 'all', project } = await request.validateUsing(listTodosValidator)
+    const scope = projectScope(project)
+    const [todos, counts] = await Promise.all([Todo.list(filter, scope), Todo.counts(scope)])
 
     return {
       ...(await serialize(TodoTransformer.transform(todos))),
@@ -24,29 +39,58 @@ export default class TodosController {
     }
   }
 
-  async store({ auth, request, response, serialize }: HttpContext) {
-    const { title, priority = 'normal' } = await request.validateUsing(createTodoValidator)
-    const { id: userId } = auth.getUserOrFail()
-    const todo = await Todo.create({
-      title,
-      done: false,
-      priority,
-      createdById: userId,
-      lastChangedById: userId,
-    })
+  /**
+   * Todos whose stored titles break the title rules, to be fixed.
+   */
+  async titlesToFix({ serialize }: HttpContext) {
+    return serialize(TodoTransformer.transform(await Todo.titlesToFix()))
+  }
 
-    response.status(201)
+  /**
+   * Add a todo: 201 with the new todo, or 200 with the todo an earlier add
+   * with the same Idempotency-Key created.
+   */
+  async store({ auth, request, response, serialize }: HttpContext) {
+    const { idempotencyKey } = await idempotencyKeyValidator.validate({
+      idempotencyKey: request.header('idempotency-key'),
+    })
+    const {
+      title,
+      priority = 'normal',
+      projectId = null,
+    } = await request.validateUsing(createTodoValidator)
+
+    const { todo, created } = await Todo.addOnce(
+      { title, priority, projectId, userId: auth.getUserOrFail().id },
+      idempotencyKey
+    )
+
+    response.status(created ? 201 : 200)
     return serialize(TodoTransformer.transform(await todo.withPeople()))
   }
 
+  /**
+   * Change a todo. With `version`, a todo someone else changed since is not
+   * overwritten: 409 with the todo as it is now.
+   */
   async update({ auth, params, request, serialize }: HttpContext) {
-    const todo = await Todo.findByIdOrFail(params.id)
-    const changes = await request.validateUsing(updateTodoValidator)
+    await Todo.findByIdOrFail(params.id)
+    const { version, ...changes } = await request.validateUsing(updateTodoValidator)
 
-    todo.merge({ ...changes, lastChangedById: auth.getUserOrFail().id })
-    await todo.save()
+    const result = await Todo.change(params.id, changes, {
+      userId: auth.getUserOrFail().id,
+      version,
+    })
 
-    return serialize(TodoTransformer.transform(await todo.withPeople()))
+    if (result.kind === 'missing') await Todo.findByIdOrFail(params.id)
+    if (result.kind === 'conflict') {
+      throw new EditConflictException(
+        new TodoTransformer(await result.current.withPeople()).toObject()
+      )
+    }
+    if (result.kind !== 'saved') throw new Error('unreachable')
+
+    return serialize(TodoTransformer.transform(await result.todo.withPeople()))
   }
 
   async destroy({ params, response }: HttpContext) {

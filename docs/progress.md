@@ -101,6 +101,7 @@ still blocked.
 when adding, unknown request fields, where the document is served.
 
 **Hard or surprising.**
+
 - No OpenAPI generator for AdonisJS 7 / Tuyau 1.x; `@tuyau/openapi` is for
   Tuyau 0.x. VineJS 4's `toJSONSchema()` made the hand-rolled part small.
 - VineJS drops unknown fields instead of rejecting them, and has no strict
@@ -112,3 +113,59 @@ when adding, unknown request fields, where the document is served.
 - A shell `rm -rf` of the previous clone failed silently (a `build` folder
   in use), and the rest of that command ran in the worktree instead; the
   fresh-clone check was redone in a new folder.
+
+## Change 04: Projects and reliable editing
+
+**Built.** Projects (create, rename, delete when empty; a "Project" select
+per todo; a "Projects" view of all todos, no project, or one project, with
+the filters and counts following it; todos added while viewing a project go
+into it). Title rules for todos and projects (1–200 characters as people
+count them, no line breaks), with old titles that break them listed under
+"Titles to fix", unchanged. Optimistic locking with a `version` on renames
+("Save mine anyway"); a save to a deleted todo keeps the text; Retry for
+failed or unreachable saves; an `Idempotency-Key` so a retried add never
+duplicates; `503` when the database is unavailable, recovering without a
+restart; `/health/ready` from AdonisJS health checks.
+
+**Decisions.** Characters are grapheme clusters (`Intl.Segmenter`). Only
+renames are conflict-checked; one-click changes aren't. `version` is
+optional in the API. The key lives in a unique column and the insert is
+`ON CONFLICT DO NOTHING`, so simultaneous retries are safe too. Delete
+protection is both a check (for the message) and `ON DELETE RESTRICT`.
+
+**Checked.** Tests for every change 04 scenario, through the API (two
+sessions) and the browser (two contexts; dropped replies with Playwright's
+`route.fetch()` + `abort()`); an outage test against a separate app process
+whose own database refuses connections and comes back; upgrade tests. Real
+concurrency against the production build: two adds with one key → one todo
+(201, 200); two renames from one version → one 200, one 409.
+
+**Checklist.** Fresh clone: 135 tests, clean checkout. Dev server: project
+created, todo added into it. Production build on a throwaway database: 5
+migrations, readiness, concurrency, projects. Browser walk of "Someone saved
+first" against the production build. Three scenarios broken on purpose,
+their tests failed. Bad input found three ids beyond PostgreSQL's integer
+range (`projectId`, `version`, a 10-digit project view) that reached the
+database as `500`s; fixed and tested. Step 8 (real database): still blocked.
+
+**Spec gaps logged:** accessible names for projects, retries and
+conflicts; what a character is; which line breaks; which edits are
+conflict-checked; where a todo added in a project view goes; which saves
+offer Retry; the readiness URL; duplicate project names.
+
+**Hard or surprising.**
+- Knex's pool gave up quickly when the database refused connections, so an
+  outage answers `503` at once rather than hanging for the pool's timeout.
+- `DROP DATABASE … WITH (FORCE)` sometimes fails for a non-superuser with
+  "permission denied to terminate process" (a background worker in the
+  database); the test helper retries for a few seconds.
+- Lucid models have no optimistic locking and no `ON CONFLICT` on `create`;
+  both are one query-builder / raw query each.
+- VineJS's `maxLength` counts UTF-16 units, so an emoji counts two; a custom
+  rule counts graphemes.
+- Writing ` ` through a shell heredoc put the real character into a
+  regular expression literal, which ends a JavaScript line; caught by the
+  type check.
+- The browser and the dev server share `localhost` cookies across ports
+  (and the build copies the same app key), so a browser signed in on one
+  port is signed in on another as whichever user has that id there.

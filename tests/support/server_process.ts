@@ -12,14 +12,17 @@ export type { TodoJson } from '#tests/support/http_session'
 export class ServerProcess extends HttpSession {
   #child?: ChildProcess
 
-  constructor(readonly port: number) {
+  constructor(
+    readonly port: number,
+    readonly env: Record<string, string> = {}
+  ) {
     super(`http://localhost:${port}`)
   }
 
   async start() {
     this.#child = spawn(process.execPath, ['--import', '@poppinss/ts-exec', 'bin/server.ts'], {
       cwd: app.appRoot,
-      env: { ...process.env, PORT: String(this.port), NODE_ENV: 'test' },
+      env: { ...process.env, PORT: String(this.port), NODE_ENV: 'test', ...this.env },
       stdio: 'ignore',
     })
 

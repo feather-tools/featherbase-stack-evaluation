@@ -5,7 +5,9 @@
 
 export const controllers = {
   ApiDocs: () => import('#controllers/api_docs_controller'),
+  HealthChecks: () => import('#controllers/health_checks_controller'),
   NewAccount: () => import('#controllers/new_account_controller'),
+  Projects: () => import('#controllers/projects_controller'),
   Session: () => import('#controllers/session_controller'),
   Todos: () => import('#controllers/todos_controller'),
   TodosPage: () => import('#controllers/todos_page_controller'),

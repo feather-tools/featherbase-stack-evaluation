@@ -3,7 +3,14 @@ import type { SchemaTypes } from '@vinejs/vine/types'
 import { SERVER_ERROR_BODY, conforms } from '#contract/enforce'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
-import { clientErrorSchema, serverErrorSchema, validationErrorSchema } from '#contract/schemas'
+import EditConflictException from '#exceptions/edit_conflict_exception'
+import {
+  clientErrorSchema,
+  conflictErrorSchema,
+  serverErrorSchema,
+  unavailableErrorSchema,
+  validationErrorSchema,
+} from '#contract/schemas'
 
 /**
  * ENGINEERING.md: error responses never expose internal details such as SQL
@@ -53,7 +60,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     }
 
     if (statusOf(error) >= 500 && wantsJson(ctx)) {
-      return ctx.response.status(500).send(SERVER_ERROR_BODY)
+      const { status, body } = apiError(error)
+      return ctx.response.status(status).send(body)
     }
 
     return super.handle(error, ctx)
@@ -87,6 +95,9 @@ const MESSAGES: Record<string, string> = {
 function apiError(error: unknown): { status: number; body: unknown; schema: SchemaTypes } {
   const status = statusOf(error)
 
+  if (isDatabaseUnavailable(error)) {
+    return { status: 503, body: DATABASE_UNAVAILABLE_BODY, schema: unavailableErrorSchema }
+  }
   if (status >= 500) {
     return { status: 500, body: SERVER_ERROR_BODY, schema: serverErrorSchema }
   }
@@ -95,6 +106,13 @@ function apiError(error: unknown): { status: number; body: unknown; schema: Sche
       status: 400,
       body: { errors: [{ message: MALFORMED_JSON }] },
       schema: clientErrorSchema,
+    }
+  }
+  if (error instanceof EditConflictException) {
+    return {
+      status,
+      body: { errors: [{ message: error.message, code: error.code }], current: error.current },
+      schema: conflictErrorSchema,
     }
   }
   if (error instanceof vineErrors.E_VALIDATION_ERROR) {
@@ -107,6 +125,52 @@ function apiError(error: unknown): { status: number; body: unknown; schema: Sche
     body: { errors: [{ message: MESSAGES[code ?? ''] ?? message, code }] },
     schema: clientErrorSchema,
   }
+}
+
+const DATABASE_UNAVAILABLE_BODY = {
+  errors: [
+    {
+      message: 'The database is unavailable, so nothing was saved. Try again in a moment.',
+      code: 'E_DATABASE_UNAVAILABLE',
+    },
+  ],
+}
+
+/**
+ * Driver errors that mean the database can't be reached right now (change
+ * 04): the connection is refused or cut, PostgreSQL is shutting down or not
+ * accepting connections, or the pool timed out waiting for a connection.
+ */
+const UNAVAILABLE_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  '57P01', // admin_shutdown (connection terminated)
+  '57P02', // crash_shutdown
+  '57P03', // cannot_connect_now
+  '08000', // connection_exception
+  '08001',
+  '08003',
+  '08004',
+  '08006',
+])
+const UNAVAILABLE_MESSAGES =
+  /Connection terminated|not currently accepting connections|terminating connection|Connection ended/i
+
+function isDatabaseUnavailable(error: unknown) {
+  const { code, name, message } = (error ?? {}) as {
+    code?: string
+    name?: string
+    message?: string
+  }
+  return (
+    (code !== undefined && UNAVAILABLE_CODES.has(code)) ||
+    name === 'KnexTimeoutError' ||
+    UNAVAILABLE_MESSAGES.test(message ?? '')
+  )
 }
 
 /**

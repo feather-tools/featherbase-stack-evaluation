@@ -67,3 +67,47 @@ reading this implementation chose, and proposed wording.
 9. **Where the document is served.** Not specified.
    _Chosen:_ `GET /api/openapi.json`, no sign-in needed.
    _Proposed:_ "…served at a documented URL without signing in."
+
+### 04 Projects and reliable editing
+
+10. **Accessible names for projects, retries and conflicts.** Not listed.
+    _Chosen:_ navigation "Projects" with links "All todos", "No project"
+    and each project (with its todo count); "New project title" and "Create
+    project"; "Rename project", "Delete project", and while renaming
+    "Project title", "Save", "Cancel"; each todo's "Project" select; the list
+    "Titles to fix"; buttons "Retry" and "Save mine anyway".
+    _Proposed (ENGINEERING.md, UI):_ add these names.
+
+11. **What is a "character"?** "Emoji count as characters" doesn't say how a
+    multi-part emoji (👨‍👩‍👧, 👍🏽, a flag) counts.
+    _Chosen:_ what a person sees (grapheme clusters): each is one.
+    _Proposed:_ "Characters are counted as people see them: any emoji is one
+    character."
+
+12. **Which line breaks?** _Chosen:_ `\n`, `\r`, U+2028, U+2029, U+0085,
+    vertical tab and form feed. _Proposed:_ "no line breaks of any kind
+    inside".
+
+13. **Which edits are "competing edits"?** The scenarios are renames.
+    _Chosen:_ renames are checked (the browser sends the version it opened
+    with); one-click changes (done, priority, project) and deletes are not,
+    since nothing typed can be lost. A rename whose conflict didn't touch the
+    title saves without asking. In the API, `version` is optional.
+    _Proposed:_ "A rename MUST NOT overwrite a title someone else saved after
+    I opened it."
+
+14. **Where does a todo added while viewing a project go?** _Chosen:_ into
+    that project. _Proposed:_ "A todo I add while viewing a project goes into
+    it."
+
+15. **Which saves offer Retry?** _Chosen:_ the typed ones (adding and
+    renaming todos, creating and renaming projects) show Retry; a failed
+    checkbox, select or delete shows the message and is retried by choosing
+    again. _Proposed:_ "…let me retry without reloading and without typing
+    again."
+
+16. **Readiness endpoint.** Not named. _Chosen:_ `GET /health/ready` (and
+    `GET /health/live`). _Proposed:_ "…at a documented URL".
+
+17. **Duplicate project names?** _Chosen:_ allowed. _Proposed:_ say whether
+    two projects may share a title.

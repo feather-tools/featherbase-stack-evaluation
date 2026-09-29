@@ -104,12 +104,41 @@ test.group('Upgrades keep existing todos: priority', (group) => {
   }
 
   /**
-   * Every todo, in list order (newest first), with every stored column.
+   * Every todo, in list order (newest first), with the columns change 03
+   * knew (later changes add more).
    */
   function snapshot() {
     return database.connection
       .from('todos')
-      .select('*')
+      .select(
+        'id',
+        'title',
+        'done',
+        'created_at',
+        'updated_at',
+        'created_by_id',
+        'last_changed_by_id',
+        'priority'
+      )
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+  }
+
+  /**
+   * The same, before the upgrade adds priority.
+   */
+  function snapshotBefore() {
+    return database.connection
+      .from('todos')
+      .select(
+        'id',
+        'title',
+        'done',
+        'created_at',
+        'updated_at',
+        'created_by_id',
+        'last_changed_by_id'
+      )
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
   }
@@ -118,7 +147,7 @@ test.group('Upgrades keep existing todos: priority', (group) => {
     assert,
   }) => {
     await fillAsChange02()
-    const before = await snapshot()
+    const before = await snapshotBefore()
 
     await database.migrate()
 
@@ -142,7 +171,7 @@ test.group('Upgrades keep existing todos: priority', (group) => {
 
     const second = await database.migrate()
 
-    assert.deepEqual(ran, [`database/migrations/${CHANGE_03}`])
+    assert.include(ran, `database/migrations/${CHANGE_03}`)
     assert.deepEqual(second, [])
     assert.deepEqual(await snapshot(), upgraded)
     assert.lengthOf(upgraded, 3)
@@ -152,7 +181,7 @@ test.group('Upgrades keep existing todos: priority', (group) => {
     assert,
   }) => {
     await fillAsChange02()
-    const before = await snapshot()
+    const before = await snapshotBefore()
 
     /**
      * The cause: something already occupies the column the upgrade adds.
@@ -167,10 +196,51 @@ test.group('Upgrades keep existing todos: priority', (group) => {
     )
 
     await database.connection.rawQuery('ALTER TABLE todos DROP COLUMN priority')
-    assert.deepEqual(await database.migrate(), [`database/migrations/${CHANGE_03}`])
+    assert.include(await database.migrate(), `database/migrations/${CHANGE_03}`)
     assert.deepEqual(
       await snapshot(),
       before.map((todo) => ({ ...todo, priority: 'normal' }))
     )
+  }).timeout(30_000)
+})
+
+const CHANGE_04 = '1790674077406_add_projects_and_versions'
+
+test.group('Upgrades keep existing todos: projects', (group) => {
+  let database: UpgradeDatabase
+
+  group.each.setup(async () => {
+    database = await UpgradeDatabase.create()
+    await database.migrate()
+    await database.rollBackTo(CHANGE_04)
+    return () => database.destroy()
+  })
+
+  test('Put todos in projects: existing todos start without a project, and nothing else about them changes', async ({
+    assert,
+  }) => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 8, 1, 9, minute))
+    await database.connection.table('todos').multiInsert([
+      { title: 'Buy milk', done: true, priority: 'high', created_at: at(1), updated_at: at(5) },
+      {
+        title: 'x'.repeat(250),
+        done: false,
+        priority: 'normal',
+        created_at: at(2),
+        updated_at: at(2),
+      },
+    ])
+    const before = await database.connection.from('todos').select('*').orderBy('id')
+
+    assert.deepEqual(await database.migrate(), [`database/migrations/${CHANGE_04}`])
+    assert.deepEqual(await database.migrate(), [])
+
+    const after = await database.connection.from('todos').select('*').orderBy('id')
+    assert.deepEqual(
+      after,
+      before.map((todo) => ({ ...todo, project_id: null, version: 1, idempotency_key: null }))
+    )
+    const projects = await database.connection.from('projects').select('*')
+    assert.deepEqual(projects, [])
   }).timeout(30_000)
 })

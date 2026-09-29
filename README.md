@@ -28,7 +28,7 @@ npm run spec:check
 
 ## The application (AdonisJS + React)
 
-This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: changes 01 (Basic Todos), 02 (Users) and 03 (Priority and API contracts). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md), [03](openspec/changes/03-task-priority-and-contracts/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
+This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: changes 01 (Basic Todos), 02 (Users), 03 (Priority and API contracts) and 04 (Projects and reliable editing). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md), [03](openspec/changes/03-task-priority-and-contracts/design.md), [04](openspec/changes/04-projects-and-reliable-editing/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
 
 ### Requirements
 
@@ -124,7 +124,18 @@ Variables set in the shell win over `.env`: if your shell exports `DATABASE_URL`
 
 Each todo has a priority, Low, Normal or High, changed with its "Priority" select; a new todo is Normal unless you pick another in "New todo priority". Priority doesn't change the order.
 
+**Projects.** Create one under "New project title", then choose it in the "Projects" navigation ("All todos", "No project", or a project) to see only its todos; the All/Open/Done filters and their counts follow the project you chose. Each todo's "Project" select moves it (or takes it out with "No project"); a todo added while viewing a project goes into it. While viewing a project you can rename it, and delete it once it has no todos.
+
+**Titles** (todos and projects) are 1 to 200 characters after trimming, where an emoji counts as one character, with no line breaks inside. A title that breaks the rules isn't saved, the message says why, and your text stays in the field. Todos saved before these rules whose titles break them are listed under "Titles to fix" at the top, unchanged, until you rename them.
+
+**Editing safely.** If someone else renamed a todo while you were renaming it, your save is refused: you see their title next to yours, keep your text, and can choose "Save mine anyway". A save to a todo someone deleted says so and keeps your text. If a save can't reach the server, or the database is unavailable, you're told it wasn't saved, your text stays, and "Retry" sends it again; retrying an add whose reply was lost never adds it twice.
+
 Everyone signs up with an email and a password (8 to 32 characters) and then sees the one shared list. Emails are compared without case. Each todo shows who added it and who last changed it (renaming or marking done); todos from before accounts show neither. Without signing in, `/` sends you to `/login`, and the API answers `401`. Passwords are stored only as scrypt hashes and never appear in a response.
+
+### Health
+
+- `GET /health/ready`: `200 { "ready": true, … }` when the database answers and every migration has run; `503 { "ready": false, … }` otherwise. Point a load balancer or monitor here.
+- `GET /health/live`: `200` while the process runs.
 
 ### The API contract
 
@@ -134,19 +145,21 @@ The API is published as an **OpenAPI 3.1 document at `GET /api/openapi.json`** (
 
 The browser UI is at `/` (`/?filter=open`, `/?filter=done` for the filtered views); `/signup` and `/login` are the account pages. Everything goes through this JSON API, which the pages also use:
 
-| Operation              | Request                                                              | Success                                                                   | Errors                                                                            |
-| ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Sign up                | `POST /api/signup` with `{ "email", "password" }`                    | `201 { "data": User }`, and signed in                                     | `422` email taken or invalid, password too short or long                          |
-| Sign in                | `POST /api/session` with `{ "email", "password" }`                   | `200 { "data": User }`, and signed in                                     | `400` the email or password is wrong                                              |
-| Sign out               | `DELETE /api/session`                                                | `204`                                                                     | `401` not signed in                                                               |
-| List                   | `GET /api/todos?filter=all\|open\|done` (default `all`)              | `200 { "data": Todo[], "meta": { "counts": { "all", "open", "done" } } }` | `401` not signed in, `422` unknown filter                                         |
-| Add                    | `POST /api/todos` with `{ "title": string }`                         | `201 { "data": Todo }`                                                    | `401`, `422` blank or missing title, or a NUL character                           |
-| Rename and/or complete | `PATCH /api/todos/:id` with `{ "title"?: string, "done"?: boolean }` | `200 { "data": Todo }`                                                    | `401`, `404` no such todo, `422` blank title, NUL character or non-boolean `done` |
-| Delete                 | `DELETE /api/todos/:id`                                              | `204`                                                                     | `401`, `404` no such todo                                                         |
+| Operation              | Request                                                                          | Success                                                                   | Errors                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Sign up                | `POST /api/signup` with `{ "email", "password" }`                                | `201 { "data": User }`, and signed in                                     | `422` email taken or invalid, password too short or long                          |
+| Sign in                | `POST /api/session` with `{ "email", "password" }`                               | `200 { "data": User }`, and signed in                                     | `400` the email or password is wrong                                              |
+| Sign out               | `DELETE /api/session`                                                            | `204`                                                                     | `401` not signed in                                                               |
+| List                   | `GET /api/todos?filter=all\|open\|done&project=<id>\|none` (defaults: all todos) | `200 { "data": Todo[], "meta": { "counts": { "all", "open", "done" } } }` | `401` not signed in, `422` unknown filter                                         |
+| Add                    | `POST /api/todos` with `{ "title": string }`                                     | `201 { "data": Todo }`                                                    | `401`, `422` blank or missing title, or a NUL character                           |
+| Rename and/or complete | `PATCH /api/todos/:id` with `{ "title"?: string, "done"?: boolean }`             | `200 { "data": Todo }`                                                    | `401`, `404` no such todo, `422` blank title, NUL character or non-boolean `done` |
+| Delete                 | `DELETE /api/todos/:id`                                                          | `204`                                                                     | `401`, `404` no such todo                                                         |
 
 - `User` is `{ "id": number, "email": string }`.
 - `Priority` is `"low"`, `"normal"` or `"high"`.
-- `Todo` is `{ "id": number, "title": string, "done": boolean, "priority": Priority, "createdAt": string, "updatedAt": string, "createdBy": User | null, "lastChangedBy": User | null }`, with timestamps in ISO 8601.
+- `Todo` is `{ "id": number, "title": string, "done": boolean, "priority": Priority, "createdAt": string, "updatedAt": string, "createdBy": User | null, "lastChangedBy": User | null, "projectId": number | null, "version": number, "titleProblem": string | null }`, with timestamps in ISO 8601. `version` goes up with every change; send it back on `PATCH` to be refused (`409`, with the todo as it is now in `current`) instead of overwriting someone else's change. `titleProblem` says why an old title breaks the title rules.
+- `Project` is `{ "id": number, "title": string, "todoCount": number, "createdAt": string, "updatedAt": string }`.
+- **Retrying safely:** send `Idempotency-Key: <a new UUID>` with each add, and the same key when you retry it; a retry after a lost reply returns the todo already added (`200`) instead of adding another.
 - The list is newest first (`createdAt` descending). Renaming or completing a todo doesn't move it.
 - Titles are trimmed of whitespace (spaces, tabs, line breaks) at either end; a title with nothing left, or containing a NUL character, is rejected (`422`).
 - Errors are JSON and never include internals such as SQL or stack traces:
@@ -154,6 +167,7 @@ The browser UI is at `/` (`/?filter=open`, `/?filter=done` for the filtered view
   - other client errors: `{ "errors": [{ "message", "code" }] }`, e.g. `E_UNAUTHORIZED_ACCESS`, `E_INVALID_CREDENTIALS`, `E_ROW_NOT_FOUND` or `E_BAD_CSRF_TOKEN`
   - malformed JSON (or JSON that isn't an object or array): `400 { "errors": [{ "message": "The request body isn't valid JSON" }] }`
   - server errors: `500 { "errors": [{ "message": "Internal server error" }] }`; the details go to the server log
+  - database unavailable: `503 { "errors": [{ "message": "The database is unavailable, so nothing was saved. Try again in a moment.", "code": "E_DATABASE_UNAVAILABLE" }] }`; saving works again once it is back, without restarting the app
 
 **Signing in with an HTTP client.** The API uses the same session cookie as the browser. Requests that change data (`POST`, `PATCH`, `DELETE`, signing in included) need a CSRF token. Make any request once to receive the `XSRF-TOKEN` cookie and a session cookie, then send the cookies back with the URL-decoded token in an `X-XSRF-TOKEN` header. With curl, keep the cookies in a file (`-b`/`-c`), because signing in changes the session cookie:
 
@@ -166,7 +180,10 @@ api -d '{"email":"me@example.com","password":"correct horse"}' http://localhost:
 # or, with an existing account:
 api -d '{"email":"me@example.com","password":"correct horse"}' http://localhost:8101/api/session
 
-api -d '{"title":"Buy milk"}' http://localhost:8101/api/todos
+api -H "Idempotency-Key: $(uuidgen)" -d '{"title":"Buy milk"}' http://localhost:8101/api/todos
+api -d '{"title":"Errands"}' http://localhost:8101/api/projects
+api -X PATCH -d '{"projectId":1}' http://localhost:8101/api/todos/1
+api 'http://localhost:8101/api/todos?project=1&filter=open'
 api -X PATCH -d '{"done":true,"priority":"high"}' http://localhost:8101/api/todos/1
 api 'http://localhost:8101/api/todos?filter=done'
 api -X DELETE http://localhost:8101/api/todos/1
@@ -175,6 +192,7 @@ api -X DELETE http://localhost:8101/api/session
 
 ### Database
 
-- `todos`: `id`, `title` (text), `done` (boolean, default false), `priority` (text: low, normal or high; default normal), `created_by_id` and `last_changed_by_id` (nullable, referencing `users`), `created_at` and `updated_at` (timestamptz). Created by the migrations in `database/migrations`.
+- `projects`: `id`, `title` (text), `created_at`, `updated_at`.
+- `todos`: `id`, `title` (text), `done` (boolean, default false), `priority` (text: low, normal or high; default normal), `project_id` (nullable, referencing `projects`; a project with todos can't be deleted), `version` (integer, from 1), `idempotency_key` (unique, nullable), `created_by_id` and `last_changed_by_id` (nullable, referencing `users`), `created_at` and `updated_at` (timestamptz). Created by the migrations in `database/migrations`.
 - `users`: `id`, `email` (unique), `password` (scrypt hash), `full_name` (unused), `created_at`, `updated_at`.
 - Lucid regenerates `database/schema.ts` from the database after each migration.

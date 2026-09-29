@@ -14,10 +14,14 @@ import { createExtraDatabase } from '#tests/support/test_database'
 export class UpgradeDatabase {
   static readonly connectionName = 'upgrade'
 
-  private constructor(private dropDatabase: () => Promise<void>) {}
+  private constructor(
+    readonly url: string,
+    readonly name: string,
+    private dropDatabase: () => Promise<void>
+  ) {}
 
-  static async create() {
-    const { url, drop } = await createExtraDatabase('upgrade')
+  static async create(label = 'upgrade') {
+    const { url, drop } = await createExtraDatabase(label)
     const pg = db.manager.get('pg')!.config as PostgreConfig
     db.manager.add(this.connectionName, {
       ...pg,
@@ -25,7 +29,7 @@ export class UpgradeDatabase {
       schemaGeneration: { enabled: false },
       debug: false,
     })
-    return new UpgradeDatabase(drop)
+    return new UpgradeDatabase(url, new URL(url).pathname.slice(1), drop)
   }
 
   get connection() {

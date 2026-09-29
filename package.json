@@ -38,7 +38,8 @@
     "#tests/*": "./tests/*.js",
     "#start/*": "./start/*.js",
     "#config/*": "./config/*.js",
-    "#contract/*": "./app/contract/*.js"
+    "#contract/*": "./app/contract/*.js",
+    "#health/*": "./app/health/*.js"
   },
   "devDependencies": {
     "@adonisjs/assembler": "^8.5.2",

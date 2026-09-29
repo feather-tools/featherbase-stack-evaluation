@@ -66,6 +66,22 @@ export async function createTestDatabase(appRoot: URL) {
 }
 
 /**
+ * DROP … WITH (FORCE) ends the database's connections first, but a
+ * non-superuser can't end a background worker (such as autovacuum) that
+ * happens to be in it; that passes within moments, so try again briefly.
+ */
+async function dropWithRetries(baseUrl: string, name: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await onServer(baseUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
+    } catch (error) {
+      if (attempt >= 20) throw error
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+}
+
+/**
  * Another throwaway database on the same server, for tests that need a
  * database of their own (e.g. upgrading a populated database). Returns its
  * URL and a function that drops it.
@@ -78,6 +94,6 @@ export async function createExtraDatabase(label: string) {
   await onServer(baseUrl, `CREATE DATABASE "${name}"`)
   return {
     url: withDatabase(baseUrl, name),
-    drop: () => onServer(baseUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
+    drop: () => dropWithRetries(baseUrl, name),
   }
 }

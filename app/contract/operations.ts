@@ -3,12 +3,18 @@ import type { SchemaTypes } from '@vinejs/vine/types'
 import { loginValidator, signupValidator } from '#validators/user'
 import {
   clientErrorSchema,
+  conflictErrorSchema,
+  oneProjectSchema,
   oneTodoSchema,
   oneUserSchema,
+  projectListSchema,
   serverErrorSchema,
   todoListSchema,
+  todosSchema,
+  unavailableErrorSchema,
   validationErrorSchema,
 } from '#contract/schemas'
+import { projectValidator } from '#validators/project'
 import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#validators/todo'
 
 /**
@@ -34,8 +40,10 @@ export type Operation = {
   changes: boolean
   query?: VineValidator<any, any>
   body?: VineValidator<any, any>
-  /** Has an {id} path parameter. */
-  hasId?: boolean
+  /** Has an {id} path parameter; the word names what it identifies. */
+  hasId?: 'todo' | 'project'
+  /** Accepts an Idempotency-Key header. */
+  idempotent?: boolean
   responses: Record<number, ResponseSpec>
 }
 
@@ -63,6 +71,15 @@ const serverError: ResponseSpec = {
   description: 'Something went wrong on the server. The details are only in its log.',
   schema: serverErrorSchema,
 }
+const unavailable: ResponseSpec = {
+  description:
+    'The database is unavailable (code E_DATABASE_UNAVAILABLE). Nothing was saved; try again later.',
+  schema: unavailableErrorSchema,
+}
+const projectNotFound: ResponseSpec = {
+  description: 'No project has this id (code E_ROW_NOT_FOUND). Nothing was saved.',
+  schema: clientErrorSchema,
+}
 
 export const operations: Record<string, Operation> = {
   'new_account.store': {
@@ -78,6 +95,7 @@ export const operations: Record<string, Operation> = {
       403: badCsrf,
       422: { ...invalid, description: 'Email taken or invalid, or password too short or long.' },
       500: serverError,
+      503: unavailable,
     },
   },
   'session.store': {
@@ -97,6 +115,7 @@ export const operations: Record<string, Operation> = {
       403: badCsrf,
       422: invalid,
       500: serverError,
+      503: unavailable,
     },
   },
   'session.destroy': {
@@ -110,6 +129,7 @@ export const operations: Record<string, Operation> = {
       401: notSignedIn,
       403: badCsrf,
       500: serverError,
+      503: unavailable,
     },
   },
   'todos.index': {
@@ -124,31 +144,55 @@ export const operations: Record<string, Operation> = {
       401: notSignedIn,
       422: { ...invalid, description: 'Unknown filter.' },
       500: serverError,
+      503: unavailable,
+    },
+  },
+  'todos.titles_to_fix': {
+    method: 'get',
+    path: '/api/todos/titles-to-fix',
+    summary:
+      'Todos whose titles break the title rules (they predate them), newest first. Each has `titleProblem`.',
+    signedIn: true,
+    changes: false,
+    responses: {
+      200: { description: 'The todos to fix.', schema: todosSchema },
+      401: notSignedIn,
+      500: serverError,
+      503: unavailable,
     },
   },
   'todos.store': {
     method: 'post',
     path: '/api/todos',
-    summary: 'Add a todo (priority normal unless given)',
+    summary:
+      'Add a todo (priority normal and no project unless given). Send an Idempotency-Key header (a UUID) and the same key when retrying, so a retry after a lost reply adds nothing twice.',
     signedIn: true,
     changes: true,
     body: createTodoValidator,
+    idempotent: true,
     responses: {
+      200: {
+        description:
+          'An add with this Idempotency-Key was already made: the todo it created (nothing new is added).',
+        schema: oneTodoSchema,
+      },
       201: { description: 'The new todo.', schema: oneTodoSchema },
       400: badRequest,
       401: notSignedIn,
       403: badCsrf,
       422: invalid,
       500: serverError,
+      503: unavailable,
     },
   },
   'todos.update': {
     method: 'patch',
     path: '/api/todos/{id}',
-    summary: 'Rename, complete and/or set the priority of a todo; fields left out stay',
+    summary:
+      'Rename, complete, set the priority and/or move a todo; fields left out stay. Send `version` (from the todo you saw) to refuse the change if someone else changed the todo since.',
     signedIn: true,
     changes: true,
-    hasId: true,
+    hasId: 'todo',
     body: updateTodoValidator,
     responses: {
       200: { description: 'The changed todo.', schema: oneTodoSchema },
@@ -156,8 +200,14 @@ export const operations: Record<string, Operation> = {
       401: notSignedIn,
       403: badCsrf,
       404: notFound,
+      409: {
+        description:
+          'Sent with a version the todo has moved past: someone else changed it (code E_EDIT_CONFLICT). Nothing was saved; `current` is the todo now.',
+        schema: conflictErrorSchema,
+      },
       422: invalid,
       500: serverError,
+      503: unavailable,
     },
   },
   'todos.destroy': {
@@ -166,13 +216,84 @@ export const operations: Record<string, Operation> = {
     summary: 'Delete a todo',
     signedIn: true,
     changes: true,
-    hasId: true,
+    hasId: 'todo',
     responses: {
       204: { description: 'Deleted.' },
       401: notSignedIn,
       403: badCsrf,
       404: notFound,
       500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.index': {
+    method: 'get',
+    path: '/api/projects',
+    summary: 'List projects by title, each with how many todos it has',
+    signedIn: true,
+    changes: false,
+    responses: {
+      200: { description: 'The projects.', schema: projectListSchema },
+      401: notSignedIn,
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.store': {
+    method: 'post',
+    path: '/api/projects',
+    summary: 'Create a project',
+    signedIn: true,
+    changes: true,
+    body: projectValidator,
+    responses: {
+      201: { description: 'The new project.', schema: oneProjectSchema },
+      400: badRequest,
+      401: notSignedIn,
+      403: badCsrf,
+      422: invalid,
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.update': {
+    method: 'patch',
+    path: '/api/projects/{id}',
+    summary: 'Rename a project',
+    signedIn: true,
+    changes: true,
+    hasId: 'project',
+    body: projectValidator,
+    responses: {
+      200: { description: 'The renamed project.', schema: oneProjectSchema },
+      400: badRequest,
+      401: notSignedIn,
+      403: badCsrf,
+      404: projectNotFound,
+      422: invalid,
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.destroy': {
+    method: 'delete',
+    path: '/api/projects/{id}',
+    summary: 'Delete a project that has no todos',
+    signedIn: true,
+    changes: true,
+    hasId: 'project',
+    responses: {
+      204: { description: 'Deleted.' },
+      401: notSignedIn,
+      403: badCsrf,
+      404: projectNotFound,
+      409: {
+        description:
+          'The project still has todos (code E_PROJECT_NOT_EMPTY). Nothing changed; move or delete them first.',
+        schema: clientErrorSchema,
+      },
+      500: serverError,
+      503: unavailable,
     },
   },
 }

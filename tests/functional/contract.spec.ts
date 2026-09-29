@@ -154,7 +154,17 @@ test.group('A published API contract', (group) => {
     const described = ['422', '404', '500'].map((status) => responses[status].description)
 
     assert.equal(new Set(described).size, 3)
-    assert.deepEqual(Object.keys(responses), ['200', '400', '401', '403', '404', '422', '500'])
+    assert.deepEqual(Object.keys(responses), [
+      '200',
+      '400',
+      '401',
+      '403',
+      '404',
+      '409',
+      '422',
+      '500',
+      '503',
+    ])
   })
 
   test('every /api route is in the contract, and every operation in the contract is a route', async ({

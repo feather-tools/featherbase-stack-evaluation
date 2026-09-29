@@ -2,6 +2,7 @@ import type Todo from '#models/todo'
 import type User from '#models/user'
 import type { DateTime } from 'luxon'
 import type { TodoJson, UserJson } from '#contract/schemas'
+import { titleProblem } from '#validators/title'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 
 /**
@@ -32,6 +33,9 @@ export default class TodoTransformer extends BaseTransformer<Todo> {
       updatedAt: iso(todo.updatedAt),
       createdBy: person(todo.createdBy),
       lastChangedBy: person(todo.lastChangedBy),
+      projectId: todo.projectId,
+      version: todo.version,
+      titleProblem: titleProblem(todo.title),
     }
   }
 }
