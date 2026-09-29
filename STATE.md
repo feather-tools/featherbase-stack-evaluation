@@ -131,7 +131,8 @@ Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
   impl/elysia (a489828). Change 07 builder = same sub-agent af41c004…, worktree elysia-tables.
   Framework WIP on claude/elysia-06 @ 30f9f9a is reusable input.
 - Adonis: 02–05 **accepted** (VERIFY.md + VERIFY-FIXES.md at 5e7ff7f), merged into
-  impl/adonis. Layout builder = sub-agent a3a4421b… in worktree adonis-layout.
+  impl/adonis. 06 **accepted** (runs/06/adonis/VERIFY.md; final a8dbdce), merged (105b71e).
+  Change 07 builder = sub-agent a3a4421b…, worktree adonis-tables.
 - Encore: 02–05 chip running with MCP; then verify, then layout.
 - TODO after builders idle: rotate the todo_adonis DB password (printed once in a
   verifier's tool output).
