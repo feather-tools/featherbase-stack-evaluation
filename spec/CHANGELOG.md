@@ -83,3 +83,7 @@ Owner: `ui` and `security` removed from OpenSpec. Their rules (accessible names;
 ## S17 — 01: `technical` spec (2026-09-29)
 
 New capability `technical` for rules with evidence, testable from outside and felt by users. Change 01: "Errors don't reveal internals" (NUL-title scenario) moved from ENGINEERING Security section. Evidence: Adonis runs 1 and 2 leaked SQL on a NUL title.
+
+## S18 — 01: edits from the Elysia session (2026-09-29)
+
+Agreed by the owner in the Elysia change-01 session, carried from its docs/spec-changes-for-upstream.md: Save unavailable while the rename title is blank; "whitespace" (not "spaces") trimmed at either end; the list is shared and changes made elsewhere appear on reload; proposal names what is not included (TodoMVC clear completed, toggle all, filters kept in the URL) and that the list opens on All; new scenario "No todos yet". Its edit 5 (titles shown as typed) was withdrawn in-session.
