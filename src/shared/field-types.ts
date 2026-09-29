@@ -690,6 +690,9 @@ const nounOf: Record<FieldType, string> = {
 	link: 'a record',
 	attachment: 'a file'
 }
+// The most rows one import takes (one transaction; about 15 MB of JSON).
+export const MAX_IMPORT_ROWS = 50_000
+
 export const maxLength = (type: FieldType) => (type === 'longText' ? 1_000_000 : 10_000)
 for (const type of fieldTypes) {
 	const parseValue = registry[type].parse

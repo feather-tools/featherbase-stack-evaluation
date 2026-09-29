@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Trash2 } from 'lucide-react'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { type ChoiceOption, type ColumnSettings, choiceColours, type FieldType, fieldTypes, inferType, registry } from '../../shared/field-types'
+import { type ChoiceOption, type ColumnSettings, choiceColours, type FieldType, fieldTypes, inferType, MAX_IMPORT_ROWS, registry } from '../../shared/field-types'
 import { Pill } from './cells'
 import { sentence } from '../api'
 import { api, type DataTable, outcome, viewerTimeZone } from './client'
@@ -230,6 +230,8 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 	const [fileProblem, setFileProblem] = useState<string | null>(null)
 	const [problem, setProblem] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
+	// Set at once, so a second press while the table is being made does nothing.
+	const busyRef = useRef(false)
 	const [result, setResult] = useState<Result | null>(null)
 
 	useEffect(() => {
@@ -352,6 +354,9 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 		return { good: dataRows.length - failed.length, failed }
 	}, [sheet, file?.header, columns])
 
+	// More rows than one import takes: said before anything is made.
+	const tooManyRows = Boolean(sheet) && dataRows.length > MAX_IMPORT_ROWS
+
 	const misfits = (column: ColumnDraft) => {
 		if (column.source === undefined) return null
 		const values = dataRows.map((row) => row[column.source!]).filter((value) => value !== null && value !== '')
@@ -363,46 +368,47 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 		event.preventDefault()
 		setProblem(null)
 		if (!included.length) return setProblem('Keep at least one column.')
+		if (tooManyRows || busyRef.current) return
+		busyRef.current = true
 		setBusy(true)
 		const titleIndex = Math.max(0, included.findIndex((column) => column.key === columns[title]?.key))
+		const withRows = Boolean(sheet && dataRows.length)
+		if (withRows) onStatus('Creating the table and importing…')
+		// One request: the table and its rows are made together, or not at all.
 		const made = await outcome(
-			() => api.tables.post({ name, module, columns: included.map(specOf), titleColumn: titleIndex }),
+			() =>
+				api.tables.post({
+					name,
+					module,
+					columns: included.map(specOf),
+					titleColumn: titleIndex,
+					import: withRows
+						? {
+								rows: dataRows.map((row) => row.map((cell) => (cell === undefined ? null : cell))),
+								rowNumbers,
+								sources: included.map((column) => (column.type === 'attachment' ? null : (column.source ?? null))),
+								timeZone: viewerTimeZone()
+							}
+						: undefined
+				}),
 			"Couldn't create the table"
 		)
+		busyRef.current = false
+		setBusy(false)
 		if (!made.ok) {
-			setBusy(false)
+			onStatus(null)
 			return setProblem(sentence(made.message))
 		}
 		const table = made.data
 		onCreated(table)
-		if (!sheet || !dataRows.length) {
-			setBusy(false)
+		if (!sheet || !made.data.imported) {
 			onStatus(`Created “${table.name}”`)
 			return onOpen(table)
 		}
-		onStatus('Importing…')
-		const imported = await outcome(
-			() =>
-				api.tables({ id: table.id }).import.post({
-					rows: dataRows.map((row) => row.map((cell) => (cell === undefined ? null : cell))),
-					rowNumbers,
-					mapping: included
-						.map((column, index) => ({ source: column.source ?? -1, column: table.columns[index]?.dbName }))
-						.filter(({ source, column }) => source >= 0 && column && table.columns.find((each) => each.dbName === column)?.type !== 'attachment'),
-					mode: 'add',
-					timeZone: viewerTimeZone(),
-					dryRun: false
-				}),
-			"Couldn't import the rows"
-		)
-		setBusy(false)
-		if (!imported.ok) {
-			onStatus(null)
-			return setProblem(`The table was created, but the rows weren't imported: ${sentence(imported.message)}`)
-		}
-		const failedRows = imported.data.failed.map(({ row, reason }) => ({ row, reason, cells: sheet.rows[row - 1] ?? [] }))
-		onStatus(`Imported ${imported.data.added} row${imported.data.added === 1 ? '' : 's'} into “${table.name}”`)
-		setResult({ table, added: imported.data.added, failed: failedRows, header: headings(sheet.rows[file!.header] ?? [], width) })
+		const { added, failed } = made.data.imported
+		const failedRows = failed.map(({ row, reason }) => ({ row, reason, cells: sheet.rows[row - 1] ?? [] }))
+		onStatus(`Imported ${added} row${added === 1 ? '' : 's'} into “${table.name}”`)
+		setResult({ table, added, failed: failedRows, header: headings(sheet.rows[file!.header] ?? [], width) })
 	}
 
 	if (result)
@@ -640,6 +646,12 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 							<span className="rounded-full bg-red-100 px-2 py-0.5 text-red-900 dark:bg-red-900 dark:text-red-100">{dryRun.failed.length} will fail</span>
 						</p>
 						{dryRun.failed.length > 0 && <FailedList failed={dryRun.failed} />}
+						{tooManyRows && (
+							<p role="alert" className="text-destructive">
+								This file has {dataRows.length.toLocaleString('en-US')} rows; at most {MAX_IMPORT_ROWS.toLocaleString('en-US')} can be imported at once. Split it, then
+								import the rest into the table.
+							</p>
+						)}
 					</section>
 				)}
 				{problem && (
@@ -648,7 +660,7 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 					</p>
 				)}
 				<div className="flex gap-2">
-					<Button type="submit" disabled={busy || !name.trim() || !module.trim()}>
+					<Button type="submit" disabled={busy || tooManyRows || !name.trim() || !module.trim()}>
 						{dryRun ? `Create table and import ${dryRun.good} row${dryRun.good === 1 ? '' : 's'}` : 'Create table'}
 					</Button>
 				</div>

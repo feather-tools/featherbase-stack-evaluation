@@ -7,7 +7,7 @@ import type { Db } from '../db'
 import { recordComments, recordFiles, recordHistory, tableModules, users, viewSettings } from '../schema'
 import { exactJson, isObject, notAnObject } from './exact-json'
 import { addColumn, changeColumn, createTable, moveColumn, mustLoad, removeColumn, renameColumn, setTitleColumn, TableError } from './ddl'
-import { importRows } from './import'
+import { checkRowCount, importRows, isImportable } from './import'
 import { findTableByPath, listTables, loadTable, type TableMeta } from './meta'
 import { createRecord, deleteRecord, type Filter, getRecord, listRecords, type Sort, updateRecord } from './records'
 
@@ -52,7 +52,13 @@ const TableModel = t.Object({
 	titleColumnId: t.Nullable(Id()),
 	module: t.Object({ id: Id(), name: t.String(), schemaName: t.String() }),
 	columns: t.Array(ColumnModel),
-	path: t.String({ description: 'Its record API: /api/data/<module>/<table>' })
+	path: t.String({ description: 'Its record API: /api/data/<module>/<table>' }),
+	imported: t.Optional(
+		t.Object(
+			{ added: t.Integer(), failed: t.Array(t.Object({ row: t.Integer(), reason: t.String() })) },
+			{ description: 'When the table was created with rows: how many were added, and which failed and why' }
+		)
+	)
 })
 const Person = t.Nullable(t.Object({ id: Id(), email: t.String() }))
 const RecordModel = t.Object({
@@ -184,7 +190,22 @@ export const tableRoutes = (db: Db) =>
 		})
 		.post(
 			'/tables',
-			async ({ body, user, status }) => status(201, withPath(await db.transaction((tx) => createTable(tx, body, user.id)))),
+			async ({ body, user, status }) => {
+				const { import: file, ...spec } = body
+				if (file) checkRowCount(file.rows.length)
+				// The table and its rows are one transaction: both are made, or neither.
+				const made = await db.transaction(async (tx) => {
+					const table = await createTable(tx, spec, user.id)
+					if (!file) return { table }
+					const mapping = table.columns
+						.map((column, index) => ({ source: file.sources[index], column }))
+						.filter((each): each is { source: number; column: (typeof table.columns)[number] } => typeof each.source === 'number' && isImportable(each.column))
+						.map(({ source, column }) => ({ source, column: column.dbName }))
+					const result = await importRows(tx, table, { rows: file.rows, rowNumbers: file.rowNumbers, mapping, mode: 'add', timeZone: zoneParam(file.timeZone), dryRun: false }, user.id)
+					return { table, imported: { added: result.added, failed: result.failed } }
+				})
+				return status(201, { ...withPath(made.table), ...(made.imported ? { imported: made.imported } : {}) })
+			},
 			{
 				auth: true,
 				parse: exactJson,
@@ -192,10 +213,21 @@ export const tableRoutes = (db: Db) =>
 					name: t.String(),
 					module: t.String({ description: 'An existing module, or a new one' }),
 					columns: t.Array(ColumnSpec, { maxItems: 200 }),
-					titleColumn: t.Optional(t.Integer({ minimum: 0, description: 'Which column (by position) names a record' }))
+					titleColumn: t.Optional(t.Integer({ minimum: 0, description: 'Which column (by position) names a record' })),
+					import: t.Optional(
+						t.Object(
+							{
+								rows: t.Array(t.Array(t.Nullable(t.Union([t.String(), t.Number(), t.Boolean()]))), { description: 'At most 50,000' }),
+								rowNumbers: t.Array(t.Integer({ minimum: 1 }), { description: 'Each row’s number in the spreadsheet' }),
+								sources: t.Array(t.Nullable(t.Integer({ minimum: 0 })), { description: 'For each column (by position), which file column fills it, or null' }),
+								timeZone: t.Optional(t.String({ description: 'Where the file was made (IANA name); UTC if absent' }))
+							},
+							{ description: 'Rows to import into the new table in the same step: if they can’t be imported at all, the table isn’t made either' }
+						)
+					)
 				}),
 				response: { 201: 'DataTable', ...errors },
-				detail: { summary: 'Create a table', description: 'Makes a real table in the module’s schema (the module is created if new).' }
+				detail: { summary: 'Create a table', description: 'Makes a real table in the module’s schema (the module is created if new), with rows from a file if given.' }
 			}
 		)
 		.get('/tables/:id', async ({ params }) => withPath(await mustLoad(db, params.id)), {
@@ -306,8 +338,8 @@ export const tableRoutes = (db: Db) =>
 				parse: exactJson,
 				params: idParams('Table'),
 				body: t.Object({
-					rows: t.Array(t.Array(t.Nullable(t.Union([t.String(), t.Number(), t.Boolean()]))), { maxItems: 50000 }),
-					rowNumbers: t.Array(t.Integer({ minimum: 1 }), { description: 'Each row’s number in the spreadsheet', maxItems: 50000 }),
+					rows: t.Array(t.Array(t.Nullable(t.Union([t.String(), t.Number(), t.Boolean()]))), { description: 'At most 50,000' }),
+					rowNumbers: t.Array(t.Integer({ minimum: 1 }), { description: 'Each row’s number in the spreadsheet' }),
 					mapping: t.Array(t.Object({ source: t.Integer({ minimum: 0 }), column: t.String() })),
 					mode: t.UnionEnum(['add', 'update'], { default: undefined }),
 					matchOn: t.Optional(t.String()),

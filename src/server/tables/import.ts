@@ -1,5 +1,5 @@
 import { type SQL, sql, TransactionRollbackError } from 'drizzle-orm'
-import { registry, type Value } from '../../shared/field-types'
+import { MAX_IMPORT_ROWS, registry, type Value } from '../../shared/field-types'
 import type { Db } from '../db'
 import { postgresFailure } from '../errors'
 import { TableError, type Tx, valueFromJson } from './ddl'
@@ -39,7 +39,15 @@ const shown = (raw: unknown) => {
 	return text.length > 40 ? `${text.slice(0, 40)}…` : text
 }
 
-export const importRows = async (db: Db, table: TableMeta, input: ImportRequest, userId: number): Promise<ImportResult> => {
+export const checkRowCount = (count: number) => {
+	if (count > MAX_IMPORT_ROWS)
+		throw new TableError(422, `At most ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows can be imported at once; this file has ${count.toLocaleString('en-US')}`)
+}
+export const isImportable = (column: Column) => physical(column)
+
+// `db` may be a transaction already open (a new table and its rows are one step).
+export const importRows = async (db: Pick<Db, 'transaction'>, table: TableMeta, input: ImportRequest, userId: number): Promise<ImportResult> => {
+	checkRowCount(input.rows.length)
 	if (input.rows.length !== input.rowNumbers.length) throw new TableError(422, 'Every row needs its spreadsheet row number')
 	const mapping = input.mapping.map(({ source, column: dbName }) => {
 		const column = table.columns.find((each) => each.dbName === dbName)

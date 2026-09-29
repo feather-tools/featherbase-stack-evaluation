@@ -264,6 +264,21 @@ test.describe('Technical — bad input is a 4xx (the running server)', () => {
 	})
 })
 
+test.describe('Requirement: Import from Excel — the row limit (F11)', () => {
+	test('Requirement: Import from Excel — a file over 50,000 rows is told so before anything is made', async ({ page }) => {
+		await page.goto('/tables/new')
+		await page.getByRole('tab', { name: 'Upload a file' }).click()
+		await page.getByLabel('Excel or CSV file').setInputFiles(xlsxFile('big.xlsx', [['Code'], ...Array.from({ length: 50001 }, (_, n) => [`C${n}`])]))
+		await page.getByRole('textbox', { name: 'Table name' }).fill('Big')
+		await page.getByRole('combobox', { name: 'Module' }).fill(`Sales ${unique()}`)
+		await expect(page.getByRole('region', { name: 'Dry run' })).toContainText(
+			'This file has 50,001 rows; at most 50,000 can be imported at once. Split it, then import the rest into the table.'
+		)
+		await expect(page.getByRole('button', { name: /^Create table/ })).toBeDisabled()
+		expect(((await (await page.request.get('/api/tables')).json()) as Json[]).filter(({ name }) => name === 'Big')).toEqual([])
+	})
+})
+
 test.describe('Requirement: Import into an existing table', () => {
 	test('Scenario: Update prices', async ({ page }) => {
 		const table = await createTable(page, 'Products', `Stores ${unique()}`, [

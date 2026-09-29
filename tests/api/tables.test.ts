@@ -348,6 +348,43 @@ describe('Rules at a glance: a value of the wrong shape is refused, never change
 	})
 })
 
+describe('Requirement: Import from Excel — a new table and its rows (F11)', () => {
+	const tableNames = async () => ((await call('GET', '/api/tables')).body as Json[]).map(({ name, module }) => `${module.name}/${name}`)
+
+	test('Requirement: Import from Excel — a table is created with its rows in one step, or not at all', async () => {
+		const module = `Sales F11 ${++counter}`
+		const made = await call('POST', '/api/tables', {
+			name: 'Orders',
+			module,
+			columns: [
+				{ name: 'Code', type: 'text', required: true },
+				{ name: 'Qty', type: 'wholeNumber' }
+			],
+			import: { rows: [['A1', 3], ['A2', 'lots'], ['A3', 5]], rowNumbers: [2, 3, 4], sources: [0, 1], timeZone: 'Asia/Kolkata' }
+		})
+		expect([made.status, made.body.imported]).toEqual([201, { added: 2, failed: [{ row: 3, reason: 'Qty: "lots" is not a whole number' }] }])
+		expect((await list(made.body)).records.map(({ values }: Json) => [values.code, values.qty])).toEqual([
+			['A1', 3],
+			['A3', 5]
+		])
+
+		// Over the limit: refused with a plain reason, and no empty table is left behind.
+		const before = await tableNames()
+		const rows = Array.from({ length: 50001 }, (_, n) => [`B${n}`])
+		const tooMany = await call('POST', '/api/tables', {
+			name: 'Big',
+			module,
+			columns: [{ name: 'Code', type: 'text' }],
+			import: { rows, rowNumbers: rows.map((_, n) => n + 2), sources: [0] }
+		})
+		expect([tooMany.status, tooMany.body.error]).toEqual([422, 'At most 50,000 rows can be imported at once; this file has 50,001'])
+		expect(await tableNames()).toEqual(before)
+		// The same on an existing table's import.
+		const into = await call('POST', `/api/tables/${made.body.id}/import`, { rows, rowNumbers: rows.map((_, n) => n + 2), mapping: [{ source: 0, column: 'code' }], mode: 'add', dryRun: true })
+		expect([into.status, into.body.error]).toEqual([422, 'At most 50,000 rows can be imported at once; this file has 50,001'])
+	}, 30000)
+})
+
 describe('Technical — bad input is a 4xx', () => {
 	test('Technical — an unknown time zone is a 422', async () => {
 		const table = await newTable([...suppliers, { name: 'Visit', type: 'dateTime' }])
