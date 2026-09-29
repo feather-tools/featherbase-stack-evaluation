@@ -74,9 +74,33 @@ describe('Rules at a glance: never lose or silently change a value', () => {
 		expect(parse('number', '1500.000')).toBe(1500)
 		// Shown with every digit that was kept.
 		expect(registry.number.format(0.123456789012345, {})).toBe('0.123456789012345')
-		// Currency rounds half up on the decimal text, not through binary floating point.
-		expect(parse('currency', '1.005')).toBe(1.01)
-		expect(parse('currency', '2.675')).toBe(2.68)
+		// D77: more decimals than the currency has is kept and flagged, never rounded.
+		expect(parse('currency', '12.345')).toBe('✗ has more than 2 decimal places')
+		expect(parse('currency', 'Rs. 1,20,000.505')).toBe('✗ has more than 2 decimal places')
+		expect(parse('currency', '12.340')).toBe(12.34)
+		expect(parse('currency', 12.345)).toBe('✗ has more than 2 decimal places')
+	})
+})
+
+describe('D77: a value a type can\'t hold exactly is refused, never changed', () => {
+	test('Rules at a glance — a date keeps no time of day, and a date and time keeps milliseconds', () => {
+		const day = (Date.UTC(2026, 2, 15) - Date.UTC(1899, 11, 30)) / 86400000
+		expect(parse('date', '15/03/2026 10:30')).toBe('✗ has a time of day (use Date & time)')
+		expect(parse('date', day + 0.5)).toBe('✗ has a time of day (use Date & time)')
+		expect(parse('date', '2026-03-15T00:00:00')).toBe('2026-03-15')
+		expect(parse('date', day)).toBe('2026-03-15')
+		expect(parse('dateTime', '2026-03-15T10:30:00.123')).toBe('2026-03-15T10:30:00.123Z')
+		expect(parse('dateTime', '2026-03-15T10:30:00.1234Z')).toBe('✗ has more than millisecond precision')
+		expect(parse('dateTime', '2026-03-15T10:30:00.1230Z')).toBe('2026-03-15T10:30:00.123Z')
+	})
+
+	test('Rules at a glance — Excel date-times keep the time the sheet shows (F8)', () => {
+		const day = (Date.UTC(2026, 2, 1) - Date.UTC(1899, 11, 30)) / 86400000
+		// Every quarter hour of a day, as Excel stores it: 15 significant digits.
+		const wrong = Array.from({ length: 96 }, (_, k) => k)
+			.map((k) => ({ k, got: parse('dateTime', Number((day + k / 96).toPrecision(15))) }))
+			.filter(({ k, got }) => got !== new Date(Date.UTC(2026, 2, 1, 0, k * 15)).toISOString())
+		expect(wrong).toEqual([])
 	})
 })
 
@@ -113,7 +137,7 @@ describe('Requirement: Edit like a spreadsheet', () => {
 		expect(parse('wholeNumber', '1,200')).toBe(1200)
 		expect(parse('wholeNumber', '1.5')).toBe('✗ is not a whole number')
 		expect(parse('wholeNumber', '9007199254740993')).toBe('✗ is too large')
-		expect(parse('currency', 'Rs. 1,20,000.505')).toBe(120000.51)
+		expect(parse('currency', 'Rs. 1,20,000.50')).toBe(120000.5)
 		expect(parse('percent', '12.5 %')).toBe(12.5)
 		expect(parse('yesNo', 'Y')).toBe(true)
 		expect(parse('yesNo', 'false')).toBe(false)

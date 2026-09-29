@@ -5,6 +5,7 @@ import { authGuard } from '../auth'
 import { Id, idParams } from '../contract'
 import type { Db } from '../db'
 import { recordComments, recordFiles, recordHistory, tableModules, users, viewSettings } from '../schema'
+import { exactJson } from './exact-json'
 import { addColumn, changeColumn, createTable, moveColumn, mustLoad, removeColumn, renameColumn, setTitleColumn, TableError } from './ddl'
 import { importRows } from './import'
 import { findTableByPath, listTables, loadTable, type TableMeta } from './meta'
@@ -180,7 +181,7 @@ export const tableRoutes = (db: Db) =>
 			async ({ body, user, status }) => status(201, withPath(await db.transaction((tx) => createTable(tx, body, user.id)))),
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				body: t.Object({
 					name: t.String(),
 					module: t.String({ description: 'An existing module, or a new one' }),
@@ -205,7 +206,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: idParams('Table'),
 				body: ColumnSpec,
 				response: { 201: 'DataTable', ...errors },
@@ -233,7 +234,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: t.Object({ id: Id(), columnId: Id() }),
 				body: t.Object({
 					name: t.Optional(t.String()),
@@ -280,7 +281,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: idParams('Table'),
 				body: t.Object({ columnId: Id() }),
 				response: { 200: 'DataTable', ...errors },
@@ -296,7 +297,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: idParams('Table'),
 				body: t.Object({
 					rows: t.Array(t.Array(t.Nullable(t.Union([t.String(), t.Number(), t.Boolean()]))), { maxItems: 50000 }),
@@ -345,7 +346,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: idParams('Table'),
 				body: ViewSettings,
 				response: { 200: ViewSettings, ...errors },
@@ -412,7 +413,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: t.Object({ id: Id(), recordId: Id() }),
 				body: t.Object({ body: t.String({ maxLength: 10000 }) }),
 				response: { 201: t.Object({ id: Id(), at: t.String(), by: t.String(), body: t.String() }), ...errors },
@@ -525,7 +526,7 @@ export const tableRoutes = (db: Db) =>
 			},
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: t.Object({ schema: t.String(), table: t.String() }),
 				body: t.Object({ ...Write, requestId: t.Optional(t.String({ format: 'uuid' })) }),
 				response: { 200: 'DataRecord', 201: 'DataRecord', ...errors },
@@ -552,7 +553,7 @@ export const tableRoutes = (db: Db) =>
 			async ({ params, body, user }) => updateRecord(db, await mustFind(db, params.schema, params.table), params.id, body, user.id),
 			{
 				auth: true,
-				parse: 'json',
+				parse: exactJson,
 				params: t.Object({ schema: t.String(), table: t.String(), id: Id({ error: 'Record id must be a whole number' }) }),
 				body: t.Object({ ...Write, version: t.Optional(t.Integer({ minimum: 1, description: 'The version you loaded' })) }),
 				response: { 200: 'DataRecord', ...errors },

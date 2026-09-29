@@ -165,7 +165,7 @@ const numberProblem = (raw: unknown, symbols: string[] = []): string | null => {
 }
 
 // Significant digits of a canonical decimal string ("0.00120" has 2).
-const significantDigits = (decimal: string) => {
+export const significantDigits = (decimal: string) => {
 	const [whole, fraction = ''] = decimal.replace('-', '').split('.')
 	const intDigits = whole.replace(/^0+/, '')
 	const fracDigits = fraction.replace(/0+$/, '')
@@ -174,25 +174,14 @@ const significantDigits = (decimal: string) => {
 const MAX_DIGITS = 15
 const tooPrecise = `has more than ${MAX_DIGITS} significant digits, so it can't be kept exactly`
 
-// Rounds a canonical decimal string to 2 places, half away from zero, without floating point.
-const roundTo2 = (decimal: string) => {
-	const negative = decimal.startsWith('-')
-	const [whole, fraction = ''] = decimal.replace('-', '').split('.')
-	if (fraction.length <= 2) return decimal
-	let cents = BigInt(whole + fraction.slice(0, 2).padEnd(2, '0'))
-	if (fraction[2] >= '5') cents += 1n
-	const digits = cents.toString().padStart(3, '0')
-	const rounded = `${digits.slice(0, -2)}.${digits.slice(-2)}`
-	return `${negative && cents !== 0n ? '-' : ''}${rounded}`
-}
-
 // A number column's value: refused when it would read differently or lose digits.
-const parseNumber = (raw: unknown, reason: string, { symbols = [] as string[], round2 = false } = {}): Parsed => {
+// `places`: the most decimal places the column holds (a currency's 2); more is refused, not rounded (D77).
+const parseNumber = (raw: unknown, reason: string, { symbols = [] as string[], places }: { symbols?: string[]; places?: number } = {}): Parsed => {
 	const problem = numberProblem(raw, symbols)
 	if (problem) return fail(problem)
 	let decimal = parseDecimal(raw, { symbols })
 	if (decimal === null) return fail(reason)
-	if (round2) decimal = roundTo2(decimal)
+	if (places !== undefined && (decimal.split('.')[1] ?? '').replace(/0+$/, '').length > places) return fail(`has more than ${places} decimal places`)
 	if (significantDigits(decimal) > MAX_DIGITS) return fail(tooPrecise)
 	return ok(Number(decimal))
 }
@@ -229,18 +218,27 @@ export const parseDateText = (raw: string): string | null => {
 const excelSerialDate = (n: number) => {
 	// Excel day 25569 is 1970-01-01 (and 60 is the fictional 1900-02-29).
 	if (!Number.isFinite(n) || n < 1 || n > 2958465) return null
-	return new Date(Math.round((n - 25569) * 86400000))
+	// To the nearest second, as the sheet shows it (Excel's fraction of a day isn't exact).
+	return new Date(Math.round((n - 25569) * 86400) * 1000)
 }
 
+const hasTime = 'has a time of day (use Date & time)'
 const parseDate = (raw: unknown): Parsed => {
 	if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? fail('is not a date') : ok(raw.toISOString().slice(0, 10))
 	if (typeof raw === 'number') {
 		const date = excelSerialDate(raw)
-		return date ? ok(date.toISOString().slice(0, 10)) : fail('is not a date')
+		if (!date) return fail('is not a date')
+		// A date holds no time of day; one would be lost (D77).
+		return date.getTime() % 86400000 ? fail(hasTime) : ok(date.toISOString().slice(0, 10))
 	}
 	const s = text(raw)
-	const date = parseDateText(s) ?? parseDateText(s.replace(/[T\s].*$/, ''))
-	return date ? ok(date) : fail('is not a date (use DD/MM/YYYY)')
+	const day = parseDateText(s)
+	if (day) return ok(day)
+	const [, dayPart, time] = /^(\S+)[T\s](.*)$/.exec(s) ?? []
+	const date = dayPart ? parseDateText(dayPart) : null
+	if (!date) return fail('is not a date (use DD/MM/YYYY)')
+	// Midnight is no time of day; any other would be lost.
+	return /^0{1,2}:00(:00(\.0+)?)?(\s*am)?(Z|[+-]00:?00)?$/i.test(time.trim()) ? ok(date) : fail(hasTime)
 }
 
 // ── Date and time: a wall clock in a time zone ──────────────────────────────
@@ -309,12 +307,17 @@ const parseDateTime = (raw: unknown, zone: string | undefined): Parsed => {
 	const s = text(raw)
 	let m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s)
 	if (m) {
+		// Milliseconds are kept; anything finer can't be (D77).
+		const fraction = (m[7] ?? '').slice(1).replace(/0+$/, '')
+		if (fraction.length > 3) return fail('has more than millisecond precision')
+		const ms = Number(fraction.padEnd(3, '0') || 0)
+		if (!validDate(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59 || +(m[6] ?? 0) > 59) return fail('is not a date and time')
 		if (m[8]) {
 			const date = new Date(s)
 			return Number.isNaN(date.getTime()) ? fail('is not a date and time') : ok(date.toISOString())
 		}
-		if (!validDate(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59) return fail('is not a date and time')
-		return ok(instantIn({ y: +m[1], m: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] ?? 0) }, zone))
+		const instant = instantIn({ y: +m[1], m: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] ?? 0) }, zone)
+		return ok(new Date(Date.parse(instant) + ms).toISOString())
 	}
 	m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s)
 	const day = parseDateText(m ? m[1] : s)
@@ -408,7 +411,7 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		sqlType: () => 'numeric(18,2)',
 		parse: (raw, settings) => {
 			if (empty(raw)) return ok(null)
-			const parsed = parseNumber(raw, 'is not an amount', { symbols: ['₹', '$', '€', '£', 'Rs.', 'Rs', 'INR', currencySymbol(settings)], round2: true })
+			const parsed = parseNumber(raw, 'is not an amount', { symbols: ['₹', '$', '€', '£', 'Rs.', 'Rs', 'INR', currencySymbol(settings)], places: 2 })
 			return parsed.ok && Math.abs(parsed.value as number) >= 1e16 ? fail('is too large') : parsed
 		},
 		format: (value, settings) => (value === null ? '' : `${currencySymbol(settings)}${moneyFormatter.format(Number(value))}`),

@@ -225,6 +225,47 @@ describe('Technical — many tables', () => {
 	}, 60000)
 })
 
+describe('Rules at a glance: never lose or silently change a value (the API)', () => {
+	// JSON text exactly as a client sends it: JSON.stringify would round first.
+	const sendText = async (method: string, path: string, text: string) => {
+		const response = await app.handle(new Request(`http://localhost${path}`, { method, headers: { 'content-type': 'application/json', cookie: me.cookie }, body: text }))
+		return { status: response.status, body: (await response.json()) as Json }
+	}
+
+	test('Rules at a glance — a JSON number is kept exactly or refused, never rounded (F6, D77)', async () => {
+		const table = await newTable([
+			{ name: 'Name', type: 'text' },
+			{ name: 'Count', type: 'wholeNumber' },
+			{ name: 'Share', type: 'number' },
+			{ name: 'Price', type: 'currency' }
+		])
+		const exact = await sendText('POST', table.path, '{"values":{"name":"A","count":9007199254740991,"share":0.123456789012345,"price":12.30}}')
+		expect([exact.status, exact.body.values]).toEqual([201, { name: 'A', count: 9007199254740991, share: 0.123456789012345, price: 12.3 }])
+		const cases = await Promise.all([
+			sendText('POST', table.path, '{"values":{"name":"B","count":12345678901234567}}'),
+			sendText('POST', table.path, '{"values":{"name":"B","share":0.12345678901234567}}'),
+			sendText('POST', table.path, '{"values":{"name":"B","share":1.2345678901234567}}'),
+			sendText('POST', table.path, '{"values":{"name":"B","price":12.345}}'),
+			sendText('PATCH', `${table.path}/${exact.body.id}`, '{"values":{"share":0.12345678901234567}}'),
+			sendText(
+				'POST',
+				`/api/tables/${table.id}/import`,
+				'{"rows":[["C",0.12345678901234567]],"rowNumbers":[2],"mapping":[{"source":0,"column":"name"},{"source":1,"column":"share"}],"mode":"add","dryRun":true}'
+			)
+		])
+		expect(cases.map(({ status, body }) => [status, body.error ?? body.failed])).toEqual([
+			[422, 'Count is too large'],
+			[422, "Share has more than 15 significant digits, so it can't be kept exactly"],
+			[422, "Share has more than 15 significant digits, so it can't be kept exactly"],
+			[422, 'Price has more than 2 decimal places'],
+			[422, "Share has more than 15 significant digits, so it can't be kept exactly"],
+			[200, [{ row: 2, reason: 'Share: "0.12345678901234567" has more than 15 significant digits, so it can\'t be kept exactly' }]]
+		])
+		// And the one that was saved is unchanged.
+		expect((await list(table)).records.map(({ values }: Json) => values)).toEqual([{ name: 'A', count: 9007199254740991, share: 0.123456789012345, price: 12.3 }])
+	})
+})
+
 describe('Technical — bad input is a 4xx', () => {
 	test('Technical — an unknown time zone is a 422', async () => {
 		const table = await newTable([...suppliers, { name: 'Visit', type: 'dateTime' }])

@@ -22,13 +22,18 @@ export const readWorkbook = async (file: File): Promise<Sheet[]> => {
 		const rows = raw.map((row) =>
 			row.map((cell) => {
 				if (cell instanceof Date) {
+					// Excel's fraction of a day isn't exact in binary: 09:15 can come back as
+					// 09:14:59.999. The nearest second is what the sheet shows.
+					const shown = new Date(Math.round(cell.getTime() / 1000) * 1000)
 					const pad = (n: number) => String(n).padStart(2, '0')
-					const day = `${String(cell.getFullYear()).padStart(4, '0')}-${pad(cell.getMonth() + 1)}-${pad(cell.getDate())}`
-					const time = `${pad(cell.getHours())}:${pad(cell.getMinutes())}:${pad(cell.getSeconds())}`
+					const day = `${String(shown.getFullYear()).padStart(4, '0')}-${pad(shown.getMonth() + 1)}-${pad(shown.getDate())}`
+					const time = `${pad(shown.getHours())}:${pad(shown.getMinutes())}:${pad(shown.getSeconds())}`
 					return time === '00:00:00' ? day : `${day}T${time}`
 				}
 				if (cell === null || cell === undefined) return null
-				return typeof cell === 'number' || typeof cell === 'boolean' ? cell : String(cell)
+				// A number as Excel keeps it: 15 significant digits (0.1 + 0.2 is 0.3).
+				if (typeof cell === 'number') return Number.isFinite(cell) ? Number(cell.toPrecision(15)) : String(cell)
+				return typeof cell === 'boolean' ? cell : String(cell)
 			})
 		)
 		// Drop trailing empty rows.
