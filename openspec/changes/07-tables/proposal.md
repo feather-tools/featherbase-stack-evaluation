@@ -68,5 +68,5 @@ the grid, realtime co-editing.
 
 Depends on `06-app-layout`. Tables appear in the app shell's sidebar under
 their module. Nothing existing changes; change 08 moves the product onto it.
-Research behind this change: research/crud-generator-brief.md in the
-evaluation folder (ideas, not final design).
+Research behind this change: `research.md` in this folder (ideas, not final
+design). The clickable prototype the owner approved: `prototype.html`.
