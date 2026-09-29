@@ -407,3 +407,57 @@ Re-verification of 71ea239 passed except two items, now fixed:
 
 Hiding "Created by / Last changed by" on phones was accepted by the
 coordinator.
+
+## Change 07 — tables from Excel or on screen (2026-09-29)
+
+**Built.** Tables in modules (a PostgreSQL schema per module, a real table
+per table), made three ways: start empty, paste a header row, or upload
+Excel/CSV with sheet and header-row choice, suggested types and a dry run.
+Includes:
+- column changes with a rehearsal: values that don't convert are kept and
+  flagged, never dropped;
+- a spreadsheet-like grid: keyboard, range copy/paste, undo, autosave per
+  cell with Keep mine / Keep theirs on a conflict;
+- filter, sort, hide, reorder, resize and search, remembered per person;
+- a side-panel form with comments, history and files;
+- import into an existing table (add, or update matching a column);
+- export of the view to .xlsx/.csv;
+- each table's own paths in the OpenAPI document.
+
+Tables appear in the sidebar under their module. Design: `openspec/changes/07-tables/design.md`.
+
+**Verified.**
+- `bun run check`; `bun run test` (80 API, 110 browser, including axe
+  with the WCAG 2.2 AA tags).
+- A fresh clone passes install, migrate, build, check and test, and git
+  status stays clean.
+- The dev servers were run on free ports: a todo was added through Vite, and
+  a table was created and typed into.
+- The README's table API was used by hand with curl.
+- Three breaks on purpose were each caught: retype dropping values, a dry
+  run that writes, and a stale version accepted.
+- The real database was migrated (twice): its users, todos, projects, stars
+  and sessions hash byte-identical; only migration 0005's row and seven
+  empty tables are new.
+- Screenshots: `docs/screenshots/tables-*-1440{,-dark}.png`.
+
+**Found and fixed by the checklist.**
+- `sort={}` was a 500: the filter and sort lists are now checked for shape
+  (422).
+- A double-clicked Comment posted twice.
+- A double-clicked Add column showed a false "already a column" error.
+
+Each now has a test.
+
+**Gotchas.**
+- Eden turns date-like strings into `Date`; the tables client uses
+  `parseDate: false`.
+- Bind JSON to Postgres as `${JSON.stringify(x)}::text::jsonb`.
+- `@elysiajs/static` only serves files present at startup: restart after a
+  build.
+- Playwright's `request` under plain `bun` (outside the test runner) fails
+  on `Set-Cookie`; sign up through the UI in ad-hoc scripts.
+
+**Next.** Owner decisions in `docs/spec-changes-for-upstream.md` (change 07
+list): record- vs cell-level conflicts, date order, and labelling
+date-times as UTC. Then change 08, which rebuilds todos on tables.
