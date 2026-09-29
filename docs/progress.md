@@ -567,3 +567,40 @@ with a test that failed first:
 
 **Next.** Owner decisions in `docs/spec-changes-for-upstream.md`. Change 08
 is not started.
+
+## Change 07 — third-check fix F9, D78 and spec sync (2026-09-29)
+
+The third check (`runs/07/elysia/VERIFY-3.md`) passed everything except F9.
+Each fix below has a test that failed first:
+
+- **F9:** a value of the wrong JSON shape was stored changed, with a 201.
+  One shape check now wraps every type's parse: an object or a list is a
+  422 naming the column (Multiple choice takes a flat list). A write's
+  body, and its `values` and `flagged`, must be JSON objects, checked in
+  Elysia's transform hook. Exponent literals (1e-400) are read as text and
+  written out exactly, and underflow, overflow and subnormals are refused.
+- **Size:** Text holds at most 10,000 characters (Long text 1,000,000). A
+  request declared over 64 MB is a JSON 413, and one without a length is
+  411. Found on the way: Bun 1.3.9 stalls at full CPU reading large
+  chunked bodies, even in a bare `Bun.serve`.
+- **D78:** CSV and .xlsx exports are exact. A percentage's .xlsx cell was
+  divided in floating point (0.000000001% became 1.0000000000000001e-11);
+  it is now divided on the decimal text. 1e-400 is flagged when typed,
+  pasted, entered in the form or imported.
+- **Spec sync:** 07's proposal; the new 08-change-tables and
+  09-table-history; 10-rebuild-on-tables (was 08); the README product rows,
+  CHANGELOG.md and ENGINEERING.md.
+
+**Checked.**
+- `bun run check` (10 changes valid) and `bun run test`: 97 API tests and
+  123 browser tests.
+- A fresh clone passes install, migrate, build, check and test, and stays
+  clean.
+- The real server by hand: 411, 413, 422 for shapes and oversized text,
+  and it stays healthy.
+- Breaks on purpose (the shape check, the body check, exponent reading):
+  each caught.
+- The real database: the migration is a no-op, and before and after are
+  identical.
+
+**Next.** Change 08 (change tables) is not started.
