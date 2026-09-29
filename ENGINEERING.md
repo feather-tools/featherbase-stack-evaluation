@@ -33,6 +33,10 @@ Rules that are testable from outside and felt by users live in the
   *Why: AdonisJS change 01 — `npm test` failed on a fresh clone because a test
   needed a build the README hadn't run yet; it passed only in the agent's own
   worktree.*
+- The README's development commands work too, not only the production path.
+  *Why: Elysia change 01 — `bun run dev:web` showed a blank page (the dev
+  proxy's `/api` prefix also caught the UI's own `/api.ts` module); tests and
+  the production build were unaffected, so nothing caught it.*
 
 > The sections below are the original text. Each is reviewed under the
 > same evidence rule when its change starts.
