@@ -391,3 +391,24 @@ browser tests pass; git status clean. The new tests were run red against
 the unfixed build first (11 failures, including axe target-size). No
 schema change. Screenshots retaken. Clone, containers and dev server
 removed.
+
+## F4 and the pending add (commit a97032c, 2026-09-29)
+
+An add that gets no reply at all now waits as an **Unsaved todo** card under
+the add box, with its editable title and priority and its own **Retry**.
+Retry resends the add's key, then applies any correction. A correction that
+fails, or breaks a title rule, keeps the text, shows the reason (the rule's
+own message) and keeps Retry. The add box stays free, and anything added
+there is a new todo, so a different todo never overwrites the pending one.
+A definite refusal (a title rule, 503) keeps the text in the box as before.
+
+Tests (red before): "The reply is lost" and "…press Enter again: one todo"
+moved to the card; the two correction tests; "A lost add whose correction
+can't be saved keeps the correction and offers Retry"; "A lost add
+corrected to a title that breaks the rules says which rule and keeps the
+text"; "A different todo added while one is unsaved is a new todo; the
+unsaved one waits".
+
+Checklist: fresh clone, README in order: 42 server, 4 migration, 115
+browser tests pass; git status clean. No schema change. Clone and its
+containers removed; no servers left running.
