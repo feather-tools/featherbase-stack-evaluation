@@ -390,6 +390,15 @@ Never shown to implementation workers.
   empty-list message). Agents raise extras in the design discussion rather
   than just building them. (Owner, 2026-09-29)
 
+- **D53 — Spec standard with a capability catalog.** Observable conventions
+  become OpenSpec cross-cutting capabilities (catalog: ui, data-safety,
+  security, operations, api, reliability, accessibility, performance),
+  created when first needed; code-level rules stay in an ENGINEERING.md
+  review checklist; accepted changes are archived. The standard and its
+  rationale live in SPEC-CONVENTIONS.md; the catalog and conventions are
+  revisited at the end of every round (ROUND-CHECKLIST.md). (Owner,
+  2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
