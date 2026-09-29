@@ -1,9 +1,13 @@
+import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
 	root: 'src/web',
-	plugins: [react()],
+	plugins: [react(), tailwindcss()],
+	// shadcn/ui components import from "@/…", meaning src/web.
+	resolve: { alias: { '@': fileURLToPath(new URL('./src/web', import.meta.url)) } },
 	build: { outDir: '../../dist', emptyOutDir: true },
 	server: {
 		port: 5203,
