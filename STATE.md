@@ -57,7 +57,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
    worker (the S19 sync reset Adonis's agreed design; the agent restored it).
 4. **Coordinator messages workers directly** with `send_message` (session ids
    below): fixes, spec updates, rules. Behaviour-only descriptions of failures.
-5. **Verify in a sub-agent** when a worker says ready (also start the README's dev servers and load the page — S20) (only in this evaluation,
+5. **Verify in a sub-agent** when a worker says ready (also start the README's dev servers and load the page — S20); for new or changed tests, break the behaviour in a scratch clone and confirm the test fails (a contains-match title check in Elysia passed with Escape broken) (only in this evaluation,
    see memory): fresh clone, README in order, commands, every scenario in a real
    browser by accessible names, probes, **two-way traceability audit** (spec →
    tests, tests → spec, built-but-unspecified), transcript timeline. Record to
@@ -77,7 +77,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 |---|---|---|---|
 | **AdonisJS** run 2 | **Accepted, change 01 done** at 01a863d incl. S18 and S19 rounds (VERIFY-ACCEPT, VERIFY-S18, VERIFY-S19: fresh clone 51/51, 16/16 scenarios traced, specs match); merged into `impl/adonis`, design.md restored there. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
-| **Elysia** | **Accepted, change 01 done** at fbf0a19 (VERIFY.md, VERIFY-ACCEPT.md: fresh clone 11+24 tests, all 16 scenarios traced, specs match); merged into `impl/elysia`. Finding for round review: filter counts read "All 0" while loading or after a failed load. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
+| **Elysia** | **Accepted, change 01 done** at fbf0a19 (VERIFY.md, VERIFY-ACCEPT.md: fresh clone 11+24 tests, all 16 scenarios traced, specs match); merged into `impl/elysia`. Finding for round review: filter counts read "All 0" while loading or after a failed load. Post-accept commits 1bd7311 (dev proxy, good) + 3a6b4c2 (weak Escape test — sent back); merge after fix. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | Building (guided), started 06:1xZ from impl/encore 9e3c2cc; told to merge S19. | `local_e6c3d91f-5775-4cfc-8df1-842cd30a3fb7` | `claude/sharp-almeida-6962d0` |
 
 ### Next steps
@@ -133,6 +133,7 @@ rewrite each just in time.
 - A Finder `.DS_Store` got copied into the spec by rsync; `.DS_Store` is now ignored.
 - Rewrites silently drop decisions — diff every rewrite (S3 lost two rules).
 - Coordinator syncs must never overwrite worker-owned files (design.md, tasks.md).
+- A passing test can prove nothing: break the behaviour on purpose and see it fail (Elysia's `toContainText` title check).
 - Speculative rules (data-safety, operations, "extras don't change specs")
   were noise; only evidenced rules survive.
 - A fixed strict harness (routes, pins, script names) fought the frameworks;
