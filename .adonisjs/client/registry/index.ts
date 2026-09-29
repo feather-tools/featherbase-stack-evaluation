@@ -18,34 +18,46 @@ const routes = {
     tokens: [{"old":"/signup","type":0,"val":"signup","end":""}],
     types: placeholder as Registry['new_account.create']['types'],
   },
-  'new_account.store': {
-    methods: ["POST"],
-    pattern: '/signup',
-    tokens: [{"old":"/signup","type":0,"val":"signup","end":""}],
-    types: placeholder as Registry['new_account.store']['types'],
-  },
   'session.create': {
     methods: ["GET","HEAD"],
     pattern: '/login',
     tokens: [{"old":"/login","type":0,"val":"login","end":""}],
     types: placeholder as Registry['session.create']['types'],
   },
+  'health_checks.live': {
+    methods: ["GET","HEAD"],
+    pattern: '/health/live',
+    tokens: [{"old":"/health/live","type":0,"val":"health","end":""},{"old":"/health/live","type":0,"val":"live","end":""}],
+    types: placeholder as Registry['health_checks.live']['types'],
+  },
+  'health_checks.ready': {
+    methods: ["GET","HEAD"],
+    pattern: '/health/ready',
+    tokens: [{"old":"/health/ready","type":0,"val":"health","end":""},{"old":"/health/ready","type":0,"val":"ready","end":""}],
+    types: placeholder as Registry['health_checks.ready']['types'],
+  },
+  'api_docs.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/openapi.json',
+    tokens: [{"old":"/api/openapi.json","type":0,"val":"api","end":""},{"old":"/api/openapi.json","type":0,"val":"openapi.json","end":""}],
+    types: placeholder as Registry['api_docs.show']['types'],
+  },
+  'new_account.store': {
+    methods: ["POST"],
+    pattern: '/api/signup',
+    tokens: [{"old":"/api/signup","type":0,"val":"api","end":""},{"old":"/api/signup","type":0,"val":"signup","end":""}],
+    types: placeholder as Registry['new_account.store']['types'],
+  },
   'session.store': {
     methods: ["POST"],
-    pattern: '/login',
-    tokens: [{"old":"/login","type":0,"val":"login","end":""}],
+    pattern: '/api/session',
+    tokens: [{"old":"/api/session","type":0,"val":"api","end":""},{"old":"/api/session","type":0,"val":"session","end":""}],
     types: placeholder as Registry['session.store']['types'],
   },
-  'dashboard': {
-    methods: ["GET","HEAD"],
-    pattern: '/dashboard',
-    tokens: [{"old":"/dashboard","type":0,"val":"dashboard","end":""}],
-    types: placeholder as Registry['dashboard']['types'],
-  },
   'session.destroy': {
-    methods: ["POST"],
-    pattern: '/logout',
-    tokens: [{"old":"/logout","type":0,"val":"logout","end":""}],
+    methods: ["DELETE"],
+    pattern: '/api/session',
+    tokens: [{"old":"/api/session","type":0,"val":"api","end":""},{"old":"/api/session","type":0,"val":"session","end":""}],
     types: placeholder as Registry['session.destroy']['types'],
   },
   'todos.index': {
@@ -53,6 +65,12 @@ const routes = {
     pattern: '/api/todos',
     tokens: [{"old":"/api/todos","type":0,"val":"api","end":""},{"old":"/api/todos","type":0,"val":"todos","end":""}],
     types: placeholder as Registry['todos.index']['types'],
+  },
+  'todos.titles_to_fix': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/todos/titles-to-fix',
+    tokens: [{"old":"/api/todos/titles-to-fix","type":0,"val":"api","end":""},{"old":"/api/todos/titles-to-fix","type":0,"val":"todos","end":""},{"old":"/api/todos/titles-to-fix","type":0,"val":"titles-to-fix","end":""}],
+    types: placeholder as Registry['todos.titles_to_fix']['types'],
   },
   'todos.store': {
     methods: ["POST"],
@@ -71,6 +89,30 @@ const routes = {
     pattern: '/api/todos/:id',
     tokens: [{"old":"/api/todos/:id","type":0,"val":"api","end":""},{"old":"/api/todos/:id","type":0,"val":"todos","end":""},{"old":"/api/todos/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['todos.destroy']['types'],
+  },
+  'projects.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/projects',
+    tokens: [{"old":"/api/projects","type":0,"val":"api","end":""},{"old":"/api/projects","type":0,"val":"projects","end":""}],
+    types: placeholder as Registry['projects.index']['types'],
+  },
+  'projects.store': {
+    methods: ["POST"],
+    pattern: '/api/projects',
+    tokens: [{"old":"/api/projects","type":0,"val":"api","end":""},{"old":"/api/projects","type":0,"val":"projects","end":""}],
+    types: placeholder as Registry['projects.store']['types'],
+  },
+  'projects.update': {
+    methods: ["PATCH"],
+    pattern: '/api/projects/:id',
+    tokens: [{"old":"/api/projects/:id","type":0,"val":"api","end":""},{"old":"/api/projects/:id","type":0,"val":"projects","end":""},{"old":"/api/projects/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['projects.update']['types'],
+  },
+  'projects.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/projects/:id',
+    tokens: [{"old":"/api/projects/:id","type":0,"val":"api","end":""},{"old":"/api/projects/:id","type":0,"val":"projects","end":""},{"old":"/api/projects/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['projects.destroy']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

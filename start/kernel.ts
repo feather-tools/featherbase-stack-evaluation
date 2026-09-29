@@ -50,5 +50,5 @@ router.use([
 export const middleware = router.named({
   guest: () => import('#middleware/guest_middleware'),
   auth: () => import('#middleware/auth_middleware'),
-  accountsDisabled: () => import('#middleware/accounts_disabled_middleware'),
+  enforceContract: () => import('#middleware/enforce_contract_middleware'),
 })

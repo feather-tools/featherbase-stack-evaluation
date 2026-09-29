@@ -1,40 +1,65 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
-import { TODO_FILTERS } from '#models/todo'
-
-/**
- * A title can't be blank: spaces at either end are removed, and a title
- * with nothing left is rejected. A NUL character can't be stored in a
- * PostgreSQL text column, so it is rejected here as a client error rather
- * than failing inside the database.
- */
-const title = () =>
-  vine
-    .string()
-    .trim()
-    .minLength(1)
-    // eslint-disable-next-line no-control-regex -- matching NUL is the point
-    .regex(/^[^\u0000]*$/)
+import { title, titleMessages } from '#validators/title'
+import { LARGEST_ID, PRIORITIES, TODO_FILTERS } from '#models/todo'
 
 const messages = new SimpleMessagesProvider({
-  'title.required': "Title can't be blank",
-  'title.minLength': "Title can't be blank",
-  'title.string': 'Title must be text',
-  'title.regex': "Title contains a character that can't be saved",
+  ...titleMessages,
+  'projectId.database.exists': 'No such project',
+  'projectId.number': 'Project must be a project id or null',
+  'projectId.withoutDecimals': 'Project must be a project id or null',
+  'projectId.min': 'No such project',
+  'projectId.max': 'No such project',
+  'version.max': 'Version must be the version you last saw',
+  'version.required': 'Version must be the version you last saw',
+  'version.number': 'Version must be the version you last saw',
+  'version.withoutDecimals': 'Version must be the version you last saw',
+  'version.min': 'Version must be the version you last saw',
+  'project.regex': 'Project must be a project id or "none"',
   'done.boolean': 'Done must be true or false',
+  'priority.enum': 'Priority must be low, normal or high',
+  'priority.required': 'Priority must be low, normal or high',
+  'done.required': 'Done must be true or false',
   'filter.enum': 'Filter must be one of: {{ choices }}',
 })
 
 /**
- * Adding a todo.
+ * Optional fields are left out, never null: the body parser turns a blank
+ * string into null and an optional field accepts null, so a field that is
+ * sent must have a real value.
+ */
+const whenSent = (name: string) => (field: { parent: object }) => Object.hasOwn(field.parent, name)
+
+const priority = () => vine.enum(PRIORITIES).optional().requiredWhen(whenSent('priority'))
+
+/**
+ * The project a todo is in; null takes it out of any project.
+ */
+const projectId = () =>
+  vine
+    .number({ strict: true })
+    .withoutDecimals()
+    .min(1)
+    .max(LARGEST_ID)
+    .exists({ table: 'projects', column: 'id' })
+    .nullable()
+    .optional()
+
+/**
+ * Adding a todo. Without a priority it is normal; without a project it is
+ * in none.
  */
 export const createTodoValidator = vine.create({
   title: title(),
+  priority: priority(),
+  projectId: projectId(),
 })
 createTodoValidator.messagesProvider = messages
 
 /**
- * Renaming and/or completing a todo. Both fields are optional; the ones
- * sent are changed.
+ * Renaming, completing, setting the priority and/or moving a todo. All
+ * fields are optional; the ones sent are changed. `version`, when sent, is
+ * the version the client last saw: if the todo has changed since, nothing is
+ * saved (409).
  *
  * The body parser turns a blank string into null, and an optional field
  * accepts null, so a blank title would silently change nothing. Once the
@@ -42,17 +67,29 @@ createTodoValidator.messagesProvider = messages
  * rejected as "Title can't be blank".
  */
 export const updateTodoValidator = vine.create({
-  title: title()
+  title: title().optional().requiredWhen(whenSent('title')),
+  done: vine.boolean({ strict: true }).optional().requiredWhen(whenSent('done')),
+  priority: priority(),
+  projectId: projectId(),
+  version: vine
+    .number({ strict: true })
+    .withoutDecimals()
+    .min(1)
+    .max(LARGEST_ID)
     .optional()
-    .requiredWhen((field) => Object.hasOwn(field.parent, 'title')),
-  done: vine.boolean({ strict: true }).optional(),
+    .requiredWhen(whenSent('version')),
 })
 updateTodoValidator.messagesProvider = messages
 
 /**
- * Which part of the list to return (query string).
+ * Which part of the list to return (query string): the filter, and the
+ * project (an id, or "none" for todos without a project; absent for all).
  */
 export const listTodosValidator = vine.create({
   filter: vine.enum(TODO_FILTERS).optional(),
+  project: vine
+    .string()
+    .regex(/^(none|[1-9]\d{0,9})$/)
+    .optional(),
 })
 listTodosValidator.messagesProvider = messages

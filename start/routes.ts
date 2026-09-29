@@ -12,44 +12,67 @@ import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
 /**
- * The Todos page. Named "home" because the kit's logo links to it.
+ * The Todos page, for signed-in people only (others are sent to /login).
+ * Named "home" because the kit's logo links to it.
  */
-router.get('/', [controllers.TodosPage, 'index']).as('home')
+router.get('/', [controllers.TodosPage, 'index']).as('home').use(middleware.auth())
 
 /**
- * The starter kit's accounts routes. Everyone shares one list until change 02
- * (Users), so they are registered (the kit's pages and controllers keep type
- * checking) but answer 404 through the accountsDisabled middleware.
+ * The Sign up and Sign in pages, for people who aren't signed in. They call
+ * the accounts API below.
  */
 router
   .group(() => {
+    router.get('signup', [controllers.NewAccount, 'create'])
+    router.get('login', [controllers.Session, 'create'])
+  })
+  .use(middleware.guest())
+
+/**
+ * Liveness and readiness (change 04), for load balancers and operators.
+ */
+router.get('health/live', [controllers.HealthChecks, 'live'])
+router.get('health/ready', [controllers.HealthChecks, 'ready'])
+
+/**
+ * The API's contract (OpenAPI 3.1), for anyone.
+ */
+router.get('api/openapi.json', [controllers.ApiDocs, 'show'])
+
+/**
+ * The JSON API: everything the browser does, any HTTP client can do. Each
+ * route is an operation in app/contract/operations.ts, and every response is
+ * checked against it (enforceContract).
+ */
+router
+  .group(() => {
+    router.post('signup', [controllers.NewAccount, 'store'])
+    router.post('session', [controllers.Session, 'store'])
+
     router
       .group(() => {
-        router.get('signup', [controllers.NewAccount, 'create'])
-        router.post('signup', [controllers.NewAccount, 'store'])
+        router.delete('session', [controllers.Session, 'destroy'])
 
-        router.get('login', [controllers.Session, 'create'])
-        router.post('login', [controllers.Session, 'store'])
-      })
-      .use(middleware.guest())
+        router.get('todos', [controllers.Todos, 'index'])
+        router.get('todos/titles-to-fix', [controllers.Todos, 'titlesToFix'])
+        router.post('todos', [controllers.Todos, 'store'])
+        router
+          .patch('todos/:id', [controllers.Todos, 'update'])
+          .where('id', router.matchers.number())
+        router
+          .delete('todos/:id', [controllers.Todos, 'destroy'])
+          .where('id', router.matchers.number())
 
-    router
-      .group(() => {
-        router.on('/dashboard').renderInertia('dashboard', {}).as('dashboard')
-        router.post('logout', [controllers.Session, 'destroy'])
+        router.get('projects', [controllers.Projects, 'index'])
+        router.post('projects', [controllers.Projects, 'store'])
+        router
+          .patch('projects/:id', [controllers.Projects, 'update'])
+          .where('id', router.matchers.number())
+        router
+          .delete('projects/:id', [controllers.Projects, 'destroy'])
+          .where('id', router.matchers.number())
       })
       .use(middleware.auth())
   })
-  .use(middleware.accountsDisabled())
-
-/**
- * The todos JSON API: the only way todos are changed.
- */
-router
-  .group(() => {
-    router.get('todos', [controllers.Todos, 'index'])
-    router.post('todos', [controllers.Todos, 'store'])
-    router.patch('todos/:id', [controllers.Todos, 'update']).where('id', router.matchers.number())
-    router.delete('todos/:id', [controllers.Todos, 'destroy']).where('id', router.matchers.number())
-  })
   .prefix('api')
+  .use(middleware.enforceContract())

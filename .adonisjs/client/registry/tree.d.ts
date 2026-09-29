@@ -12,11 +12,24 @@ export interface ApiDefinition {
     store: typeof routes['session.store']
     destroy: typeof routes['session.destroy']
   }
-  dashboard: typeof routes['dashboard']
+  healthChecks: {
+    live: typeof routes['health_checks.live']
+    ready: typeof routes['health_checks.ready']
+  }
+  apiDocs: {
+    show: typeof routes['api_docs.show']
+  }
   todos: {
     index: typeof routes['todos.index']
+    titlesToFix: typeof routes['todos.titles_to_fix']
     store: typeof routes['todos.store']
     update: typeof routes['todos.update']
     destroy: typeof routes['todos.destroy']
+  }
+  projects: {
+    index: typeof routes['projects.index']
+    store: typeof routes['projects.store']
+    update: typeof routes['projects.update']
+    destroy: typeof routes['projects.destroy']
   }
 }

@@ -3,6 +3,8 @@ import type { Page } from 'playwright'
 import Todo from '#models/todo'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
+import type User from '#models/user'
+import { makePerson } from '#tests/support/people'
 
 /**
  * The Todos page, driven the way a screen reader finds it: by role and
@@ -51,10 +53,16 @@ function filterLink(page: Page, label: string, count: number) {
   return page.getByRole('link', { name: `${label} ${count}`, exact: true })
 }
 
+let me: User
+
 test.group('Todos page', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
+  group.each.setup(async () => {
+    me = await makePerson()
+  })
 
-  test('Add: "Buy milk" appears at the top of my list', async ({ visit }) => {
+  test('Add: "Buy milk" appears at the top of my list', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Walk the dog')
     await add(page, 'Buy milk')
@@ -62,7 +70,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk', 'Walk the dog'])
   })
 
-  test('Add a todo: pressing Enter in the title field adds it', async ({ visit }) => {
+  test('Add a todo: pressing Enter in the title field adds it', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
 
@@ -75,7 +87,9 @@ test.group('Todos page', (group) => {
 
   test("Add is unavailable while blank: I can't choose Add until I type a title", async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
     const addButton = page.getByRole('button', { name: 'Add', exact: true })
@@ -94,7 +108,9 @@ test.group('Todos page', (group) => {
 
   test('Add a todo: the list is shared, so changes made elsewhere appear when I reload', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -107,7 +123,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Walk the dog', 'Buy milk'])
   })
 
-  test('Rename with the button: the list shows "Buy bread" instead', async ({ visit }) => {
+  test('Rename with the button: the list shows "Buy bread" instead', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -118,7 +138,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('Rename by double-clicking: the list shows "Buy bread" instead', async ({ visit }) => {
+  test('Rename by double-clicking: the list shows "Buy bread" instead', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -133,7 +157,9 @@ test.group('Todos page', (group) => {
 
   test('Blank title: renaming to only spaces keeps the old title; Save is unavailable', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -158,7 +184,8 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('Cancel a rename: pressing Escape leaves "Buy milk"', async ({ visit }) => {
+  test('Cancel a rename: pressing Escape leaves "Buy milk"', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -171,7 +198,8 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('Cancel a rename: choosing Cancel leaves "Buy milk"', async ({ visit }) => {
+  test('Cancel a rename: choosing Cancel leaves "Buy milk"', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -184,7 +212,8 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('Rename a todo: pressing Enter saves the new title', async ({ visit }) => {
+  test('Rename a todo: pressing Enter saves the new title', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -196,7 +225,8 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('Delete: "Buy bread" is gone from the list', async ({ visit }) => {
+  test('Delete: "Buy bread" is gone from the list', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -208,7 +238,9 @@ test.group('Todos page', (group) => {
 
   test('Toggle done: "Buy milk" shows as done, and I can mark it not done again', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     const checkbox = item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
@@ -224,7 +256,9 @@ test.group('Todos page', (group) => {
 
   test("Order stays put: renaming or marking done a todo lower in the list doesn't move it", async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'First')
     await add(page, 'Second')
@@ -240,7 +274,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Third', 'Second', 'First, renamed'])
   })
 
-  test('Filter: choosing "Done" shows only the todos I\'ve marked done', async ({ visit }) => {
+  test('Filter: choosing "Done" shows only the todos I\'ve marked done', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -253,7 +291,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy milk'])
   })
 
-  test('Filter: choosing "Open" shows only the todos not marked done', async ({ visit }) => {
+  test('Filter: choosing "Open" shows only the todos not marked done', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -267,7 +309,8 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('Filter: choosing "All" shows every todo again', async ({ visit }) => {
+  test('Filter: choosing "All" shows every todo again', async ({ visit, browserContext }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
@@ -281,7 +324,11 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread', 'Buy milk'])
   })
 
-  test('No todos yet: an empty list says there are no todos yet', async ({ visit }) => {
+  test('No todos yet: an empty list says there are no todos yet', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
 
     await page.getByText('No todos yet.').waitFor()
@@ -290,7 +337,9 @@ test.group('Todos page', (group) => {
 
   test('Show an empty list clearly: choosing "Open" when every todo is done shows a message', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await toggleDone(page, 'Buy milk', true)
@@ -302,7 +351,11 @@ test.group('Todos page', (group) => {
     await page.assertNotExists(list(page))
   })
 
-  test('every control has its plain accessible name (ENGINEERING.md, UI)', async ({ visit }) => {
+  test('every control has its plain accessible name (ENGINEERING.md, UI)', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -324,7 +377,9 @@ test.group('Todos page', (group) => {
 
   test('Loading or failed, not empty: a first load that fails shows an error, never "No todos yet"', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     /**
      * A genuine database failure: the table is renamed inside this test's
      * transaction (rolled back afterwards), so loading the list fails.
@@ -339,7 +394,9 @@ test.group('Todos page', (group) => {
 
   test('Loading or failed, not empty: while the list loads it says so, not an empty message', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/?filter=done')
     await page.getByText('No done todos.').waitFor()
@@ -359,7 +416,9 @@ test.group('Todos page', (group) => {
 
   test("Loading or failed, not empty: a list that can't be loaded says so, not an empty message", async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/')
     await assertTitles(page, ['Buy milk'])
@@ -379,7 +438,9 @@ test.group('Todos page', (group) => {
 
   test('Nothing done yet: choosing "Done" with no done todos shows a message', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
 
@@ -391,7 +452,9 @@ test.group('Todos page', (group) => {
 
   test('Counts follow my changes: it leaves the Done view, Done shows 1 and Open shows 4', async ({
     visit,
+    browserContext,
   }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     for (const title of ['A', 'B', 'C', 'D', 'E']) await add(page, title)
     await toggleDone(page, 'A', true)
@@ -411,7 +474,11 @@ test.group('Todos page', (group) => {
     await filterLink(page, 'All', 5).waitFor()
   })
 
-  test('Come back later: after a reload my list is exactly as I left it', async ({ visit }) => {
+  test('Come back later: after a reload my list is exactly as I left it', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
     const page = await visit('/')
     await add(page, 'Buy milk')
     await add(page, 'Walk the dog')
@@ -430,5 +497,46 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Walk the cat', 'Buy milk'])
     await page.assertChecked(item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }))
     await page.assertNotChecked(item(page, 'Walk the cat').getByRole('checkbox', { name: 'Done' }))
+  })
+})
+
+test.group('One add, one todo', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+  group.each.setup(async () => {
+    me = await makePerson()
+  })
+
+  test('One add, one todo: pressing Enter twice quickly adds exactly one "Buy milk"', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
+    const page = await visit('/')
+    const field = page.getByRole('textbox', { name: 'New todo title', exact: true })
+    await field.fill('Buy milk')
+
+    await field.press('Enter')
+    await field.press('Enter')
+
+    await filterLink(page, 'All', 1).waitFor()
+    await assertTitles(page, ['Buy milk'])
+    await page.waitForTimeout(300)
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('One add, one todo: choosing Add twice quickly adds exactly one "Buy milk"', async ({
+    visit,
+    browserContext,
+  }) => {
+    await browserContext.loginAs(me)
+    const page = await visit('/')
+    await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill('Buy milk')
+
+    await page.getByRole('button', { name: 'Add', exact: true }).dblclick()
+
+    await filterLink(page, 'All', 1).waitFor()
+    await assertTitles(page, ['Buy milk'])
+    await page.waitForTimeout(300)
+    await assertTitles(page, ['Buy milk'])
   })
 })

@@ -979,11 +979,29 @@ input {
   flex: none;
   accent-color: var(--ink);
 }
-.todo__title {
+.todo__text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.todo__title {
   overflow-wrap: anywhere;
   cursor: text;
+}
+.todo__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.header__user {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .todo--done .todo__title {
   color: var(--muted);
@@ -1019,4 +1037,223 @@ input {
   .todo-rename {
     flex-wrap: wrap;
   }
+}
+
+/* --- priority (change 03) --- */
+.priority--high {
+  font-weight: 600;
+}
+.priority--low {
+  color: var(--muted);
+}
+
+/* --- projects and titles to fix (change 04) --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.select {
+  width: auto;
+  flex: none;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.project-select {
+  max-width: 11rem;
+}
+.projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.projects-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.projects-nav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.projects-nav__item[aria-current='page'] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.projects-nav__item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.project-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.project-form__field {
+  min-width: 12rem;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 14px;
+}
+.project-actions__title {
+  margin: 0 6px 0 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.project-actions__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.titles-to-fix {
+  margin-bottom: 20px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-left: 4px solid var(--ink);
+  border-radius: var(--r);
+}
+.titles-to-fix__title {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.titles-to-fix__hint {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.todo__problem {
+  font-size: 12px;
+  font-weight: 600;
+}
+.todo-rename__theirs {
+  font-weight: 600;
+}
+
+/* --- keyboard and any screen (change 05) --- */
+
+/* Focus is always visible, whatever the control, in both themes. */
+html :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The one status line: "Saving…" / "Saved". Keeps its height so the list
+   doesn't jump when it changes. */
+.feedback {
+  min-height: 1.4em;
+  margin: -12px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The add form: the field takes the room; priority and Add sit beside it,
+   aligned with the field, and wrap under it on narrow screens. */
+.todo-new {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.todo-new__field {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.todo-new .select {
+  height: 38px;
+}
+
+/* A row: done and the title first; the controls beside them, wrapping onto
+   the next line when there isn't room. An error spans the whole row. */
+.todo {
+  flex-wrap: wrap;
+}
+.todo__text {
+  flex: 1 1 12rem;
+}
+.todo__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.todo__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.todo-rename {
+  flex-wrap: wrap;
+}
+.todo-rename__field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.project-select {
+  max-width: min(11rem, 100%);
+}
+
+/* The header wraps too, and a long email wraps rather than pushing the
+   buttons off screen. */
+.header__inner {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.header__right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.header__user {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .header__inner {
+    padding: 0 16px;
+  }
+  .todo {
+    padding: 10px 12px;
+  }
+  .todo__controls {
+    margin-left: 0;
+  }
+  .todo__controls .btn {
+    padding: 0 10px;
+  }
+  .todo-new__field {
+    flex-basis: 100%;
+  }
+  .project-form__field {
+    min-width: 0;
+    flex: 1 1 10rem;
+  }
+}
+.header--bar {
+  height: auto;
+  min-height: 60px;
+  padding: 10px 0;
 }
