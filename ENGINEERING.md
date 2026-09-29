@@ -4,14 +4,35 @@ These constraints support the product behavior; they do not prescribe a particul
 
 ## From the initial Todo application
 
-Checked by review. Each rule is here because an agent broke it, misread it or
-flagged it as missing.
+A reviewer checks each section. Each rule is here because an agent broke it,
+misread it or flagged it as missing, or it proved useful; its reason follows.
+
+### Framework
 
 - Use what the framework and its official ecosystem provide (migrations,
   typed requests and responses, validation) before writing your own; record
   each capability as native or custom in FRAMEWORK-USAGE.md.
   *Why: agents in earlier projects hand-rolled migrations and skipped the
   framework's typed contracts.*
+
+### Security
+
+- Error responses never reveal internal details such as SQL statements or
+  stack traces, in any mode.
+  *Why: AdonisJS change 01 (both runs) — a title containing a NUL character
+  returned a 500 whose body showed the SQL statement, even in production.*
+
+### UI
+
+- Controls carry these accessible names, so tests (and screen readers) can
+  find them: "New todo title", "Add", "Done", "Rename", "Todo title",
+  "Save", "Cancel", "Delete", and filters "All", "Open", "Done" (the filters
+  may include their count).
+  *Why: the owner drives verification the way a screen reader would; names
+  keep the checks identical across stacks.*
+
+### Setup
+
 - The README's steps work in order on a fresh checkout. Prove it from a fresh
   clone, not your working copy.
   *Why: AdonisJS change 01 — `npm test` failed on a fresh clone because a test
