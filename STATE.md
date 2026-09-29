@@ -75,7 +75,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 | Stack | Change 01 | Session | Branch / worktree |
 |---|---|---|---|
-| **AdonisJS** run 2 | **Accepted, change 01 done** at fba5608 incl. S18 follow-up (VERIFY-ACCEPT.md, VERIFY-S18.md: fresh clone 48/48, specs match); merged into `impl/adonis`. Session kept. S19 follow-up sent (loading/failure not empty). | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
+| **AdonisJS** run 2 | **Accepted, change 01 done** at 01a863d incl. S18 and S19 rounds (VERIFY-ACCEPT, VERIFY-S18, VERIFY-S19: fresh clone 51/51, 16/16 scenarios traced, specs match); merged into `impl/adonis`, design.md restored there. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
 | **Elysia** | **Accepted, change 01 done** at fbf0a19 (VERIFY.md, VERIFY-ACCEPT.md: fresh clone 11+24 tests, all 16 scenarios traced, specs match); merged into `impl/elysia`. Finding for round review: filter counts read "All 0" while loading or after a failed load. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | Building (guided), started 06:1xZ from impl/encore 9e3c2cc; told to merge S19. | `local_e6c3d91f-5775-4cfc-8df1-842cd30a3fb7` | `claude/sharp-almeida-6962d0` |

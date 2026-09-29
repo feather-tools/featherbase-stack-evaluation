@@ -57,3 +57,5 @@ Adonis S18 follow-up accepted at fba5608 (VERIFY-S18.md); merged into impl/adoni
 ## 2026-09-29 — Elysia change 01 accepted
 
 ACCEPT at fbf0a19 (runs/01/elysia/VERIFY-ACCEPT.md); merged into impl/elysia. Round-review finding: counts show "All 0" while loading/failed.
+
+Adonis S19 round accepted at 01a863d (VERIFY-S19.md); merged into impl/adonis, repairing design.md/tasks.md there.
