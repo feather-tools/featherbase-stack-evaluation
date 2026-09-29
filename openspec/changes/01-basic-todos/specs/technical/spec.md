@@ -1,8 +1,8 @@
-# Security
+# Technical
 
 ## Purpose
 
-The app is safe to use with any input.
+Technical behaviour users feel but wouldn't think to ask for.
 
 ## ADDED Requirements
 
