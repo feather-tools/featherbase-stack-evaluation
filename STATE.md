@@ -114,6 +114,14 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 - Official agent tooling committed on every impl branch (D60); Adonis and
   Elysia 02–05 ran without it (arrived later) — they get it for change 06.
 
+### Spec gaps to reconcile at the stop point
+
+Collected per stack in runs/02-05/<stack>/SPEC-GAPS.md (copied from each
+branch's docs/spec-changes-for-upstream.md): Adonis 21 items (+ README-sync
+and dirty-real-DB notes, both already handled), Elysia ~23. Reconcile with the
+owner after all three reach 05: one question at a time, grouped by change.
+Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
+
 ### Next steps
 
 1. When Adonis says ready: sub-agent re-check of just the fixes (fresh clone,
