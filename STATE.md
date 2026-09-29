@@ -72,7 +72,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 | Stack | Change 01 | Session | Branch / worktree |
 |---|---|---|---|
-| **AdonisJS** run 2 | Verified: all 16 behaviours pass; fixing the last round (fresh-clone `npm test` failure; oversized id → 500 should be not-found; 2 missing tests; list 5 extras; `.env.example` newline) and merging the latest spec (S11–S17 incl. `technical`). Awaiting "ready". | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` in `adonis/.claude/worktrees/nice-babbage-faaa15` |
+| **AdonisJS** run 2 | Five fixes done at 1ab74ba (fresh clone: 45/45 with nothing built; oversized id → 404; missing tests added; extras listed). It merged the spec before S15–S17, so three queued messages (drop `operations`, ENGINEERING sections, `technical`) run next — verify only after that round. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` in `adonis/.claude/worktrees/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
 | **Elysia** | Building (guided). Has queued messages: merge impl/elysia for S10–S17, traceability rule, prove README from a fresh clone. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | **Not prepared yet.** Its repo still has the sparse checkout and old spec; its harness folder still has the retired CONTRACT.md + acceptance/. | — | `impl/encore` @ a32c359 |
@@ -125,6 +125,9 @@ rewrite each just in time.
 - Framework defaults surprise: Adonis trims strings, listens on IPv6 only,
   puts CSRF on the JSON API, stays on TypeScript 6.
 - Agents certify from their own worktree; always verify from a fresh clone.
+- Clean-checkout runs from different stacks collided on a fixed port (8113) —
+  verification sub-agents must use an OS-picked free port, never a shared fixed one.
+- A Finder `.DS_Store` got copied into the spec by rsync; `.DS_Store` is now ignored.
 - Rewrites silently drop decisions — diff every rewrite (S3 lost two rules).
 - Speculative rules (data-safety, operations, "extras don't change specs")
   were noise; only evidenced rules survive.
