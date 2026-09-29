@@ -373,11 +373,13 @@ Never shown to implementation workers.
   audit (spec→tests, tests→spec, implemented-but-unspecified). (Owner,
   2026-09-29)
 
-- **D51 — One session per stack, kept across changes (revises D36's
-  /clear).** Each stack keeps its session for all changes; no /clear.
-  The coordinator messages worker sessions directly (fixes, rules, spec
-  updates to merge from `impl/<stack>`). Sessions: Adonis
-  local_cd7b1a2e-741d-41d9-aba7-58c86636aab2, Elysia
+- **D51 — One new session per stack per change, all kept (replaces D36's
+  /clear).** Each change starts in a fresh chip session, branched from
+  `impl/<stack>` after the previous change is accepted and merged there. No
+  session is cleared or archived, so each change's conversation and code
+  can be compared across stacks later. The coordinator messages worker
+  sessions directly (fixes, rules, spec updates to merge). Change 01
+  sessions: Adonis local_cd7b1a2e-741d-41d9-aba7-58c86636aab2, Elysia
   local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55. (Owner, 2026-09-29)
 
 ## Shared prerequisites (pinned)
