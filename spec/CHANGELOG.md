@@ -185,3 +185,7 @@ the real database and a separate migration command"; change 03 `technical`
 runs as a side effect of starting (it still requires data kept and reruns
 harmless). CHECKLIST steps 3 and 8 relaxed accordingly. Evidence: Encore spent
 most of change 03 on self-hosting (Docker image, undocumented infra config).
+
+## S26 — Data and Rules at a glance in proposals (2026-09-29)
+
+Changes 06 and 07 gain a Data block and Rules at a glance. Changes 01–05 get theirs at the spec-gap reconciliation, from the builders' logs.

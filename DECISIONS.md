@@ -483,6 +483,13 @@ Never shown to implementation workers.
   self-hosted production start or separate migration step is required until
   a framework is chosen (S25). (Owner, 2026-09-29)
 
+- **D65 — Data block and Rules at a glance per change.** Adopted from the
+  framework-ai-test-2026 prompt after comparing it with ours (theirs:
+  backend-only, one shot, no tests or verification, Encore-primitive
+  features). Added to 06 and 07 now; 01–05 at the spec-gap reconciliation.
+  Not adopted: fixed endpoint paths (fought the frameworks, D7) and dropping
+  tests/verification. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

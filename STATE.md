@@ -115,6 +115,9 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 ### Spec gaps to reconcile at the stop point
 
+At reconciliation, also write a Data block and Rules at a glance for changes
+01–05 (D65), answering the gaps.
+
 Collected per stack in runs/02-05/<stack>/SPEC-GAPS.md (copied from each
 branch's docs/spec-changes-for-upstream.md): Adonis 21 items (+ README-sync
 and dirty-real-DB notes, both already handled), Elysia ~23. Reconcile with the

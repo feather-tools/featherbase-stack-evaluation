@@ -63,6 +63,11 @@ merge two when they are always reviewed together.
 - No implementation words in user capabilities (routes, tables, frameworks).
 - No requirement that only restates what other scenarios already prove.
 - Technical detail belongs in the change's design.md, agreed in discussion.
+- Each proposal carries a short **Data** block (every new or changed field with
+  its constraints, in one place) and **Rules at a glance** (3–6 lines). Borrowed
+  from the framework-ai-test-2026 prompt; answers the questions builders
+  otherwise log as spec gaps (password length, email case, what counts as a
+  character).
 
 ## 4. Traceability
 
@@ -119,3 +124,4 @@ At the end of every round (a change accepted across the stacks in play):
   layers only; the catalog now lists ENGINEERING.md sections reviewed one by one.
 - 2026-09-29 — `technical` spec capability with the three-part test (S17).
   Change 01: "Errors don't reveal internals" moved there from ENGINEERING.
+- 2026-09-29 — Data block and Rules at a glance per proposal (D65).
