@@ -257,6 +257,40 @@ test.group('Move tasks easily', (group) => {
   })
 })
 
+test.group('Move tasks easily: ids that are not todo ids', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('Moving with an id that is a fraction, not a number, or beyond the id range is refused (422) with the published error body, and moves nothing', async ({
+    assert,
+  }) => {
+    const http = await signedIn()
+    const milk = await Todo.create({ title: 'Buy milk' })
+
+    const answers = []
+    for (const bad of [1.5, 'x', 2147483648]) {
+      answers.push(
+        await http.send('POST', '/api/todos/move', { ids: [milk.id, bad], projectId: null })
+      )
+    }
+
+    const item = (rule: string, extra: Record<string, unknown> = {}) => ({
+      status: 422,
+      body: {
+        errors: [
+          { message: 'Ids must be a list of todo ids', rule, field: 'ids.1', ...extra, index: 1 },
+        ],
+      },
+    })
+    assert.deepEqual(answers, [
+      item('withoutDecimals'),
+      item('number'),
+      item('max', { meta: { max: 2147483647 } }),
+    ])
+    await milk.refresh()
+    assert.isNull(milk.projectId)
+  })
+})
+
 test.group('Projects page', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 

@@ -13,7 +13,8 @@ export const VIEW_TITLE = '#view-title'
  * order I starred them. Each tab links to its project; its close button
  * ("Unstar <project>") unstars it, which changes nothing else. Afterwards
  * focus goes to the next tab's close button, else the previous one's, else
- * the view's title.
+ * the view's title. The close button is 28 × 28 px, apart from the link
+ * (WCAG 2.2 target size).
  */
 export function StarredTabs() {
   const shell = useShell()
@@ -51,7 +52,7 @@ export function StarredTabs() {
               </Link>
               <button
                 type="button"
-                className="mr-1 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="mr-1 ml-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label={`Unstar ${project.title}`}
                 data-tab-close={project.id}
                 onClick={async () => {

@@ -358,3 +358,18 @@ change).
   (SIGINT).
 - Chained key presses in a Radix menu were ignored until it finished
   opening; the keyboard helper waits for a focused item after each key.
+
+## Change 06 verifier fixes (2026-09-29)
+
+- **Target size.** Each tab's "Unstar <project>" button is now 28 × 28 px
+  with space from its link. The axe-core test runs with the WCAG 2.2 A/AA
+  tags (`wcag2a` … `wcag22aa`) and best practices, not only axe's defaults;
+  with the old button it failed on `target-size`, as the verifier found.
+- **Bad ids in a move.** `POST /api/todos/move` with `ids` holding 1.5,
+  "x" or 2147483648 answered 500: VineJS's 422 adds `index` to errors about
+  a list item, which the contract's validation-error schema didn't allow,
+  so the outgoing check replaced it. The schema (and so the OpenAPI
+  document) now includes `index`. A new test asserts the exact 422 bodies
+  and that nothing moved; without the fix it fails.
+- **README.** The change table lists changes 01–08 as in
+  `openspec/changes`; every link resolves.

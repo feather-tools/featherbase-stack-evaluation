@@ -838,6 +838,12 @@ test.group('Screen readers can follow', (group) => {
 })
 
 /**
+ * The axe-core tags for WCAG 2.2 level AA: every A and AA rule of WCAG 2.0,
+ * 2.1 and 2.2.
+ */
+const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
+
+/**
  * The violations as text, so a failing run shows what is wrong.
  */
 function show(found: string[]) {
@@ -854,7 +860,11 @@ test.group('Automated accessibility check (axe-core)', (group) => {
     await page.waitForFunction(() =>
       document.getAnimations().every((animation) => animation.playState !== 'running')
     )
-    const builder = new AxeBuilder({ page })
+    /**
+     * WCAG 2.0, 2.1 and 2.2 A and AA (target size included), plus axe's
+     * best practices.
+     */
+    const builder = new AxeBuilder({ page }).withTags([...WCAG_22_AA, 'best-practice'])
     if (only) builder.include(only)
     const results = await builder.analyze()
     return results.violations.map(

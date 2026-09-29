@@ -79,6 +79,8 @@ export const validationErrorSchema = vine.object({
       rule: vine.string(),
       field: vine.string(),
       meta: vine.record(vine.any()).optional(),
+      /** For an item of a list (e.g. `ids.0`): its position in the list, from 0. */
+      index: vine.number().withoutDecimals().min(0).optional(),
     })
   ),
 })
