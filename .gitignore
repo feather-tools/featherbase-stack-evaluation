@@ -6,3 +6,4 @@ acceptance/node_modules/
 validation/**/artifacts/
 acceptance/results/
 .DS_Store
+previews/

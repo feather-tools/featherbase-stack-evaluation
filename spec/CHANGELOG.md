@@ -138,3 +138,25 @@ wanted):
 - 05: Enter/Escape (already in change 01); no focus trap; render-frame
   settling; consistent spacing, typography and action hierarchy;
   non-colour-only meaning and contrast (not covered by any requirement now).
+
+## S23 — Plain rewrite of change 06 (2026-09-29)
+
+Owner-approved flow (rewrite just in time, no review before launch). Change 06
+now: `milestones` (manage per project, project with milestones can't be
+deleted, title unique within a project — the example custom validator) and
+`technical` (nothing changes for users after the rebuild; add a resource by
+definition without engine changes or rebuild; a bad definition or unknown
+extension is refused and the running app keeps working; named extensions —
+at least a validator and a field presenter). ENGINEERING change-6 section cut
+to three review rules (separation / no resource-name branches; Milestones only
+via the public mechanism; transaction boundaries of extensions).
+
+Dropped from the original 06 text: "inspectable declarations covering …
+filters and list/form presentation" as an enumerated list (now "fields, rules,
+relations, lists and forms"); typed inputs/outputs and invocation order per
+extension point as spec text (now asked for in design.md); "static types cover
+the generic protocol without fabricated compile-time types"; explicit
+"ordinary requests never trigger incidental schema changes"; "trusted
+extension code registered at build or startup; no hot-loading or untrusted
+code" (implied); backups before schema transitions; "do not assume rollback
+can discard new user data".
