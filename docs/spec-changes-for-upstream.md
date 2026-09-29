@@ -203,3 +203,24 @@ None of these edits were made to the spec files.
 9. **Stars made at the same moment.** "In the order I starred them" can tie.
    *Built:* ties go by project; the API gives each starred project its `tab`
    position.
+
+### Change 06 — feedback round (2026-09-29)
+
+10. **The account button's name.** Not in ENGINEERING's list of names.
+    *Built:* "Account" (the initials are visual only; the email is its
+    tooltip and in the menu). *Proposed:* add "Account" to the shell's names.
+11. **The theme control.** "A light/dark switch." *Built:* two radio items,
+    Light and Dark, in the account menu (a screen reader hears which is
+    chosen). *Proposed wording:* "…a Light / Dark choice…".
+12. **Initials.** "From the email." *Built:* the first letters of the first two
+    lettered words before the @ ("real-owner" → RO), else its first two
+    letters ("sam" → SA).
+13. **Who created and changed a task on phones.** The verifier asked for one
+    compact line, hidden or shortened on phones. *Built:* hidden below 640 px
+    (the project label stays). Change 02's "Show who did what" is then
+    desktop-only. *Proposed wording* (Show who did what): "…on wider screens;
+    on a phone the row shows only where it lives."
+14. **Where focus goes when a control removes itself.** Change 05 says "a
+    sensible, enabled control". *Built:* after a move out of the view, the
+    next task (else the add box); after closing a tab, the next tab (else the
+    add box).

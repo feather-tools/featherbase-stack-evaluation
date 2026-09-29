@@ -324,3 +324,71 @@ and deleted, empty-list wording, counts versus accessible names, tabs on a
 phone, and star ties.
 
 **Next:** change 07 (the declarative framework), rebuilt on this layout.
+
+## Change 06 — feedback round: placement, calm rows, account and theme (2026-09-29)
+
+The owner's feedback, the new "Account menu and theme" requirement, and the
+verifier's findings on 242f718, in one round.
+
+**Changed.**
+- The sidebar runs the full height with the app name at its top. The top bar
+  sits over the body only and holds the account button. The body starts with
+  the starred tabs, then the title with its chips, then the add box and list,
+  filling the width.
+- One round Done check per row. Select appears on hover or focus, and stays
+  on every row while anything is selected.
+- One compact meta line per row, with who created and changed it left out on
+  phones.
+- The sidebar star sits before the count. Rename and Delete project are in a
+  ⋯ Project actions menu.
+- An account button (initials) opens a menu with the email, Light / Dark and
+  Sign out. The theme is kept in a cookie and rendered into `index.html` by
+  Elysia, so it loads without a flash. A head script covers the dev server.
+- Verifier findings:
+  - Focus no longer drops to the page after Move to, Move selected to or
+    closing a tab.
+  - Done badges are grey instead of faded (they failed 4.5:1), and axe now
+    scans done tasks.
+- Quick hover and fade transitions, all off under reduced motion.
+
+**Framework help vs hand-rolled.**
+- shadcn/Radix gave the account and project menus with radio items, focus
+  return, and the `.dark` theme variables; Tailwind gave the `dark:` and
+  `motion` variants.
+- Elysia gave the page route that reads the cookie.
+- Hand-rolled: the `index.html` rewrite, initials, where focus goes when a
+  control removes itself, the reduced-motion rule.
+
+**Tests changed, and why.**
+- *The app shell:* placement checks, and who is signed in is read from the
+  account menu. Sign out goes through it too (`users.spec`, `app-layout`).
+- *Project actions:* `projects.spec`.
+- New:
+  - *Select several*, and the Select box showing when reached by keyboard;
+  - *Switch to dark*, and initials;
+  - focus after a move out of the view, after Move selected to, and after
+    closing tabs, each checked again once the page settles.
+- The axe scan includes done tasks of every priority.
+
+**How verified.**
+- A fresh clone passes in README order: 59 API and 91 browser tests, with a
+  clean `git status`.
+- The dev server and Vite work, including dark before the document finished
+  loading.
+- Page routes: themed from the cookie; any value other than `dark` is
+  ignored; unknown paths are still 404.
+- Five breaks on purpose, each caught by its test:
+  - the server ignoring the theme cookie;
+  - Select always shown;
+  - no focus after a move;
+  - no focus after closing a tab;
+  - faded done badges.
+- The real database migrated with nothing pending: its user, 5 todos and
+  2 projects are byte-for-byte unchanged.
+
+**Surprises.**
+- `getByRole('button', { name: 'Account' })` also matched "Create an
+  account": substring matching, so the helper is exact.
+- Radix menus move focus a beat after each key. Tests check focus after
+  every key, and once more after the page settles.
+- Screenshots caught rows mid fade-in; they now wait for animations.
