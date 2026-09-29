@@ -26,6 +26,24 @@ Rules that are testable from outside and felt by users live in the
   *Why: the owner drives verification the way a screen reader would; names
   keep the checks identical across stacks.*
 
+## From the app layout
+
+- Add tasteful polish where it helps people use the app: hover and focus
+  states, mild transitions (for example rows appearing or moving, menus
+  opening, a saved check fading in). Keep them quick and subtle, and switch
+  them off when the system asks for reduced motion.
+  *Why: owner, after seeing the first built layout — the UI should feel
+  pleasant, not just correct.*
+- Build the browser UI with shadcn/ui components and Tailwind CSS.
+  *Why: change 05 — the owner found every stack's UI plain and inconsistent;
+  one shared library gives all three the same professional look, so the
+  comparison stays about the backends.*
+- Accessible names for the shell: "My tasks", "All tasks", "Projects", each
+  project by its name, "New project", "Star <project>" / "Unstar <project>",
+  "Task actions", "Priority: <level>", "Select", "Move selected to", and
+  "Open menu" for the phone sidebar button.
+  *Why: every stack invented its own names for these in changes 02–05.*
+
 ### Setup
 
 - The README's steps work in order on a fresh checkout. Prove it from a fresh
@@ -67,10 +85,11 @@ Rules that are testable from outside and felt by users live in the
 
 ## From priority and API contracts
 
-- There is a production start that runs against the real database in
-  `DATABASE_URL`, and a migration command separate from starting the app.
-  *Why: change 01 — Encore ran only through its dev runner against its own
-  database; the real database was never used.*
+> Production hardening (a self-hosted production start, a migration step
+> separate from starting the app) is deferred until a framework is chosen;
+> the evaluation runs in a development setup. (Owner, 2026-09-29)
+
+
 - Browser code takes its API types from the server's contract, never from
   hand-written copies; an incompatible server change breaks the browser's
   type check.
@@ -84,12 +103,16 @@ Rules that are testable from outside and felt by users live in the
   weren't; never claim certification.
   *Why: original engineering requirement; keeps reports honest.*
 
-> The section below is the original text, reviewed under the evidence rule
-> when change 6 starts.
+## From rebuilding on tables (change 8)
 
-## From declarative extraction
-
-- Keep application declarations, trusted extension implementations and framework core separate. No resource-name conditionals or copied resource implementations in the generic core.
-- Runtime definitions drive dynamic field validation and API documentation; static types cover the generic protocol without pretending to know fields introduced after compilation.
-- Document extension types, order, transaction boundaries and failure/side-effect semantics. Do not claim an external side effect is transactional or exactly-once without providing that guarantee.
-- Preserve the populated application's APIs and behavior through extraction. Add Milestones through the public definition/extension mechanism, not an internal shortcut.
+- Keep definitions, extensions and the engine separate. The engine has no
+  branches on resource names ("if todo…") and no copied per-resource
+  handlers, forms or lists.
+  *Why: the change's purpose — moving copied code into a "framework" folder
+  doesn't make it generic.*
+- Add Milestones only through the table engine and named extensions.
+  *Why: it is the proof that the framework works for a new resource.*
+- Say which extension points run inside the save's transaction and which
+  don't; never claim an outside side effect is transactional.
+  *Why: original engineering requirement; validators must leave nothing
+  half-saved.*
