@@ -218,3 +218,59 @@ how 200% zoom is tested, where errors of one-click controls go.
   in Playwright callbacks (the server tsconfig has no DOM types): tests run
   without type checking, so the check has to be run separately.
 - The kit's layout had no `lang` on `<html>`; axe-core's only finding.
+
+## Change 05 follow-up: verifier findings (2026-09-29)
+
+**Fixed, each with a test named after what it protects (exact values), each
+seen failing with the fix broken in a scratch clone:**
+
+1. **Focus lost after a deleted rename.** Closing the editor now reads the
+   row's neighbours, reloads the list first when it may be stale (conflict
+   or deletion), then places focus: this todo's Rename, else the next or
+   previous todo's, else "New todo title". Tests "Focus never on nothing: …
+   Escape puts focus on the next todo's Rename" and "… Cancel puts focus on
+   'New todo title'" check focus still holds after the page settles.
+2. **Sign-up errors not announced.** Field errors are now `role="alert"`,
+   tied to their field, cleared on each submit (so a repeat is announced
+   again), and focus moves to the first field with an error. Two "Hear an
+   error: signing up …" tests.
+3. **Typing erased by an add's reply.** The field empties only if it still
+   holds what was sent; text typed on after it stays on its own, a
+   replacement stays as typed. Two "Work without a mouse: … while an add is
+   saving" tests (the POST held back by request interception).
+4. **Outage page.** The exception handler renders an Inertia page
+   `errors/database_unavailable` (`503`, "The database is unavailable.",
+   "Try again" to the same URL) instead of the generic 500 page.
+   `tests/browser/outage.spec.ts` runs a browser against a separate app
+   process whose own database is made unavailable, then clicks Try again.
+5. **Dropped second change.** A change made while another to the same todo
+   saves now waits (merged, a delete wins) and is sent after it; "Saved"
+   only when all are saved; if the first fails, the rest aren't sent and
+   the row says it wasn't saved. Two "No false 'Saved'" tests.
+
+**Checklist.** Fresh clone, README in order: check passes, 162 tests pass,
+`git status` clean. Dev server on a free port: signed up and added a todo
+through the UI. Production build on a throwaway database: README API flow;
+bad input all 4xx (400 malformed JSON, 404 unknown route and ids, 422 bad
+type) with no internals; the outage page answers `503` with the new page in
+production mode, and `200` once the database is back. **Step 8 (real
+database), now unblocked:** `db.env` holds 9 todos, 2 users, 2 projects and
+all 5 migrations; `migration:run` said "Already up to date" and every
+table's contents hashed identically before and after.
+
+**Spec gaps logged:** 22–25 (outage page, a second change while saving,
+typing during an add, sign-up errors and screen readers).
+
+**Hard or surprising.**
+
+- A separate app process (`bin/server.ts`) can't render pages in tests:
+  `@adonisjs/vite` only runs Vite's dev server in the `test` environment
+  or with `DEV_MODE` (which `node ace serve` injects), otherwise it looks
+  for a production manifest. The outage browser test passes `DEV_MODE`.
+- My first focus test was flaky: it tabbed to Cancel before the save's
+  "deleted" reply arrived. Cancelling while a save is still in flight
+  closes the editor at once and can leave a deleted todo's row on screen
+  until the next reload (focus is on an existing control); recorded in
+  change 05's design.md, not fixed.
+- `createdb` as my shell login made a database the app's role couldn't
+  migrate; creating it through the app's own connection works.
