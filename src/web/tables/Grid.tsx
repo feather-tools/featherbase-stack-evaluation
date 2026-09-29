@@ -128,10 +128,12 @@ export function Grid(props: GridProps) {
 	}
 	// The other corner of a range selection (Shift+arrows, Shift+click, drag).
 	const [anchor, setAnchor] = useState<Position | null>(null)
-	const [editing, setEditingState] = useState<{ draft: string } | null>(null)
+	// The editor's text, and a picker's search.
+	type Editing = { draft: string; search: string }
+	const [editing, setEditingState] = useState<Editing | null>(null)
 	// Keys can arrive faster than React renders: the latest editing state, now.
-	const editingRef = useRef<{ draft: string } | null>(null)
-	const setEditing = (next: { draft: string } | null) => {
+	const editingRef = useRef<Editing | null>(null)
+	const setEditing = (next: Editing | null) => {
 		editingRef.current = next
 		setEditingState(next)
 	}
@@ -194,6 +196,8 @@ export function Grid(props: GridProps) {
 	}
 	const focusActive = useCallback(() => {
 		requestAnimationFrame(() => {
+			// An editor opened since this was asked for (a fast Enter): it keeps the focus.
+			if (editingRef.current) return
 			const active = activeRef.current
 			const selector = `[data-row="${active.row}"][data-col="${active.col}"]`
 			grid.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
@@ -365,7 +369,7 @@ export function Grid(props: GridProps) {
 			setAnchor(null)
 			hadFocus.current = true
 			requestAnimationFrame(() => virtualizer.scrollToIndex(row))
-			if (columns[0] && gridEditors[columns[0].type]) setEditing({ draft: '' })
+			if (columns[0] && gridEditors[columns[0].type]) setEditing({ draft: '', search: '' })
 		}
 		return added
 	}
@@ -435,7 +439,8 @@ export function Grid(props: GridProps) {
 
 	// ── Keys ───────────────────────────────────────────────────────────────
 
-	const startEditing = (initial?: string) => {
+	// `initial` replaces the text; `search` opens a picker searching for it.
+	const startEditing = (initial?: string, search = '') => {
 		const active = activeRef.current
 		const column = columns[active.col]
 		if (!column) {
@@ -454,7 +459,7 @@ export function Grid(props: GridProps) {
 			return
 		}
 		const cell = cellAt(active.row, column)
-		setEditing({ draft: initial ?? editText(column, cell.value, cell.flag) })
+		setEditing({ draft: initial ?? editText(column, cell.value, cell.flag), search })
 	}
 
 	const onKeyDown = (event: KeyboardEvent) => {
@@ -463,10 +468,14 @@ export function Grid(props: GridProps) {
 		const current = editingRef.current
 		if (current) {
 			const inEditor = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+			const picker = columns[active.col] && pickerTypes.includes(columns[active.col].type)
 			if (event.key === 'Escape') {
 				event.preventDefault()
 				setEditing(null)
 				if (!focusCell(active)) focusActive()
+			} else if (event.key === 'Enter' && picker) {
+				// The picker handles its own Enter.
+				event.preventDefault()
 			} else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 				event.preventDefault()
 				commit(current.draft, { row: active.row + (event.shiftKey ? -1 : 1), col: active.col })
@@ -474,9 +483,9 @@ export function Grid(props: GridProps) {
 				event.preventDefault()
 				commit(current.draft, { row: active.row, col: active.col + (event.shiftKey ? -1 : 1) })
 			} else if (!inEditor && event.key.length === 1 && !mod) {
-				// Typed before the editor took focus: it still belongs to the cell.
+				// Typed before the editor took focus: it still belongs to the cell (a picker's search).
 				event.preventDefault()
-				setEditing({ draft: current.draft + event.key })
+				setEditing(picker ? { ...current, search: current.search + event.key } : { ...current, draft: current.draft + event.key })
 			}
 			return
 		}
@@ -525,7 +534,8 @@ export function Grid(props: GridProps) {
 		// Typing replaces the cell (a picker opens with the letter as its search).
 		if (event.key.length === 1 && !mod && !event.altKey && columns[active.col] && gridEditors[columns[active.col].type]) {
 			event.preventDefault()
-			startEditing(pickerTypes.includes(columns[active.col].type) ? '' : event.key)
+			if (pickerTypes.includes(columns[active.col].type)) startEditing(undefined, event.key)
+			else startEditing(event.key)
 		}
 	}
 
@@ -730,7 +740,10 @@ export function Grid(props: GridProps) {
 													<Editor
 														column={column}
 														draft={editing.draft}
-														setDraft={(draft) => setEditing({ draft })}
+														setDraft={(draft) => editingRef.current && setEditing({ ...editingRef.current, draft })}
+														search={editing.search}
+														setSearch={(search) => editingRef.current && setEditing({ ...editingRef.current, search })}
+														currentLabel={record?.links[column.dbName]}
 														commit={(text) => commit(text, { row: active.row + 1, col: active.col })}
 														cancel={() => setEditing(null)}
 														label={editorLabel(column)}

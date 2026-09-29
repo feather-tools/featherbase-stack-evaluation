@@ -1,5 +1,5 @@
 import { Check, ExternalLink, Search } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Input } from '@/components/ui/input'
@@ -99,6 +99,11 @@ export type EditorProps = {
 	commit: (text: string) => void
 	cancel: () => void
 	onKeyDown?: (event: KeyboardEvent) => void
+	// A picker's search text: what was typed to open it, and after.
+	search: string
+	setSearch: (text: string) => void
+	// The linked record's title, for a link cell.
+	currentLabel?: string
 	label: string
 	table?: DataTable
 	linkTarget?: DataTable
@@ -142,27 +147,57 @@ function LongTextEditor({ draft, setDraft, label, commit }: EditorProps) {
 	)
 }
 
-function ChoiceEditor({ column, draft, commit, label, multiple }: EditorProps & { multiple?: boolean }) {
+// Pickers keep Enter to themselves: it picks (and the grid moves on), and must not
+// also reach the grid, which would start editing the next cell.
+const keepEnter = (event: KeyboardEvent) => {
+	if (event.key === 'Enter') event.stopPropagation()
+}
+
+// A picker's search box takes focus as soon as it is on screen, before any
+// key that follows the one that opened it.
+const useFocusOnMount = () => {
+	const ref = useRef<HTMLInputElement>(null)
+	useLayoutEffect(() => {
+		ref.current?.focus({ preventScroll: true })
+	}, [])
+	return ref
+}
+
+function ChoiceEditor({ column, draft, setDraft, commit, label, multiple, search, setSearch }: EditorProps & { multiple?: boolean }) {
+	const options = (column.settings.options ?? []).map(({ value }) => value)
 	const [chosen, setChosen] = useState<string[]>(() => draft.split(/[;,]/).map((part) => part.trim()).filter(Boolean))
+	// Text kept as typed (flagged) that isn't an option: offered first, so Enter keeps it.
+	const kept = !multiple && draft && !options.includes(draft) ? draft : null
+	const current = multiple ? (chosen[0] ?? options[0]) : kept ? `keep:${kept}` : draft || '(none)'
+	const input = useFocusOnMount()
 	return (
-		<div className="absolute top-0 left-0 z-20 w-64 rounded-md border bg-popover shadow-lg">
-			<Command loop>
-				<CommandInput aria-label={label} autoFocus placeholder="Find an option" />
+		<div className="absolute top-0 left-0 z-20 w-64 rounded-md border bg-popover shadow-lg" onKeyDown={keepEnter}>
+			<Command loop defaultValue={current}>
+				<CommandInput ref={input} aria-label={label} placeholder="Find an option" value={search} onValueChange={setSearch} />
 				<CommandList>
 					<CommandEmpty>No such option</CommandEmpty>
 					<CommandGroup>
+						{kept && (
+							<CommandItem value={`keep:${kept}`} keywords={[kept]} onSelect={() => commit(kept)}>
+								Keep “{kept}”
+							</CommandItem>
+						)}
 						{!multiple && (
-							<CommandItem value="(none)" onSelect={() => commit('')}>
+							<CommandItem value="(none)" keywords={['none', 'no value', 'empty']} onSelect={() => commit('')}>
 								<span className="text-muted-foreground">No value</span>
 							</CommandItem>
 						)}
-						{(column.settings.options ?? []).map(({ value }) => (
+						{options.map((value) => (
 							<CommandItem
 								key={value}
 								value={value}
 								onSelect={() => {
 									if (!multiple) return commit(value)
-									setChosen((current) => (current.includes(value) ? current.filter((each) => each !== value) : [...current, value]))
+									const next = chosen.includes(value) ? chosen.filter((each) => each !== value) : [...chosen, value]
+									setChosen(next)
+									// Tab, or Done, saves what is ticked.
+									setDraft(next.join(', '))
+									setSearch('')
 								}}
 							>
 								{multiple && <Check aria-hidden="true" className={cn('size-4', !chosen.includes(value) && 'opacity-0')} />}
@@ -183,36 +218,39 @@ function ChoiceEditor({ column, draft, commit, label, multiple }: EditorProps & 
 	)
 }
 
-function LinkEditor({ commit, label, linkTarget }: EditorProps) {
-	const [query, setQuery] = useState('')
+function LinkEditor({ draft, commit, label, linkTarget, search, setSearch, currentLabel }: EditorProps) {
 	const [found, setFound] = useState<{ id: number; title: string | null }[]>([])
 	useEffect(() => {
 		if (!linkTarget) return
 		let current = true
 		const timer = setTimeout(async () => {
-			const result = await records(linkTarget).get({ query: { q: query || undefined, limit: 20 } })
+			const result = await records(linkTarget).get({ query: { q: search || undefined, limit: 20 } })
 			if (current && result.data) setFound(result.data.records.map(({ id, title }) => ({ id, title })))
 		}, 150)
 		return () => {
 			current = false
 			clearTimeout(timer)
 		}
-	}, [query, linkTarget])
+	}, [search, linkTarget])
+	// The linked record comes first until a search, so Enter keeps it.
+	const linked = draft && !search ? [{ id: Number(draft), title: currentLabel ?? null }] : []
+	const shown = [...linked, ...found.filter(({ id }) => !linked.some((each) => each.id === id))]
+	const input = useFocusOnMount()
 	return (
-		<div className="absolute top-0 left-0 z-20 w-72 rounded-md border bg-popover shadow-lg">
-			<Command shouldFilter={false} loop>
-				<CommandInput aria-label={label} autoFocus placeholder={`Find in ${linkTarget?.name ?? 'the linked table'}`} value={query} onValueChange={setQuery} />
+		<div className="absolute top-0 left-0 z-20 w-72 rounded-md border bg-popover shadow-lg" onKeyDown={keepEnter}>
+			<Command shouldFilter={false} loop defaultValue={draft || '(none)'}>
+				<CommandInput ref={input} aria-label={label} placeholder={`Find in ${linkTarget?.name ?? 'the linked table'}`} value={search} onValueChange={setSearch} />
 				<CommandList>
 					<CommandEmpty>No matching record</CommandEmpty>
 					<CommandGroup>
-						<CommandItem value="(none)" onSelect={() => commit('')}>
-							<span className="text-muted-foreground">No link</span>
-						</CommandItem>
-						{found.map(({ id, title }) => (
+						{shown.map(({ id, title }) => (
 							<CommandItem key={id} value={String(id)} onSelect={() => commit(String(id))}>
 								{title ?? `#${id}`}
 							</CommandItem>
 						))}
+						<CommandItem value="(none)" onSelect={() => commit('')}>
+							<span className="text-muted-foreground">No link</span>
+						</CommandItem>
 					</CommandGroup>
 				</CommandList>
 			</Command>

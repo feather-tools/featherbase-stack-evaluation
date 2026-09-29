@@ -399,6 +399,66 @@ test.describe('Requirement: Edit like a spreadsheet', () => {
 		await page.keyboard.press('Space')
 		await expect(page.getByRole('dialog', { name: 'Acme' })).toBeVisible()
 	})
+
+	test('Requirement: Edit like a spreadsheet — a choice picker starts on the current value, and one key acts once', async ({ page }) => {
+		const options = (values: string[]) => ({ options: values.map((value) => ({ value })) })
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
+			{ name: 'Name', type: 'text', required: true },
+			{ name: 'Region', type: 'singleChoice', settings: options(['North', 'South', 'West']) },
+			{ name: 'Tags', type: 'multipleChoice', settings: options(['Local', 'Import', 'Bulk']) }
+		])
+		await addRecord(page, table, { name: 'Acme', region: 'North', tags: ['Bulk'] })
+		await addRecord(page, table, { name: 'Kovai', region: 'South' })
+		await openTable(page, table)
+		const regions = async () => (await recordsOf(page, table)).map(({ values }) => values.region)
+		const picker = page.getByRole('listbox')
+
+		// Enter opens the picker on the current value; Enter again keeps it and moves down, and nothing else opens.
+		await cell(page, 1, 2).click()
+		await page.keyboard.press('Enter')
+		await expect(picker.getByRole('option', { selected: true })).toHaveText('North')
+		await page.keyboard.press('Enter')
+		await expect(picker).toHaveCount(0)
+		await expect(cell(page, 2, 2)).toBeFocused()
+		await page.waitForTimeout(300)
+		await expect(picker).toHaveCount(0)
+		expect(await regions()).toEqual(['North', 'South'])
+
+		// Typed straight after Enter, the letters search the options; they never join the old value.
+		await page.keyboard.press('ArrowUp')
+		await page.keyboard.press('Enter')
+		await page.keyboard.type('We')
+		await page.keyboard.press('Enter')
+		await expect(cell(page, 1, 2)).toHaveText('West')
+		await expect.poll(regions).toEqual(['West', 'South'])
+
+		// Typing on the cell opens the picker with that letter as the search.
+		await expect(cell(page, 2, 2)).toBeFocused()
+		await page.keyboard.type('n')
+		await expect(page.getByRole('combobox', { name: 'Region, row 2' })).toHaveValue('n')
+		await page.keyboard.press('Enter')
+		await expect.poll(regions).toEqual(['West', 'North'])
+
+		// A value kept as typed isn't lost to Enter, Enter.
+		await page.request.patch(`${table.path}/2`, { data: { flagged: { region: 'Nort' } } })
+		await openTable(page, table)
+		await cell(page, 2, 2).click()
+		await page.keyboard.press('Enter')
+		await expect(picker.getByRole('option', { selected: true })).toHaveText('Keep “Nort”')
+		await page.keyboard.press('Enter')
+		await page.waitForTimeout(300)
+		expect((await recordsOf(page, table))[1].flagged).toEqual({ region: 'Nort' })
+
+		// Multiple choice: Enter ticks, Tab saves what is ticked.
+		await cell(page, 1, 3).click()
+		await page.keyboard.press('Enter')
+		await expect(picker.getByRole('option', { selected: true })).toHaveText('Bulk')
+		await page.keyboard.type('Loc')
+		await page.keyboard.press('Enter')
+		await page.keyboard.press('Tab')
+		await expect(picker).toHaveCount(0)
+		await expect.poll(async () => (await recordsOf(page, table))[0].values.tags).toEqual(['Bulk', 'Local'])
+	})
 })
 
 test.describe("Requirement: Saves never overwrite someone else's change", () => {
