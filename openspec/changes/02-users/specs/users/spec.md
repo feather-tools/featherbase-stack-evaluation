@@ -13,6 +13,10 @@ The app MUST let me create an account with an email and a password.
 - **WHEN** I sign up with a new email and a password
 - **THEN** I am signed in and see the list
 
+#### Scenario: Email already used
+- **WHEN** I sign up with an email that already has an account
+- **THEN** no second account is created, and I'm told the email is taken
+
 ### Requirement: Sign in and out
 The app MUST let me sign in with my email and password, and sign out.
 
