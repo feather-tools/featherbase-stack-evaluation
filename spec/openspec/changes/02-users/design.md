@@ -1,4 +1,4 @@
 # Design
 
-To be agreed with the owner before building: the framework facilities used
-for accounts and sessions, anything hand-rolled and why, and the trade-offs.
+Record the design decisions for this change before building: the framework
+facilities used, anything hand-rolled and why, and the trade-offs.

@@ -17,6 +17,10 @@ The app MUST let me add a todo by typing a title and choosing Add or pressing En
 - **WHEN** I try to add or rename a todo to a title of only spaces
 - **THEN** nothing is saved, and a todo being renamed keeps its old title
 
+#### Scenario: One add, one todo
+- **WHEN** I press Enter twice quickly, or choose Add twice quickly, after typing "Buy milk"
+- **THEN** exactly one "Buy milk" is added
+
 #### Scenario: Add is unavailable while blank
 - **WHEN** the new todo field is empty or holds only spaces
 - **THEN** I can't choose Add, until I type a title

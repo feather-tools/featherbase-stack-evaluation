@@ -417,6 +417,14 @@ Never shown to implementation workers.
   everything else stays an ENGINEERING.md review item. Change 01: "Errors
   don't reveal internals" (S17). (Owner, 2026-09-29)
 
+- **D57 — Unsupervised runs through change 05.** After the change-01 round:
+  changes 02–05 rewritten plainly (S22); the verify checklist ships to the
+  agents; one new session per stack runs 02→05 without clearing, self-verifies
+  and commits after each change, logs spec gaps instead of asking, and stops
+  after 05 for the owner to test. Coordinator verifies at the stop point;
+  change 06 (framework extraction) runs later in a separate session per
+  stack. No review of the rewrite before launch (owner). (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

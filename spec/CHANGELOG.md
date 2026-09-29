@@ -99,3 +99,42 @@ Evidence: Elysia dev page blank because the Vite proxy prefix `/api` also matche
 ## S21 — 01: "Blank title" wording (2026-09-29)
 
 Agreed by the owner in the Encore session: THEN reads "nothing is saved, and a todo being renamed keeps its old title" (a new todo has no old title). Also logged there, no spec text: acting on a todo deleted elsewhere is left to change 04.
+
+## S22 — Plain rewrite of changes 02–05, lessons from change 01 (2026-09-29)
+
+Owner: apply the round's learnings, keep spec and guidance minimal, launch
+unsupervised runs through change 05.
+
+Added (evidence):
+- 01 `basic-todos`: scenario "One add, one todo" (Elysia and Encore both
+  duplicated on double-Enter).
+- 01 `technical`: "Everything is available as a JSON API" — restores D40,
+  lost in the S3 rewrite.
+- 02 `users`: scenario "Email already used". 02 `technical`: the API needs
+  sign-in; passwords never exposed.
+- 03 `technical`: published OpenAPI 3.1 contract; contract enforced on
+  requests and responses; upgrades keep data, separate repeatable migration.
+- 04 `reliable-editing` brings back two change-01 deferrals: keep typed text
+  when a save fails; say so when the database is unavailable.
+- ENGINEERING: Setup — clean checkout after the README; no fixed ports.
+  Design record — "Built beyond the spec" list. From users / priority /
+  usability sections cut to evidenced or review-only rules.
+
+Dropped from the original 02–05 text (reinstate at the stop-point review if
+wanted):
+- 03: the two-step priority upgrade (nullable release, then backfill +
+  NOT NULL) — now one step, existing todos become normal; explicit-null
+  rejection; concurrent-migration serialisation; "failed migration not
+  marked applied" (retry kept); backups and restore before schema changes;
+  separate documentation of business rules; the optional browser response
+  validation note; the client-compile-failure demonstration moved to an
+  ENGINEERING review item.
+- 04: API-level "missing project reference rejected"; the detailed title
+  rule (Unicode White_Space, internal spacing/case/composition, the five
+  line-break code points) — now "1–200 characters after trimming, no line
+  breaks"; read-failure retry (writes kept); the "block or keep independent"
+  detail for unrelated edits during recovery; shutdown stopping the real
+  listener and daemon-owned resources.
+- 05: Enter/Escape (already in change 01); no focus trap; render-frame
+  settling; consistent spacing, typography and action hierarchy;
+  non-colour-only meaning and contrast (not covered by any requirement now).
