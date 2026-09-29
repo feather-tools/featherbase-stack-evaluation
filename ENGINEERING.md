@@ -26,6 +26,18 @@ Rules that are testable from outside and felt by users live in the
   *Why: the owner drives verification the way a screen reader would; names
   keep the checks identical across stacks.*
 
+## From the app layout
+
+- Build the browser UI with shadcn/ui components and Tailwind CSS.
+  *Why: change 05 — the owner found every stack's UI plain and inconsistent;
+  one shared library gives all three the same professional look, so the
+  comparison stays about the backends.*
+- Accessible names for the shell: "My tasks", "All tasks", "Projects", each
+  project by its name, "New project", "Star <project>" / "Unstar <project>",
+  "Task actions", "Priority: <level>", "Select", "Move selected to", and
+  "Open menu" for the phone sidebar button.
+  *Why: every stack invented its own names for these in changes 02–05.*
+
 ### Setup
 
 - The README's steps work in order on a fresh checkout. Prove it from a fresh
@@ -84,7 +96,7 @@ Rules that are testable from outside and felt by users live in the
   weren't; never claim certification.
   *Why: original engineering requirement; keeps reports honest.*
 
-## From the declarative framework
+## From the declarative framework (change 7)
 
 - Keep definitions, extensions and the engine separate. The engine has no
   branches on resource names ("if todo…") and no copied per-resource

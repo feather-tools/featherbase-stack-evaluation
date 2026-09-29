@@ -27,6 +27,6 @@ can't say. Then prove it by adding Milestones through definitions alone.
 
 ## Impact
 
-Depends on `05-keyboard-and-ui-polish`. Existing data, API and behaviour
+Depends on `06-app-layout`. Existing data, API and behaviour
 survive the rebuild unchanged. Existing projects start with no milestones.
 Dates, assignments and linking todos to milestones are not part of this change.
