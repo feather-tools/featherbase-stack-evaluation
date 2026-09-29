@@ -7,11 +7,11 @@ A project-management shell that shows where everything lives.
 ## ADDED Requirements
 
 ### Requirement: The app shell
-The app MUST show a top bar (the app name, my starred projects as tabs, who is signed in, and Sign out) and a sidebar with My tasks, All tasks and Projects, listing every project under Projects with its number of open tasks.
+The app MUST have a full-height sidebar on the left (the app name at its top, then My tasks, All tasks and Projects, listing every project with its number of open tasks) and, to its right, a top bar over the body only (who is signed in, and Sign out). Inside the body, from the top: my starred projects as tabs, then the current view's title with its filters, then the add box and the list.
 
 #### Scenario: See the shell
 - **WHEN** I sign in
-- **THEN** I see the top bar and the sidebar, with My tasks first, then All tasks, then Projects and each project with its open count
+- **THEN** the sidebar runs the full height with My tasks first, then All tasks, then Projects and each project with its open count; the top bar sits beside it, not over it; and the tabs sit at the top of the body
 
 ### Requirement: My tasks and All tasks
 My tasks MUST show my personal tasks — those without a project. All tasks MUST show every task, each labelled with its project or "My tasks". A task added in My tasks or All tasks has no project; a task added while viewing a project goes into that project.
@@ -32,11 +32,11 @@ Choosing Projects MUST show every project with its open and done counts, and a N
 - **THEN** "Garden" appears on the Projects page and in the sidebar
 
 ### Requirement: Star projects as tabs
-The app MUST let me star and unstar a project; my starred projects, and only those, appear as tabs in the top bar. Stars are mine alone and stay across sign-ins. Unstarring, or closing its tab, removes the tab without changing the project.
+The app MUST let me star and unstar a project; my starred projects, and only those, appear as tabs at the top of the body. Stars are mine alone and stay across sign-ins. Unstarring, or closing its tab, removes the tab without changing the project.
 
 #### Scenario: Pin a project
 - **WHEN** I star "Home"
-- **THEN** a "Home" tab appears in the top bar, and it's still there after I sign out and back in
+- **THEN** a "Home" tab appears at the top of the body, and it's still there after I sign out and back in
 
 #### Scenario: Someone else's stars
 - **WHEN** Sam stars "Errands"
@@ -66,6 +66,13 @@ The app MUST let me move a task to another project or to My tasks from its actio
 #### Scenario: Move several
 - **WHEN** I select "Buy milk" and "Renew passport" and move them to My tasks
 - **THEN** both have no project
+
+### Requirement: A calm task row
+Each task row MUST show one checkbox — for done — styled as a round check. The control for selecting several tasks MUST appear only when I hover or focus a row, and stay visible on every row while any task is selected.
+
+#### Scenario: Select several
+- **WHEN** I hover a task and tick its selection box
+- **THEN** selection boxes show on every row until I clear the selection, and otherwise only the done check shows
 
 ### Requirement: Task actions in one place
 Each task's actions (rename, priority, move, delete) MUST be in its actions menu; double-clicking the title still renames it.
