@@ -534,6 +534,12 @@ Never shown to implementation workers.
   breaks. Everything inside the app refers to a stable column id. (Owner,
   2026-09-29)
 
+- **D73 — Adding a required column to a table with rows (Q76 → 1).** Offer
+  all three: one value for every existing row; copy from another column
+  (converted by type); or required from now on (new and edited rows must fill
+  it, existing blanks listed with a count until filled, then fully enforced).
+  (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
