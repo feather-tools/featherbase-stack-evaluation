@@ -17,7 +17,7 @@ import { AppName, Sidebar, StarredTabs, TopBar } from './Shell'
 import type { RenameResult } from './TaskRow'
 import { type AddResult, TaskView } from './TaskView'
 import { ColumnsPage } from './tables/ColumnsPage'
-import type { DataTable } from './tables/client'
+import { api as tablesApi, type DataTable } from './tables/client'
 import { Designer } from './tables/Designer'
 import { ImportPage } from './tables/ImportPage'
 import { TablePage } from './tables/TablePage'
@@ -45,7 +45,7 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 	// Tables people made (change 07); undefined until loaded.
 	const [tables, setTables] = useState<DataTable[] | undefined>(undefined)
 	const refreshTables = async () => {
-		const result = await api.tables.get()
+		const result = await tablesApi.tables.get()
 		if (result.data) {
 			setTables(result.data)
 			return result.data

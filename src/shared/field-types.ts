@@ -213,6 +213,9 @@ const parseDateTime = (raw: unknown): Parsed => {
 	return ok(new Date(`${day}T${pad(hours)}:${m ? m[3] : '00'}:${m?.[4] ?? '00'}Z`).toISOString())
 }
 
+// Days since 1899-12-30, Excel's day 0, for a YYYY-MM-DD date.
+const excelDay = (isoDay: string) => Math.round((Date.UTC(+isoDay.slice(0, 4), +isoDay.slice(5, 7) - 1, +isoDay.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000)
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const phonePattern = /^\+?[\d\s().-]+$/
 const sqlString = (s: string) => `'${s.replaceAll("'", "''")}'`
@@ -343,7 +346,8 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			const [y, m, d] = String(value).split('-')
 			return `${d}/${m}/${y}`
 		},
-		excel: (value) => (value === null ? null : { t: 'd', v: new Date(`${value}T00:00:00Z`), z: 'dd-mmm-yyyy' }),
+		// An Excel day number (days since 30 Dec 1899): a pure date, no time zone to shift it.
+		excel: (value) => (value === null ? null : { t: 'n', v: excelDay(String(value)), z: 'dd-mmm-yyyy' }),
 		jsonSchema: () => ({ type: ['string', 'null'], format: 'date' }),
 		operators: dateOperators
 	},
@@ -358,7 +362,13 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 			const [y, m, d] = iso.slice(0, 10).split('-')
 			return `${d}/${m}/${y} ${iso.slice(11, 16)}`
 		},
-		excel: (value) => (value === null ? null : { t: 'd', v: new Date(String(value)), z: 'dd-mmm-yyyy hh:mm' }),
+		// Day number plus the time of day as shown (UTC, as the grid shows it).
+		excel: (value) => {
+			if (value === null) return null
+			const iso = String(value)
+			const [hours, minutes] = iso.slice(11, 16).split(':').map(Number)
+			return { t: 'n', v: excelDay(iso.slice(0, 10)) + (hours * 60 + minutes) / 1440, z: 'dd-mmm-yyyy hh:mm' }
+		},
 		jsonSchema: () => ({ type: ['string', 'null'], format: 'date-time' }),
 		operators: dateOperators
 	},

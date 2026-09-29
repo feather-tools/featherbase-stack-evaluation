@@ -88,7 +88,9 @@ describe('Requirement: Edit like a spreadsheet', () => {
 		expect(registry.yesNo.format(true, {})).toBe('Yes')
 		expect(registry.multipleChoice.format(['A', 'B'], {})).toBe('A, B')
 		expect(registry.percent.excel(12, {})).toEqual({ t: 'n', v: 0.12, z: '0.##%' })
-		expect(registry.date.excel('2019-03-12', {})).toEqual({ t: 'd', v: new Date('2019-03-12T00:00:00Z'), z: 'dd-mmm-yyyy' })
+		// Excel's own day number, so no time zone can shift the date.
+		expect(registry.date.excel('2019-03-12', {})).toEqual({ t: 'n', v: 43536, z: 'dd-mmm-yyyy' })
+		expect(registry.dateTime.excel('2019-03-12T14:30:00.000Z', {})).toEqual({ t: 'n', v: 43536 + 870 / 1440, z: 'dd-mmm-yyyy hh:mm' })
 		// Every type is in the registry with the words people use.
 		expect(fieldTypes.map((type) => registry[type].label)).toEqual([
 			'Text',

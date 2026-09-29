@@ -40,6 +40,8 @@ const deleteAllProjects = async (page: Page) => {
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Starred projects' }).getByRole('link')
 // The sidebar's entries, in order, as a screen reader names them.
 const sidebarEntries = (page: Page) => sidebar(page).getByRole('link')
+// The views and projects come first; change 07 lists tables (and New table) after them.
+const viewsAndProjects = async (page: Page, count: number) => (await sidebarEntries(page).allTextContents()).slice(0, count)
 
 test.beforeEach(async ({ page }) => {
 	await signUp(page)
@@ -87,9 +89,16 @@ test.describe('Requirement: The app shell', () => {
 		expect(chips.x).toBeGreaterThan(title.x)
 		expect(chips.y + chips.height).toBeLessThanOrEqual(addBox.y)
 		expect(addBox.y).toBeLessThan(list.y)
-		await expect(sidebarEntries(page)).toHaveText([/My tasks/, /All tasks/, /Projects/, /Errands/, /Home/])
+		await expect(sidebarEntries(page).first()).toBeVisible()
+		expect((await viewsAndProjects(page, 5)).map((text) => text.replace(/\d+ open$|\d+ projects$|\d+$/, '').trim())).toEqual([
+			'My tasks',
+			'All tasks',
+			'Projects',
+			'Errands',
+			'Home'
+		])
 		const names = await sidebarEntries(page).evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-		expect(names).toEqual(['/my-tasks', '/', '/projects', expect.stringMatching(/^\/projects\/\d+$/), `/projects/${home}`])
+		expect(names.slice(0, 5)).toEqual(['/my-tasks', '/', '/projects', expect.stringMatching(/^\/projects\/\d+$/), `/projects/${home}`])
 		for (const [name, open] of [
 			['My tasks', '1 open'],
 			['All tasks', '3 open'],
@@ -536,7 +545,14 @@ test.describe('Requirement: Works on a phone', () => {
 		await expect(tabs(page)).toBeInViewport()
 
 		await page.getByRole('button', { name: 'Open menu' }).click()
-		await expect(sidebarEntries(page)).toHaveText([/My tasks/, /All tasks/, /Projects/, /Errands/, /Home/])
+		await expect(sidebarEntries(page).first()).toBeVisible()
+		expect((await viewsAndProjects(page, 5)).map((text) => text.replace(/\d+ open$|\d+ projects$|\d+$/, '').trim())).toEqual([
+			'My tasks',
+			'All tasks',
+			'Projects',
+			'Errands',
+			'Home'
+		])
 		await sidebar(page).getByRole('link', { name: 'Errands', exact: true }).click()
 		await expect(sidebar(page)).toHaveCount(0)
 		await expect(viewHeading(page)).toHaveText('Errands')

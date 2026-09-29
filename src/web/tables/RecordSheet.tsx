@@ -5,8 +5,8 @@ import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { registry } from '../../shared/field-types'
-import { api, newRequestId, sentence } from '../api'
-import { type Activity, cellOf, type DataRecord, type DataTable, outcome, records } from './client'
+import { newRequestId, sentence } from '../api'
+import { api, type Activity, cellOf, type DataRecord, type DataTable, outcome, records } from './client'
 import { formControls, formText } from './cells'
 
 // The side-panel form for one record (change 07): every column with its own

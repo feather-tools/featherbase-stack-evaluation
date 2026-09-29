@@ -14,10 +14,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { registry } from '../../shared/field-types'
-import { api, sentence } from '../api'
+import { sentence } from '../api'
 import { ViewLink } from '../Shell'
 import type { View } from '../view'
-import { type Conversion, type DataColumn, type DataTable, outcome } from './client'
+import { api, type Conversion, type DataColumn, type DataTable, outcome } from './client'
 import { blankColumn, type ColumnDraft, ColumnFields, specOf } from './Designer'
 
 // Changing a table without losing data (change 07). Each change is one

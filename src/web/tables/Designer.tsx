@@ -8,8 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { type ColumnSettings, type FieldType, fieldTypes, inferType, registry } from '../../shared/field-types'
-import { api, sentence } from '../api'
-import { type DataTable, outcome } from './client'
+import { sentence } from '../api'
+import { api, type DataTable, outcome } from './client'
 import { downloadWorkbook, failedRowsWorkbook, guessHeaderRow, headings, readWorkbook, type Sheet } from './spreadsheet'
 
 // The table designer (change 07): one review screen for the three ways in.

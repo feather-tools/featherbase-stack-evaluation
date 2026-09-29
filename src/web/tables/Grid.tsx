@@ -466,7 +466,7 @@ export function Grid(props: GridProps) {
 			if (event.key === 'Escape') {
 				event.preventDefault()
 				setEditing(null)
-				focusActive()
+				if (!focusCell(active)) focusActive()
 			} else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 				event.preventDefault()
 				commit(current.draft, { row: active.row + (event.shiftKey ? -1 : 1), col: active.col })
@@ -529,6 +529,17 @@ export function Grid(props: GridProps) {
 		}
 	}
 
+	// Focus that arrives some other way (a screen reader, a script) moves the active cell too.
+	const onCellFocus = (row: number, col: number) => {
+		if (editingRef.current) return
+		const current = activeRef.current
+		if (current.row !== row || current.col !== col) {
+			setAnchor(null)
+			setActive({ row, col })
+		}
+		hadFocus.current = true
+	}
+
 	const onCellMouseDown = (event: MouseEvent, row: number, col: number) => {
 		if (editingRef.current) commit(editingRef.current.draft)
 		if (event.shiftKey) moveTo({ row, col }, true)
@@ -550,7 +561,7 @@ export function Grid(props: GridProps) {
 	const editorLabel = (column: DataColumn) => `${column.name}, row ${active.row + 1}`
 
 	const header = (
-		<div role="row" aria-rowindex={1} className="sticky top-0 z-10 flex border-b bg-muted text-xs font-medium text-muted-foreground" style={{ width: totalWidth }}>
+		<div role="row" aria-rowindex={1} className="sticky top-0 z-10 flex border-b bg-muted text-xs font-medium text-neutral-700 dark:text-neutral-300" style={{ width: totalWidth }}>
 			<div role="columnheader" aria-colindex={1} className="flex shrink-0 items-center justify-center border-r" style={{ width: NUMBER_WIDTH }}>
 				<span className="sr-only">Row</span>#
 			</div>
@@ -656,6 +667,7 @@ export function Grid(props: GridProps) {
 										)}
 										style={{ width: NUMBER_WIDTH }}
 										onMouseDown={(event) => onCellMouseDown(event, rowIndex, -1)}
+										onFocus={() => onCellFocus(rowIndex, -1)}
 										onDoubleClick={() => record && props.onOpen(record)}
 										onClick={(event) => record && event.detail === 1 && active.col === -1 && props.onOpen(record)}
 									>
@@ -708,6 +720,7 @@ export function Grid(props: GridProps) {
 												)}
 												style={{ width: widthOf(column) }}
 												onMouseDown={(event) => onCellMouseDown(event, rowIndex, colIndex)}
+												onFocus={(event) => event.target === event.currentTarget && onCellFocus(rowIndex, colIndex)}
 												onMouseEnter={() => dragging.current && moveTo({ row: rowIndex, col: colIndex }, true)}
 												onDoubleClick={() => {
 													if (column.type !== 'yesNo') startEditing()

@@ -73,7 +73,7 @@ export const viewHeading = (page: Page) => page.getByRole('heading', { level: 2 
 export const openActionsByKeyboard = async (page: Page) => {
 	await page.keyboard.press('Enter')
 	const menu = page.getByRole('menu')
-	await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map(({ finished }) => finished)))
+	await menu.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map(({ finished }) => finished)))
 	await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused()
 }
 

@@ -279,8 +279,8 @@ test.describe('Requirement: Screen readers can follow', () => {
 
 	test('Requirement: Screen readers can follow — automated accessibility check', async ({ page, browser }) => {
 		const check = async (target: Page, what: string) => {
-			const { violations } = await new AxeBuilder({ page: target }).analyze()
-			expect(violations.map(({ id, nodes }) => `${what}: ${id} (${nodes.length})`)).toEqual([])
+			const { violations } = await new AxeBuilder({ page: target }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+			expect(violations.map(({ id, nodes }) => `${what}: ${id} (${nodes.length}) ${nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([])
 		}
 
 		// AxeBuilder needs a page from a context of its own.
@@ -295,6 +295,8 @@ test.describe('Requirement: Screen readers can follow', () => {
 		// A two-digit open count in the sidebar, whose small pill must still pass contrast.
 		const busy = await (await page.request.post('/api/projects', { data: { name: 'Busy' } })).json()
 		for (let n = 1; n <= 10; n++) await page.request.post('/api/todos', { data: { title: `Busy ${n}`, projectId: busy.id } })
+		// A starred project, so its tab (and the tab's close button) is checked too.
+		await page.request.put(`/api/projects/${busy.id}/star`)
 		// Done tasks of every priority, so their muted badges are checked too.
 		for (const priority of ['high', 'normal', 'low']) {
 			const { id } = await (await page.request.post('/api/todos', { data: { title: `Done ${priority}`, priority } })).json()

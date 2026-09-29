@@ -1,5 +1,12 @@
-import { api, failure, unreachable } from '../api'
+import { treaty } from '@elysiajs/eden'
+import type { App } from '../../server/app'
+import { failure, unreachable } from '../api'
 import type { Operator, Value } from '../../shared/field-types'
+
+// The tables' API without Eden's date parsing: a record's values stay exactly
+// as the API gives them (Eden would otherwise turn a Text cell holding
+// "12/03/2019" into a Date).
+export const api = treaty<App>(window.location.origin, { parseDate: false }).api
 
 // Tables (change 07) as the browser sees them. Types come from the server's
 // route schemas through Eden, so a changed contract breaks `tsc` here.

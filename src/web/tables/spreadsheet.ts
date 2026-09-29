@@ -1,4 +1,7 @@
-import * as XLSX from 'xlsx'
+import type * as XLSXTypes from 'xlsx'
+
+// SheetJS is large: it loads the first time a file is read or written.
+const sheetjs = () => import('xlsx')
 import { type FieldType, registry, type Value } from '../../shared/field-types'
 
 // Reading and writing .xlsx, .xls and .csv in the browser with SheetJS (change 07).
@@ -8,6 +11,7 @@ export type Sheet = { name: string; hidden: boolean; rows: (string | number | bo
 // Every sheet of a workbook, as rows of plain cell values. Dates become ISO
 // dates (or date-times when they have a time), so the parsers read them exactly.
 export const readWorkbook = async (file: File): Promise<Sheet[]> => {
+	const XLSX = await sheetjs()
 	const data = await file.arrayBuffer()
 	const workbook = XLSX.read(data, { type: 'array', cellDates: true, dense: true, codepage: 65001 })
 	return workbook.SheetNames.map((name, index) => {
@@ -57,17 +61,18 @@ export const headings = (row: Sheet['rows'][number], count: number) => {
 type Column = { name: string; type: FieldType; settings: Parameters<(typeof registry)[FieldType]['format']>[1] }
 
 // A workbook of rows with each value formatted by its type, as SheetJS cells.
-export const workbookOf = (sheetName: string, columns: Column[], rows: { values: Value[]; links?: (string | undefined)[] }[], extra?: string[]) => {
-	const sheet: XLSX.WorkSheet = {}
+export const workbookOf = async (sheetName: string, columns: Column[], rows: { values: Value[]; links?: (string | undefined)[] }[], extra?: string[]) => {
+	const XLSX = await sheetjs()
+	const sheet: XLSXTypes.WorkSheet = {}
 	const header = [...columns.map(({ name }) => name), ...(extra ?? [])]
 	header.forEach((name, col) => (sheet[XLSX.utils.encode_cell({ r: 0, c: col })] = { t: 's', v: name }))
 	rows.forEach(({ values, links }, index) => {
 		values.forEach((value, col) => {
 			const column = columns[col]
-			let cell: XLSX.CellObject | null
+			let cell: XLSXTypes.CellObject | null
 			if (!column) cell = value === null || value === undefined ? null : { t: 's', v: String(value) }
 			else if (column.type === 'link' && links?.[col]) cell = { t: 's', v: links[col]! }
-			else cell = registry[column.type].excel(value, column.settings) as XLSX.CellObject | null
+			else cell = registry[column.type].excel(value, column.settings) as XLSXTypes.CellObject | null
 			if (cell) sheet[XLSX.utils.encode_cell({ r: index + 1, c: col })] = cell
 		})
 	})
@@ -106,13 +111,15 @@ export const download = (name: string, data: Blob) => {
 	setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export const downloadWorkbook = (name: string, workbook: XLSX.WorkBook) => {
-	const bytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', cellDates: true })
+export const downloadWorkbook = async (name: string, workbook: XLSXTypes.WorkBook | Promise<XLSXTypes.WorkBook>) => {
+	const XLSX = await sheetjs()
+	const bytes = XLSX.write(await workbook, { bookType: 'xlsx', type: 'array', cellDates: true })
 	download(name, new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
 }
 
 // Rows that failed an import, with their spreadsheet row number and the reason.
-export const failedRowsWorkbook = (header: string[], failed: { row: number; reason: string; cells: Sheet['rows'][number] }[]) => {
+export const failedRowsWorkbook = async (header: string[], failed: { row: number; reason: string; cells: Sheet['rows'][number] }[]) => {
+	const XLSX = await sheetjs()
 	const sheet = XLSX.utils.aoa_to_sheet([['Row', ...header, 'Reason'], ...failed.map(({ row, reason, cells }) => [row, ...cells, reason])])
 	const workbook = XLSX.utils.book_new()
 	XLSX.utils.book_append_sheet(workbook, sheet, 'Failed rows')

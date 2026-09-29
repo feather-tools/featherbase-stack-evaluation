@@ -4,10 +4,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { type FieldType, inferType, registry } from '../../shared/field-types'
-import { api, sentence } from '../api'
+import { sentence } from '../api'
 import { ViewLink } from '../Shell'
 import type { View } from '../view'
-import { type DataTable, outcome } from './client'
+import { api, type DataTable, outcome } from './client'
 import { FailedList } from './Designer'
 import { downloadWorkbook, failedRowsWorkbook, guessHeaderRow, headings, readWorkbook, type Sheet } from './spreadsheet'
 
@@ -282,8 +282,8 @@ export function ImportPage({ table, view, go, onChanged, onStatus }: Props) {
 				</p>
 			)}
 			{report && (
-				<section aria-label={report.dryRun ? 'Dry run' : 'Import result'} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm" role="status">
-					<p>
+				<section aria-label={report.dryRun ? 'Dry run' : 'Import result'} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+					<p role="status">
 						<b>{report.dryRun ? 'Dry run:' : 'Imported:'}</b> {report.added} {report.dryRun ? 'to add' : 'added'}, {report.updated}{' '}
 						{report.dryRun ? 'to update' : 'updated'}, {report.unchanged} unchanged, {report.unmatched.length} unmatched, {report.failed.length} failed
 					</p>
