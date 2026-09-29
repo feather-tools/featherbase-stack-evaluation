@@ -224,3 +224,46 @@ pre-check): each caught. 6 bad input: 4xx. 7 double submit: one project
 new columns as specified; the development database kept its rows too.
 9 records: done. 10 cleanup: temp copies, their containers and throwaway
 databases removed.
+
+## Change 05 — Everyday usability (commit 848df8d, 2026-09-29)
+
+**Built.** Focus lands on a sensible, enabled control after every action
+(add → the add field; save, cancel or resolve a rename → that todo's
+Rename; delete or toggle out of view → the neighbour's same control).
+Visible focus everywhere. One feedback slot: "Saving…" / "Saved." in a
+persistent live region, errors next to their field as `role="alert"`,
+tied with `aria-describedby` / `aria-invalid`; anything newer replaces
+the rest. Controls sit under each title, so long titles get the full
+width, and nothing scrolls sideways from 320 to 1440 px. Each todo's
+controls are described by its title. README says which checks were
+automated and which weren't done (no screen reader, no real zoom or
+devices).
+
+**Decisions.** Busy todo controls ignore input instead of becoming
+disabled: Chrome drops focus from a control that becomes disabled. 200%
+zoom is emulated as a 640 px viewport. "Announced once" is measured by
+counting `role="alert"` insertions, not heard.
+
+**Spec gaps logged** (items 18–20): where "Saving"/"Saved" go, which
+screens and browsers count as "any screen", "announced once" measured
+rather than heard.
+
+**Surprising.** Nothing Encore-specific: this change is browser-only.
+axe-core caught two real contrast failures: done titles in gray-400, and
+the primary button's hover colour, which only showed because the mouse was
+still over the spot where Save appeared after clicking Rename. The first
+layout passed every automated check at 1440 px but squeezed long titles
+into a narrow column; only looking at the screenshot showed it.
+
+**Encore's agent tooling.** Not needed for this change (no endpoints or
+data changed). The Playwright MCP drove the by-hand keyboard walk-through.
+
+**Checklist.** 1 fresh copy: pass (36 server, 4 migration, 73 browser
+tests; clean). 2 dev UI: added, renamed, cancelled and deleted using only
+the keyboard at :5202, checking focus after each. 3 API by hand: the
+README's twelve curl lines, all 200, against a fresh development server.
+4 scenarios: all tested by name; walked by keyboard in a real browser.
+5 broke four (focus after delete, "Saved." outliving a failure, error not
+tied to its field, controls not wrapping): each caught. 6/7 unchanged
+(no API change; double-submit tests still pass). 8 real data: nothing to
+migrate, rows identical. 9 records: done. 10 cleanup: done.
