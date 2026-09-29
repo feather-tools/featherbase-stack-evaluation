@@ -53,3 +53,7 @@ Run 2 starts from impl/adonis @ f8cc3a3 (canonical spec with S1–S2), all five 
 Acceptance re-check ACCEPT at d1ea8eb (runs/01/adonis-run2/VERIFY-ACCEPT.md); merged into impl/adonis as 40a88a9. S18 follow-up sent to its session.
 
 Adonis S18 follow-up accepted at fba5608 (VERIFY-S18.md); merged into impl/adonis.
+
+## 2026-09-29 — Elysia change 01 accepted
+
+ACCEPT at fbf0a19 (runs/01/elysia/VERIFY-ACCEPT.md); merged into impl/elysia. Round-review finding: counts show "All 0" while loading/failed.
