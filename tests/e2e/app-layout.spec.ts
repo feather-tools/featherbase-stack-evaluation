@@ -55,9 +55,34 @@ test.describe('Requirement: The app shell', () => {
 		await createTodo(page, { title: 'Book dentist' })
 		await page.reload()
 
+		await page.request.put(`/api/projects/${home}/star`)
+		await page.reload()
+
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Todos')
 		await expect(page.getByText(/^Signed in as /)).toBeVisible()
 		await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+		// Placement: the sidebar runs the full height with the app name at its top; the
+		// top bar sits beside it; the tabs are at the top of the body, then the title, filters, add box, list.
+		const box = async (locator: ReturnType<Page['getByRole']>) => (await locator.boundingBox())!
+		const viewport = page.viewportSize()!
+		const bar = await box(sidebar(page).locator('xpath=ancestor::aside'))
+		expect([bar.y, bar.height]).toEqual([0, viewport.height])
+		const appName = await box(page.getByRole('heading', { level: 1 }))
+		expect(appName.x + appName.width).toBeLessThanOrEqual(bar.x + bar.width)
+		expect(appName.y).toBeLessThan((await box(sidebarEntries(page).first())).y)
+		const signOut = await box(page.getByRole('button', { name: 'Sign out' }))
+		expect(signOut.x).toBeGreaterThanOrEqual(bar.x + bar.width)
+		const tabStrip = await box(page.getByRole('navigation', { name: 'Starred projects' }))
+		expect(tabStrip.x).toBeGreaterThanOrEqual(bar.x + bar.width)
+		expect(tabStrip.y).toBeGreaterThan(signOut.y + signOut.height)
+		const title = await box(viewHeading(page))
+		const chips = await box(page.getByRole('navigation', { name: 'Filter todos' }))
+		const addBox = await box(newTitle(page))
+		const list = await box(page.getByRole('list', { name: 'Todos' }))
+		expect(tabStrip.y + tabStrip.height).toBeLessThanOrEqual(title.y)
+		expect(title.y).toBeLessThan(chips.y)
+		expect(chips.y).toBeLessThan(addBox.y)
+		expect(addBox.y).toBeLessThan(list.y)
 		await expect(sidebarEntries(page)).toHaveText([/My tasks/, /All tasks/, /Projects/, /Errands/, /Home/])
 		const names = await sidebarEntries(page).evaluateAll((links) => links.map((link) => link.getAttribute('href')))
 		expect(names).toEqual(['/my-tasks', '/', '/projects', expect.stringMatching(/^\/projects\/\d+$/), `/projects/${home}`])
@@ -324,6 +349,51 @@ test.describe('Requirement: Move tasks easily', () => {
 		expect((await todoNamed(page, 'Renew passport')).projectId).toBeNull()
 		await openView(page, 'My tasks')
 		await expect(shownTitles(page)).toHaveText(['Buy milk', 'Renew passport'])
+	})
+})
+
+test.describe('Requirement: A calm task row', () => {
+	test('Scenario: Select several', async ({ page }) => {
+		await add(page, 'Buy bread', 'Buy milk', 'Renew passport')
+		const box = (title: string) => item(page, title).getByRole('checkbox', { name: 'Select' })
+		const opacity = (title: string) => box(title).evaluate((element) => getComputedStyle(element).opacity)
+		const shown = async () => Promise.all(['Renew passport', 'Buy milk', 'Buy bread'].map(opacity))
+		// Nothing hovered or selected: only the round done check shows.
+		await page.mouse.move(0, 0)
+		await newTitle(page).focus()
+		await expect.poll(shown).toEqual(['0', '0', '0'])
+		// Round: its corner radius is at least half its width.
+		expect(
+			await item(page, 'Buy milk')
+				.getByRole('checkbox', { name: 'Done' })
+				.evaluate((element) => parseFloat(getComputedStyle(element).borderRadius) >= element.getBoundingClientRect().width / 2)
+		).toBe(true)
+
+		await item(page, 'Buy milk').hover()
+		await expect.poll(() => opacity('Buy milk')).toBe('1')
+		await box('Buy milk').check()
+		await page.mouse.move(0, 0)
+		await newTitle(page).focus()
+
+		await expect.poll(shown).toEqual(['1', '1', '1'])
+		await page.getByRole('button', { name: 'Clear' }).click()
+		await page.mouse.move(0, 0)
+		await newTitle(page).focus()
+		await expect.poll(shown).toEqual(['0', '0', '0'])
+	})
+
+	test('Requirement: A calm task row — the selection box shows when a keyboard reaches it', async ({ page }) => {
+		await add(page, 'Buy milk')
+		await page.mouse.move(0, 0)
+
+		await item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }).focus()
+		await page.keyboard.press('Shift+Tab')
+
+		const select = item(page, 'Buy milk').getByRole('checkbox', { name: 'Select' })
+		await expect(select).toBeFocused()
+		await expect.poll(() => select.evaluate((element) => getComputedStyle(element).opacity)).toBe('1')
+		await page.keyboard.press('Space')
+		await expect(page.getByText('1 selected', { exact: true })).toBeVisible()
 	})
 })
 

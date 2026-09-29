@@ -234,6 +234,7 @@ export function TaskView(props: Props) {
 							todo={todo}
 							projects={projects}
 							showWhere={view.kind === 'all'}
+							selecting={chosen.length > 0}
 							selected={selected.has(todo.id)}
 							onSelect={(on) => select(todo.id, on)}
 							rowError={rowErrors[todo.id] ?? null}

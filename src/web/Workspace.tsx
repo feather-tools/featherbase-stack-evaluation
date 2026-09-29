@@ -13,7 +13,7 @@ import {
 } from './api'
 import { useFocusAfterRender } from './focus'
 import { type Outcome, ProjectHeader, ProjectsPage } from './Projects'
-import { Sidebar, TopBar } from './Shell'
+import { AppName, Sidebar, StarredTabs, TopBar } from './Shell'
 import type { RenameResult } from './TaskRow'
 import { type AddResult, TaskView } from './TaskView'
 import { useView, type View } from './view'
@@ -439,20 +439,21 @@ export function Workspace({ user, onSignOut, onSignedOut }: { user: User; onSign
 		)
 
 	return (
-		<div className="flex min-h-svh flex-col">
-			<TopBar
-				user={user}
-				view={view}
-				go={go}
-				projects={tabs}
-				onUnstar={toggleStar}
-				onSignOut={onSignOut}
-				sidebar={sidebar}
-			/>
-			<div className="grid flex-1 md:grid-cols-[15rem_minmax(0,1fr)]">
-				<aside className="hidden border-r bg-muted/40 md:block">{sidebar}</aside>
-				<main className="min-w-0 px-4 py-4 md:px-6">
-					<div className="mx-auto flex max-w-3xl flex-col gap-3">{content}</div>
+		<div className="grid min-h-svh md:grid-cols-[15rem_minmax(0,1fr)]">
+			{/* Full height, beside everything else: the app name, then the views. */}
+			<aside className="hidden border-r bg-muted/40 md:block">
+				<div className="sticky top-0 flex max-h-svh flex-col overflow-y-auto">
+					<AppName className="flex px-4 pt-4 pb-2" />
+					{sidebar}
+				</div>
+			</aside>
+			<div className="flex min-w-0 flex-col">
+				<TopBar user={user} onSignOut={onSignOut} sidebar={sidebar} />
+				<main className="min-w-0 px-4 pb-6 md:px-6">
+					<div className="mx-auto flex max-w-3xl flex-col gap-3 pt-3">
+						<StarredTabs view={view} go={go} projects={tabs} onUnstar={toggleStar} />
+						{content}
+					</div>
 				</main>
 			</div>
 		</div>

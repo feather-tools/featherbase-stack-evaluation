@@ -35,6 +35,8 @@ type Props = {
 	projects: Project[]
 	// All tasks labels each row with where it lives.
 	showWhere: boolean
+	// Any task is selected: every row shows its selection box.
+	selecting: boolean
 	selected: boolean
 	onSelect: (selected: boolean) => void
 	// A failed one-click change (done, priority, move), shown on the row.
@@ -55,7 +57,7 @@ type EditState =
 	| { kind: 'failed'; message: string; retryable: boolean }
 
 export function TaskRow(props: Props) {
-	const { todo, projects, showWhere, selected, onSelect, rowError, onRename, onToggle, onPrioritise, onMove, onDelete, onGone } = props
+	const { todo, projects, showWhere, selecting, selected, onSelect, rowError, onRename, onToggle, onPrioritise, onMove, onDelete, onGone } = props
 	const [draft, setDraft] = useState<string | null>(null)
 	const [state, setState] = useState<EditState>({ kind: 'editing' })
 	// The version the rename started from; after a conflict, the one I chose to overwrite.
@@ -172,7 +174,7 @@ export function TaskRow(props: Props) {
 	return (
 		<li
 			className={cn(
-				'flex items-start gap-3 border-b bg-card px-3 py-2.5 last:border-b-0',
+				'group flex items-start gap-3 border-b bg-card px-3 py-2.5 transition-colors duration-150 animate-in fade-in-0 last:border-b-0 hover:bg-muted/40',
 				standsOut && 'shadow-[inset_3px_0_0_var(--color-red-500)]'
 			)}
 			data-todo-id={todo.id}
@@ -184,8 +186,25 @@ export function TaskRow(props: Props) {
 			}}
 		>
 			<span className="flex items-center gap-3 pt-1">
-				<Checkbox aria-label="Select" aria-describedby={describedBy} checked={selected} onCheckedChange={(checked) => onSelect(checked === true)} />
-				<Checkbox aria-label="Done" aria-describedby={describedBy} checked={todo.done} onCheckedChange={(checked) => onToggle(checked === true)} />
+				{/* Shown on hover or focus, or while anything is selected. Transparent,
+				    not hidden, so it stays in the tab order and shows when focused. */}
+				<Checkbox
+					aria-label="Select"
+					aria-describedby={describedBy}
+					checked={selected}
+					onCheckedChange={(checked) => onSelect(checked === true)}
+					className={cn(
+						'transition-opacity duration-150',
+						!selecting && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
+					)}
+				/>
+				<Checkbox
+					aria-label="Done"
+					aria-describedby={describedBy}
+					checked={todo.done}
+					onCheckedChange={(checked) => onToggle(checked === true)}
+					className="size-[1.125rem] rounded-full"
+				/>
 			</span>
 			<div className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<span

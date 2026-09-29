@@ -62,7 +62,7 @@ type SidebarProps = {
 }
 
 const entry =
-	'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground'
+	'flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground'
 
 export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTodo }: SidebarProps) {
 	const [dropTarget, setDropTarget] = useState<string | null>(null)
@@ -85,7 +85,10 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 			event.preventDefault()
 			onDropTodo(id, projectId)
 		},
-		className: cn('flex items-center gap-1 rounded-md border border-dashed border-transparent', dropTarget === key && 'border-sky-400 bg-sky-50')
+		className: cn(
+			'flex items-center gap-1 rounded-md border border-dashed border-transparent transition-colors',
+			dropTarget === key && 'border-sky-400 bg-sky-50'
+		)
 	})
 
 	const count = (id: string, open: number) => (
@@ -142,24 +145,31 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 	)
 }
 
+// The app's name: at the top of the sidebar, and in the top bar on a phone
+// (only one is shown, so there is one level-1 heading).
+export function AppName({ className }: { className?: string }) {
+	return (
+		<h1 className={cn('items-center gap-2 text-base font-semibold', className)}>
+			<ListTodo aria-hidden="true" className="size-4" />
+			Todos
+		</h1>
+	)
+}
+
 type TopBarProps = {
 	user: Person
-	view: View
-	go: (view: View) => void
-	projects: Project[]
-	onUnstar: (project: Project) => void
 	onSignOut: () => void
 	sidebar: ReactNode
 }
 
-export function TopBar({ user, view, go, projects, onUnstar, onSignOut, sidebar }: TopBarProps) {
+// Over the body only: who is signed in and Sign out; on a phone, the menu button and the app name.
+export function TopBar({ user, onSignOut, sidebar }: TopBarProps) {
 	const [menuOpen, setMenuOpen] = useState(false)
-	const starred = projects.filter(({ starred }) => starred)
 	return (
-		<header className="flex flex-wrap items-end gap-x-3 border-b bg-muted/40 px-3 pt-2 md:px-4">
+		<header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 md:px-6">
 			<Sheet open={menuOpen} onOpenChange={setMenuOpen}>
 				<SheetTrigger asChild>
-					<Button type="button" variant="ghost" size="icon" aria-label="Open menu" className="mb-1.5 md:hidden">
+					<Button type="button" variant="ghost" size="icon" aria-label="Open menu" className="md:hidden">
 						<Menu aria-hidden="true" />
 					</Button>
 				</SheetTrigger>
@@ -172,42 +182,52 @@ export function TopBar({ user, view, go, projects, onUnstar, onSignOut, sidebar 
 					<div onClickCapture={(event) => (event.target as HTMLElement).closest('a') && setMenuOpen(false)}>{sidebar}</div>
 				</SheetContent>
 			</Sheet>
-			<h1 className="flex items-center gap-2 pb-2.5 text-base font-semibold">
-				<ListTodo aria-hidden="true" className="size-4" />
-				Todos
-			</h1>
-			{starred.length > 0 && (
-				<nav aria-label="Starred projects" className="order-last -mb-px w-full min-w-0 overflow-x-auto md:order-none md:w-auto md:flex-1">
-					<ul className="flex gap-0.5">
-						{starred.map((project) => {
-							const current = sameView(view, { kind: 'project', id: project.id })
-							return (
-								<li
-									key={project.id}
-									className={cn(
-										'flex shrink-0 items-center gap-1 rounded-t-lg border border-b-0 border-transparent px-2 py-1 text-sm',
-										current && 'border-border bg-background font-medium'
-									)}
-								>
-									<Star aria-hidden="true" className="size-3.5 fill-current text-amber-600" />
-									<ViewLink view={{ kind: 'project', id: project.id }} current={view} go={go} className="max-w-48 truncate py-1 hover:underline">
-										{project.name}
-									</ViewLink>
-									<Button type="button" variant="ghost" size="icon-xs" aria-label={`Unstar ${project.name}`} onClick={() => onUnstar(project)}>
-										<X aria-hidden="true" />
-									</Button>
-								</li>
-							)
-						})}
-					</ul>
-				</nav>
-			)}
-			<div className="ml-auto flex min-w-0 items-center gap-2 pb-1.5 text-sm text-muted-foreground">
+			<AppName className="flex md:hidden" />
+			<div className="ml-auto flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
 				<span className="min-w-0 [overflow-wrap:anywhere]">Signed in as {user.email}</span>
 				<Button type="button" variant="outline" size="sm" onClick={onSignOut}>
 					Sign out
 				</Button>
 			</div>
 		</header>
+	)
+}
+
+type TabsProps = {
+	view: View
+	go: (view: View) => void
+	// Starred projects, in the order they were starred.
+	projects: Project[]
+	onUnstar: (project: Project) => void
+}
+
+// My starred projects as tabs, at the top of the body.
+export function StarredTabs({ view, go, projects, onUnstar }: TabsProps) {
+	if (!projects.length) return null
+	return (
+		<nav aria-label="Starred projects" className="min-w-0 overflow-x-auto border-b">
+			<ul className="flex gap-0.5">
+				{projects.map((project) => {
+					const current = sameView(view, { kind: 'project', id: project.id })
+					return (
+						<li
+							key={project.id}
+							className={cn(
+								'-mb-px flex shrink-0 items-center gap-1 rounded-t-lg border border-transparent px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+								current && 'border-border border-b-background bg-background font-medium text-foreground hover:bg-background'
+							)}
+						>
+							<Star aria-hidden="true" className="size-3.5 fill-current text-amber-600" />
+							<ViewLink view={{ kind: 'project', id: project.id }} current={view} go={go} className="max-w-48 truncate py-1">
+								{project.name}
+							</ViewLink>
+							<Button type="button" variant="ghost" size="icon-xs" aria-label={`Unstar ${project.name}`} onClick={() => onUnstar(project)}>
+								<X aria-hidden="true" />
+							</Button>
+						</li>
+					)
+				})}
+			</ul>
+		</nav>
 	)
 }
