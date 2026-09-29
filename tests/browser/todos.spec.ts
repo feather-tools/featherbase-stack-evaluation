@@ -1,0 +1,354 @@
+import { test } from '@japa/runner'
+import type { Page } from 'playwright'
+import testUtils from '@adonisjs/core/services/test_utils'
+
+/**
+ * The Todos page, driven the way a screen reader finds it: by role and
+ * accessible name (HARNESS.md). Every test runs inside a transaction that is
+ * rolled back afterwards; the server runs in the test process, so the
+ * browser's requests share that transaction.
+ */
+
+function list(page: Page) {
+  return page.getByRole('list', { name: 'Todos' })
+}
+
+function item(page: Page, title: string) {
+  return list(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByText(title, { exact: true }) })
+}
+
+/**
+ * Titles in list order, once the list shows exactly `expected`.
+ */
+async function assertTitles(page: Page, expected: string[]) {
+  const titles = list(page).getByRole('listitem').locator('.todo__title')
+  await page.waitForFunction(
+    `document.querySelectorAll('[aria-label="Todos"] li').length === ${expected.length}`
+  )
+  await page.assertElementsText(titles, expected)
+}
+
+async function add(page: Page, title: string) {
+  await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(title)
+  await page.getByRole('button', { name: 'Add' }).click()
+  await item(page, title.trim()).first().waitFor()
+}
+
+async function toggleDone(page: Page, title: string, done: boolean) {
+  const checkbox = item(page, title).getByRole('checkbox', { name: 'Done' })
+  if (done) await checkbox.check()
+  else await checkbox.uncheck()
+}
+
+/**
+ * A filter link, found by its full accessible name (e.g. "Open 3").
+ */
+function filterLink(page: Page, label: string, count: number) {
+  return page.getByRole('link', { name: `${label} ${count}`, exact: true })
+}
+
+test.group('Todos page', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('Add: "Buy milk" appears at the top of my list', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Walk the dog')
+    await add(page, 'Buy milk')
+
+    await assertTitles(page, ['Buy milk', 'Walk the dog'])
+  })
+
+  test('Add a todo: pressing Enter in the title field adds it', async ({ visit }) => {
+    const page = await visit('/')
+    const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
+
+    await input.fill('Buy milk')
+    await input.press('Enter')
+
+    await assertTitles(page, ['Buy milk'])
+    await page.assertInputValue(input, '')
+  })
+
+  test("Add is unavailable while blank: I can't choose Add until I type a title", async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    const input = page.getByRole('textbox', { name: 'New todo title', exact: true })
+    const addButton = page.getByRole('button', { name: 'Add', exact: true })
+
+    await page.assertDisabled(addButton)
+
+    await input.fill('   ')
+    await page.assertDisabled(addButton)
+    await input.press('Enter')
+    await filterLink(page, 'All', 0).waitFor()
+    await page.assertNotExists(list(page))
+
+    await input.fill('Buy milk')
+    await page.assertNotDisabled(addButton)
+  })
+
+  test('Rename with the button: the list shows "Buy bread" instead', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('Rename by double-clicking: the list shows "Buy bread" instead', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByText('Buy milk', { exact: true }).dblclick()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await page.assertInputValue(editor, 'Buy milk')
+    await editor.fill('Buy bread')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('Blank title: renaming to only spaces keeps the old title', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await editor.fill('   ')
+    await editor.press('Enter')
+
+    await page.getByText("Title can't be blank").waitFor()
+    await page.assertVisible(editor)
+
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await assertTitles(page, ['Buy milk'])
+
+    await page.reload()
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Cancel a rename: pressing Escape leaves "Buy milk"', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await editor.fill('Buy bread')
+    await editor.press('Escape')
+
+    await page.assertNotExists(editor)
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Cancel a rename: choosing Cancel leaves "Buy milk"', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+    await page.getByRole('button', { name: 'Cancel' }).click()
+
+    await assertTitles(page, ['Buy milk'])
+    await page.reload()
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Rename a todo: pressing Enter saves the new title', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    await editor.fill('Buy bread')
+    await editor.press('Enter')
+
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('Delete: "Buy bread" is gone from the list', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+
+    await item(page, 'Buy bread').getByRole('button', { name: 'Delete' }).click()
+
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Toggle done: "Buy milk" shows as done, and I can mark it not done again', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    const checkbox = item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
+
+    await checkbox.check()
+    await filterLink(page, 'Done', 1).waitFor()
+    await page.assertChecked(checkbox)
+
+    await checkbox.uncheck()
+    await filterLink(page, 'Done', 0).waitFor()
+    await page.assertNotChecked(checkbox)
+  })
+
+  test("Order stays put: renaming or marking done a todo lower in the list doesn't move it", async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'First')
+    await add(page, 'Second')
+    await add(page, 'Third')
+
+    await item(page, 'First').getByRole('button', { name: 'Rename' }).click()
+    await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('First, renamed')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await item(page, 'First, renamed').waitFor()
+    await toggleDone(page, 'Second', true)
+    await filterLink(page, 'Done', 1).waitFor()
+
+    await assertTitles(page, ['Third', 'Second', 'First, renamed'])
+  })
+
+  test('Filter: choosing "Done" shows only the todos I\'ve marked done', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).waitFor()
+
+    await filterLink(page, 'Done', 1).click()
+
+    await page.assertQueryString({ filter: 'done' })
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test('Filter: choosing "Open" shows only the todos not marked done', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).click()
+    await assertTitles(page, ['Buy milk'])
+
+    await filterLink(page, 'Open', 1).click()
+
+    await page.assertQueryString({ filter: 'open' })
+    await assertTitles(page, ['Buy bread'])
+  })
+
+  test('Filter: choosing "All" shows every todo again', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Buy bread')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).click()
+    await assertTitles(page, ['Buy milk'])
+
+    await filterLink(page, 'All', 2).click()
+
+    await page.assertPath('/')
+    await assertTitles(page, ['Buy bread', 'Buy milk'])
+  })
+
+  test('Show an empty list clearly: an empty list says there are no todos', async ({ visit }) => {
+    const page = await visit('/')
+
+    await page.getByText('No todos yet.').waitFor()
+    await page.assertNotExists(list(page))
+  })
+
+  test('Show an empty list clearly: choosing "Open" when every todo is done shows a message', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Open', 0).waitFor()
+
+    await filterLink(page, 'Open', 0).click()
+
+    await page.getByText('No open todos.').waitFor()
+    await page.assertNotExists(list(page))
+  })
+
+  test('every control has its plain accessible name (ENGINEERING.md, UI)', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await page.assertExists(page.getByRole('textbox', { name: 'New todo title', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Add', exact: true }))
+    await page.assertExists(filterLink(page, 'All', 1))
+    await page.assertExists(filterLink(page, 'Open', 1))
+    await page.assertExists(filterLink(page, 'Done', 0))
+    const row = item(page, 'Buy milk')
+    await page.assertExists(row.getByRole('checkbox', { name: 'Done', exact: true }))
+    await page.assertExists(row.getByRole('button', { name: 'Rename', exact: true }))
+    await page.assertExists(row.getByRole('button', { name: 'Delete', exact: true }))
+
+    await row.getByRole('button', { name: 'Rename', exact: true }).click()
+    await page.assertExists(page.getByRole('textbox', { name: 'Todo title', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Save', exact: true }))
+    await page.assertExists(page.getByRole('button', { name: 'Cancel', exact: true }))
+  })
+
+  test('Nothing done yet: choosing "Done" with no done todos shows a message', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    await filterLink(page, 'Done', 0).click()
+
+    await page.getByText('No done todos.').waitFor()
+    await page.assertNotExists(list(page))
+  })
+
+  test('Counts follow my changes: it leaves the Done view, Done shows 1 and Open shows 4', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    for (const title of ['A', 'B', 'C', 'D', 'E']) await add(page, title)
+    await toggleDone(page, 'A', true)
+    await filterLink(page, 'Done', 1).waitFor()
+    await toggleDone(page, 'B', true)
+    await filterLink(page, 'Done', 2).waitFor()
+
+    await filterLink(page, 'Done', 2).click()
+    await filterLink(page, 'Open', 3).waitFor()
+    await assertTitles(page, ['B', 'A'])
+
+    await toggleDone(page, 'A', false)
+
+    await assertTitles(page, ['B'])
+    await filterLink(page, 'Done', 1).waitFor()
+    await filterLink(page, 'Open', 4).waitFor()
+    await filterLink(page, 'All', 5).waitFor()
+  })
+
+  test('Come back later: after a reload my list is exactly as I left it', async ({ visit }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+    await add(page, 'Walk the dog')
+    await add(page, 'Call mum')
+    await toggleDone(page, 'Buy milk', true)
+    await filterLink(page, 'Done', 1).waitFor()
+    await item(page, 'Walk the dog').getByRole('button', { name: 'Rename' }).click()
+    await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Walk the cat')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await item(page, 'Walk the cat').waitFor()
+    await item(page, 'Call mum').getByRole('button', { name: 'Delete' }).click()
+    await filterLink(page, 'All', 2).waitFor()
+
+    await page.reload()
+
+    await assertTitles(page, ['Walk the cat', 'Buy milk'])
+    await page.assertChecked(item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }))
+    await page.assertNotChecked(item(page, 'Walk the cat').getByRole('checkbox', { name: 'Done' }))
+  })
+})
