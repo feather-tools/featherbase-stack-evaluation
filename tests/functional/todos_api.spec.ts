@@ -46,6 +46,27 @@ test.group('Add a todo', (group) => {
     assert.equal(todo.title, 'Buy  milk')
   })
 
+  test('Add a todo: tabs and line breaks at either end are removed too', async ({ client }) => {
+    const response = await client
+      .post('/api/todos')
+      .withCsrfToken()
+      .json({ title: '\t\n Buy  milk \r\n\t' })
+
+    response.assertStatus(201)
+    response.assertBodyContains({ data: { title: 'Buy  milk' } })
+  })
+
+  test('Blank title: a title of only tabs and line breaks saves nothing', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client.post('/api/todos').withCsrfToken().json({ title: '\t\n \r\n' })
+
+    response.assertStatus(422)
+    response.assertBodyContains({ errors: [{ field: 'title', message: "Title can't be blank" }] })
+    assert.equal(await savedCount(), 0)
+  })
+
   test('Blank title: adding a title of only spaces saves nothing', async ({ client, assert }) => {
     const response = await client.post('/api/todos').withCsrfToken().json({ title: '   ' })
 
@@ -73,6 +94,7 @@ test.group('Add a todo', (group) => {
     const response = await client.post('/api/todos').withCsrfToken().unsafeJson('{"title":')
 
     response.assertStatus(400)
+    response.assertBody({ errors: [{ message: "The request body isn't valid JSON" }] })
     assert.equal(await savedCount(), 0)
   })
 })

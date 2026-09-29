@@ -74,16 +74,19 @@ change succeeds, the page asks Inertia to reload only the `todos` and
 as the save returns. An unknown filter in the page URL shows All. The API
 rejects an unknown filter with a 422.
 
-**Titles.** VineJS trims the title and rejects one with nothing left (422),
+**Titles.** VineJS trims the title (JavaScript's `trim`, so tabs, line
+breaks and other Unicode whitespace too) and rejects one with nothing left (422),
 on add and rename. A title containing a NUL character (`\u0000`) is also
 rejected with a 422 ("Title contains a character that can't be saved"):
 PostgreSQL text can't store it, and letting it through made the insert fail
 inside the database as a 500. Full title rules come in change 04.
 
-**Blank title in the rename editor.** Save with a blank title keeps the
-editor open with the typed text and shows "Title can't be blank" tied to the
-field. The saved title doesn't change. Cancel closes the editor and shows the
-saved title.
+**Blank title in the rename editor.** Save is unavailable (disabled), and
+Enter does nothing, while the title is empty or holds only whitespace, as the
+spec asks. The saved title doesn't change. Cancel closes the editor and shows
+the saved title. A title the server still rejects (for example one containing
+a NUL character) keeps the editor open with the typed text and the server's
+message under the field.
 
 **Add is unavailable while blank.** The Add button is disabled while the
 new-todo field is empty or holds only spaces, and Enter does nothing then.
@@ -179,11 +182,11 @@ descriptive names rather than a change 01 scenario name.
 | API rejects a missing `title` with a 422 (the spec covers only spaces) | validator; API test "saves nothing when the title is missing" | 03 (typed, validated contracts) |
 | API rejects a non-boolean `done` with a 422 | validator; API test "rejects a done value that is not true or false" | 03 |
 | API rejects an unknown filter with a 422 (the page falls back to All) | validator; API test "rejects an unknown filter" | 03 |
-| API answers malformed JSON with a 400 and saves nothing | body parser + exception handler; API test | 03 ("invalid priority or malformed JSON") |
+| API answers malformed JSON with a 400 "The request body isn't valid JSON" and saves nothing | body parser + exception handler; API test | 03 ("invalid priority or malformed JSON") |
 | API answers 404 for a todo that doesn't exist (rename, delete) | `findOrFail` + handler; two API tests | 03 (missing-record errors) |
 | API client errors share one JSON shape `{ errors: [{ message, code }] }` | exception handler | 03 |
 | CSRF protection on the API (token required for changes) | Shield, as the kit ships it; API test "rejects a request without a CSRF token" | 02 (sessions) |
-| Filter kept in the page URL (`/?filter=open`), so reload and links keep it | page controller, filter links | polish |
+| Filter kept in the page URL (`/?filter=open`), so reload and links keep it. The proposal excludes this; opening the app (`/`) always shows All | page controller, filter links | polish |
 | Theme toggle (light/dark) | the kit's header | polish |
 | The Done checkbox shows the new state while saving, and reverts on failure | `TodoItem` | 05 (pending state is distinguishable) |
 | Controls are disabled while their change is saving (no double submit) | `NewTodoForm`, `TodoItem`, `RenameForm` | 04 (repeated activation creates no duplicates) |
@@ -194,7 +197,7 @@ descriptive names rather than a change 01 scenario name.
 | Done shown by strike-through as well as the checkbox | `app.css` | 05 (non-colour meaning) |
 | Narrow-screen layout (rows wrap under 520px) | `app.css` | 05 (320–1440px layouts) |
 | Text cursor on a title, and the Rename tooltip mentioning double-click | page, `app.css` | polish |
-| A blank rename keeps the editor open with the typed text and an error | `RenameForm` | 04 (rejection preserves draft input) |
+| A title the server rejects keeps the rename editor open with the typed text and the message | `RenameForm` | 04 (rejection preserves draft input) |
 | Error messages inline under the field (add, rename) and at page level (done, delete) | page | 05 (explain the current state) |
 | `aria-current="page"` on the active filter | filter links | 05 (accessible states) |
 | An id beyond the database's integer range answers 404, like any missing todo | `Todo.findByIdOrFail`; API test "answers 404 for an id beyond the database integer range" | 03 (missing-record errors) |

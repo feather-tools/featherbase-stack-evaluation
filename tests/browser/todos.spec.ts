@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import type { Page } from 'playwright'
+import Todo from '#models/todo'
 import testUtils from '@adonisjs/core/services/test_utils'
 
 /**
@@ -90,6 +91,21 @@ test.group('Todos page', (group) => {
     await page.assertNotDisabled(addButton)
   })
 
+  test('Add a todo: the list is shared, so changes made elsewhere appear when I reload', async ({
+    visit,
+  }) => {
+    const page = await visit('/')
+    await add(page, 'Buy milk')
+
+    /** Someone else adds a todo, straight through the server's model. */
+    await Todo.create({ title: 'Walk the dog', done: false })
+    await assertTitles(page, ['Buy milk'])
+
+    await page.reload()
+
+    await assertTitles(page, ['Walk the dog', 'Buy milk'])
+  })
+
   test('Rename with the button: the list shows "Buy bread" instead', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
@@ -114,17 +130,25 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread'])
   })
 
-  test('Blank title: renaming to only spaces keeps the old title', async ({ visit }) => {
+  test('Blank title: renaming to only spaces keeps the old title; Save is unavailable', async ({
+    visit,
+  }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
     await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
     const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+    const save = page.getByRole('button', { name: 'Save', exact: true })
     await editor.fill('   ')
-    await editor.press('Enter')
 
-    await page.getByText("Title can't be blank").waitFor()
+    await page.assertDisabled(save)
+    await editor.press('Enter')
     await page.assertVisible(editor)
+    await page.assertInputValue(editor, '   ')
+
+    await editor.fill('Buy bread')
+    await page.assertNotDisabled(save)
+    await editor.fill('   ')
 
     await page.getByRole('button', { name: 'Cancel' }).click()
     await assertTitles(page, ['Buy milk'])
@@ -256,7 +280,7 @@ test.group('Todos page', (group) => {
     await assertTitles(page, ['Buy bread', 'Buy milk'])
   })
 
-  test('Show an empty list clearly: an empty list says there are no todos', async ({ visit }) => {
+  test('No todos yet: an empty list says there are no todos yet', async ({ visit }) => {
     const page = await visit('/')
 
     await page.getByText('No todos yet.').waitFor()

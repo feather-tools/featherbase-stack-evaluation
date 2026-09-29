@@ -130,11 +130,11 @@ The browser UI is at `/` (`/?filter=open`, `/?filter=done` for the filtered view
 
 - `Todo` is `{ "id": number, "title": string, "done": boolean, "createdAt": string, "updatedAt": string }`, with timestamps in ISO 8601.
 - The list is newest first (`createdAt` descending). Renaming or completing a todo doesn't move it.
-- Titles are trimmed; a title with nothing left, or containing a NUL character, is rejected (`422`).
+- Titles are trimmed of whitespace (spaces, tabs, line breaks) at either end; a title with nothing left, or containing a NUL character, is rejected (`422`).
 - Errors are JSON and never include internals such as SQL or stack traces:
   - validation errors: `{ "errors": [{ "message", "rule", "field" }] }`
   - other client errors: `{ "errors": [{ "message", "code" }] }`, e.g. `E_ROW_NOT_FOUND` or `E_BAD_CSRF_TOKEN`
-  - malformed JSON: `400`
+  - malformed JSON: `400 { "errors": [{ "message": "The request body isn't valid JSON" }] }`
   - server errors: `500 { "errors": [{ "message": "Internal server error" }] }`; the details go to the server log
 
 **CSRF.** Requests that change data (`POST`, `PATCH`, `DELETE`) need a CSRF token, as in the browser. Fetch any page once to receive the `XSRF-TOKEN` cookie and a session cookie. Then send the cookies back, with the URL-decoded token in an `X-XSRF-TOKEN` header:

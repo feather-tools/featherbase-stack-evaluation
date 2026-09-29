@@ -226,9 +226,10 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
 }
 
 /**
- * Renaming. A blank title keeps the editor open with what was typed and
- * shows "Title can't be blank"; the saved title doesn't change. Cancel (or
- * Escape) closes the editor and shows the saved title.
+ * Renaming. Save (and Enter) are unavailable while the title is blank, so the
+ * saved title can't be blanked. A title the server rejects keeps the editor
+ * open with the typed text and the server's message. Cancel (or Escape)
+ * closes the editor and shows the saved title.
  */
 function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
   const [title, setTitle] = useState(todo.title)
@@ -237,9 +238,14 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
   const inputId = `todo-title-${todo.id}`
   const errorId = `todo-title-error-${todo.id}`
 
+  /**
+   * Save is unavailable while the title is empty or holds only spaces.
+   */
+  const blank = title.trim() === ''
+
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (saving) return
+    if (saving || blank) return
 
     setSaving(true)
     try {
@@ -278,7 +284,7 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
         )}
       </div>
       <div className="todo__actions">
-        <button type="submit" className="btn btn--primary btn--sm" disabled={saving}>
+        <button type="submit" className="btn btn--primary btn--sm" disabled={saving || blank}>
           Save
         </button>
         <button type="button" className="btn btn--secondary btn--sm" onClick={onDone}>
