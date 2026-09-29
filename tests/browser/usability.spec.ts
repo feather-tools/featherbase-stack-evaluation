@@ -92,6 +92,39 @@ async function holdRequests(page: Page, url: string, matches: (method: string) =
   return { release, held: () => held }
 }
 
+/**
+ * Hold back each request `matches` picks separately: `release(n)` lets the
+ * n-th one (from 1) through, so a test can finish one save while the next
+ * is still on its way.
+ */
+/**
+ * Wait until `n` requests have been held.
+ */
+async function expectHeld(hold: { held(): number }, n: number) {
+  for (let tries = 0; tries < 100 && hold.held() < n; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  if (hold.held() !== n) throw new Error(`expected ${n} held requests, saw ${hold.held()}`)
+}
+
+async function holdEachRequest(page: Page, url: string, matches: (method: string) => boolean) {
+  const gates: { promise: Promise<void>; open: () => void }[] = []
+  const gate = (index: number) => {
+    while (gates.length <= index) {
+      let open!: () => void
+      const promise = new Promise<void>((resolve) => (open = resolve))
+      gates.push({ promise, open })
+    }
+    return gates[index]
+  }
+  let held = 0
+  await page.route(url, async (route) => {
+    if (matches(route.request().method())) await gate(held++).promise
+    await route.continue()
+  })
+  return { release: (n: number) => gate(n - 1).open(), held: () => held }
+}
+
 test.group('Everything by keyboard', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
@@ -422,17 +455,29 @@ test.group('Feedback says what is happening now', (group) => {
     await browserContext.loginAs(await makePerson())
     const todo = await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/')
-    const changes = await holdRequests(page, '**/api/todos/*', (method) => method === 'PATCH')
+    const changes = await holdEachRequest(page, '**/api/todos/*', (method) => method === 'PATCH')
     const checkbox = row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
     const priority = row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' })
+    const status = page.getByRole('status').filter({ hasText: /Sav/ })
 
     await checkbox.check()
     await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
     await priority.selectOption('High')
     assert.equal(changes.held(), 1)
     assert.equal(await page.getByText('Saved', { exact: true }).count(), 0)
-    changes.release()
 
+    // The first is saved; the second is still on its way: not "Saved" yet.
+    changes.release(1)
+    await expectHeld(changes, 2)
+    await todo.refresh()
+    assert.deepEqual(
+      { done: todo.done, priority: todo.priority },
+      { done: true, priority: 'normal' }
+    )
+    await page.waitForTimeout(300)
+    assert.deepEqual(await status.allTextContents(), ['Saving…'])
+
+    changes.release(2)
     await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
     assert.equal(changes.held(), 2)
     await todo.refresh()

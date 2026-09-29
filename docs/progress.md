@@ -274,3 +274,16 @@ typing during an add, sign-up errors and screen readers).
   change 05's design.md, not fixed.
 - `createdb` as my shell login made a database the app's role couldn't
   migrate; creating it through the app's own connection works.
+
+## Change 05 re-check notes (2026-09-29)
+
+- The "No false 'Saved'" test now releases the two held saves one at a
+  time and checks the status line still says "Saving…" (and the database
+  has only the first change) between them. Made the page say "Saved" after
+  the first save on purpose: the test failed.
+- A `DATABASE_URL` naming a database that doesn't exist (PostgreSQL
+  `3D000`) now counts as the database being unavailable: pages get the
+  `503` page, the API the `503` body. New functional test; with the code
+  removed it answered `500` and failed.
+- `stopDatabase` in the tests ends only client connections; ending a
+  background worker needs a superuser and failed now and then.

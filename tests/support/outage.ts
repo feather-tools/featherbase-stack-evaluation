@@ -9,7 +9,9 @@ import db from '@adonisjs/lucid/services/db'
 export async function stopDatabase(name: string) {
   await db.rawQuery(`ALTER DATABASE "${name}" WITH ALLOW_CONNECTIONS false`)
   await db.rawQuery(
-    'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ? AND pid <> pg_backend_pid()',
+    // Only client connections: background workers can't be ended by a
+    // non-superuser, and they don't serve the app.
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ? AND pid <> pg_backend_pid() AND backend_type = 'client backend'",
     [name]
   )
 }

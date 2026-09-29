@@ -98,3 +98,62 @@ test.group('An unavailable database is never hidden', (group) => {
     assert.deepEqual(await readiness(server), { status: 200, ready: true })
   }).timeout(120_000)
 })
+
+test.group('An unavailable database is never hidden: a database that does not exist', (group) => {
+  let database: UpgradeDatabase
+  let server: ServerProcess
+
+  group.each.setup(async () => {
+    database = await UpgradeDatabase.create('missing')
+    await database.migrate()
+    /**
+     * Cookie sessions survive the restart below (tests otherwise keep
+     * sessions in memory); DEV_MODE serves the page's browser code.
+     */
+    server = new ServerProcess(await freePort(), {
+      DATABASE_URL: database.url,
+      DEV_MODE: 'true',
+      SESSION_DRIVER: 'cookie',
+    })
+    await server.start()
+    return async () => {
+      await server.stop()
+      await database.destroy()
+    }
+  })
+
+  test('The app points at a database that does not exist: pages say the database is unavailable (503) and saves are refused with the same message', async ({
+    assert,
+  }) => {
+    await server.signUp('me@example.com', PASSWORD)
+    await server.stop()
+    const missing = new URL(database.url)
+    missing.pathname = `${missing.pathname}_does_not_exist`
+    server.env.DATABASE_URL = missing.href
+    await server.start()
+
+    const page = await server.send('GET', '/?filter=open', undefined, { accept: 'text/html' })
+    const save = await server.send('POST', '/api/todos', { title: 'Walk the dog' })
+
+    assert.equal(page.status, 503)
+    const data = String(page.body).match(
+      /<script data-page="app" type="application\/json">(.*?)<\/script>/s
+    )
+    const inertiaPage = JSON.parse(data?.[1] ?? '{}')
+    assert.deepEqual(
+      { component: inertiaPage.component, retryUrl: inertiaPage.props?.retryUrl },
+      { component: 'errors/database_unavailable', retryUrl: '/?filter=open' }
+    )
+    assert.deepEqual(save, {
+      status: 503,
+      body: {
+        errors: [
+          {
+            message: 'The database is unavailable, so nothing was saved. Try again in a moment.',
+            code: 'E_DATABASE_UNAVAILABLE',
+          },
+        ],
+      },
+    })
+  }).timeout(120_000)
+})

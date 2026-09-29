@@ -151,7 +151,8 @@ const DATABASE_UNAVAILABLE_BODY = {
 /**
  * Driver errors that mean the database can't be reached right now (change
  * 04): the connection is refused or cut, PostgreSQL is shutting down or not
- * accepting connections, or the pool timed out waiting for a connection.
+ * accepting connections, the database named in DATABASE_URL doesn't exist,
+ * or the pool timed out waiting for a connection.
  */
 const UNAVAILABLE_CODES = new Set([
   'ECONNREFUSED',
@@ -168,6 +169,7 @@ const UNAVAILABLE_CODES = new Set([
   '08003',
   '08004',
   '08006',
+  '3D000', // invalid_catalog_name: the database in DATABASE_URL doesn't exist
 ])
 const UNAVAILABLE_MESSAGES =
   /Connection terminated|not currently accepting connections|terminating connection|Connection ended/i
