@@ -1,4 +1,5 @@
 import { assert } from '@japa/assert'
+import { apiClient } from '@japa/api-client'
 import app from '@adonisjs/core/services/app'
 import type { Config } from '@japa/runner/types'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
@@ -7,6 +8,8 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { browserClient } from '@japa/browser-client'
 import { authBrowserClient } from '@adonisjs/auth/plugins/browser_client'
 import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
+import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
+import { shieldApiClient } from '@adonisjs/shield/plugins/api_client'
 
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
@@ -18,9 +21,12 @@ import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
  */
 export const plugins: Config['plugins'] = [
   assert(),
+  apiClient(),
   pluginAdonisJS(app),
   dbAssertions(app),
   browserClient({ runInSuites: ['browser'] }),
+  sessionApiClient(app),
+  shieldApiClient(),
   sessionBrowserClient(app),
   authBrowserClient(app),
 ]
@@ -33,7 +39,11 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executed after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-  setup: [],
+  /**
+   * Each run uses its own throwaway database (see bin/test.ts), so
+   * migrating it once here is all the setup needed.
+   */
+  setup: [() => testUtils.db().migrate()],
   teardown: [],
 }
 

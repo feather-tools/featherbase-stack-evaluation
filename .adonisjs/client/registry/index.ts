@@ -48,6 +48,30 @@ const routes = {
     tokens: [{"old":"/logout","type":0,"val":"logout","end":""}],
     types: placeholder as Registry['session.destroy']['types'],
   },
+  'todos.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/todos',
+    tokens: [{"old":"/api/todos","type":0,"val":"api","end":""},{"old":"/api/todos","type":0,"val":"todos","end":""}],
+    types: placeholder as Registry['todos.index']['types'],
+  },
+  'todos.store': {
+    methods: ["POST"],
+    pattern: '/api/todos',
+    tokens: [{"old":"/api/todos","type":0,"val":"api","end":""},{"old":"/api/todos","type":0,"val":"todos","end":""}],
+    types: placeholder as Registry['todos.store']['types'],
+  },
+  'todos.update': {
+    methods: ["PATCH"],
+    pattern: '/api/todos/:id',
+    tokens: [{"old":"/api/todos/:id","type":0,"val":"api","end":""},{"old":"/api/todos/:id","type":0,"val":"todos","end":""},{"old":"/api/todos/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['todos.update']['types'],
+  },
+  'todos.destroy': {
+    methods: ["DELETE"],
+    pattern: '/api/todos/:id',
+    tokens: [{"old":"/api/todos/:id","type":0,"val":"api","end":""},{"old":"/api/todos/:id","type":0,"val":"todos","end":""},{"old":"/api/todos/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['todos.destroy']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

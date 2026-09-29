@@ -32,7 +32,7 @@ kit-evaluation.md; ideas from them are picked individually).
 | Asset bundling and dev reload | `@adonisjs/vite` (Vite 8) |
 | Typed calls from React to the JSON API | Tuyau (`@tuyau/core`), generated from the routes |
 | CSRF and security headers | `@adonisjs/shield`, left as the kit ships it (CSRF on) |
-| Styling and components | Tailwind 4 + shadcn CLI (Base UI) + the COSS UI registry |
+| Styling and components | The kit's own CSS, layouts and lucide icons (Tailwind + shadcn deferred) |
 | Tests | Japa: `@japa/api-client` for HTTP, `@japa/browser-client` (Playwright) for the UI, Lucid test utils for migrations and per-test transactions |
 
 ## Decisions
@@ -100,11 +100,11 @@ an empty `users` table that nothing uses.
 automatically. Curl users first `GET /` to receive the `XSRF-TOKEN` cookie
 (the README shows how). This protects the sessions change 02 introduces.
 
-**UI.** The kit's hand-written CSS is replaced by Tailwind 4 and components
-from the shadcn CLI (Base UI) and the COSS registry, set up the way the
-framework author's COSS kit does. Form errors are wired to fields
-ourselves, because that kit has no licence to copy from. The kit's
-marketing, dashboard and settings pages are removed; the Todos page is `/`.
+**UI.** The kit's defaults stay: its hand-written CSS, layouts, icons and
+pages (home, dashboard, settings and auth pages remain in the repo; the
+Todos page takes over `/`). Tailwind 4 with shadcn (Base UI) and the COSS
+registry remains an option for later, as described in kit-evaluation.md;
+nothing in this change stops it being added.
 
 ## Hand-rolled, and why
 
@@ -127,6 +127,4 @@ marketing, dashboard and settings pages are removed; the Todos page is `/`.
   duplicate the filtering logic in the browser.
 - **An unused `users` table** exists from change 01 onwards.
 - **CSRF makes curl slightly clumsier** (fetch the token first).
-- **Tailwind and a component library** are more than a todo list needs; they
-  are chosen for the ERP direction.
 - **Browser tests need Chromium** installed once by Playwright (~150 MB).

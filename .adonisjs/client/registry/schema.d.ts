@@ -91,4 +91,52 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/session_controller').default['destroy']>>>
     }
   }
+  'todos.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/api/todos'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/todo').listTodosValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'todos.store': {
+    methods: ["POST"]
+    pattern: '/api/todos'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/todo').createTodoValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/todo').createTodoValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'todos.update': {
+    methods: ["PATCH"]
+    pattern: '/api/todos/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/todo').updateTodoValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/todo').updateTodoValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'todos.destroy': {
+    methods: ["DELETE"]
+    pattern: '/api/todos/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/todos_controller').default['destroy']>>>
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app'
+import { errors as vineErrors } from '@vinejs/vine'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
@@ -30,7 +31,25 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    if (ctx.request.url().startsWith('/api/') && this.#isClientError(error)) {
+      return ctx.response.status(error.status).send({
+        errors: [{ message: error.message, code: error.code }],
+      })
+    }
     return super.handle(error, ctx)
+  }
+
+  /**
+   * API client errors (bad CSRF token, missing todo, malformed JSON, …) are
+   * answered as { errors: [{ message, code }] }, the same shape VineJS uses
+   * for validation errors, without debug frames. Shield would otherwise
+   * redirect on a bad CSRF token. Validation errors and 5xx errors keep the
+   * framework's own handling.
+   */
+  #isClientError(error: unknown): error is { status: number; message: string; code?: string } {
+    if (error instanceof vineErrors.E_VALIDATION_ERROR) return false
+    const status = (error as { status?: unknown })?.status
+    return typeof status === 'number' && status >= 400 && status < 500
   }
 
   /**

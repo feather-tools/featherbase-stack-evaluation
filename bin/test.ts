@@ -15,6 +15,7 @@ process.env.NODE_ENV = 'test'
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
 import { configure, processCLIArgs, run } from '@japa/runner'
+import { createTestDatabase } from '../tests/support/test_database.js'
 
 /**
  * URL to the application root. AdonisJS need it to resolve
@@ -32,6 +33,12 @@ const IMPORTER = (filePath: string) => {
   }
   return import(filePath)
 }
+
+/**
+ * Create a throwaway "todo_adonis_t_*" database before the app boots, so
+ * the database config picks it up. It is dropped after the run.
+ */
+const dropTestDatabase = await createTestDatabase(APP_ROOT)
 
 new Ignitor(APP_ROOT, { importer: IMPORTER })
   .tap((app) => {
@@ -51,12 +58,13 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       ...config,
       ...{
         setup: runnerHooks.setup,
-        teardown: runnerHooks.teardown.concat([() => app.terminate()]),
+        teardown: runnerHooks.teardown.concat([() => app.terminate(), dropTestDatabase]),
       },
     })
   })
   .run(() => run())
-  .catch((error) => {
+  .catch(async (error) => {
     process.exitCode = 1
     prettyPrintError(error)
+    await dropTestDatabase()
   })
