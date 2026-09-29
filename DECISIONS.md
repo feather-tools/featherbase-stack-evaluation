@@ -435,6 +435,14 @@ Never shown to implementation workers.
   05, reports to the owner, then the same builders do change 06; the owner
   then adds tasks to test which framework scales. (Owner, 2026-09-29)
 
+- **D59 — Official agent tooling for every builder.** Each builder gets its
+  framework's official agent material — docs for agents (llms.txt), rules
+  files, skills and any MCP server — because that is how the owner will work
+  for real. Configuration changes and restarting the coordinator session are
+  approved if needed to connect MCP servers. Evidence prompting it: the
+  framework-ai-test-2026 study (Encore 6m19s vs Express 30m, single prompt,
+  Claude Code) credits Encore's MCP feedback loop first. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
