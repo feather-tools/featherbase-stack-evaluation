@@ -56,6 +56,10 @@ export const projectSchema = vine.object({
   title: vine.string().minLength(1),
   /** How many todos are in the project. */
   todoCount: count(),
+  /** How many of them are open (not done). */
+  openCount: count(),
+  /** How many of them are done. */
+  doneCount: count(),
   createdAt: timestamp(),
   updatedAt: timestamp(),
 })
@@ -75,6 +79,8 @@ export const validationErrorSchema = vine.object({
       rule: vine.string(),
       field: vine.string(),
       meta: vine.record(vine.any()).optional(),
+      /** For an item of a list (e.g. `ids.0`): its position in the list, from 0. */
+      index: vine.number().withoutDecimals().min(0).optional(),
     })
   ),
 })

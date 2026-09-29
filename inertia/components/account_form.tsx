@@ -2,6 +2,9 @@ import { client } from '~/client'
 import { router } from '@inertiajs/react'
 import { type FormEvent, useState } from 'react'
 import { describe, fieldErrors } from '~/lib/api_errors'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
+import { Button } from '~/components/ui/button'
 
 type Props = {
   /** The JSON API route the form calls. */
@@ -52,7 +55,7 @@ export default function AccountForm({ route, submitLabel, passwordAutoComplete }
   }
 
   return (
-    <form className="auth__form" onSubmit={submit} noValidate>
+    <form className="space-y-4" onSubmit={submit} noValidate>
       <Field
         id="email"
         label="Email"
@@ -81,14 +84,14 @@ export default function AccountForm({ route, submitLabel, passwordAutoComplete }
       />
 
       {formError && (
-        <p className="field__error" role="alert">
+        <p className="text-sm text-destructive" role="alert">
           {formError}
         </p>
       )}
 
-      <button type="submit" className="btn btn--primary btn--block" disabled={sending}>
+      <Button type="submit" className="w-full" disabled={sending}>
         {submitLabel}
-      </button>
+      </Button>
     </form>
   )
 }
@@ -104,15 +107,12 @@ function Field(props: {
 }) {
   const errorId = `${props.id}-error`
   return (
-    <div className="field">
-      <label className="field__label" htmlFor={props.id}>
-        {props.label}
-      </label>
-      <input
+    <div className="space-y-1.5">
+      <Label htmlFor={props.id}>{props.label}</Label>
+      <Input
         id={props.id}
         name={props.id}
         type={props.type}
-        className="field__input"
         autoComplete={props.autoComplete}
         value={props.value}
         onChange={(event) => props.onChange(event.target.value)}
@@ -120,7 +120,7 @@ function Field(props: {
         aria-describedby={props.error ? errorId : undefined}
       />
       {props.error && (
-        <span className="field__error" id={errorId} role="alert">
+        <span className="block text-sm text-destructive" id={errorId} role="alert">
           {props.error}
         </span>
       )}

@@ -3,6 +3,9 @@ import type { routes } from './index.ts'
 
 export interface ApiDefinition {
   home: typeof routes['home']
+  allTasks: typeof routes['all_tasks']
+  projectsPage: typeof routes['projects_page']
+  projectPage: typeof routes['project_page']
   newAccount: {
     create: typeof routes['new_account.create']
     store: typeof routes['new_account.store']
@@ -23,6 +26,7 @@ export interface ApiDefinition {
     index: typeof routes['todos.index']
     titlesToFix: typeof routes['todos.titles_to_fix']
     store: typeof routes['todos.store']
+    move: typeof routes['todos.move']
     update: typeof routes['todos.update']
     destroy: typeof routes['todos.destroy']
   }
@@ -31,5 +35,8 @@ export interface ApiDefinition {
     store: typeof routes['projects.store']
     update: typeof routes['projects.update']
     destroy: typeof routes['projects.destroy']
+    starred: typeof routes['projects.starred']
+    star: typeof routes['projects.star']
+    unstar: typeof routes['projects.unstar']
   }
 }

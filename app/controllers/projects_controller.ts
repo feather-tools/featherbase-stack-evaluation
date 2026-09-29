@@ -24,7 +24,7 @@ export default class ProjectsController {
     const project = await Project.create({ title })
 
     response.status(201)
-    return serialize(ProjectTransformer.transform(await withCount(project)))
+    return serialize(ProjectTransformer.transform(await Project.findWithCounts(project.id)))
   }
 
   async update({ params, request, serialize }: HttpContext) {
@@ -34,7 +34,7 @@ export default class ProjectsController {
     project.title = title
     await project.save()
 
-    return serialize(ProjectTransformer.transform(await withCount(project)))
+    return serialize(ProjectTransformer.transform(await Project.findWithCounts(project.id)))
   }
 
   /**
@@ -43,7 +43,7 @@ export default class ProjectsController {
    */
   async destroy({ params, response }: HttpContext) {
     const project = await Project.findByIdOrFail(params.id)
-    await withCount(project)
+    await project.loadCount('todos')
     if (Number(project.$extras.todos_count) > 0) throw new ProjectNotEmptyException(project.title)
 
     try {
@@ -60,12 +60,30 @@ export default class ProjectsController {
 
     return response.noContent()
   }
-}
 
-/**
- * The project with its todo count loaded (as `$extras.todos_count`).
- */
-async function withCount(project: Project) {
-  await project.loadCount('todos')
-  return project
+  /**
+   * My starred projects, in the order I starred them (change 06).
+   */
+  async starred({ auth, serialize }: HttpContext) {
+    return serialize(ProjectTransformer.transform(await Project.starredBy(auth.getUserOrFail().id)))
+  }
+
+  /**
+   * Star a project for me. Starring it again keeps the one star (and its
+   * place among the tabs).
+   */
+  async star({ auth, params, response }: HttpContext) {
+    const project = await Project.findByIdOrFail(params.id)
+    await auth.getUserOrFail().related('starredProjects').sync([project.id], false)
+    return response.noContent()
+  }
+
+  /**
+   * Unstar a project for me; unstarring one I haven't starred is fine.
+   */
+  async unstar({ auth, params, response }: HttpContext) {
+    const project = await Project.findByIdOrFail(params.id)
+    await auth.getUserOrFail().related('starredProjects').detach([project.id])
+    return response.noContent()
+  }
 }

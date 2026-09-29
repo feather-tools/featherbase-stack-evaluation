@@ -1,13 +1,16 @@
-import Page from '~/components/page'
+import { Head } from '@inertiajs/react'
 import AuthLayout from '~/layouts/auth'
 import { Link } from '@adonisjs/inertia/react'
 import AccountForm from '~/components/account_form'
 
 export default function Login() {
   return (
-    <Page title="Sign in" hideTitle>
-      <h1 className="auth__title">Sign in</h1>
-      <p className="auth__sub">Sign in to see the shared todo list.</p>
+    <>
+      <Head title="Sign in" />
+      <h1 className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+        Sign in
+      </h1>
+      <p className="mb-5 text-sm text-muted-foreground">Sign in to see your tasks.</p>
 
       <AccountForm
         route="session.store"
@@ -15,13 +18,13 @@ export default function Login() {
         passwordAutoComplete="current-password"
       />
 
-      <p className="auth__foot">
+      <p className="mt-5 text-sm text-muted-foreground">
         New here?{' '}
-        <Link route="new_account.create" className="il">
+        <Link route="new_account.create" className="font-medium text-foreground underline">
           Create an account
         </Link>
       </p>
-    </Page>
+    </>
   )
 }
 

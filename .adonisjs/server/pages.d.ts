@@ -17,6 +17,7 @@ declare module '@adonisjs/inertia/types' {
     'errors/database_unavailable': ExtractProps<(typeof import('../../inertia/pages/errors/database_unavailable.tsx'))['default']>
     'errors/not_found': ExtractProps<(typeof import('../../inertia/pages/errors/not_found.tsx'))['default']>
     'errors/server_error': ExtractProps<(typeof import('../../inertia/pages/errors/server_error.tsx'))['default']>
+    'projects/index': ExtractProps<(typeof import('../../inertia/pages/projects/index.tsx'))['default']>
     'todos/index': ExtractProps<(typeof import('../../inertia/pages/todos/index.tsx'))['default']>
   }
 }

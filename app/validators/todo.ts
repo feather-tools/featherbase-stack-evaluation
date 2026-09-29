@@ -82,6 +82,42 @@ export const updateTodoValidator = vine.create({
 updateTodoValidator.messagesProvider = messages
 
 /**
+ * Moving several todos at once (change 06): the todos, and the project they
+ * go to (null for My tasks, no project). Each id at most once.
+ */
+export const moveTodosValidator = vine.create({
+  ids: vine
+    .array(vine.number({ strict: true }).withoutDecimals().min(1).max(LARGEST_ID))
+    .minLength(1)
+    .maxLength(100)
+    .distinct(),
+  projectId: vine
+    .number({ strict: true })
+    .withoutDecimals()
+    .min(1)
+    .max(LARGEST_ID)
+    .exists({ table: 'projects', column: 'id' })
+    .nullable(),
+})
+moveTodosValidator.messagesProvider = new SimpleMessagesProvider({
+  'projectId.database.exists': 'No such project',
+  'projectId.number': 'Project must be a project id or null',
+  'projectId.withoutDecimals': 'Project must be a project id or null',
+  'projectId.min': 'No such project',
+  'projectId.max': 'No such project',
+  'projectId.required': 'Project must be a project id or null',
+  'ids.required': 'Choose the todos to move',
+  'ids.array': 'Ids must be a list of todo ids',
+  'ids.array.minLength': 'Choose the todos to move',
+  'ids.array.maxLength': 'Move at most {{ max }} todos at once',
+  'ids.distinct': 'Each todo can be listed once',
+  'ids.*.number': 'Ids must be a list of todo ids',
+  'ids.*.withoutDecimals': 'Ids must be a list of todo ids',
+  'ids.*.min': 'Ids must be a list of todo ids',
+  'ids.*.max': 'Ids must be a list of todo ids',
+})
+
+/**
  * Which part of the list to return (query string): the filter, and the
  * project (an id, or "none" for todos without a project; absent for all).
  */

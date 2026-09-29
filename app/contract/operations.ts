@@ -15,7 +15,12 @@ import {
   validationErrorSchema,
 } from '#contract/schemas'
 import { projectValidator } from '#validators/project'
-import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#validators/todo'
+import {
+  createTodoValidator,
+  listTodosValidator,
+  moveTodosValidator,
+  updateTodoValidator,
+} from '#validators/todo'
 
 /**
  * Every operation of the JSON API, keyed by its route name. The OpenAPI
@@ -30,7 +35,7 @@ export type ResponseSpec = {
 }
 
 export type Operation = {
-  method: 'get' | 'post' | 'patch' | 'delete'
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete'
   /** OpenAPI path, e.g. /api/todos/{id}. */
   path: string
   summary: string
@@ -210,6 +215,28 @@ export const operations: Record<string, Operation> = {
       503: unavailable,
     },
   },
+  'todos.move': {
+    method: 'post',
+    path: '/api/todos/move',
+    summary:
+      'Move several todos to a project, or to no project (`projectId: null`). Only the project changes. All or nothing: if any id does not exist, none move.',
+    signedIn: true,
+    changes: true,
+    body: moveTodosValidator,
+    responses: {
+      200: { description: 'The moved todos, newest first.', schema: todosSchema },
+      400: badRequest,
+      401: notSignedIn,
+      403: badCsrf,
+      404: {
+        description: 'One of the ids is no todo (code E_ROW_NOT_FOUND). Nothing was moved.',
+        schema: clientErrorSchema,
+      },
+      422: invalid,
+      500: serverError,
+      503: unavailable,
+    },
+  },
   'todos.destroy': {
     method: 'delete',
     path: '/api/todos/{id}',
@@ -292,6 +319,51 @@ export const operations: Record<string, Operation> = {
           'The project still has todos (code E_PROJECT_NOT_EMPTY). Nothing changed; move or delete them first.',
         schema: clientErrorSchema,
       },
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.starred': {
+    method: 'get',
+    path: '/api/stars',
+    summary: 'My starred projects, in the order I starred them (the top bar tabs)',
+    signedIn: true,
+    changes: false,
+    responses: {
+      200: { description: 'My starred projects.', schema: projectListSchema },
+      401: notSignedIn,
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.star': {
+    method: 'put',
+    path: '/api/projects/{id}/star',
+    summary: 'Star a project for me; starring it again keeps one star',
+    signedIn: true,
+    changes: true,
+    hasId: 'project',
+    responses: {
+      204: { description: 'Starred.' },
+      401: notSignedIn,
+      403: badCsrf,
+      404: projectNotFound,
+      500: serverError,
+      503: unavailable,
+    },
+  },
+  'projects.unstar': {
+    method: 'delete',
+    path: '/api/projects/{id}/star',
+    summary: 'Unstar a project for me; unstarring one I have not starred is fine',
+    signedIn: true,
+    changes: true,
+    hasId: 'project',
+    responses: {
+      204: { description: 'Not starred.' },
+      401: notSignedIn,
+      403: badCsrf,
+      404: projectNotFound,
       500: serverError,
       503: unavailable,
     },

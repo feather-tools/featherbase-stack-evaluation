@@ -274,3 +274,102 @@ typing during an add, sign-up errors and screen readers).
   change 05's design.md, not fixed.
 - `createdb` as my shell login made a database the app's role couldn't
   migrate; creating it through the app's own connection works.
+
+## Change 05 re-check notes (2026-09-29)
+
+- The "No false 'Saved'" test now releases the two held saves one at a
+  time and checks the status line still says "Saving…" (and the database
+  has only the first change) between them. Made the page say "Saved" after
+  the first save on purpose: the test failed.
+- A `DATABASE_URL` naming a database that doesn't exist (PostgreSQL
+  `3D000`) now counts as the database being unavailable: pages get the
+  `503` page, the API the `503` body. New functional test; with the code
+  removed it answered `500` and failed.
+- `stopDatabase` in the tests ends only client connections; ending a
+  background worker needs a superuser and failed now and then.
+
+## Change 06: App layout and look (2026-09-29)
+
+**Built.** shadcn/ui (style `radix-nova`, added with its CLI) and Tailwind
+CSS v4 replace the kit's CSS everywhere. A full-height sidebar (app name,
+My tasks, All tasks, Projects, each project with its open count and star),
+a top bar over the body with the account button (initials; email, light/dark
+switch, Sign out), and in the body the starred-project tabs, the view title
+with its filters, the add box and the list. Views have their own URLs (`/`,
+`/all`, `/projects`, `/projects/:id`). One round done check per row; the
+selection box shows on hover or focus, and on every row while a selection
+is active. Priority badge that cycles; open high rows stand out. Task
+actions menu (Rename, Priority, Move to, Delete), dragging onto the sidebar,
+and Move selected to. Stars per person (`project_stars`, API `PUT`/`DELETE
+/api/projects/:id/star`, `GET /api/stars`), bulk `POST /api/todos/move`,
+project open/done counts. Phone: "Open menu" sheet. Quick fades, off under
+reduced motion.
+
+**Decisions** (design.md): tabs in star order; stars created with Lucid's
+`manyToMany` `sync`; moving several is all or none; the Projects entry has
+no count; signed-out pages follow the theme cookie without a switch; two
+theme tokens darkened for contrast; axe checks an open menu on its own.
+
+**Earlier tests changed** only where the spec changed the UI (listed in
+design.md): Rename/Delete/priority/move through the menu and badge, the
+sidebar instead of the projects bar, project URLs and "Project actions",
+Sign out and the email in the account menu, focus on "Task actions", the
+phone test through "Open menu", the change 04 upgrade test listing the new
+migration.
+
+**Checked.** Fresh clone, README in order: check passes, 200 tests pass,
+checkout clean. Dev server (free port): signed up and added a task through
+the UI. Production build on a throwaway database: README API flow with
+stars and moving several; bad input all 4xx (malformed JSON, unknown route,
+ids that can't exist, pages `/projects/abc` and beyond the integer range),
+no internals in responses or the log. Five behaviours broken on purpose
+(stars per person, badge cycle, drop, hidden selection box, remembered
+theme): each made its tests fail. Real database (`db.env`): migrated, all
+9 todos, 2 users and 2 projects hash identically before and after; only the
+empty `project_stars` table and its migration row were added; a second run
+changed nothing. Screenshots in `docs/screenshots/06-*` (1440 and 390 px,
+light and dark, and the phone sidebar).
+
+**Re-check notes folded in** (commit 6e44703): the "Saved" test releases
+held saves one at a time; a missing database is a `503` page.
+
+**Spec gaps logged:** 26–33 (Projects count, view URLs, account button
+name and initials, focus targets, selection box and keyboard, where project
+rename/delete live, theme when signed out, whether a move counts as a
+change).
+
+**Hard or surprising.**
+
+- The shadcn CLI needs `package.json` beside `components.json` and resolves
+  aliases from that folder's tsconfig: with `components.json` in
+  `inertia/` it offered to scaffold a new app; at the root it resolved
+  `~/lib/utils` to an unrelated npm package named `cn` until the root
+  tsconfig mapped `~/*`. A legacy `"style": "new-york"` made it ask which
+  primitives to use; `radix-nova` didn't. Run it with `CI=1`: with a pseudo
+  terminal its spinner wrote a 2.6 GB log.
+- Transformer collections resolve only as top-level Inertia props, so the
+  shell is three props, not one object.
+- An open Radix menu sets `aria-hidden` on the rest of the page, so axe on
+  the whole page reports missing landmarks; the menu is scanned alone.
+- axe measured contrast mid-fade; the helper waits for animations first.
+- Stopping the dev server's listener isn't enough: `node ace serve`
+  respawns it, and a new `npm run dev` then quietly loses the port race and
+  the old server (on the old database) answers. Stop `ace serve` itself
+  (SIGINT).
+- Chained key presses in a Radix menu were ignored until it finished
+  opening; the keyboard helper waits for a focused item after each key.
+
+## Change 06 verifier fixes (2026-09-29)
+
+- **Target size.** Each tab's "Unstar <project>" button is now 28 × 28 px
+  with space from its link. The axe-core test runs with the WCAG 2.2 A/AA
+  tags (`wcag2a` … `wcag22aa`) and best practices, not only axe's defaults;
+  with the old button it failed on `target-size`, as the verifier found.
+- **Bad ids in a move.** `POST /api/todos/move` with `ids` holding 1.5,
+  "x" or 2147483648 answered 500: VineJS's 422 adds `index` to errors about
+  a list item, which the contract's validation-error schema didn't allow,
+  so the outgoing check replaced it. The schema (and so the OpenAPI
+  document) now includes `index`. A new test asserts the exact 422 bodies
+  and that nothing moved; without the fix it fails.
+- **README.** The change table lists changes 01–08 as in
+  `openspec/changes`; every link resolves.

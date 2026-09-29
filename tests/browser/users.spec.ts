@@ -4,6 +4,7 @@ import type { Page } from 'playwright'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { PASSWORD, makePerson } from '#tests/support/people'
+import { chooseTaskAction, openAccountMenu, signOut } from '#tests/support/task_row'
 
 /**
  * Change 02 (Users) in the browser, finding controls by role and accessible
@@ -34,7 +35,9 @@ test.group('Accounts', (group) => {
     await page.waitForURL((url) => url.pathname === '/')
     await page.getByRole('textbox', { name: 'New todo title', exact: true }).waitFor()
     await page.getByText('No todos yet.', { exact: true }).waitFor()
-    await page.getByRole('banner').getByText('sam@example.com', { exact: true }).waitFor()
+    // Change 06: the email is shown in the account menu.
+    const menu = await openAccountMenu(page)
+    await menu.getByText('sam@example.com', { exact: true }).waitFor()
     assert.equal(
       await db
         .from('users')
@@ -122,7 +125,7 @@ test.group('Accounts', (group) => {
     await browserContext.loginAs(await makePerson('sam@example.com'))
     const page = await visit('/')
 
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await signOut(page)
 
     await page.waitForURL((url) => url.pathname === '/login')
     await page.goto(new URL('/', page.url()).href)
@@ -148,7 +151,7 @@ test.group('Show who did what', (group) => {
     await samContext.loginAs(await makePerson('sam@example.com'))
     const theirs = await samContext.newPage()
     await theirs.goto(mine.url())
-    await row(theirs, 'Buy milk').getByRole('button', { name: 'Rename', exact: true }).click()
+    await chooseTaskAction(row(theirs, 'Buy milk'), 'Rename')
     await theirs.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
     await theirs.getByRole('button', { name: 'Save', exact: true }).click()
     await row(theirs, 'Buy oat milk').waitFor()

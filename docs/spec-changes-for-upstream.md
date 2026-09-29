@@ -7,7 +7,7 @@ list can be emptied.
 No pending edits. The last one (rename by double-clicking, change 01) was
 carried upstream in `impl/adonis` commit ba274e4.
 
-## Open questions found while building changes 02–05
+## Open questions found while building changes 02–06
 
 The spec files were not edited. Each entry: the change, the question, the
 reading this implementation chose, and proposed wording.
@@ -153,3 +153,48 @@ reading this implementation chose, and proposed wording.
     it covers sign-up. _Chosen:_ it does: each field error is one alert tied
     to its field, and focus moves to it. _Proposed:_ extend the "Hear an
     error" scenario to sign-up.
+
+### 06 App layout and look
+
+26. **Does the Projects entry in the sidebar have a count?** The Rules say
+    "Sidebar counts are open tasks"; the prototype shows the number of
+    projects there. _Chosen:_ no count on Projects (each project shows its
+    open count). _Proposed:_ "…Projects (no count), and each project with its
+    number of open tasks".
+
+27. **Where does a view live in the address?** Not said. _Chosen:_ `/` My
+    tasks, `/all`, `/projects`, `/projects/<id>`, each with `?filter=`.
+    _Proposed:_ "Each view has its own address, so reloading keeps it."
+
+28. **What is the account button called, and what are the initials?**
+    Not in ENGINEERING.md's names. _Chosen:_ "Account menu"; initials are
+    the first letters of the first two parts of the email's name (split at
+    `.`, `_`, `-`, `+`), else its first two letters. _Proposed:_ add "Account
+    menu" and the theme items' names ("Switch to dark theme" / "Switch to
+    light theme") to the shell's names.
+
+29. **Where does focus go after closing a tab, moving several, or deleting a
+    project?** "A sensible, enabled control". _Chosen:_ the next tab's close
+    button (else the previous, else the view's title); "New todo title";
+    the Projects page's title. _Proposed:_ name them, as for change 05.
+
+30. **What does a selection box do for keyboard users?** "Appears only on
+    hover or focus". _Chosen:_ it stays in the tab order and shows when its
+    row has focus. _Proposed:_ "…appears when I hover a row or move focus
+    into it".
+
+31. **Where are Rename project and Delete project?** The prototype shows
+    neither. _Chosen:_ a "Project actions"
+    (⋯) menu on the project's header. _Proposed:_ add "Project actions" to
+    the shell's names.
+
+32. **Where do the signed-out pages switch theme?** The switch is in the
+    account menu, which needs an account. _Chosen:_ signed-out pages follow
+    the remembered theme and have no switch. _Proposed:_ say so.
+
+33. **Does a move by dragging or of several tasks bump the version and set
+    "last changed by"?** "Moving a task changes only its project." _Chosen:_
+    the project changes, and like every change it counts as a change (version
+    and last changed by). _Proposed:_ "…changes only its project (it counts
+    as a change by me)".
+

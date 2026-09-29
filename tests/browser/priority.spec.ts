@@ -2,10 +2,13 @@ import { test } from '@japa/runner'
 import type { Page } from 'playwright'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { makePerson } from '#tests/support/people'
+import { choosePriority, priorityOf } from '#tests/support/task_row'
 
 /**
- * Change 03, priority, in the browser, by role and accessible name. Every
- * test runs inside a transaction that is rolled back afterwards.
+ * Change 03, priority, in the browser, by role and accessible name. Since
+ * change 06 a task's priority shows as a badge ("Priority: High") and is
+ * set from its actions menu or by choosing the badge. Every test runs
+ * inside a transaction that is rolled back afterwards.
  */
 
 function row(page: Page, title: string) {
@@ -43,18 +46,15 @@ test.group('Set a priority', (group) => {
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'PATCH' && response.status() === 200
     )
-    await row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' }).selectOption('High')
+    await choosePriority(row(page, 'Buy milk'), 'High')
     await saved
     await page.reload()
 
     const milk = row(page, 'Buy milk')
-    assert.equal(await milk.getByRole('combobox', { name: 'Priority' }).inputValue(), 'high')
+    assert.equal(await priorityOf(milk), 'High')
     await page.assertChecked(milk.getByRole('checkbox', { name: 'Done' }))
     assert.deepEqual(await titles(page), ['Walk the dog', 'Buy milk'])
-    assert.equal(
-      await row(page, 'Walk the dog').getByRole('combobox', { name: 'Priority' }).inputValue(),
-      'normal'
-    )
+    assert.equal(await priorityOf(row(page, 'Walk the dog')), 'Normal')
   })
 
   test('Add without choosing: "Call Sam" is normal', async ({ visit, browserContext, assert }) => {
@@ -63,10 +63,7 @@ test.group('Set a priority', (group) => {
 
     await add(page, 'Call Sam')
 
-    assert.equal(
-      await row(page, 'Call Sam').getByRole('combobox', { name: 'Priority' }).inputValue(),
-      'normal'
-    )
+    assert.equal(await priorityOf(row(page, 'Call Sam')), 'Normal')
   })
 
   test('adding with "New todo priority" set to Low adds a low todo', async ({
@@ -80,10 +77,7 @@ test.group('Set a priority', (group) => {
     await page.getByRole('combobox', { name: 'New todo priority' }).selectOption('Low')
     await add(page, 'Pay rent')
 
-    assert.equal(
-      await row(page, 'Pay rent').getByRole('combobox', { name: 'Priority' }).inputValue(),
-      'low'
-    )
+    assert.equal(await priorityOf(row(page, 'Pay rent')), 'Low')
     assert.equal(
       await page.getByRole('combobox', { name: 'New todo priority' }).inputValue(),
       'normal'

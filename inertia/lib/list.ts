@@ -2,13 +2,14 @@ import { router } from '@inertiajs/react'
 
 /**
  * After any change, reload only what the change can affect (the list, the
- * counts, the projects and the titles to fix) from the server, so the view
- * reflects what was saved.
+ * counts, the titles to fix, the view's project, and the shell: projects,
+ * stars and sidebar counts) from the server, so the page reflects what was
+ * saved.
  */
 export function reloadList() {
   return new Promise<void>((resolve) =>
     router.reload({
-      only: ['todos', 'counts', 'projects', 'titlesToFix'],
+      only: ['todos', 'counts', 'titlesToFix', 'view', 'projects', 'starred', 'openCounts'],
       onFinish: () => resolve(),
     })
   )

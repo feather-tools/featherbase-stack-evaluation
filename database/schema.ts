@@ -7,6 +7,17 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class ProjectStarSchema extends BaseModel {
+  static $columns = ['createdAt', 'projectId', 'userId'] as const
+  $columns = ProjectStarSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare projectId: number
+  @column({ isPrimary: true })
+  declare userId: number
+}
+
 export class ProjectSchema extends BaseModel {
   static $columns = ['createdAt', 'id', 'title', 'updatedAt'] as const
   $columns = ProjectSchema.$columns

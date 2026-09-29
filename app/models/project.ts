@@ -1,8 +1,9 @@
 import Todo from '#models/todo'
 import { errors } from '@adonisjs/lucid'
 import { ProjectSchema } from '#database/schema'
-import { hasMany } from '@adonisjs/lucid/orm'
+import { hasMany, scope } from '@adonisjs/lucid/orm'
 import type { HasMany } from '@adonisjs/lucid/types/relations'
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 
 const LARGEST_ID = 2_147_483_647
 
@@ -22,9 +23,46 @@ export default class Project extends ProjectSchema {
   }
 
   /**
-   * Every project, by title, each with how many todos it has.
+   * How many todos each project has: all, open and done.
+   */
+  static withCounts = scope((query: ModelQueryBuilderContract<typeof Project>) => {
+    query
+      .withCount('todos')
+      .withCount('todos', (todos) => todos.where('done', false).as('open_count'))
+      .withCount('todos', (todos) => todos.where('done', true).as('done_count'))
+  })
+
+  /**
+   * Every project, by title, each with its counts.
    */
   static listWithCounts() {
-    return this.query().withCount('todos').orderByRaw('lower(title) asc').orderBy('id', 'asc')
+    return this.query()
+      .withScopes((scopes) => scopes.withCounts())
+      .orderByRaw('lower(title) asc')
+      .orderBy('id', 'asc')
+  }
+
+  /**
+   * The projects a person starred, in the order they starred them (the top
+   * bar's tabs, change 06), each with its counts.
+   */
+  static starredBy(userId: number) {
+    return this.query()
+      .select('projects.*')
+      .withScopes((scopes) => scopes.withCounts())
+      .join('project_stars', 'project_stars.project_id', 'projects.id')
+      .where('project_stars.user_id', userId)
+      .orderBy('project_stars.created_at', 'asc')
+      .orderBy('projects.id', 'asc')
+  }
+
+  /**
+   * One project with its counts loaded.
+   */
+  static findWithCounts(id: number) {
+    return this.query()
+      .withScopes((scopes) => scopes.withCounts())
+      .where('id', id)
+      .firstOrFail()
   }
 }

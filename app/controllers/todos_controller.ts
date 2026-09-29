@@ -3,7 +3,13 @@ import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import type { HttpContext } from '@adonisjs/core/http'
 import TodoTransformer from '#transformers/todo_transformer'
 import EditConflictException from '#exceptions/edit_conflict_exception'
-import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#validators/todo'
+import { errors } from '@adonisjs/lucid'
+import {
+  createTodoValidator,
+  listTodosValidator,
+  moveTodosValidator,
+  updateTodoValidator,
+} from '#validators/todo'
 
 /**
  * The Idempotency-Key header of an add: a UUID the client makes once per
@@ -91,6 +97,17 @@ export default class TodosController {
     if (result.kind !== 'saved') throw new Error('unreachable')
 
     return serialize(TodoTransformer.transform(await result.todo.withPeople()))
+  }
+
+  /**
+   * Moves several todos to a project, or to none (change 06). All or
+   * nothing: if any id doesn't exist, none move (404).
+   */
+  async move({ auth, request, serialize }: HttpContext) {
+    const { ids, projectId } = await request.validateUsing(moveTodosValidator)
+    const moved = await Todo.moveMany(ids, projectId, auth.getUserOrFail().id)
+    if (!moved) throw new errors.E_ROW_NOT_FOUND(Todo)
+    return serialize(TodoTransformer.transform(moved))
   }
 
   async destroy({ params, response }: HttpContext) {

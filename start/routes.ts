@@ -12,10 +12,21 @@ import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
 /**
- * The Todos page, for signed-in people only (others are sent to /login).
- * Named "home" because the kit's logo links to it.
+ * The app's pages (change 06), for signed-in people only (others are sent
+ * to /login): My tasks (home), All tasks, the Projects page and one
+ * project. Each list takes ?filter=all|open|done.
  */
-router.get('/', [controllers.TodosPage, 'index']).as('home').use(middleware.auth())
+router
+  .group(() => {
+    router.get('/', [controllers.TodosPage, 'mine']).as('home')
+    router.get('all', [controllers.TodosPage, 'all']).as('all_tasks')
+    router.get('projects', [controllers.ProjectsPage, 'index']).as('projects_page')
+    router
+      .get('projects/:id', [controllers.TodosPage, 'project'])
+      .where('id', router.matchers.number())
+      .as('project_page')
+  })
+  .use(middleware.auth())
 
 /**
  * The Sign up and Sign in pages, for people who aren't signed in. They call
@@ -56,6 +67,7 @@ router
         router.get('todos', [controllers.Todos, 'index'])
         router.get('todos/titles-to-fix', [controllers.Todos, 'titlesToFix'])
         router.post('todos', [controllers.Todos, 'store'])
+        router.post('todos/move', [controllers.Todos, 'move'])
         router
           .patch('todos/:id', [controllers.Todos, 'update'])
           .where('id', router.matchers.number())
@@ -70,6 +82,14 @@ router
           .where('id', router.matchers.number())
         router
           .delete('projects/:id', [controllers.Projects, 'destroy'])
+          .where('id', router.matchers.number())
+
+        router.get('stars', [controllers.Projects, 'starred'])
+        router
+          .put('projects/:id/star', [controllers.Projects, 'star'])
+          .where('id', router.matchers.number())
+        router
+          .delete('projects/:id/star', [controllers.Projects, 'unstar'])
           .where('id', router.matchers.number())
       })
       .use(middleware.auth())

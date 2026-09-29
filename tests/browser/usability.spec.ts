@@ -7,6 +7,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { makePerson } from '#tests/support/people'
+import { chooseTaskAction, signOut } from '#tests/support/task_row'
 
 /**
  * Change 05, usability, in the browser: real key presses only where the
@@ -36,6 +37,44 @@ async function storedTitles() {
 
 async function isFocused(locator: Locator) {
   return locator.evaluate((element) => element === document.activeElement)
+}
+
+/**
+ * A task's "Task actions" menu button (change 06).
+ */
+function actions(taskRow: Locator) {
+  return taskRow.getByRole('button', { name: 'Task actions', exact: true })
+}
+
+/**
+ * With a menu open (by Enter or Space on its button), move to `name` with
+ * the arrow keys and choose it with Enter, as a keyboard user would.
+ */
+async function chooseByKeyboard(page: Page, name: string) {
+  const focused = () =>
+    page.evaluate(() =>
+      document.activeElement?.getAttribute('role')?.startsWith('menuitem')
+        ? document.activeElement.textContent?.trim()
+        : null
+    )
+  // The menu focuses its first item once it has opened.
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute('role')?.startsWith('menuitem')
+  )
+  for (let presses = 0; presses < 30; presses++) {
+    const current = await focused()
+    if (current === name) {
+      await page.keyboard.press('Enter')
+      return
+    }
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(
+      (before) => document.activeElement?.textContent?.trim() !== before,
+      current,
+      { timeout: 2000 }
+    )
+  }
+  throw new Error(`The menu has no "${name}"`)
 }
 
 /**
@@ -92,6 +131,39 @@ async function holdRequests(page: Page, url: string, matches: (method: string) =
   return { release, held: () => held }
 }
 
+/**
+ * Hold back each request `matches` picks separately: `release(n)` lets the
+ * n-th one (from 1) through, so a test can finish one save while the next
+ * is still on its way.
+ */
+/**
+ * Wait until `n` requests have been held.
+ */
+async function expectHeld(hold: { held(): number }, n: number) {
+  for (let tries = 0; tries < 100 && hold.held() < n; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  if (hold.held() !== n) throw new Error(`expected ${n} held requests, saw ${hold.held()}`)
+}
+
+async function holdEachRequest(page: Page, url: string, matches: (method: string) => boolean) {
+  const gates: { promise: Promise<void>; open: () => void }[] = []
+  const gate = (index: number) => {
+    while (gates.length <= index) {
+      let open!: () => void
+      const promise = new Promise<void>((resolve) => (open = resolve))
+      gates.push({ promise, open })
+    }
+    return gates[index]
+  }
+  let held = 0
+  await page.route(url, async (route) => {
+    if (matches(route.request().method())) await gate(held++).promise
+    await route.continue()
+  })
+  return { release: (n: number) => gate(n - 1).open(), held: () => held }
+}
+
 test.group('Everything by keyboard', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
@@ -114,32 +186,35 @@ test.group('Everything by keyboard', (group) => {
       assert.equal(await newTitle.inputValue(), '')
     }
 
-    // Rename "Walk the dog".
-    const renameDog = row(page, 'Walk the dog').getByRole('button', { name: 'Rename' })
-    await tabTo(page, renameDog)
+    // Rename "Walk the dog" from its actions menu (change 06).
+    const dogActions = actions(row(page, 'Walk the dog'))
+    await tabTo(page, dogActions)
     await page.keyboard.press('Enter')
+    await chooseByKeyboard(page, 'Rename')
     const titleField = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await focusLandsOn(titleField)
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('Walk the cat')
     await page.keyboard.press('Enter')
-    await focusLandsOn(row(page, 'Walk the cat').getByRole('button', { name: 'Rename' }))
+    await focusLandsOn(actions(row(page, 'Walk the cat')))
 
     // Start renaming "Buy milk", then cancel with Escape.
-    const renameMilk = row(page, 'Buy milk').getByRole('button', { name: 'Rename' })
-    await tabTo(page, renameMilk)
+    const milkActions = actions(row(page, 'Buy milk'))
+    await tabTo(page, milkActions)
     await page.keyboard.press('Space')
+    await chooseByKeyboard(page, 'Rename')
     await focusLandsOn(titleField)
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('Buy bread')
     await page.keyboard.press('Escape')
-    await focusLandsOn(renameMilk)
+    await focusLandsOn(milkActions)
 
-    // Delete "Call mum" (at the top): focus moves to the next todo's Delete.
-    const deleteMum = row(page, 'Call mum').getByRole('button', { name: 'Delete' })
-    await tabTo(page, deleteMum, { backwards: true })
+    // Delete "Call mum" (at the top): focus moves to the next todo's actions.
+    const mumActions = actions(row(page, 'Call mum'))
+    await tabTo(page, mumActions, { backwards: true })
     await page.keyboard.press('Enter')
-    await focusLandsOn(row(page, 'Walk the cat').getByRole('button', { name: 'Delete' }))
+    await chooseByKeyboard(page, 'Delete')
+    await focusLandsOn(actions(row(page, 'Walk the cat')))
 
     // Carry on without clicking: back to the add field and add one more.
     await tabTo(page, newTitle, { backwards: true })
@@ -182,14 +257,15 @@ test.group('Everything by keyboard', (group) => {
     await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/')
 
-    await tabTo(page, row(page, 'Buy milk').getByRole('button', { name: 'Delete' }))
+    await tabTo(page, actions(row(page, 'Buy milk')))
     await page.keyboard.press('Enter')
+    await chooseByKeyboard(page, 'Delete')
 
     await page.getByText('No todos yet.', { exact: true }).waitFor()
     await focusLandsOn(page.getByRole('textbox', { name: 'New todo title', exact: true }))
   })
 
-  test("resolving a conflict by keyboard leaves focus on the todo's Rename button", async ({
+  test("resolving a conflict by keyboard leaves focus on the todo's actions button (its Rename button before change 06)", async ({
     visit,
     browserContext,
   }) => {
@@ -197,8 +273,9 @@ test.group('Everything by keyboard', (group) => {
     await browserContext.loginAs(await makePerson())
     const page = await visit('/')
 
-    await tabTo(page, row(page, 'Buy milk').getByRole('button', { name: 'Rename' }))
+    await tabTo(page, actions(row(page, 'Buy milk')))
     await page.keyboard.press('Enter')
+    await chooseByKeyboard(page, 'Rename')
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('Buy soy milk')
     await db.from('todos').where('id', todo.id).update({ title: 'Buy oat milk', version: 2 })
@@ -209,7 +286,7 @@ test.group('Everything by keyboard', (group) => {
     await tabTo(page, anyway)
     await page.keyboard.press('Enter')
 
-    await focusLandsOn(row(page, 'Buy soy milk').getByRole('button', { name: 'Rename' }))
+    await focusLandsOn(actions(row(page, 'Buy soy milk')))
   })
 
   test('retrying a failed add by keyboard leaves focus in "New todo title"', async ({
@@ -238,7 +315,7 @@ test.group('Everything by keyboard', (group) => {
     assert.lengthOf(await Todo.all(), 1)
   })
 
-  test("Focus never on nothing: someone deletes the todo I am renaming; after Save, Escape puts focus on the next todo's Rename", async ({
+  test("Focus never on nothing: someone deletes the todo I am renaming; after Save, Escape puts focus on the next todo's actions button", async ({
     visit,
     browserContext,
     assert,
@@ -250,8 +327,9 @@ test.group('Everything by keyboard', (group) => {
     await row(page, 'Buy milk').waitFor()
     assert.deepEqual(await titles(page), ['Walk the dog', 'Buy milk'])
 
-    await tabTo(page, row(page, 'Walk the dog').getByRole('button', { name: 'Rename' }))
+    await tabTo(page, actions(row(page, 'Walk the dog')))
     await page.keyboard.press('Enter')
+    await chooseByKeyboard(page, 'Rename')
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('Walk the cat')
     await walkDog.delete()
@@ -263,7 +341,7 @@ test.group('Everything by keyboard', (group) => {
 
     await page.keyboard.press('Escape')
 
-    await focusSettlesOn(row(page, 'Buy milk').getByRole('button', { name: 'Rename' }), assert)
+    await focusSettlesOn(actions(row(page, 'Buy milk')), assert)
     assert.deepEqual(await titles(page), ['Buy milk'])
     const stored = await Todo.all()
     assert.deepEqual(
@@ -281,8 +359,9 @@ test.group('Everything by keyboard', (group) => {
     const todo = await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/')
 
-    await tabTo(page, row(page, 'Buy milk').getByRole('button', { name: 'Rename' }))
+    await tabTo(page, actions(row(page, 'Buy milk')))
     await page.keyboard.press('Enter')
+    await chooseByKeyboard(page, 'Rename')
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type('Buy bread')
     await todo.delete()
@@ -369,9 +448,10 @@ test.group('Everything by keyboard', (group) => {
       page.getByRole('combobox', { name: 'New todo priority' }),
       page.getByRole('link', { name: 'All 1', exact: true }),
       row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }),
-      row(page, 'Buy milk').getByRole('combobox', { name: 'Project' }),
-      row(page, 'Buy milk').getByRole('button', { name: 'Rename' }),
-      page.getByRole('button', { name: 'Sign out' }),
+      row(page, 'Buy milk').getByRole('button', { name: 'Priority: Normal' }),
+      actions(row(page, 'Buy milk')),
+      page.getByRole('navigation', { name: 'Sidebar' }).getByRole('link', { name: 'All tasks' }),
+      page.getByRole('button', { name: 'Account menu' }),
     ]
     for (const control of controls) {
       await tabTo(page, control, { backwards: true })
@@ -401,7 +481,7 @@ test.group('Feedback says what is happening now', (group) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click()
     await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
 
-    await row(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
     const field = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await field.fill('a'.repeat(201))
     await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -422,23 +502,35 @@ test.group('Feedback says what is happening now', (group) => {
     await browserContext.loginAs(await makePerson())
     const todo = await Todo.create({ title: 'Buy milk', done: false })
     const page = await visit('/')
-    const changes = await holdRequests(page, '**/api/todos/*', (method) => method === 'PATCH')
+    const changes = await holdEachRequest(page, '**/api/todos/*', (method) => method === 'PATCH')
     const checkbox = row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
-    const priority = row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' })
+    const priority = row(page, 'Buy milk').getByRole('button', { name: /^Priority: / })
+    const status = page.getByRole('status').filter({ hasText: /Sav/ })
 
     await checkbox.check()
     await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
-    await priority.selectOption('High')
+    await priority.click() // Normal → High (change 06: the badge)
     assert.equal(changes.held(), 1)
     assert.equal(await page.getByText('Saved', { exact: true }).count(), 0)
-    changes.release()
 
+    // The first is saved; the second is still on its way: not "Saved" yet.
+    changes.release(1)
+    await expectHeld(changes, 2)
+    await todo.refresh()
+    assert.deepEqual(
+      { done: todo.done, priority: todo.priority },
+      { done: true, priority: 'normal' }
+    )
+    await page.waitForTimeout(300)
+    assert.deepEqual(await status.allTextContents(), ['Saving…'])
+
+    changes.release(2)
     await page.getByRole('status').getByText('Saved', { exact: true }).waitFor()
     assert.equal(changes.held(), 2)
     await todo.refresh()
     assert.deepEqual({ done: todo.done, priority: todo.priority }, { done: true, priority: 'high' })
     await page.assertChecked(checkbox)
-    assert.equal(await priority.inputValue(), 'high')
+    assert.equal(await priority.getAttribute('aria-label'), 'Priority: High')
     await page.getByRole('link', { name: 'Done 1', exact: true }).waitFor()
   })
 
@@ -460,11 +552,11 @@ test.group('Feedback says what is happening now', (group) => {
       await route.abort('internetdisconnected')
     })
     const checkbox = row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
-    const priority = row(page, 'Buy milk').getByRole('combobox', { name: 'Priority' })
+    const priority = row(page, 'Buy milk').getByRole('button', { name: /^Priority: / })
 
     await checkbox.check()
     await page.getByRole('status').getByText('Saving…', { exact: true }).waitFor()
-    await priority.selectOption('High')
+    await priority.click() // Normal → High (change 06: the badge)
     release()
 
     await row(page, 'Buy milk')
@@ -474,7 +566,7 @@ test.group('Feedback says what is happening now', (group) => {
     assert.equal(sent, 1)
     assert.equal(await page.getByRole('status').filter({ hasText: /Sav/ }).count(), 0)
     await page.assertNotChecked(checkbox)
-    assert.equal(await priority.inputValue(), 'normal')
+    assert.equal(await priority.getAttribute('aria-label'), 'Priority: Normal')
     await todo.refresh()
     assert.deepEqual(
       { done: todo.done, priority: todo.priority },
@@ -568,17 +660,24 @@ test.group('Works on any screen', (group) => {
     const one = row(page, `${LONG} one`)
     await one.getByRole('checkbox', { name: 'Done' }).check()
     await page.getByRole('link', { name: 'Done 1', exact: true }).waitFor()
-    await one.getByRole('combobox', { name: 'Priority' }).selectOption('High')
-    await one.getByRole('combobox', { name: 'Project' }).selectOption({ index: 1 })
-    await page.getByRole('navigation', { name: 'Projects' }).getByRole('link').nth(2).click()
+    // Change 06: the priority badge, Move to in the actions menu, and the
+    // sidebar behind "Open menu".
+    await one.getByRole('button', { name: 'Priority: Normal', exact: true }).click()
+    await one.getByRole('button', { name: 'Priority: High', exact: true }).waitFor()
+    await chooseTaskAction(one, errands.title)
+    await page.getByText('No todos yet.', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click()
+    await everythingFits(page, 390, assert)
+    await page.getByRole('dialog').getByRole('link', { name: errands.title, exact: true }).click()
     await page.getByRole('link', { name: 'All 2', exact: true }).waitFor()
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
     await everythingFits(page, 390, assert)
 
-    await row(page, `${LONG} two`).getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(row(page, `${LONG} two`), 'Rename')
     await everythingFits(page, 390, assert)
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Short')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await row(page, 'Short').getByRole('button', { name: 'Delete' }).click()
+    await chooseTaskAction(row(page, 'Short'), 'Delete')
     await page.getByRole('link', { name: 'All 1', exact: true }).waitFor()
 
     await page.getByRole('textbox', { name: 'New todo title', exact: true }).fill(`${LONG} three`)
@@ -599,7 +698,7 @@ test.group('Works on any screen', (group) => {
         { title: `${LONG} one`, done: true, projectId: home.id },
         { title: 'x'.repeat(250), done: false },
       ])
-      const page = await visit(`/?project=${home.id}`)
+      const page = await visit(`/projects/${home.id}`)
       await page.setViewportSize({ width, height: 900 })
       await everythingFits(page, width, assert)
 
@@ -607,7 +706,7 @@ test.group('Works on any screen', (group) => {
       await page.getByRole('list', { name: 'Titles to fix' }).waitFor()
       await everythingFits(page, width, assert)
 
-      await page.getByRole('button', { name: 'Sign out' }).click()
+      await signOut(page)
       await page.waitForURL((url) => url.pathname === '/login')
       await everythingFits(page, width, assert)
     })
@@ -627,7 +726,7 @@ test.group('Screen readers can follow', (group) => {
     const page = await visit('/')
     const message = "Title can't be longer than 200 characters (this one has 201)"
 
-    await row(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
     const field = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await field.fill('a'.repeat(201))
     await page.keyboard.press('Enter')
@@ -718,7 +817,7 @@ test.group('Screen readers can follow', (group) => {
     await browserContext.loginAs(await makePerson())
     const home = await Project.create({ title: 'Home' })
     await Todo.create({ title: 'Buy milk', done: true, projectId: home.id })
-    const page = await visit(`/?project=${home.id}&filter=done`)
+    const page = await visit(`/projects/${home.id}?filter=done`)
 
     await page.assertChecked(row(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }))
     assert.equal(
@@ -727,8 +826,8 @@ test.group('Screen readers can follow', (group) => {
     )
     assert.equal(
       await page
-        .getByRole('navigation', { name: 'Projects' })
-        .getByRole('link', { name: 'Home 1', exact: true })
+        .getByRole('navigation', { name: 'Sidebar' })
+        .getByRole('link', { name: 'Home', exact: true })
         .getAttribute('aria-current'),
       'page'
     )
@@ -737,6 +836,12 @@ test.group('Screen readers can follow', (group) => {
     )
   })
 })
+
+/**
+ * The axe-core tags for WCAG 2.2 level AA: every A and AA rule of WCAG 2.0,
+ * 2.1 and 2.2.
+ */
+const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 
 /**
  * The violations as text, so a failing run shows what is wrong.
@@ -748,8 +853,20 @@ function show(found: string[]) {
 test.group('Automated accessibility check (axe-core)', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  async function violations(page: Page): Promise<string[]> {
-    const results = await new AxeBuilder({ page }).analyze()
+  async function violations(page: Page, only?: string): Promise<string[]> {
+    /**
+     * Rows and menus fade in (change 06); measure contrast once they have.
+     */
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== 'running')
+    )
+    /**
+     * WCAG 2.0, 2.1 and 2.2 A and AA (target size included), plus axe's
+     * best practices.
+     */
+    const builder = new AxeBuilder({ page }).withTags([...WCAG_22_AA, 'best-practice'])
+    if (only) builder.include(only)
+    const results = await builder.analyze()
     return results.violations.map(
       (violation) =>
         `${violation.id}: ${violation.help} (${violation.nodes.map((node) => node.target.join(' ')).join('; ')})`
@@ -761,6 +878,7 @@ test.group('Automated accessibility check (axe-core)', (group) => {
     assert,
   }) => {
     const page = await visit('/login')
+    await page.getByRole('heading', { name: 'Sign in' }).waitFor()
     assert.equal(await violations(page).then(show), '')
 
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill('nobody@example.com')
@@ -787,6 +905,7 @@ test.group('Automated accessibility check (axe-core)', (group) => {
         { name: 'app_theme', value: theme, domain: 'localhost', path: '/' },
       ])
       const page = await visit('/')
+      await page.getByText('No todos yet.', { exact: true }).waitFor()
       assert.equal(await violations(page).then(show), '', 'empty list')
 
       const home = await Project.create({ title: 'Home' })
@@ -800,18 +919,55 @@ test.group('Automated accessibility check (axe-core)', (group) => {
         created_at: new Date(),
         updated_at: new Date(),
       })
-      await page.goto(new URL(`/?project=${home.id}`, page.url()).href)
+      const me = await db.from('users').firstOrFail()
+      await db.table('project_stars').insert({
+        user_id: me.id,
+        project_id: home.id,
+        created_at: new Date(),
+      })
+      await page.goto(new URL(`/projects/${home.id}`, page.url()).href)
       await row(page, 'Buy milk').waitFor()
-      assert.equal(await violations(page).then(show), '', 'a project with todos, and titles to fix')
+      assert.equal(
+        await violations(page).then(show),
+        '',
+        'a project with todos (a done one), its tab, and titles to fix'
+      )
 
-      await row(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+      // Change 06: All tasks with done, high and low rows, a selection, and
+      // the menus open; the Projects page.
+      await page.goto(new URL('/all', page.url()).href)
+      await row(page, 'Walk the dog').hover()
+      await row(page, 'Walk the dog').getByRole('checkbox', { name: 'Select' }).check()
+      await page.getByText('1 selected', { exact: true }).waitFor()
+      assert.equal(await violations(page).then(show), '', 'All tasks, with a selection')
+      await row(page, 'Walk the dog').getByRole('button', { name: 'Task actions' }).click()
+      await page.getByRole('menu').waitFor()
+      /**
+       * An open menu hides the rest of the page from screen readers (Radix's
+       * modal menu), so only the menu itself is checked.
+       */
+      assert.equal(await violations(page, '[role="menu"]').then(show), '', 'a task actions menu')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Account menu' }).click()
+      await page.getByRole('menu').waitFor()
+      assert.equal(await violations(page, '[role="menu"]').then(show), '', 'the account menu')
+      await page.keyboard.press('Escape')
+      await page.goto(new URL('/projects', page.url()).href)
+      await page.getByRole('heading', { name: 'Projects' }).waitFor()
+      assert.equal(await violations(page).then(show), '', 'the Projects page')
+
+      await page.goto(new URL(`/projects/${home.id}`, page.url()).href)
+      await row(page, 'Buy milk').waitFor()
+
+      await chooseTaskAction(row(page, 'Buy milk'), 'Rename')
       await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('a'.repeat(201))
       await page.getByRole('button', { name: 'Save', exact: true }).click()
       await page.getByRole('alert').first().waitFor()
       assert.equal(await violations(page).then(show), '', 'rename open with an error')
 
       await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-      await page.getByRole('button', { name: 'Delete project', exact: true }).click()
+      await page.getByRole('button', { name: 'Project actions', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Delete project', exact: true }).click()
       await page.getByText('still has todos', { exact: false }).waitFor()
       assert.equal(await violations(page).then(show), '', 'a refused project delete')
     })

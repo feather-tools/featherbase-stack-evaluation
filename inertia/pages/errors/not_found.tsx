@@ -1,23 +1,16 @@
 import MarketingLayout from '~/layouts/marketing'
-
 export default function NotFound() {
   return (
-    <div className="home">
-      <article className="prose-card">
-        <div className="pc-top">
-          <span className="pc-status mono tag" style={{ color: 'var(--subtle)' }}>
-            <span className="dot" /> 404
-          </span>
-        </div>
-        <div className="pc-lead">
-          <span>Not found.</span>
-          <em>That route hasn&apos;t been built yet.</em>
-        </div>
-        <p className="pc-para">
-          The page you tried to reach doesn&apos;t exist. Check the URL or head back home.
-        </p>
-      </article>
-    </div>
+    <article className="rounded-xl border bg-card p-8 shadow-sm">
+      <p className="mb-3 font-mono text-xs text-muted-foreground">404</p>
+      <h1 className="mb-3 text-2xl font-semibold tracking-tight">
+        <span className="block">Not found.</span>
+        <span className="block text-base font-normal text-muted-foreground">
+          That page doesn&apos;t exist.
+        </span>
+      </h1>
+      <p className="text-sm text-muted-foreground">Check the address, or go back to your tasks.</p>
+    </article>
   )
 }
 

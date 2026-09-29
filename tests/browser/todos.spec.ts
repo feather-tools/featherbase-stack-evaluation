@@ -5,6 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type User from '#models/user'
 import { makePerson } from '#tests/support/people'
+import { chooseTaskAction } from '#tests/support/task_row'
 
 /**
  * The Todos page, driven the way a screen reader finds it: by role and
@@ -131,7 +132,7 @@ test.group('Todos page', (group) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
-    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Buy milk'), 'Rename')
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
     await page.getByRole('button', { name: 'Save' }).click()
 
@@ -163,7 +164,7 @@ test.group('Todos page', (group) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
-    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Buy milk'), 'Rename')
     const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
     const save = page.getByRole('button', { name: 'Save', exact: true })
     await editor.fill('   ')
@@ -189,7 +190,7 @@ test.group('Todos page', (group) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
-    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Buy milk'), 'Rename')
     const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await editor.fill('Buy bread')
     await editor.press('Escape')
@@ -203,7 +204,7 @@ test.group('Todos page', (group) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
-    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Buy milk'), 'Rename')
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
     await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -217,7 +218,7 @@ test.group('Todos page', (group) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 
-    await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Buy milk'), 'Rename')
     const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
     await editor.fill('Buy bread')
     await editor.press('Enter')
@@ -231,7 +232,7 @@ test.group('Todos page', (group) => {
     await add(page, 'Buy milk')
     await add(page, 'Buy bread')
 
-    await item(page, 'Buy bread').getByRole('button', { name: 'Delete' }).click()
+    await chooseTaskAction(item(page, 'Buy bread'), 'Delete')
 
     await assertTitles(page, ['Buy milk'])
   })
@@ -264,7 +265,7 @@ test.group('Todos page', (group) => {
     await add(page, 'Second')
     await add(page, 'Third')
 
-    await item(page, 'First').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'First'), 'Rename')
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('First, renamed')
     await page.getByRole('button', { name: 'Save' }).click()
     await item(page, 'First, renamed').waitFor()
@@ -351,7 +352,7 @@ test.group('Todos page', (group) => {
     await page.assertNotExists(list(page))
   })
 
-  test('every control has its plain accessible name (ENGINEERING.md, UI)', async ({
+  test('every control has its plain accessible name (ENGINEERING.md, UI; Rename and Delete in the actions menu since change 06)', async ({
     visit,
     browserContext,
   }) => {
@@ -366,10 +367,13 @@ test.group('Todos page', (group) => {
     await page.assertExists(filterLink(page, 'Done', 0))
     const row = item(page, 'Buy milk')
     await page.assertExists(row.getByRole('checkbox', { name: 'Done', exact: true }))
-    await page.assertExists(row.getByRole('button', { name: 'Rename', exact: true }))
-    await page.assertExists(row.getByRole('button', { name: 'Delete', exact: true }))
+    // Change 06: Rename and Delete are in the task's actions menu.
+    await page.assertExists(row.getByRole('button', { name: 'Task actions', exact: true }))
+    await row.getByRole('button', { name: 'Task actions', exact: true }).click()
+    await page.assertExists(page.getByRole('menuitem', { name: 'Rename', exact: true }))
+    await page.assertExists(page.getByRole('menuitem', { name: 'Delete', exact: true }))
 
-    await row.getByRole('button', { name: 'Rename', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
     await page.assertExists(page.getByRole('textbox', { name: 'Todo title', exact: true }))
     await page.assertExists(page.getByRole('button', { name: 'Save', exact: true }))
     await page.assertExists(page.getByRole('button', { name: 'Cancel', exact: true }))
@@ -485,11 +489,11 @@ test.group('Todos page', (group) => {
     await add(page, 'Call mum')
     await toggleDone(page, 'Buy milk', true)
     await filterLink(page, 'Done', 1).waitFor()
-    await item(page, 'Walk the dog').getByRole('button', { name: 'Rename' }).click()
+    await chooseTaskAction(item(page, 'Walk the dog'), 'Rename')
     await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Walk the cat')
     await page.getByRole('button', { name: 'Save' }).click()
     await item(page, 'Walk the cat').waitFor()
-    await item(page, 'Call mum').getByRole('button', { name: 'Delete' }).click()
+    await chooseTaskAction(item(page, 'Call mum'), 'Delete')
     await filterLink(page, 'All', 2).waitFor()
 
     await page.reload()
