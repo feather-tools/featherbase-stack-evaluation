@@ -55,6 +55,9 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
    **Sync only `specs/` and `proposal.md`** of a change (and README/ENGINEERING)
    — never rsync the whole change folder: `design.md` and `tasks.md` belong to the
    worker (the S19 sync reset Adonis's agreed design; the agent restored it).
+   **Never copy README.md over a repo's README** either: its application section
+   is the builder's (the S22 sync dropped Elysia's; the agent restored it). Sync
+   only the product part, by hand, or tell the builder to merge the product table.
 4. **Coordinator messages workers directly** with `send_message` (session ids
    below): fixes, spec updates, rules. Behaviour-only descriptions of failures.
 5. **Verify in a sub-agent** when a worker says ready (also start the README's dev servers and load the page — S20); for new or changed tests, break the behaviour in a scratch clone and confirm the test fails (a contains-match title check in Elysia passed with Escape broken) (only in this evaluation,
