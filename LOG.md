@@ -69,3 +69,8 @@ ACCEPT at c48b8e9 (runs/01/encore/VERIFY-ACCEPT.md), finished by a sub-agent aft
 ## 2026-09-29 evening — status before second compaction
 
 Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 building. Encore 01–02 accepted, 03–05 fixes re-checking, then 06. Change 07 = CRUD generator (D67/D68). STATE.md has the current snapshot.
+
+## 2026-09-29 ~20:10 IST — after compaction
+- Encore 03–05 fix re-check ACCEPT (runs/02-05/encore/VERIFY-FIXES.md, 647a4a0). impl/encore fast-forwarded fc914db → 6222380.
+- Encore builder resumed: two small open items (focus after sign-up; duplicate after lost add reply), then change 06 in encore-fix05.
+- Adonis 07 midpoint at 9b48857 (designer, real tables, grid, form; TanStack Virtual + DOM ARIA grid, not Glide). Resumed to finish import/export/checklist.
