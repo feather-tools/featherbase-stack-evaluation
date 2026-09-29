@@ -111,3 +111,24 @@ reading this implementation chose, and proposed wording.
 
 17. **Duplicate project names?** _Chosen:_ allowed. _Proposed:_ say whether
     two projects may share a title.
+
+### 05 Everyday usability
+
+18. **Is there a "Saved" message at all?** The requirement assumes one.
+    _Chosen:_ one polite status line under the add form ("Saving…",
+    "Saved") for every change. _Proposed:_ "The app says when a change is
+    being saved and when it is saved…"
+
+19. **Where exactly does focus go?** "A sensible, enabled control".
+    _Chosen:_ see the table in change 05's design.md (e.g. after Delete, the
+    same control on the next todo; after a rename, that todo's Rename).
+    _Proposed:_ name the target for each action in the requirement.
+
+20. **"200% zoom" when tested automatically.** _Chosen:_ a 720 px wide
+    window (1440 px at 200%), plus 320 px; real browser zoom wasn't used.
+    _Proposed:_ "…at 200% zoom (a 720-pixel-wide layout)".
+
+21. **Where do errors about one-click controls go?** "Errors appear next to
+    the field they're about" — a checkbox or Delete has no field. _Chosen:_
+    inside the todo's row, tied to its controls. _Proposed:_ "…next to the
+    field or item they're about".

@@ -154,6 +154,7 @@ conflict-checked; where a todo added in a project view goes; which saves
 offer Retry; the readiness URL; duplicate project names.
 
 **Hard or surprising.**
+
 - Knex's pool gave up quickly when the database refused connections, so an
   outage answers `503` at once rather than hanging for the pool's timeout.
 - `DROP DATABASE … WITH (FORCE)` sometimes fails for a non-superuser with
@@ -169,3 +170,51 @@ offer Retry; the readiness URL; duplicate project names.
 - The browser and the dev server share `localhost` cookies across ports
   (and the build copies the same app key), so a browser signed in on one
   port is signed in on another as whichever user has that id there.
+
+## Change 05: Everyday usability
+
+**Built.** Keyboard use throughout with a visible focus outline everywhere,
+and focus placed deliberately after every action (add → the add field;
+rename saved or cancelled or saved anyway → that todo's Rename; delete or a
+change that removes a todo from view → the same control on the next todo;
+failures → the field the message is about). Row controls no longer disable
+while saving (that dropped focus); a second activation is ignored instead.
+One polite "Saving…" / "Saved" status line that newer changes replace and
+failures clear; errors next to what they're about, including inside a
+todo's row. Layouts wrap from 320 to 1440 px. `lang="en"` on the page.
+
+**Decisions.** No toast library: the status line sits in the page. Focus is
+placed after the list reload by looking controls up by `data-todo-id` /
+`data-action`. 200% zoom is tested as a 720 px layout.
+
+**Checked.** Tests with real key presses (the keyboard-only scenario, focus
+after each action, focus outlines), feedback (success then failure; a row's
+own error), layouts at 320/390/720/1440 px with long titles (no sideways
+scroll, every control on screen, actions work at 390), screen-reader
+exposure (one alert tied to the field; states), and axe-core on the sign-in,
+sign-up and list pages in their main states, light and dark: no
+violations after adding `lang`. Screenshots at 390 and 1440 px in
+`docs/screenshots/`. A keyboard-only walk of the scenario against the
+production build at 390 px. Not checked: a real screen reader, real browser
+zoom, real phones, browsers other than Chromium (see the README).
+
+**Checklist.** Fresh clone: 153 tests, clean checkout. Dev server loads.
+Production build on a throwaway database: keyboard walk, bad input (all
+4xx, no server errors logged). Three scenarios broken on purpose, their
+tests failed. Step 8 (real database): still blocked.
+
+**Spec gaps logged:** whether a "Saved" message exists, where focus goes,
+how 200% zoom is tested, where errors of one-click controls go.
+
+**Hard or surprising.**
+
+- Disabling a focused control while it saves (the change 01–04 pattern)
+  drops focus to the page; that had to go.
+- The kit's field focus style (`outline: none` and a faint ring) beat a
+  zero-specificity `:where()` outline rule.
+- A row's controls, as one flex item, kept their one-line width and pushed
+  the page 374 px wide at 390 px until given `max-width: 100%`.
+- The browser tests ran fine while `npm run typecheck` failed on `document`
+  in Playwright callbacks (the server tsconfig has no DOM types): tests run
+  without type checking, so the check has to be run separately.
+- The kit's layout had no `lang` on `<html>`; axe-core's only finding.

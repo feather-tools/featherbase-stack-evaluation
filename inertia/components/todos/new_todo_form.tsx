@@ -1,4 +1,5 @@
 import { client } from '~/client'
+import { useFeedback } from '~/lib/feedback'
 import { type FormEvent, useRef, useState } from 'react'
 import { describe, isRetryable } from '~/lib/api_errors'
 import { newIdempotencyKey, reloadList } from '~/lib/list'
@@ -11,6 +12,9 @@ import { PrioritySelect, type Priority } from '~/components/todos/todo_item'
  * Every draft has an idempotency key, sent with the add and again with any
  * retry, so an add whose reply was lost can be retried without adding the
  * todo twice (change 04). A failed add keeps the text and offers Retry.
+ *
+ * Focus stays in (or returns to) the title field after adding, retrying or
+ * failing, so the next todo can be typed straight away (change 05).
  */
 export function NewTodoForm({ projectId }: { projectId: number | null }) {
   const [title, setTitle] = useState('')
@@ -18,6 +22,8 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
   const [error, setError] = useState<{ message: string; retry: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const idempotencyKey = useRef(newIdempotencyKey())
+  const field = useRef<HTMLInputElement>(null)
+  const feedback = useFeedback()
 
   const blank = title.trim() === ''
 
@@ -25,6 +31,7 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
     if (saving || blank) return
 
     setSaving(true)
+    feedback.saving()
     try {
       await client.request('todos.store', {
         body: { title, priority, projectId },
@@ -34,11 +41,14 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
       setTitle('')
       setPriority('normal')
       setError(null)
+      feedback.saved()
       await reloadList()
     } catch (failure) {
+      feedback.clear()
       setError({ message: describe(failure), retry: isRetryable(failure) })
     } finally {
       setSaving(false)
+      field.current?.focus()
     }
   }
 
@@ -55,6 +65,7 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
         </label>
         <input
           id="new-todo-title"
+          ref={field}
           className="field__input"
           value={title}
           onChange={(event) => {
@@ -83,7 +94,7 @@ export function NewTodoForm({ projectId }: { projectId: number | null }) {
         onChange={setPriority}
       />
       {error?.retry ? (
-        <button type="button" className="btn btn--primary" disabled={saving} onClick={add}>
+        <button type="button" className="btn btn--primary" onClick={add}>
           Retry
         </button>
       ) : (

@@ -1,9 +1,11 @@
 import { client } from '~/client'
+import { focusFirst } from '~/lib/focus'
+import { useFeedback } from '~/lib/feedback'
 import { type Data } from '@generated/data'
 import { router } from '@inertiajs/react'
 import { reloadList } from '~/lib/list'
 import { Link } from '@adonisjs/inertia/react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { describe, isRetryable, statusOf } from '~/lib/api_errors'
 
 export type Filter = 'all' | 'open' | 'done'
@@ -51,6 +53,7 @@ export function ProjectsNav({
           route="home"
           qs={viewQuery(view, filter)}
           className="projects-nav__item"
+          data-view={String(view)}
           aria-current={project === view ? 'page' : undefined}
           preserveScroll
         >
@@ -87,20 +90,26 @@ function ProjectTitleForm({
   const [title, setTitle] = useState(initial)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [saving, setSaving] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
+  const feedback = useFeedback()
   const blank = title.trim() === ''
   const errorId = `${idPrefix}-error`
 
   async function send() {
     if (saving || blank) return
     setSaving(true)
+    feedback.saving()
     try {
       await save(title)
+      feedback.saved()
       setTitle(initial)
       setFailure(null)
-    } catch (error) {
-      setFailure({ message: describe(error), retry: isRetryable(error) })
-    } finally {
       setSaving(false)
+    } catch (error) {
+      feedback.clear()
+      setFailure({ message: describe(error), retry: isRetryable(error) })
+      setSaving(false)
+      field.current?.focus()
     }
   }
 
@@ -117,6 +126,7 @@ function ProjectTitleForm({
         </label>
         <input
           id={`${idPrefix}-title`}
+          ref={field}
           className="field__input"
           value={title}
           autoFocus={Boolean(onCancel)}
@@ -138,7 +148,7 @@ function ProjectTitleForm({
         )}
       </div>
       {failure?.retry ? (
-        <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={send}>
+        <button type="button" className="btn btn--primary btn--sm" onClick={send}>
           Retry
         </button>
       ) : (
@@ -165,6 +175,7 @@ export function NewProjectForm() {
       save={async (title) => {
         await client.request('projects.store', { body: { title } })
         await reloadList()
+        focusFirst(['#new-project-title'])
       }}
     />
   )
@@ -177,18 +188,43 @@ export function NewProjectForm() {
 export function ProjectActions({ project, filter }: { project: Data.Project; filter: Filter }) {
   const [renaming, setRenaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState(false)
+  const deleting = useRef(false)
+  const feedback = useFeedback()
+
+  function stopRenaming() {
+    setRenaming(false)
+    focusFirst(['[data-action="rename-project"]'])
+  }
+
+  /**
+   * After deleting, show all todos and put focus on "All todos".
+   */
+  function showAll() {
+    router.visit('/', {
+      data: viewQuery('all', filter),
+      onSuccess: () => focusFirst(['[data-view="all"]']),
+    })
+  }
 
   async function destroy() {
-    setDeleting(true)
+    if (deleting.current) return
+    deleting.current = true
     setError(null)
+    feedback.saving()
     try {
       await client.request('projects.destroy', { params: { id: project.id } })
-      router.visit('/', { data: viewQuery('all', filter) })
+      feedback.saved()
+      showAll()
     } catch (failure) {
-      if (statusOf(failure) === 404) router.visit('/', { data: viewQuery('all', filter) })
-      else setError(describe(failure))
-      setDeleting(false)
+      if (statusOf(failure) === 404) {
+        feedback.saved()
+        showAll()
+      } else {
+        feedback.clear()
+        setError(describe(failure))
+      }
+    } finally {
+      deleting.current = false
     }
   }
 
@@ -200,11 +236,11 @@ export function ProjectActions({ project, filter }: { project: Data.Project; fil
         initial={project.title}
         fieldLabel="Project title"
         submitLabel="Save"
-        onCancel={() => setRenaming(false)}
+        onCancel={stopRenaming}
         save={async (title) => {
           await client.request('projects.update', { params: { id: project.id }, body: { title } })
           await reloadList()
-          setRenaming(false)
+          stopRenaming()
         }}
       />
     )
@@ -216,6 +252,7 @@ export function ProjectActions({ project, filter }: { project: Data.Project; fil
       <button
         type="button"
         className="btn btn--ghost btn--sm"
+        data-action="rename-project"
         onClick={() => {
           setError(null)
           setRenaming(true)
@@ -226,13 +263,13 @@ export function ProjectActions({ project, filter }: { project: Data.Project; fil
       <button
         type="button"
         className="btn btn--ghost btn--sm"
-        disabled={deleting}
+        aria-describedby={error ? 'project-error' : undefined}
         onClick={destroy}
       >
         Delete project
       </button>
       {error && (
-        <p className="field__error project-actions__error" role="alert">
+        <p className="field__error project-actions__error" id="project-error" role="alert">
           {error}
         </p>
       )}

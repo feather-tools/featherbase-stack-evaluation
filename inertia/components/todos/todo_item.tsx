@@ -1,7 +1,9 @@
 import { client } from '~/client'
 import { type Data } from '@generated/data'
 import { reloadList } from '~/lib/list'
+import { useFeedback } from '~/lib/feedback'
 import { type FormEvent, useRef, useState } from 'react'
+import { NEW_TODO_FIELD, focusFirst, neighbours, rowControl } from '~/lib/focus'
 import { codeOf, currentOf, describe, isRetryable, statusOf } from '~/lib/api_errors'
 
 export type Priority = Data.Todo['priority']
@@ -12,23 +14,36 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'high', label: 'High' },
 ]
 
+const LISTS = ['Todos', 'Titles to fix']
+
+type Action = 'done' | 'priority' | 'project' | 'rename' | 'delete'
+
 /**
  * One todo: done, title (with who added and last changed it, and what's
  * wrong with its title if it predates the title rules), priority, project,
- * Rename and Delete. Failures of the one-click controls are reported through
- * `onError`; choosing again retries.
+ * Rename and Delete.
+ *
+ * Change 05: the controls stay enabled while a change saves (a disabled
+ * control drops focus); a second activation meanwhile is ignored. An error
+ * about the row shows inside it, tied to its controls. Afterwards focus
+ * stays on the control used, or moves to the same control on the next (or
+ * previous) todo if this one left the view, or to "New todo title".
  */
 export function TodoItem({
   todo,
   projects,
-  onError,
+  list,
 }: {
   todo: Data.Todo
   projects: Data.Project[]
-  onError: (error: string | null) => void
+  /** The accessible name of the list this row is in. */
+  list: string
 }) {
+  const feedback = useFeedback()
   const [editing, setEditing] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const busy = useRef(false)
+  const row = useRef<HTMLLIElement>(null)
   /**
    * The checkbox and selects show the requested value while it is being
    * saved; they fall back to the saved value afterwards.
@@ -36,51 +51,87 @@ export function TodoItem({
   const [pendingDone, setPendingDone] = useState<boolean | null>(null)
   const [pendingPriority, setPendingPriority] = useState<Priority | null>(null)
   const [pendingProject, setPendingProject] = useState<number | null | undefined>(undefined)
+  const errorId = `todo-error-${list === 'Todos' ? 'list' : 'fix'}-${todo.id}`
 
-  async function run(action: () => Promise<unknown>, { goneIsDone = false } = {}) {
-    setBusy(true)
+  /**
+   * Focus the control used, here or in the other list, else the same
+   * control on a neighbouring todo, else the add field.
+   */
+  function focusAfter(action: Action, near: { next?: string; previous?: string }) {
+    focusFirst([
+      rowControl(list, todo.id, action),
+      ...LISTS.filter((other) => other !== list).map((other) => rowControl(other, todo.id, action)),
+      near.next && rowControl(list, near.next, action),
+      near.previous && rowControl(list, near.previous, action),
+      NEW_TODO_FIELD,
+    ])
+  }
+
+  async function run(action: Action, request: () => Promise<unknown>, { goneIsDone = false } = {}) {
+    if (busy.current) return
+    busy.current = true
+    const near = neighbours(row.current)
+    setError(null)
+    feedback.saving()
     try {
-      await action()
-      onError(null)
-      await reloadList()
-    } catch (failure) {
-      if (goneIsDone && statusOf(failure) === 404) {
-        onError(null)
-        await reloadList()
-      } else {
-        onError(describe(failure))
+      try {
+        await request()
+      } catch (failure) {
+        if (!(goneIsDone && statusOf(failure) === 404)) throw failure
       }
+      feedback.saved()
+      await reloadList()
+      focusAfter(action, near)
+    } catch (failure) {
+      feedback.clear()
+      setError(describe(failure))
     } finally {
-      setBusy(false)
+      busy.current = false
       setPendingDone(null)
       setPendingPriority(null)
       setPendingProject(undefined)
     }
   }
 
-  function change(body: { done?: boolean; priority?: Priority; projectId?: number | null }) {
-    return run(() => client.request('todos.update', { params: { id: todo.id }, body }))
+  function change(
+    action: Action,
+    body: { done?: boolean; priority?: Priority; projectId?: number | null }
+  ) {
+    return run(action, () => client.request('todos.update', { params: { id: todo.id }, body }))
+  }
+
+  function stopEditing() {
+    setEditing(false)
+    focusFirst([
+      rowControl(list, todo.id, 'rename'),
+      ...LISTS.map((each) => rowControl(each, todo.id, 'rename')),
+      NEW_TODO_FIELD,
+    ])
   }
 
   if (editing) {
     return (
-      <li className="todo">
-        <RenameForm todo={todo} onDone={() => setEditing(false)} />
+      <li className="todo" data-todo-id={todo.id} ref={row}>
+        <RenameForm todo={todo} onDone={stopEditing} />
       </li>
     )
   }
 
+  const describedBy = error ? errorId : undefined
+
   return (
-    <li className={todo.done ? 'todo todo--done' : 'todo'}>
+    <li className={todo.done ? 'todo todo--done' : 'todo'} data-todo-id={todo.id} ref={row}>
       <input
         type="checkbox"
         className="todo__check"
         aria-label="Done"
+        data-action="done"
+        aria-describedby={describedBy}
         checked={pendingDone ?? todo.done}
-        disabled={busy}
         onChange={(event) => {
+          if (busy.current) return
           setPendingDone(event.target.checked)
-          change({ done: event.target.checked })
+          change('done', { done: event.target.checked })
         }}
       />
       <div className="todo__text">
@@ -89,46 +140,55 @@ export function TodoItem({
           and drag-selecting stay free for copying. The Rename button is the
           keyboard and screen-reader way to do the same.
         */}
-        <span className="todo__title" onDoubleClick={() => !busy && setEditing(true)}>
+        <span className="todo__title" onDoubleClick={() => !busy.current && setEditing(true)}>
           {todo.title}
         </span>
         {todo.titleProblem && <span className="todo__problem">{todo.titleProblem}</span>}
         <People todo={todo} />
       </div>
-      <PrioritySelect
-        label="Priority"
-        value={pendingPriority ?? todo.priority}
-        disabled={busy}
-        onChange={(priority) => {
-          setPendingPriority(priority)
-          change({ priority })
-        }}
-      />
-      <ProjectSelect
-        projects={projects}
-        value={pendingProject === undefined ? todo.projectId : pendingProject}
-        disabled={busy}
-        onChange={(projectId) => {
-          setPendingProject(projectId)
-          change({ projectId })
-        }}
-      />
-      <div className="todo__actions">
+      <div className="todo__controls">
+        <PrioritySelect
+          label="Priority"
+          action="priority"
+          describedBy={describedBy}
+          value={pendingPriority ?? todo.priority}
+          onChange={(priority) => {
+            if (busy.current) return
+            setPendingPriority(priority)
+            change('priority', { priority })
+          }}
+        />
+        <ProjectSelect
+          projects={projects}
+          describedBy={describedBy}
+          value={pendingProject === undefined ? todo.projectId : pendingProject}
+          onChange={(projectId) => {
+            if (busy.current) return
+            setPendingProject(projectId)
+            change('project', { projectId })
+          }}
+        />
         <button
           type="button"
           className="btn btn--ghost btn--sm"
-          disabled={busy}
+          data-action="rename"
+          aria-describedby={describedBy}
           title="Rename (or double-click the title)"
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            if (busy.current) return
+            setError(null)
+            setEditing(true)
+          }}
         >
           Rename
         </button>
         <button
           type="button"
           className="btn btn--ghost btn--sm"
-          disabled={busy}
+          data-action="delete"
+          aria-describedby={describedBy}
           onClick={() =>
-            run(() => client.request('todos.destroy', { params: { id: todo.id } }), {
+            run('delete', () => client.request('todos.destroy', { params: { id: todo.id } }), {
               goneIsDone: true,
             })
           }
@@ -136,6 +196,11 @@ export function TodoItem({
           Delete
         </button>
       </div>
+      {error && (
+        <p className="field__error todo__error" id={errorId} role="alert">
+          {error}
+        </p>
+      )}
     </li>
   )
 }
@@ -145,14 +210,18 @@ export function TodoItem({
  */
 export function PrioritySelect(props: {
   label: string
+  action?: string
+  describedBy?: string
   value: Priority
-  disabled: boolean
+  disabled?: boolean
   onChange: (priority: Priority) => void
 }) {
   return (
     <select
       className={`field__input select priority priority--${props.value}`}
       aria-label={props.label}
+      data-action={props.action}
+      aria-describedby={props.describedBy}
       value={props.value}
       disabled={props.disabled}
       onChange={(event) => props.onChange(event.target.value as Priority)}
@@ -171,16 +240,17 @@ export function PrioritySelect(props: {
  */
 function ProjectSelect(props: {
   projects: Data.Project[]
+  describedBy?: string
   value: number | null
-  disabled: boolean
   onChange: (projectId: number | null) => void
 }) {
   return (
     <select
       className="field__input select project-select"
       aria-label="Project"
+      data-action="project"
+      aria-describedby={props.describedBy}
       value={props.value ?? ''}
-      disabled={props.disabled}
       onChange={(event) => props.onChange(event.target.value ? Number(event.target.value) : null)}
     >
       <option value="">No project</option>
@@ -222,14 +292,19 @@ type Failure = { message: string; retry: boolean }
  * - the server or database can't be reached: I'm told it wasn't saved, my
  *   text stays, and Retry sends it again.
  *
- * Cancel (or Escape) closes the editor and shows the saved title.
+ * Cancel (or Escape) closes the editor and shows the saved title. When the
+ * editor closes, focus returns to the todo's Rename button; when a save
+ * doesn't go through, focus goes to the title field, which the message is
+ * tied to (change 05).
  */
 function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
+  const feedback = useFeedback()
   const [title, setTitle] = useState(todo.title)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [theirs, setTheirs] = useState<Data.Todo | null>(null)
   const [gone, setGone] = useState(false)
   const [saving, setSaving] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
   /**
    * The version the next save is based on.
    */
@@ -243,6 +318,7 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
     if (saving || blank) return
     setSaving(true)
     setFailure(null)
+    feedback.saving()
     try {
       await client.request('todos.update', {
         params: { id: todo.id },
@@ -262,21 +338,23 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
       if (current.title === title.trim()) return finish()
       if (current.title === todo.title) return save()
       setTheirs(current)
-      return
-    }
-    if (statusOf(error) === 404) {
+    } else if (statusOf(error) === 404) {
       setGone(true)
-      return
+    } else {
+      setFailure({ message: describe(error), retry: isRetryable(error) })
     }
-    setFailure({ message: describe(error), retry: isRetryable(error) })
+    feedback.clear()
+    field.current?.focus()
   }
 
   async function finish() {
+    feedback.saved()
     await reloadList()
     onDone()
   }
 
   async function cancel() {
+    feedback.clear()
     onDone()
     if (theirs || gone) await reloadList()
   }
@@ -297,6 +375,7 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
       <div className="field todo-rename__field">
         <input
           id={inputId}
+          ref={field}
           className="field__input"
           aria-label="Todo title"
           value={title}
@@ -337,20 +416,11 @@ function RenameForm({ todo, onDone }: { todo: Data.Todo; onDone: () => void }) {
             Save mine anyway
           </button>
         ) : failure?.retry ? (
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            disabled={saving}
-            onClick={save}
-          >
+          <button type="button" className="btn btn--primary btn--sm" onClick={save}>
             Retry
           </button>
         ) : (
-          <button
-            type="submit"
-            className="btn btn--primary btn--sm"
-            disabled={saving || blank || gone}
-          >
+          <button type="submit" className="btn btn--primary btn--sm" disabled={blank || gone}>
             Save
           </button>
         )}

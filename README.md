@@ -28,7 +28,7 @@ npm run spec:check
 
 ## The application (AdonisJS + React)
 
-This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: changes 01 (Basic Todos), 02 (Users), 03 (Priority and API contracts) and 04 (Projects and reliable editing). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md), [03](openspec/changes/03-task-priority-and-contracts/design.md), [04](openspec/changes/04-projects-and-reliable-editing/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
+This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: changes 01 (Basic Todos), 02 (Users), 03 (Priority and API contracts), 04 (Projects and reliable editing) and 05 (Everyday usability). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md), [03](openspec/changes/03-task-priority-and-contracts/design.md), [04](openspec/changes/04-projects-and-reliable-editing/design.md), [05](openspec/changes/05-keyboard-and-ui-polish/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
 
 ### Requirements
 
@@ -131,6 +131,15 @@ Each todo has a priority, Low, Normal or High, changed with its "Priority" selec
 **Editing safely.** If someone else renamed a todo while you were renaming it, your save is refused: you see their title next to yours, keep your text, and can choose "Save mine anyway". A save to a todo someone deleted says so and keeps your text. If a save can't reach the server, or the database is unavailable, you're told it wasn't saved, your text stays, and "Retry" sends it again; retrying an add whose reply was lost never adds it twice.
 
 Everyone signs up with an email and a password (8 to 32 characters) and then sees the one shared list. Emails are compared without case. Each todo shows who added it and who last changed it (renaming or marking done); todos from before accounts show neither. Without signing in, `/` sends you to `/login`, and the API answers `401`. Passwords are stored only as scrypt hashes and never appear in a response.
+
+### Keyboard, screens and screen readers
+
+- **Keyboard.** Everything works with Tab, Shift+Tab, Enter, Space and Escape, in reading order, with a visible outline on the focused control. After adding, focus stays in "New todo title"; after saving or cancelling a rename (or saving anyway after a conflict), it is on that todo's Rename; after deleting, or a change that takes a todo out of the view, it moves to the same control on the next todo (else the previous one, else "New todo title"); when a save doesn't go through, it is in the field the message is about.
+- **Feedback.** One status line under the add form says "Saving…" and then "Saved"; the next change replaces it and a failure clears it. Errors appear next to what they are about: under the field, or inside the todo's row for its checkbox, selects and Delete.
+- **Screens.** From 320 to 1440 pixels wide and at 200% zoom, rows and forms wrap instead of scrolling sideways, and long titles wrap. Screenshots: [phone, 390 px](docs/screenshots/05-phone-390.png), [desktop, 1440 px](docs/screenshots/05-desktop-1440.png).
+- **Screen readers.** Every control has a name; the Done state, the chosen filter and project (`aria-current`), and each select's value are exposed; each error is one alert tied to its field, and outcomes come from one polite status line.
+
+**What was checked, and how.** Automated, in `tests/browser/usability.spec.ts` (Chromium through Playwright): keyboard-only flows with real key presses and where focus lands after every action; no sideways scrolling and every control on screen at 320, 390, 720 and 1440 px, the 720 px run standing in for 1440 px at 200% zoom; axe-core finding no violations on the sign-in, sign-up and list pages in their main states, light and dark. By hand: the page was looked at in Chromium at 390 and 1440 px (the screenshots above). **Not checked:** no real screen reader (VoiceOver, NVDA, JAWS or TalkBack) was used, real browser zoom wasn't tried (only a narrower window), no real phone or tablet, and no browser other than Chromium. Passing axe-core isn't proof that the page is pleasant with a screen reader, and nothing here is an accessibility certification.
 
 ### Health
 

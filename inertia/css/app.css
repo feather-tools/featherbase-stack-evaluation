@@ -1152,3 +1152,108 @@ input {
 .todo-rename__theirs {
   font-weight: 600;
 }
+
+/* --- keyboard and any screen (change 05) --- */
+
+/* Focus is always visible, whatever the control, in both themes. */
+html :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The one status line: "Saving…" / "Saved". Keeps its height so the list
+   doesn't jump when it changes. */
+.feedback {
+  min-height: 1.4em;
+  margin: -12px 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* The add form: the field takes the room; priority and Add sit beside it,
+   aligned with the field, and wrap under it on narrow screens. */
+.todo-new {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.todo-new__field {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.todo-new .select {
+  height: 38px;
+}
+
+/* A row: done and the title first; the controls beside them, wrapping onto
+   the next line when there isn't room. An error spans the whole row. */
+.todo {
+  flex-wrap: wrap;
+}
+.todo__text {
+  flex: 1 1 12rem;
+}
+.todo__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.todo__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.todo-rename {
+  flex-wrap: wrap;
+}
+.todo-rename__field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.project-select {
+  max-width: min(11rem, 100%);
+}
+
+/* The header wraps too, and a long email wraps rather than pushing the
+   buttons off screen. */
+.header__inner {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.header__right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.header__user {
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .header__inner {
+    padding: 0 16px;
+  }
+  .todo {
+    padding: 10px 12px;
+  }
+  .todo__controls {
+    margin-left: 0;
+  }
+  .todo__controls .btn {
+    padding: 0 10px;
+  }
+  .todo-new__field {
+    flex-basis: 100%;
+  }
+  .project-form__field {
+    min-width: 0;
+    flex: 1 1 10rem;
+  }
+}
+.header--bar {
+  height: auto;
+  min-height: 60px;
+  padding: 10px 0;
+}
