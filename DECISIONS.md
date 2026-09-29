@@ -576,6 +576,13 @@ Never shown to implementation workers.
   lose or silently change a value". Raised by Elysia gap #10 and the 07
   re-check. Applies to both stacks.
 
+- **D78 — Exports keep exact values (coordinator, under D76's delegation).**
+  CSV and .xlsx exports hold each value exactly as stored. Display formatting
+  (currency symbol, grouping) may go into .xlsx cell formats but never rounds
+  the value, and CSV holds the exact number. Reason: an export feeds another
+  tool or a re-import, and a rounded export silently changes values (Adonis
+  gap 43; VERIFY-2 FAIL B). Applies to both stacks.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
