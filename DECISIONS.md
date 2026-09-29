@@ -540,6 +540,12 @@ Never shown to implementation workers.
   it, existing blanks listed with a count until filled, then fully enforced).
   (Owner, 2026-09-29)
 
+- **D74 — Removing a column (Q77 → 3).** Dependents listed first; the title
+  column can't be removed. Removal goes to the table's trash (hidden from
+  grid, form and API, data kept, restorable; cleared after 30 days or when
+  emptied), and the trash offers "Delete permanently" with the count of
+  values lost. (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
