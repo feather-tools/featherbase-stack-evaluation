@@ -267,3 +267,44 @@ README's twelve curl lines, all 200, against a fresh development server.
 tied to its field, controls not wrapping): each caught. 6/7 unchanged
 (no API change; double-submit tests still pass). 8 real data: nothing to
 migrate, rows identical. 9 records: done. 10 cleanup: done.
+
+## Verifier findings on 03–05 (commit dcf02f9, 2026-09-29)
+
+**Fixed.**
+1. 03: the contract carried `allowEmptyValue` on seven path/header
+   parameters (Encore emits it; 3.1 allows it only on query parameters).
+   `scripts/contract.ts` drops it; "Use the API from the document alone"
+   now also validates against the official 3.1 schema
+   (`@hyperjump/json-schema/openapi-3-1`), not only swagger-parser.
+2. 04: `version` 1.5, 1e30 or ≥ 2^31 gave a Postgres 500. Now
+   `Min<1> & Max<2147483647>` plus a whole-number check → `400
+   invalid_argument`; the contract says `integer` with bounds. A test
+   sends every numeric input (versions, project ids in bodies, ids in
+   paths) out of range: all 4xx.
+3. 04: after a lost rename reply, a new title reused the old key; the
+   server kept the old title and the UI said "Saved.". Save, Enter and
+   Retry now save what the field holds; a new title gets a new key, an
+   earlier title reuses its own key and version. If the conflict is my own
+   landed save, the new title is saved on top of it. "Saved." only when
+   the returned title is the one sent.
+4. 05: Create project, Save project, Sign in and Create account were
+   disabled while busy, so a keyboard press dropped focus to BODY. They
+   are `aria-disabled` while busy (a ref still ignores a second press);
+   after a refusal focus lands on the field (projects) or stays on the
+   pressed button (sign-in).
+5. 05: focus after cancelling a rename of a deleted todo is pinned (next
+   todo's Delete; "New todo title" when none).
+
+**Checklist.** 1 fresh clone, README in order: 37 server, 4 migration, 83
+browser tests pass; `git status` clean. 2 dev UI: signed in, added a todo,
+refused Create account by keyboard kept focus on it. 3/6 bad input by
+curl: malformed JSON, unknown route, impossible ids, bad versions and
+project ids → 400/404, no internals. 4 each finding has a test named after
+it. 5 broke all five fixes in the clone: each test failed; restored.
+7 double-submit tests still pass. 8 no schema change; development data
+identical across a restart. 9 design.md (03, 04, 05), FRAMEWORK-USAGE.md
+updated. 10 clone, its containers and servers removed.
+
+**Gotcha.** A break that doesn't compile leaves the old `web/dist` in
+place, so browser tests pass against the unbroken UI: check `npm run
+build` succeeded before trusting a "break it" run.
