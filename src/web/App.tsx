@@ -1,0 +1,105 @@
+import { type FormEvent, useEffect, useState } from 'react'
+import { api, type Todo } from './api'
+import { TodoItem } from './TodoItem'
+
+const filters = {
+	All: () => true,
+	Open: (todo: Todo) => !todo.done,
+	Done: (todo: Todo) => todo.done
+}
+type Filter = keyof typeof filters
+
+const emptyMessages: Record<Filter, string> = {
+	All: 'No todos yet',
+	Open: 'No open todos',
+	Done: 'No done todos'
+}
+
+export function App() {
+	const [todos, setTodos] = useState<Todo[]>([])
+	const [newTitle, setNewTitle] = useState('')
+	const [filter, setFilter] = useState<Filter>('All')
+
+	useEffect(() => {
+		api.todos.get().then(({ data }) => data && setTodos(data))
+	}, [])
+
+	const add = async (event: FormEvent) => {
+		event.preventDefault()
+		if (!newTitle.trim()) return
+		const { data } = await api.todos.post({ title: newTitle })
+		if (data) {
+			setTodos((current) => [data, ...current])
+			setNewTitle('')
+		}
+	}
+
+	const replace = (id: number, next: (todo: Todo) => Todo) =>
+		setTodos((current) => current.map((todo) => (todo.id === id ? next(todo) : todo)))
+
+	const rename = async (id: number, title: string) => {
+		const { data } = await api.todos({ id }).patch({ title })
+		if (data) replace(id, () => data)
+		return Boolean(data)
+	}
+
+	// The checkbox follows the click at once; if saving fails it goes back.
+	const toggle = async (id: number, done: boolean) => {
+		replace(id, (todo) => ({ ...todo, done }))
+		const { data } = await api.todos({ id }).patch({ done })
+		replace(id, (todo) => data ?? { ...todo, done: !done })
+	}
+
+	const remove = async (id: number) => {
+		const { status } = await api.todos({ id }).delete()
+		if (status === 204) setTodos((current) => current.filter((todo) => todo.id !== id))
+	}
+
+	const visible = todos.filter(filters[filter])
+
+	return (
+		<main>
+			<h1>Todos</h1>
+			<form className="new-todo" onSubmit={add}>
+				<input
+					aria-label="New todo title"
+					placeholder="What needs doing?"
+					value={newTitle}
+					onChange={(event) => setNewTitle(event.target.value)}
+				/>
+				<button type="submit" disabled={!newTitle.trim()}>
+					Add
+				</button>
+			</form>
+
+			<nav className="filters" aria-label="Filter todos">
+				{(Object.keys(filters) as Filter[]).map((name) => (
+					<button
+						key={name}
+						type="button"
+						aria-pressed={filter === name}
+						onClick={() => setFilter(name)}
+					>
+						{name} <span className="count">{todos.filter(filters[name]).length}</span>
+					</button>
+				))}
+			</nav>
+
+			{visible.length ? (
+				<ul className="todos">
+					{visible.map((todo) => (
+						<TodoItem
+							key={todo.id}
+							todo={todo}
+							onRename={(title) => rename(todo.id, title)}
+							onToggle={(done) => toggle(todo.id, done)}
+							onDelete={() => remove(todo.id)}
+						/>
+					))}
+				</ul>
+			) : (
+				<p className="empty">{emptyMessages[filter]}</p>
+			)}
+		</main>
+	)
+}

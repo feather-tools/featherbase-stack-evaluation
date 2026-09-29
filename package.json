@@ -3,6 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev:server": "bun --watch src/server/index.ts",
+    "dev:web": "vite",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/server/migrate.ts",
+    "build": "vite build",
+    "check": "tsc -p . && bun run spec:check",
+    "test": "bun run test:api && bun run test:e2e",
+    "test:api": "bun test tests/api",
+    "test:e2e": "bun run build && playwright test",
+    "start": "NODE_ENV=production bun src/server/index.ts",
     "spec:check": "openspec validate --changes --strict --no-interactive"
   },
   "devDependencies": {

@@ -34,7 +34,7 @@ lockfile is removed so there is one source of locked dependencies.
 | Database access | Drizzle ORM over Bun's built-in Postgres driver (`drizzle-orm/bun-sql`); parameterized queries | ecosystem (Elysia's documented DB integration) |
 | Schema and migrations | `drizzle-kit generate` → committed SQL; `bun run db:migrate` applies them with Drizzle's migrator, never on startup | ecosystem |
 | Typed browser client | Eden Treaty (`treaty<App>`) | native |
-| Serving the built UI | `@elysiajs/static` over `dist/` with `indexHTML` fallback, port 8103 | native |
+| Serving the built UI | `@elysiajs/static` over `dist/`, `index.html` at `/`, port 8103 (production only) | native |
 | Development | Vite on 5203 proxies `/api` to Elysia (`bun --watch`) on 8103 | native |
 | Browser state | React `useState`; the whole list is loaded once, filters and counts derive from it on the client | plain React |
 | Tests | `bun test` with Eden `treaty(app)` for API scenarios; Playwright for browser scenarios via the HARNESS accessible names, including a real restart of the production server | ecosystem |
@@ -49,7 +49,8 @@ lockfile is removed so there is one source of locked dependencies.
 | PATCH | `/api/todos/:id` | `{title?, done?}` | 200 todo | 404, 422 |
 | DELETE | `/api/todos/:id` | — | 204 | 404 |
 
-A todo is `{id, title, done, createdAt}`. Titles are trimmed on the server; a
+A todo is `{id, title, done, createdAt}`. Every error body is `{error}`; a
+malformed JSON body gives 400 and a non-numeric id gives 422. Titles are trimmed on the server; a
 title with no non-whitespace character fails validation.
 
 ### Storage
@@ -79,3 +80,14 @@ running app need them:
   operations).
 - 404 for a missing todo on rename, complete or delete.
 - The list opens on the All filter (stated in the proposal, no scenario).
+- The rename field takes focus when it opens, so typing and Escape work
+  straight after choosing Rename or double-clicking.
+- Ticking Done shows at once, before the server replies; if the save fails the
+  tick goes back. Needed so a todo "leaves the view straight away" (*Counts
+  follow my changes*).
+
+## Known gaps (left for later changes)
+
+- A failed save shows no message: the list stays as it was last confirmed
+  (a failed rename leaves the editor open). Failure feedback and retry are
+  specified in changes 04 and 05.
