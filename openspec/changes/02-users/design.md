@@ -92,7 +92,8 @@ changed by …" when known.
 - **Custom session table** instead of Better Auth: ~80 lines of our own code
   in exchange for one contract, one error shape and typed browser calls.
 - **Sessions don't slide.** A session lasts 30 days from sign-in; then you
-  sign in again. Expired rows are deleted when they are next presented.
+  sign in again. Expired rows no longer match and are ignored, but nothing
+  deletes them (sign-out deletes its own row). Known gap: a periodic cleanup.
 - **No `Secure` cookie flag.** The app is served over plain HTTP on localhost;
   a deployment behind HTTPS should add it (known gap).
 - **No rate limiting on sign-in.** Not asked for; noted as a gap.
