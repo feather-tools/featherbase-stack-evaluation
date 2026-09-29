@@ -37,29 +37,55 @@ Rules that are testable from outside and felt by users live in the
   *Why: Elysia change 01 — `bun run dev:web` showed a blank page (the dev
   proxy's `/api` prefix also caught the UI's own `/api.ts` module); tests and
   the production build were unaffected, so nothing caught it.*
+- Following the README leaves the checkout clean: no committed file is
+  rewritten by install, build, dev or tests.
+  *Why: change 01 — AdonisJS key generation rewrote `.env.example`; Encore's
+  build rewrote the committed generated client.*
+- No fixed ports in code or tests: ports come from configuration, and tests
+  pick a free one.
+  *Why: change 01 — Encore's hard-coded 8102 made its own e2e tests fail while
+  its dev server ran; two verifiers collided on a fixed port.*
 
-> The sections below are the original text. Each is reviewed under the
-> same evidence rule when its change starts.
+### Design record
+
+- Name each test after the spec scenario it proves, and assert exact values
+  (not "contains"). Don't build or test behaviour the spec doesn't ask for
+  without listing it (below).
+  *Why: change 01 — every stack had untested scenarios; Elysia's
+  contains-match title checks passed with Escape broken.*
+- The change's design.md lists "Built beyond the spec": anything built or
+  tested that the spec doesn't ask for, each marked with the later change it
+  belongs to, or "polish".
+  *Why: change 01 — extras (theme toggle, URL filters, keyboard shortcuts)
+  appeared unannounced; Encore had no such list at all.*
+
+## From users
+
+- Sign-in uses the framework's own authentication and session facilities
+  where it has them (see Framework).
+  *Why: framework-first; the AdonisJS starter already ships sign-in.*
 
 ## From priority and API contracts
 
-- Use an established versioned migration tool, committed migrations and a migration command separate from normal web startup. Do not invent migration bookkeeping. Document unsupported native-tool behavior and use a supported compatible tool rather than silently weakening data guarantees.
-- Keep a single authoritative source for endpoint schemas, derived browser request/response types and generated OpenAPI 3.1. Prefer supported framework facilities; add integrations only where needed to meet the contract.
-- Runtime-check incoming requests and outgoing application JSON, including errors, required fields, types and declared restrictions. Raw responses and casts must not escape those checks. Serialization and generated documentation alone are not validation.
-- Document and test business rules that cannot be expressed in structural schemas. Browser runtime response validation is optional; server runtime checks are required.
-- Demonstrate contract safety with an incompatible-change client compilation failure and tests of actual outgoing handler paths containing invalid fields/values. Remove temporary faults afterwards. Verify fresh, populated, repeated, failed/retried and concurrent migrations against disposable databases as well as normal populated upgrades.
-
-## From Projects and reliable editing
-
-- Keep relation integrity, version checks and writes atomic. Preserve each unresolved operation's identity and values independently of unrelated UI actions.
-- Readiness reflects usable database/schema state. Shutdown controls the actual application instance, including any daemon-owned process; restart does not reset data or leave a duplicate listener.
-- Verify committed-but-lost replies and competing writes, not only failures before requests reach the server. Back up populated data and verify restoration before schema transitions.
+- There is a production start that runs against the real database in
+  `DATABASE_URL`, and a migration command separate from starting the app.
+  *Why: change 01 — Encore ran only through its dev runner against its own
+  database; the real database was never used.*
+- Browser code takes its API types from the server's contract, never from
+  hand-written copies; an incompatible server change breaks the browser's
+  type check.
+  *Why: owner's reason for the evaluation — agents skip the framework's typed
+  contracts.*
 
 ## From everyday usability
 
-- Reuse accessible controls and consistent visual tokens. Test direct input Enter/Escape, not only Enter after tabbing to a button.
-- Assert focus after rendering settles. Exercise default, pending, invalid, uncertain and conflicting states; inspect rendered desktop and mobile layouts.
-- Automated accessibility checks do not establish screen-reader usability, actual browser zoom or physical-device behavior. Record unperformed checks honestly rather than claiming certification.
+- Automated accessibility checks don't prove screen-reader use, real zoom or
+  real devices. Say in the README which checks were done by hand and which
+  weren't; never claim certification.
+  *Why: original engineering requirement; keeps reports honest.*
+
+> The section below is the original text, reviewed under the evidence rule
+> when change 6 starts.
 
 ## From declarative extraction
 

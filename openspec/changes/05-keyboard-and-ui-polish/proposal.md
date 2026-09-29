@@ -1,23 +1,24 @@
-# Comfortable everyday task management
+# Comfortable everyday use
 
 ## Why
 
-Managing work should be efficient with a keyboard and understandable during loading, errors and conflicts. The interface must remain usable on small screens and with enlarged content.
+The app should be quick with a keyboard, clear about what's happening, and
+usable on a phone, zoomed in, or with a screen reader.
 
 ## What Changes
 
-- Add consistent Enter/Escape behavior and predictable focus.
-- Present current progress, errors and conflicting values without stale feedback.
-- Provide accessible controls and responsive layouts for all existing flows.
+- Everything works by keyboard, and focus always lands somewhere useful.
+- Feedback always describes what's happening now.
+- Layouts work from phone to desktop and at 200% zoom.
 
 ## Capabilities
 
 ### New Capabilities
-- `task-usability`: Keyboard, feedback, accessibility and layout behavior.
+- `usability`: Keyboard, focus, feedback, layout and screen readers.
 
 ### Modified Capabilities
-None; this adds interaction requirements without changing saved business data.
+None.
 
 ## Impact
 
-Depends on `04-projects-and-reliable-editing`. Applies to the existing Todo and Project interfaces, including recovery and conflict review.
+Depends on `04-projects-and-reliable-editing`. No data changes.

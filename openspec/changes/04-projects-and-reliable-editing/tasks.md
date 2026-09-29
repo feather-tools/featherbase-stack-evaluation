@@ -1,10 +1,10 @@
 # Tasks
 
-## 1. Organize work
-- [ ] 1.1 Add Projects and Todo relationships; verify assignment/reassignment/unassignment, scoped lists, missing references and referenced-Project deletion protection through API and UI.
-- [ ] 1.2 Add Project filters and title rules; verify immediate membership, Unicode boundaries and populated upgrades without silently rewriting invalid titles.
+## 1. Projects
+- [ ] 1.1 Projects, moving todos, viewing by project with filters and counts, delete protection; with tests.
+- [ ] 1.2 Title rules for todos and projects; existing invalid titles listed, not changed; migration of the real database; with tests.
 
-## 2. Preserve intent
-- [ ] 2.1 Add atomic version checks and conflict review; verify competing sessions, changed-back values, deleted records and retained proposals.
-- [ ] 2.2 Add known-failure retry and uncertain-create reconciliation; verify committed-but-lost replies, newer drafts and unrelated successful/lost-response mutations preserve usable recovery.
-- [ ] 2.3 Document readiness and shutdown behavior; verify database outage/recovery, actual listener termination and immediate same-build restart with preserved data.
+## 2. Reliable editing
+- [ ] 2.1 Competing edits and deleted todos; with tests using two sessions.
+- [ ] 2.2 Retry after failure; no duplicates from lost replies; with tests that drop the reply.
+- [ ] 2.3 Database outage and readiness; with a test that stops and restarts the database.
