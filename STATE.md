@@ -52,6 +52,9 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
    `docs/spec-changes-for-upstream.md`; the coordinator copies them into
    `spec/`, logs S-numbers, syncs every `impl/<stack>`, and tells workers to
    `git merge impl/<stack>` (D47).
+   **Sync only `specs/` and `proposal.md`** of a change (and README/ENGINEERING)
+   — never rsync the whole change folder: `design.md` and `tasks.md` belong to the
+   worker (the S19 sync reset Adonis's agreed design; the agent restored it).
 4. **Coordinator messages workers directly** with `send_message` (session ids
    below): fixes, spec updates, rules. Behaviour-only descriptions of failures.
 5. **Verify in a sub-agent** when a worker says ready (only in this evaluation,
@@ -129,6 +132,7 @@ rewrite each just in time.
   verification sub-agents must use an OS-picked free port, never a shared fixed one.
 - A Finder `.DS_Store` got copied into the spec by rsync; `.DS_Store` is now ignored.
 - Rewrites silently drop decisions — diff every rewrite (S3 lost two rules).
+- Coordinator syncs must never overwrite worker-owned files (design.md, tasks.md).
 - Speculative rules (data-safety, operations, "extras don't change specs")
   were noise; only evidenced rules survive.
 - A fixed strict harness (routes, pins, script names) fought the frameworks;
