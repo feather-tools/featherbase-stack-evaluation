@@ -420,6 +420,18 @@ test.describe("Built beyond the spec", () => {
     }
   });
 
+  test("Typing the next title while an add is saving keeps it (polish)", async ({ page }) => {
+    await open(page);
+    const posts = await holdRequests(page, "POST", "**/todos");
+    const newTitle = page.getByRole("textbox", { name: "New todo title" });
+    await newTitle.fill("Buy milk");
+    await newTitle.press("Enter");
+    await newTitle.fill("Walk dog");
+    posts.release();
+    await expect(items(page).locator("span")).toHaveText(["Buy milk"]);
+    await expect(newTitle).toHaveValue("Walk dog");
+  });
+
   test("Saving a rename twice quickly saves once (polish)", async ({ page, request }) => {
     await seed(request, ["Buy milk"]);
     await open(page);

@@ -96,6 +96,7 @@ Built or tested in change 01 without the spec asking for it:
 | Ids that can't name a todo answer `404`, a non-numeric id `400`; malformed JSON `400`; unknown routes `404` (tested) | change 03 (the contract is enforced) |
 | Acting on a todo already deleted answers `404` (tested at the API) | change 04 (Someone deleted it) |
 | Saving a rename twice quickly saves once (tested) | polish |
+| A title typed while an add is saving is kept when the add finishes (tested) | polish |
 | A failed add, rename, toggle or delete shows a general message ("This title can't be saved.", "Your change couldn't be saved.") | change 04 (Failed saves can be retried) |
 | Loading and load failure use `role="status"` / `role="alert"`; filters use `aria-pressed` | change 05 (Screen readers can follow) |
 | Filter counts appear only once the list has loaded | polish |

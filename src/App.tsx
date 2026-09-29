@@ -69,7 +69,8 @@ function App() {
     save(async () => {
       const created = await client.todo.create({ title });
       setTodos((ts) => [created, ...ts]);
-      setNewTitle("");
+      // Keep anything typed while the add was on its way.
+      setNewTitle((typed) => (typed.trim() === title ? "" : typed));
     }, "This title can't be saved.").finally(() => {
       adding.current = false;
       setAddPending(false);
