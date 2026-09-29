@@ -292,6 +292,9 @@ test.describe('Requirement: Screen readers can follow', () => {
 		await context.close()
 
 		await page.request.post('/api/projects', { data: { name: 'Errands' } })
+		// A two-digit open count in the sidebar, whose small pill must still pass contrast.
+		const busy = await (await page.request.post('/api/projects', { data: { name: 'Busy' } })).json()
+		for (let n = 1; n <= 10; n++) await page.request.post('/api/todos', { data: { title: `Busy ${n}`, projectId: busy.id } })
 		// Done tasks of every priority, so their muted badges are checked too.
 		for (const priority of ['high', 'normal', 'low']) {
 			const { id } = await (await page.request.post('/api/todos', { data: { title: `Done ${priority}`, priority } })).json()

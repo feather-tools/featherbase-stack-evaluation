@@ -104,7 +104,7 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 	})
 
 	const count = (id: string, open: number) => (
-		<span id={id} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
+		<span id={id} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-neutral-700 dark:text-neutral-300">
 			{open}
 			<span className="sr-only"> open</span>
 		</span>
@@ -130,7 +130,7 @@ export function Sidebar({ view, go, projects, openCounts, onToggleStar, onDropTo
 				<li className="flex">
 					<ViewLink view={{ kind: 'projects' }} current={view} go={go} className={entry} aria-describedby={`${uid}-count-projects`} data-view="projects">
 						<Folders aria-hidden="true" className="size-4" /> Projects
-						<span id={`${uid}-count-projects`} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-muted-foreground">
+						<span id={`${uid}-count-projects`} aria-hidden="true" className="ml-auto rounded-full bg-muted px-2 text-xs text-neutral-700 dark:text-neutral-300">
 							{projects.length}
 							<span className="sr-only"> projects</span>
 						</span>

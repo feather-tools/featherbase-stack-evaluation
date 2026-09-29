@@ -13,7 +13,7 @@ official ecosystem, and which facility) or **custom** (and why).
 | Schema and migrations | native (ecosystem) | `drizzle-kit generate` writes committed SQL in `drizzle/`; `bun run db:migrate` applies it with Drizzle's migrator. Never run on startup |
 | Typed browser API client | native | Eden Treaty `treaty<App>()`: types come from the same route schemas as the OpenAPI document, with no hand-written interfaces; an incompatible server change fails `tsc` for the browser |
 | Serving the built UI | native | `@elysiajs/static` over `dist/`, production only — `createServer` in `src/server/server.ts` |
-| Browser UI and build | native (ecosystem) | React + Vite (`@vitejs/plugin-react`); Vite dev server on 5203 proxies `/api` to 8103 |
+| Browser UI and build | native (ecosystem) | React + Vite (`@vitejs/plugin-react`); Vite dev server on `WEB_PORT` (5203) proxies `/api` to `PORT` (8103), read by `vite.config.ts` from the environment or `.env` |
 | Browser state, filters, counts | native | React `useState`; filters and counts are derived from the loaded list |
 | Enter to add/save, Escape to cancel | native + one handler | Enter is native `<form>` submission; Escape is a single `onKeyDown` on the rename field |
 | Password hashing | native (runtime) | `Bun.password.hash`/`verify`, argon2id — `src/server/auth.ts` |

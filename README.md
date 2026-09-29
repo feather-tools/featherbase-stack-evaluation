@@ -46,8 +46,9 @@ bun install --frozen-lockfile
 bunx playwright install chromium
 ```
 
-Configuration comes from the environment: `DATABASE_URL` (required) and `PORT`
-(default `8103`). Bun also reads a `.env` file in the repository root, which is
+Configuration comes from the environment: `DATABASE_URL` (required), `PORT`
+(the API, default `8103`) and `WEB_PORT` (the Vite development server, default
+`5203`, which proxies `/api/` to `PORT`). Bun also reads a `.env` file in the repository root, which is
 git-ignored; for development, put the development database's `DATABASE_URL`
 there. Variables set in the environment take precedence over `.env`, so point
 the production start at the real database explicitly, for example
@@ -65,7 +66,7 @@ database.
 | `bun run test` | Runs the API tests, then builds and runs the browser tests (they start the production server on free ports). Each run uses disposable databases. |
 | `bun run test:api` / `bun run test:e2e` | Just one of the two. |
 | `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
-| `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
+| `bun run dev:server` and `bun run dev:web` | Development: the API with reload on `PORT` (8103), and Vite on http://localhost:5203 (or `WEB_PORT`) (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
 | `bun run screenshots` | Rewrites `docs/screenshots/` (desktop 1440 and phone 390, light and dark, and the phone menu) from a throwaway database. Not part of `test`, so tests never change committed files. |
 

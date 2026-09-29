@@ -392,3 +392,18 @@ verifier's findings on 242f718, in one round.
 - Radix menus move focus a beat after each key. Tests check focus after
   every key, and once more after the page settles.
 - Screenshots caught rows mid fade-in; they now wait for animations.
+
+## Change 06 — last two fixes (2026-09-29)
+
+Re-verification of 71ea239 passed except two items, now fixed:
+- **Sidebar count pills** were 4.34:1 in light mode (grey 500 on grey 100);
+  axe flags them once a count has two digits. They now use grey 700 (and 300
+  in dark). The axe scan has a project with ten open tasks; with the old
+  colour it fails (`color-contrast (2)`), with the new one it passes.
+- **Vite's ports** came from `vite.config.ts` literals. It now reads
+  `WEB_PORT` (default 5203) and proxies to `PORT` (default 8103, the API's
+  own variable) from the environment or `.env`. Checked on two free ports:
+  the page served and `/api/health/ready` answered through the proxy.
+
+Hiding "Created by / Last changed by" on phones was accepted by the
+coordinator.
