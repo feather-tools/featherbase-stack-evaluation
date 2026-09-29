@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -47,6 +47,19 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 	const [confirmName, setConfirmName] = useState('')
 	const [adding, setAdding] = useState<ColumnDraft>(() => blankColumn('', 'text'))
 	const [addError, setAddError] = useState<string | null>(null)
+	// One change at a time: set at once, so a second press while one runs does nothing.
+	const workingRef = useRef(false)
+	const once =
+		<A extends unknown[]>(action: (...args: A) => Promise<unknown>) =>
+		async (...args: A) => {
+			if (workingRef.current) return
+			workingRef.current = true
+			try {
+				await action(...args)
+			} finally {
+				workingRef.current = false
+			}
+		}
 
 	useEffect(() => {
 		setDrafts(Object.fromEntries(table.columns.map((column) => [column.id, draftOf(column)])))
@@ -64,6 +77,9 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 	// Saves one column's edits: a rename, then settings; a type change is rehearsed first.
 	const save = async (column: DataColumn, event: FormEvent) => {
 		event.preventDefault()
+		await saveOnce(column)
+	}
+	const saveOnce = once(async (column: DataColumn) => {
 		const draft = drafts[column.id]
 		setErrors(({ [column.id]: _, ...rest }) => rest)
 		if (draft.name !== column.name) {
@@ -85,21 +101,21 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		const applied = await patch(column, change)
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
 		await done(`Saved ${draft.name}${applied.data.conversion ? `: ${applied.data.conversion.converts} value${applied.data.conversion.converts === 1 ? '' : 's'} converted` : ''}`)
-	}
+	})
 
-	const applyRehearsed = async () => {
+	const applyRehearsed = once(async () => {
 		if (!rehearsal) return
 		const { column, change, conversion } = rehearsal
 		setRehearsal(null)
 		const applied = await patch(column, change)
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
 		await done(`Changed ${column.name}: ${conversion.converts} converted, ${conversion.flags.length} kept and flagged`)
-	}
+	})
 
-	const move = async (column: DataColumn, index: number) => {
+	const move = once(async (column: DataColumn, index: number) => {
 		const moved = await patch(column, { position: index })
 		if (moved.ok) await done(`Moved ${column.name}`)
-	}
+	})
 
 	const askRemove = async (column: DataColumn) => {
 		const rehearsed = await outcome(
@@ -110,7 +126,7 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		setConfirmName('')
 		setRemoval({ column, values: rehearsed.data.values })
 	}
-	const remove = async () => {
+	const remove = once(async () => {
 		if (!removal) return
 		const { column } = removal
 		const removed = await outcome(
@@ -120,16 +136,19 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		setRemoval(null)
 		if (!removed.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(removed.message) }))
 		await done(`Removed ${column.name} and its ${removed.data.values} value${removed.data.values === 1 ? '' : 's'}`)
-	}
+	})
 
-	const add = async (event: FormEvent) => {
+	const add = (event: FormEvent) => {
 		event.preventDefault()
+		return addOnce()
+	}
+	const addOnce = once(async () => {
 		setAddError(null)
 		const added = await outcome(() => api.tables({ id: table.id }).columns.post(specOf(adding)), "Couldn't add the column")
 		if (!added.ok) return setAddError(sentence(added.message))
 		setAdding(blankColumn('', 'text'))
 		await done(`Added ${adding.name}`)
-	}
+	})
 
 	return (
 		<section aria-labelledby="view-heading" className="flex flex-col gap-4">

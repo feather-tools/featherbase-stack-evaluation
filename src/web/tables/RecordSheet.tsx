@@ -1,5 +1,5 @@
 import { History, MessageSquare, Paperclip, Trash2 } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -38,6 +38,9 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 	const [activity, setActivity] = useState<Activity[]>([])
 	const [comment, setComment] = useState('')
 	const [commentError, setCommentError] = useState<string | null>(null)
+	// Set at once (not on the next render), so a second press while posting does nothing.
+	const postingRef = useRef(false)
+	const [posting, setPosting] = useState(false)
 	const [files, setFiles] = useState<FileRow[]>([])
 	const [requestId, setRequestId] = useState(newRequestId)
 	const columns = table.columns
@@ -130,7 +133,12 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 		event.preventDefault()
 		if (!existing) return
 		if (!comment.trim()) return setCommentError("A comment can't be blank")
+		if (postingRef.current) return
+		postingRef.current = true
+		setPosting(true)
 		const result = await outcome(() => api.tables({ id: table.id }).records({ recordId: existing.id }).comments.post({ body: comment }), "Couldn't add the comment")
+		postingRef.current = false
+		setPosting(false)
 		if (!result.ok) return setCommentError(sentence(result.message))
 		setComment('')
 		setCommentError(null)
@@ -325,7 +333,7 @@ export function RecordSheet({ table, linkTargets, record, onClose, onSaved }: Pr
 									{commentError}
 								</p>
 							)}
-							<Button type="submit" size="sm" className="self-start">
+							<Button type="submit" size="sm" className="self-start" disabled={posting}>
 								Comment
 							</Button>
 						</form>

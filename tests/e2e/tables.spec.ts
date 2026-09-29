@@ -206,6 +206,19 @@ test.describe('Requirement: Import into an existing table', () => {
 })
 
 test.describe('Requirement: Change a table without losing data', () => {
+	test('Requirement: Change a table without losing data — a double-clicked Add column adds it once, with no error', async ({ page }) => {
+		const table = await createTable(page, 'Products', `Stores ${unique()}`, [{ name: 'Code', type: 'text' }])
+		await page.goto(`/tables/${table.id}/columns`)
+		await page.getByRole('textbox', { name: 'New column name' }).fill('Extra')
+		await page.getByRole('button', { name: 'Add column' }).dblclick()
+
+		await expect(page.getByRole('list', { name: 'Columns' }).getByRole('listitem', { name: 'Column Extra' })).toHaveCount(1)
+		await page.waitForTimeout(300)
+		await expect(page.getByRole('alert')).toHaveCount(0)
+		const meta = (await (await page.request.get(`/api/tables/${table.id}`)).json()) as Json
+		expect(meta.columns.map(({ name }: Json) => name)).toEqual(['Code', 'Extra'])
+	})
+
 	test("Scenario: Change a column's type", async ({ page }) => {
 		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, [
 			{ name: 'Name', type: 'text', required: true },
@@ -508,6 +521,27 @@ test.describe('Requirement: A form for every record', () => {
 		await expect(timeline.nth(0)).toContainText(/@example\.com · \d{1,2} \w+ 20\d\d, \d{2}:\d{2}/)
 		await expect(timeline.nth(1)).toContainText('Set Name Acme')
 		await expect(timeline.nth(1)).toContainText('Set Rating 5')
+	})
+
+	test('Requirement: A form for every record — one press, one effect: a double-click creates once and comments once', async ({ page }) => {
+		const table = await createTable(page, 'Suppliers', `Purchasing ${unique()}`, suppliers)
+		await openTable(page, table)
+
+		await page.getByRole('button', { name: 'New record' }).click()
+		const create = page.getByRole('dialog', { name: /New record/ })
+		await create.getByRole('textbox', { name: 'Name (required)' }).fill('Acme')
+		await create.getByRole('button', { name: 'Create' }).dblclick()
+		await expect(create).toHaveCount(0)
+		await expect.poll(async () => (await recordsOf(page, table)).map(({ values }) => values.name)).toEqual(['Acme'])
+
+		await row(page, 1).getByRole('rowheader').click()
+		const form = page.getByRole('dialog', { name: 'Acme' })
+		await form.getByRole('textbox', { name: 'Add a comment' }).fill('Called once')
+		await form.getByRole('button', { name: 'Comment' }).dblclick()
+		await expect(form.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('')
+		await page.waitForTimeout(300)
+		const timeline = form.getByRole('list', { name: 'Comments and history' }).locator(':scope > li')
+		await expect(timeline.filter({ hasText: 'Called once' })).toHaveCount(1)
 	})
 
 	test('Requirement: A form for every record — the right control and inline errors; it creates records too', async ({ page }) => {
