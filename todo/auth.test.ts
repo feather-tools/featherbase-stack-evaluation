@@ -90,6 +90,8 @@ describe("Show who did what", () => {
       title: "Buy milk",
       done: false,
       priority: "normal",
+      projectId: null,
+      version: 1,
       createdBy: "me@example.com",
       updatedBy: "me@example.com",
     });
@@ -100,6 +102,8 @@ describe("Show who did what", () => {
         title: "Buy oat milk",
         done: false,
         priority: "normal",
+        projectId: null,
+        version: 2,
         createdBy: "me@example.com",
         updatedBy: "them@example.com",
       },
@@ -115,6 +119,8 @@ describe("Show who did what", () => {
       title: "Walk dog",
       done: true,
       priority: "normal",
+      projectId: null,
+      version: 1,
       createdBy: null,
       updatedBy: null,
     });

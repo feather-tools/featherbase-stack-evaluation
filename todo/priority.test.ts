@@ -23,6 +23,8 @@ describe("Set a priority", () => {
       title: "Buy milk",
       done: true,
       priority: "high",
+      projectId: null,
+      version: 3,
       createdBy: "me@example.com",
       updatedBy: "me@example.com",
     });

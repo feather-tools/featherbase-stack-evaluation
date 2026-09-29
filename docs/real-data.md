@@ -38,3 +38,9 @@ SELECT id, title, done, priority, created_by, updated_by FROM todos ORDER BY id;
 | 5 | Book the dentist | f | normal | 1 | 1 |
 
 `SELECT id, email FROM users` → `1 | alex@example.com`.
+
+## After change 04 (schema version 4)
+
+Migrated with `npm run migrate` (a second run: "nothing to do"). The
+baseline query above returns the same four rows. The new columns: every
+todo has `project_id` NULL and `version` 1; `projects` is empty.

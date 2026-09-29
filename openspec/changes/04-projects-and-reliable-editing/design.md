@@ -1,4 +1,145 @@
 # Design
 
-Record the design decisions for this change before building: the framework
-facilities used, anything hand-rolled and why, and the trade-offs.
+Recorded before building, 2026-09-29, after probing how `encore run`
+behaves when its Postgres container stops.
+
+## Facilities
+
+| Capability | Facility | Native / custom |
+| --- | --- | --- |
+| Projects and the new columns | `4_projects_and_reliable_editing.up.sql`; applied by `npm run migrate` in production | native files, change 03's runner |
+| Endpoints | `api()` for projects, `GET /ready`, `GET /todos/title-problems` | native |
+| Idempotency key | `Idempotency-Key: Header<"Idempotency-Key">` on create and change requests; the generated client passes it as a field | native (typed header) + custom rule |
+| Expected version | `version: number` required in `PATCH /todos/:id`; Encore rejects a missing one with `400` | native validation, custom rule |
+| Conflict answer | `APIError.aborted(…).withDetails({ current })` → `409 aborted` with the todo as it is now | native |
+| Title rules | `cleanTitle` counts Unicode code points after trimming, rejects line breaks; `invalid_argument` with `details.rule` | custom (Encore validators run before trimming and can't count "characters after trimming") |
+| Database outage | A cached `SELECT 1` probe with a 2-second limit, checked by the auth handler and the service middleware before any work; `APIError.unavailable` (`503`) | custom (see below) |
+| Readiness | `GET /ready`: a fresh probe plus `schema_migrations` at the version this build expects | custom (Encore's `/__encore/healthz` only says the process is up) |
+
+## Projects
+
+- `projects (id, title, created_by, create_key)`, shared like todos. Todos
+  get a nullable `project_id` referencing it with `ON DELETE RESTRICT`, so
+  the database itself refuses to orphan todos. Existing todos start with
+  none.
+- `GET /projects`, `POST /projects`, `PATCH /projects/:id` (rename),
+  `DELETE /projects/:id`. Deleting a project with todos answers `400
+  failed_precondition` "This project still has todos. Move or delete them
+  first." and changes nothing.
+- A todo's project is set with `projectId` on add and change (`null` takes
+  it out). A project that doesn't exist (for example deleted meanwhile) is
+  `400 failed_precondition`.
+- Viewing by project happens in the browser over the full list, like the
+  All/Open/Done filters: "All projects", "No project", or one project,
+  combined with the filters, and the counts are for that selection. Adding
+  a todo while a project is selected puts it in that project, so it stays in
+  view.
+- Project titles are not unique (the spec doesn't ask); projects have no
+  version (the spec's competing-edit rules name todos).
+
+## Title rules
+
+1 to 200 characters after trimming, no line breaks (`\n`, `\r`, `\v`,
+`\f`, U+0085, U+2028, U+2029) inside; NUL is still rejected by Encore.
+"Characters" are Unicode code points, as Postgres's `char_length` counts
+them, so an emoji like 🍎 is one. The same rule applies to todos and
+projects. Existing todos aren't checked or changed: `GET
+/todos/title-problems` lists those that break the rules (with the rule),
+and the UI shows them under "Titles to fix" until they are renamed. There
+is no database constraint on todo titles for that reason (a `CHECK … NOT
+VALID` would still refuse to mark such a todo done).
+
+## Competing edits
+
+- Todos get `version` (starts at 1, +1 on every change). `PATCH` must carry
+  the version the client saw; the update is `… WHERE id = $id AND version
+  = $version`. No row → the todo is gone (`404`), or it changed
+  (`409 aborted`, `details.current` = the todo now).
+- The UI's rename shows "Changed meanwhile to: <their title>" next to my
+  text, keeps my text, and offers "Save mine anyway" (sends their version)
+  or Cancel. A done, priority or project change that conflicts takes the
+  current todo and says my change wasn't saved.
+- Saving a todo that was deleted: `404`; the UI says "This todo no longer
+  exists.", keeps my text, and never re-adds it.
+
+## Failed saves and lost replies
+
+- Every save the UI makes carries an idempotency key, generated once per
+  intended change and reused by Retry.
+- Create: `todos.create_key` (and `projects.create_key`) is unique; a
+  repeated key returns the todo it made instead of adding another.
+- Change: the row keeps the key of its last change (`change_key`). A
+  `PATCH` whose version no longer matches but whose key equals `change_key`
+  is a retry of a change that was applied: it returns the todo instead of a
+  conflict.
+- Delete: a retry that finds the todo gone is treated by the UI as done.
+- When a save fails (no connection, `5xx`, `503`), the UI says it wasn't
+  saved, keeps what I typed, and shows Retry next to it.
+
+## An unavailable database
+
+Probe (2026-09-29): with the database container stopped, every request
+**hung for 30 seconds**, then failed with `500`, and that `500` came from
+the auth handler — which runs outside service middleware — with Encore's
+`internal_message` "timeout establishing connection". After the container
+restarted (on a new port), `encore run` recovered by itself.
+
+So `todo/health.ts` runs `SELECT 1` raced against 2 seconds, sharing one
+probe between concurrent requests and trusting a result for one second.
+The auth handler and the middleware check it first and answer `503
+unavailable` "The database is unavailable, so nothing was saved. Try again
+shortly." without starting any work; an unexpected error re-probes, so a
+failure mid-request reports the outage too. The auth handler also turns any
+other non-`APIError` into a generic one, closing the leak above.
+`GET /ready` probes afresh and also compares `schema_migrations` with
+`SCHEMA_VERSION` (a constant; a server test fails if it differs from the
+newest migration file). The middleware skips its pre-check for `/ready`, so
+readiness gives its own reason.
+
+Found while building: a signed-in request in the probe's trusted second
+still waits in Encore's pool for 30 seconds; its auth handler now re-probes
+on failure, so it too ends in `503`, not `500`. A readiness probe sends no
+cookie, so it never runs the auth handler; the browser tests ask `/ready`
+the same way.
+
+## Contract
+
+`scripts/contract.ts` now describes errors by code rather than by status,
+since `400` can be `invalid_argument` or `failed_precondition`, and adds
+`409 aborted` (with `details.current`) and `503 unavailable`.
+
+## Tests
+
+- Projects and title rules: server tests and browser tests.
+- Competing edits: browser tests with two signed-in people (two contexts).
+- The server can't be reached: the browser aborts the `PATCH`; Retry after
+  the route is restored saves once.
+- The reply is lost: the browser lets the `POST` reach the server and then
+  drops the reply; Retry leaves exactly one todo.
+- The database goes away and returns, Database down: browser tests stop
+  the e2e namespace's Postgres container (`docker stop`), check `/ready` and
+  the UI's refusal, start it again, and save.
+
+## Trade-offs
+
+- The health probe adds one `SELECT 1` per second at most, and during the
+  first second of an outage a request can still wait for Encore's 30-second
+  connection timeout.
+- `version` is now required on `PATCH`: API clients from change 03 must
+  send it. Silently overwriting would break the requirement.
+- Keys are stored on the rows, so a retry of an add whose todo was since
+  deleted adds it again. A separate key table would remember it; the spec's
+  scenario doesn't need that.
+
+## Built beyond the spec
+
+| What | Belongs to |
+| --- | --- |
+| A todo added while a project is selected goes into that project | polish |
+| Idempotency keys on project creation and on changes (not just adding todos) | polish (the requirement covers any save) |
+| Conflicting done/priority/project changes take the current todo and say so | polish |
+| Deleting a todo that is already gone counts as done in the UI | polish |
+| `GET /ready` also reports the schema version | polish |
+| A todo's controls wait while its own save is on its way | polish |
+| "Titles to fix" has a "Fix title" button that opens the rename | polish |
+| Projects can be renamed and deleted in the UI ("Rename project", "Delete project") | polish (the spec asks for it; no scenario) |

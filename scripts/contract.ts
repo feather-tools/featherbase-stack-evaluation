@@ -16,13 +16,25 @@ import path from "node:path";
 export const CONTRACT_PATH = path.resolve(import.meta.dirname, "..", "todo", "contract", "openapi.json");
 
 type Json = Record<string, unknown>;
-type Status = 400 | 401 | 404 | 409 | 500;
+
+// Encore's error codes this API uses, with their HTTP statuses.
+const CODES = {
+  invalid_argument: { status: 400, name: "InvalidArgument", description: "The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`." },
+  failed_precondition: { status: 400, name: "FailedPrecondition", description: "The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed." },
+  unauthenticated: { status: 401, name: "Unauthenticated", description: "No valid session, or a wrong email or password." },
+  not_found: { status: 404, name: "NotFound", description: "Nothing has this id (it may have been deleted)." },
+  already_exists: { status: 409, name: "AlreadyExists", description: "That email is already taken." },
+  aborted: { status: 409, name: "Aborted", description: "Someone else changed the todo after the `version` you sent. Nothing was saved; `details.current` is the todo as it is now. Send its `version` to save anyway." },
+  internal: { status: 500, name: "Internal", description: "Something went wrong on the server, or it built a response that breaks this contract. No internal details are included." },
+  unavailable: { status: 503, name: "Unavailable", description: "The database is unavailable, so nothing was saved; try again shortly. From `GET /ready`: the app is not ready." },
+} as const;
+type Code = keyof typeof CODES;
 
 interface Operation {
   // Needs the session cookie.
   auth: boolean;
-  // Error statuses this operation can answer, besides 500.
-  errors: Exclude<Status, 500>[];
+  // Error codes this operation can answer, besides internal and unavailable.
+  errors: Code[];
   // Sets or clears the session cookie.
   setsCookie?: boolean;
   // Extra JSON Schema keywords for request body properties (Encore's
@@ -33,36 +45,53 @@ interface Operation {
 }
 
 const NO_NUL = { pattern: "^[^\\u0000]*$" };
-const TITLE = { ...NO_NUL, description: "Trimmed; must not be blank or contain NUL characters." };
+const TITLE = {
+  ...NO_NUL,
+  description: "Trimmed, then 1 to 200 characters (Unicode code points) with no line breaks and no NUL characters.",
+};
+const KEY_HEADER = "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.";
 
 // Every operation Encore reports must be described here.
 const OPERATIONS: Record<string, Operation> = {
   "POST:todo.signup": {
     auth: false,
-    errors: [400, 409],
+    errors: ["invalid_argument", "already_exists"],
     setsCookie: true,
     body: { email: { format: "email" }, password: { minLength: 8 } },
   },
-  "POST:todo.signin": { auth: false, errors: [400, 401], setsCookie: true },
+  "POST:todo.signin": { auth: false, errors: ["invalid_argument", "unauthenticated"], setsCookie: true },
   "POST:todo.signout": { auth: false, errors: [], setsCookie: true },
-  "GET:todo.me": { auth: true, errors: [401] },
-  "GET:todo.list": { auth: true, errors: [401] },
-  "POST:todo.create": { auth: true, errors: [400, 401], body: { title: TITLE } },
-  "PATCH:todo.update": { auth: true, errors: [400, 401, 404], body: { title: TITLE } },
-  "DELETE:todo.remove": { auth: true, errors: [400, 401, 404] },
+  "GET:todo.me": { auth: true, errors: ["unauthenticated"] },
+  "GET:todo.list": { auth: true, errors: ["unauthenticated"] },
+  "POST:todo.create": {
+    auth: true,
+    errors: ["invalid_argument", "failed_precondition", "unauthenticated"],
+    body: { title: TITLE },
+  },
+  "PATCH:todo.update": {
+    auth: true,
+    errors: ["invalid_argument", "failed_precondition", "unauthenticated", "not_found", "aborted"],
+    body: { title: TITLE },
+  },
+  "DELETE:todo.remove": { auth: true, errors: ["invalid_argument", "unauthenticated", "not_found"] },
+  "GET:todo.titleProblems": { auth: true, errors: ["unauthenticated"] },
+  "GET:todo.listProjects": { auth: true, errors: ["unauthenticated"] },
+  "POST:todo.createProject": { auth: true, errors: ["invalid_argument", "unauthenticated"], body: { title: TITLE } },
+  "PATCH:todo.renameProject": {
+    auth: true,
+    errors: ["invalid_argument", "unauthenticated", "not_found"],
+    body: { title: TITLE },
+  },
+  "DELETE:todo.deleteProject": {
+    auth: true,
+    errors: ["invalid_argument", "failed_precondition", "unauthenticated", "not_found"],
+  },
+  "GET:todo.ready": { auth: false, errors: [] },
   "GET:todo.openapi": {
     auth: false,
     errors: [],
     rawResponse: { type: "object", description: "This document." },
   },
-};
-
-const ERRORS: Record<Status, { name: string; code: string; description: string }> = {
-  400: { name: "BadRequest", code: "invalid_argument", description: "The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a blank title, a non-numeric id). Nothing was saved." },
-  401: { name: "Unauthenticated", code: "unauthenticated", description: "No valid session, or a wrong email or password." },
-  404: { name: "NotFound", code: "not_found", description: "No todo has this id." },
-  409: { name: "Conflict", code: "already_exists", description: "That email is already taken." },
-  500: { name: "InternalError", code: "internal", description: "Something went wrong on the server, or it built a response that breaks this contract. No internal details are included." },
 };
 
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -151,8 +180,26 @@ export function buildContract(encore: Json): Json {
           },
         };
       }
-      for (const status of [...spec.errors, 500] as Status[]) {
-        responses[String(status)] = { $ref: `#/components/responses/${ERRORS[status].name}` };
+      for (const param of (out.parameters as Json[] | undefined) ?? []) {
+        if (param.in === "header" && String(param.name).toLowerCase() === "idempotency-key") param.description = KEY_HEADER;
+      }
+      const byStatus = new Map<number, Code[]>();
+      for (const code of [...spec.errors, "internal", "unavailable"] as Code[]) {
+        const status = CODES[code].status;
+        byStatus.set(status, [...(byStatus.get(status) ?? []), code]);
+      }
+      for (const [status, codes] of byStatus) {
+        responses[String(status)] =
+          codes.length === 1
+            ? { $ref: `#/components/responses/${CODES[codes[0]].name}` }
+            : {
+                description: codes.map((c) => `\`${c}\`: ${CODES[c].description}`).join("\n\n"),
+                content: {
+                  "application/json": {
+                    schema: { oneOf: codes.map((c) => ({ $ref: `#/components/schemas/${CODES[c].name}Error` })) },
+                  },
+                },
+              };
       }
       ((paths[p] ??= {}) as Json)[method] = out;
     }
@@ -162,15 +209,35 @@ export function buildContract(encore: Json): Json {
 
   const components = encore.components as Json;
   const errorResponses = Object.fromEntries(
-    Object.values(ERRORS).map((e) => [
+    Object.values(CODES).map((e) => [
       e.name,
       {
         description: e.description,
-        content: {
-          "application/json": {
-            schema: { allOf: [{ $ref: "#/components/schemas/Error" }, { properties: { code: { const: e.code } } }] },
+        content: { "application/json": { schema: { $ref: `#/components/schemas/${e.name}Error` } } },
+      },
+    ]),
+  );
+  const errorSchemas = Object.fromEntries(
+    (Object.keys(CODES) as Code[]).map((code) => [
+      `${CODES[code].name}Error`,
+      {
+        allOf: [
+          { $ref: "#/components/schemas/Error" },
+          {
+            properties: {
+              code: { const: code },
+              ...(code === "aborted"
+                ? {
+                    details: {
+                      type: "object",
+                      required: ["current"],
+                      properties: { current: { $ref: "#/components/schemas/todo.Todo" } },
+                    },
+                  }
+                : {}),
+            },
           },
-        },
+        ],
       },
     ]),
   );
@@ -179,7 +246,7 @@ export function buildContract(encore: Json): Json {
     openapi: "3.1.0",
     info: {
       title: "Todos API",
-      version: "3",
+      version: "4",
       description:
         "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. " +
         "Every request is checked against this document before it is handled; a response that would break it becomes a 500.",
@@ -189,13 +256,14 @@ export function buildContract(encore: Json): Json {
     components: {
       schemas: {
         ...(strict(fixSchema(components.schemas)) as Json),
+        ...errorSchemas,
         Error: {
           type: "object",
           required: ["code", "message", "details"],
           properties: {
-            code: { type: "string", description: "Encore error code, e.g. `invalid_argument`, `not_found`, `internal`." },
+            code: { type: "string", enum: Object.keys(CODES), description: "Encore's error code." },
             message: { type: "string" },
-            details: { description: "Always null here." },
+            details: { description: "null, or more about the error (see each code)." },
             internal_message: { type: ["string", "null"], description: "Development servers only." },
           },
         },

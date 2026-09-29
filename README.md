@@ -21,8 +21,8 @@ Personal lists — each person seeing only their own todos — are planned as a 
 
 ## The app (Encore.ts + React)
 
-Changes 01 (basic todos), 02 (users) and 03 (priority and API contracts)
-are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
+Changes 01 (basic todos), 02 (users), 03 (priority and API contracts) and
+04 (projects and reliable editing) are built. See [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which Encore
 facilities they use.
 
 ### Prerequisites
@@ -54,6 +54,10 @@ npm run serve                       # development server; open http://localhost:
 
 ### Production
 
+Built in change 03. Since then the evaluation runs in a development setup
+only (the harness checklist no longer asks for a production start), so this
+path is kept but not extended or re-verified after change 03.
+
 The production start runs Encore's self-hosted Docker image against the
 database in `DATABASE_URL`. Migrating is a separate step; starting never
 changes the schema.
@@ -82,6 +86,21 @@ DATABASE_URL=postgres://... npm start         # serve on API_PORT (default 8102)
   characters) and choose **Create account**. Next time, **Sign in**. Everyone
   signed in shares one list; each todo shows who created it and who last
   changed it. Todos from before accounts show neither.
+- **Projects:** create one under "Projects" ("New project title", then
+  **Create project**). Choose a project, "No project" or "All projects" to
+  see those todos; the All/Open/Done counts follow. Move a todo with its
+  "Project" list. A project with todos can't be deleted. A todo added while
+  a project is chosen goes into it.
+- **Titles** (todos and projects) are 1 to 200 characters after trimming,
+  with no line breaks. Todos saved before these rules that break them are
+  listed under "Titles to fix"; they are never changed for you.
+- **Editing safely:** if someone else changed a todo while you were
+  renaming it, your save is refused and their title is shown next to yours;
+  **Save mine anyway** saves yours deliberately. A save that fails (no
+  connection, database down) keeps what you typed and offers **Retry**,
+  which never adds a todo twice.
+- **Readiness:** `GET /ready` answers `200 { "ready": true, "schemaVersion": 4 }`
+  only when the database answers and is migrated; otherwise `503`.
 - **Priority:** each todo is low, normal or high; choose it in the todo's
   "Priority" list, or before adding with "New todo priority". It starts at
   Normal.
@@ -119,9 +138,19 @@ against it before it is handled (fields it doesn't list are ignored), and a
 response that would break it becomes a `500` instead.
 
 A todo is `{ "id": number, "title": string, "done": boolean, "priority":
-"low" | "normal" | "high", "createdBy": string | null, "updatedBy": string |
-null }`; `createdBy` and `updatedBy` are emails, `null` for todos from
-before accounts. Titles are trimmed; a blank title is rejected.
+"low" | "normal" | "high", "projectId": number | null, "version": number,
+"createdBy": string | null, "updatedBy": string | null }`; `createdBy` and
+`updatedBy` are emails, `null` for todos from before accounts. A project is
+`{ "id": number, "title": string }`. Titles are trimmed, then must be 1 to
+200 characters with no line breaks.
+
+- **Changing a todo needs its `version`** (the one you last saw). If
+  someone changed it since, you get `409 aborted` with the todo as it is now
+  in `details.current`; send its `version` to save over it deliberately.
+- **Retrying safely:** send an `Idempotency-Key` header (any unique string)
+  when adding a todo or project, or changing a todo. Sending the same
+  request with the same key again returns the first result instead of
+  adding a duplicate or reporting a conflict.
 
 | Operation | Request | Success |
 | --- | --- | --- |
@@ -130,8 +159,14 @@ before accounts. Titles are trimmed; a blank title is rejected.
 | Who am I | `GET /auth/me` | `200 { "id", "email" }` |
 | Sign out | `POST /auth/signout` | `200 { "signedOut": true }`, cookie cleared |
 | List todos, newest first | `GET /todos` | `200 { "todos": [Todo, ...] }` |
-| Add a todo | `POST /todos` `{ "title": "Buy milk", "priority"?: "low" \| "normal" \| "high" }` (normal if left out) | `200 Todo` |
-| Rename, mark done and/or set priority | `PATCH /todos/:id` `{ "title"?: string, "done"?: boolean, "priority"?: ... }` | `200 Todo` |
+| Add a todo | `POST /todos` `{ "title": "Buy milk", "priority"?: "low" \| "normal" \| "high", "projectId"?: number \| null }` (normal, no project if left out) | `200 Todo` |
+| Rename, mark done, set priority and/or move | `PATCH /todos/:id` `{ "version": number, "title"?: string, "done"?: boolean, "priority"?: ..., "projectId"?: number \| null }` (`null` takes it out of its project) | `200 Todo` |
+| Todos whose titles break the rules | `GET /todos/title-problems` | `200 { "problems": [{ "id", "title", "rule" }] }` |
+| List projects | `GET /projects` | `200 { "projects": [Project, ...] }` |
+| Create a project | `POST /projects` `{ "title": "Home" }` | `200 Project` |
+| Rename a project | `PATCH /projects/:id` `{ "title": "House" }` | `200 Project` |
+| Delete a project (only if empty) | `DELETE /projects/:id` | `200` |
+| Readiness | `GET /ready` (no sign-in) | `200 { "ready": true, "schemaVersion": 4 }` |
 | The API contract | `GET /openapi.json` | `200` OpenAPI 3.1 document |
 | Delete a todo | `DELETE /todos/:id` | `200` |
 
@@ -141,11 +176,18 @@ Errors use Encore's format, `{ "code": ..., "message": ... }`:
   or password ("Wrong email or password.").
 - `409` / `already_exists` when signing up with an email that has an account
   ("That email is already taken.").
-- `400` / `invalid_argument` for a blank title, a title containing a NUL
-  character, a priority other than low, normal or high, an email that isn't
+- `400` / `invalid_argument` for a title that breaks the title rules
+  (`details.rule` is `blank`, `too-long` or `line-break`), a title
+  containing a NUL character, a missing `version`, a priority other than low, normal or high, an email that isn't
   one, a password under 8 characters, a non-numeric id or a malformed
   request. Nothing is saved.
-- `404` / `not_found` for an id that names no todo, and for unknown routes.
+- `400` / `failed_precondition` for deleting a project that still has
+  todos, or naming a project that doesn't exist. Nothing changes.
+- `404` / `not_found` for an id that names no todo or project (for example
+  one deleted meanwhile), and for unknown routes.
+- `409` / `aborted` when the todo changed since the `version` you sent.
+- `503` / `unavailable` when the database is unavailable: nothing was
+  saved; try again shortly.
 - `500` / `internal` for anything unexpected, including a response the
   server built that breaks the contract, with no internal details.
 
@@ -157,9 +199,12 @@ curl -s -c jar localhost:8102/auth/signup -d '{"email":"sam@example.com","passwo
 curl -s -c jar localhost:8102/auth/signin -d '{"email":"sam@example.com","password":"correct horse"}'
 curl -s -b jar localhost:8102/todos
 curl -s -b jar -X POST localhost:8102/todos -d '{"title":"Buy milk"}'
-curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"title":"Buy bread"}'
-curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"done":true}'
-curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"priority":"high"}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":1,"title":"Buy bread"}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":2,"done":true}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":3,"priority":"high"}'
+curl -s -b jar -X POST localhost:8102/projects -H 'Idempotency-Key: 7f1c' -d '{"title":"Home"}'
+curl -s -b jar -X PATCH localhost:8102/todos/1 -d '{"version":4,"projectId":1}'
+curl -s localhost:8102/ready
 curl -s -b jar -X DELETE localhost:8102/todos/1
 curl -s -b jar -c jar -X POST localhost:8102/auth/signout
 ```

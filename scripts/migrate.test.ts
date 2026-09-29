@@ -3,12 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { migrate, MIGRATIONS_DIR } from "./migrate.ts";
+import { migrate, migrationFiles, MIGRATIONS_DIR } from "./migrate.ts";
 
 const serverUrl = process.env.DATABASE_URL;
 if (!serverUrl) throw new Error("Set DATABASE_URL to a Postgres server where you can create databases.");
 
 const quiet = { log: () => undefined };
+const files = migrationFiles();
+const LATEST = files[files.length - 1].version;
 let dbName: string;
 let dbUrl: string;
 
@@ -74,12 +76,32 @@ describe("Existing todos become normal", () => {
   });
 });
 
+describe("Put todos in projects", () => {
+  it("Existing todos start without a project", async () => {
+    await populateAtVersion2();
+    await migrate(dbUrl, { target: 3, ...quiet });
+    const before = await snapshot();
+    await migrate(dbUrl, quiet);
+    expect(await snapshot()).toEqual(before);
+    expect(await query(`SELECT title, project_id, version FROM todos ORDER BY id DESC`)).toEqual([
+      { title: "Call mum", project_id: null, version: 1 },
+      { title: "Pay the rent", project_id: null, version: 1 },
+      { title: "Buy milk", project_id: null, version: 1 },
+      { title: "Walk dog", project_id: null, version: 1 },
+    ]);
+  });
+});
+
 describe("Upgrades keep existing data", () => {
   it("Upgrade a populated database", async () => {
     await populateAtVersion2();
     const before = await snapshot();
     const first = await migrate(dbUrl, quiet);
-    expect(first).toEqual({ from: 2, to: 3, applied: ["3_task_priority.up.sql"] });
+    expect(first).toEqual({
+      from: 2,
+      to: LATEST,
+      applied: files.filter((f) => f.version > 2).map((f) => f.name),
+    });
     const afterFirst = await query(`SELECT * FROM todos ORDER BY id`);
     const schemaAfterFirst = await query(
       `SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns
@@ -87,7 +109,7 @@ describe("Upgrades keep existing data", () => {
     );
 
     const second = await migrate(dbUrl, quiet);
-    expect(second).toEqual({ from: 3, to: 3, applied: [] });
+    expect(second).toEqual({ from: LATEST, to: LATEST, applied: [] });
     expect(await query(`SELECT * FROM todos ORDER BY id`)).toEqual(afterFirst);
     expect(
       await query(
@@ -96,23 +118,23 @@ describe("Upgrades keep existing data", () => {
       ),
     ).toEqual(schemaAfterFirst);
     expect((await snapshot()).length).toBe(before.length);
-    expect(await query(`SELECT version::int, dirty FROM schema_migrations`)).toEqual([{ version: 3, dirty: false }]);
+    expect(await query(`SELECT version::int, dirty FROM schema_migrations`)).toEqual([{ version: LATEST, dirty: false }]);
   });
 
   it("A failed run can be retried after the cause is fixed", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "todo-migrations-"));
     for (const f of fs.readdirSync(MIGRATIONS_DIR)) fs.copyFileSync(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
-    const broken = "4_broken.up.sql";
+    const broken = `${LATEST + 1}_broken.up.sql`;
     fs.writeFileSync(path.join(dir, broken), "ALTER TABLE todos ADD COLUMN note TEXT;\nSELECT no_such_function();\n");
 
     await expect(migrate(dbUrl, { dir, ...quiet })).rejects.toThrow(
-      /4_broken\.up\.sql failed and was rolled back; the database is at version 3/,
+      new RegExp(`${LATEST + 1}_broken\\.up\\.sql failed and was rolled back; the database is at version ${LATEST}`),
     );
-    expect(await query(`SELECT version::int, dirty FROM schema_migrations`)).toEqual([{ version: 3, dirty: false }]);
+    expect(await query(`SELECT version::int, dirty FROM schema_migrations`)).toEqual([{ version: LATEST, dirty: false }]);
     expect(await query(`SELECT column_name FROM information_schema.columns WHERE table_name = 'todos' AND column_name = 'note'`)).toEqual([]);
 
     fs.writeFileSync(path.join(dir, broken), "ALTER TABLE todos ADD COLUMN note TEXT;\n");
-    expect(await migrate(dbUrl, { dir, ...quiet })).toEqual({ from: 3, to: 4, applied: [broken] });
+    expect(await migrate(dbUrl, { dir, ...quiet })).toEqual({ from: LATEST, to: LATEST + 1, applied: [broken] });
     fs.rmSync(dir, { recursive: true });
   });
 });

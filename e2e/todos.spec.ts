@@ -13,7 +13,7 @@ test.beforeEach(async ({ request }) => {
 async function seed(request: APIRequestContext, titles: string[], done: string[] = []) {
   for (const title of titles) {
     const t = await (await request.post("/todos", { data: { title } })).json();
-    if (done.includes(title)) await request.patch(`/todos/${t.id}`, { data: { done: true } });
+    if (done.includes(title)) await request.patch(`/todos/${t.id}`, { data: { version: 1, done: true } });
   }
 }
 
@@ -22,7 +22,7 @@ const item = (page: Page, title: string) => items(page).filter({ hasText: title 
 // Each item's title, without the "Created by" / "Last changed by" lines.
 const titles = (page: Page) => items(page).locator('[data-part="title"]');
 const filterButton = (page: Page, name: "All" | "Open" | "Done") =>
-  page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+  page.getByRole("group", { name: "Filter" }).getByRole("button", { name: new RegExp(`^${name}\\b`) });
 
 const message = (page: Page, text: string) => page.getByText(text, { exact: true });
 
@@ -74,7 +74,7 @@ test.describe("Add a todo", () => {
     await newTitle.press("Enter");
     posts.release();
     await expect(titles(page)).toHaveText(["Buy milk"]);
-    expect(posts.seen).toEqual(['{"title":"Buy milk","priority":"normal"}']);
+    expect(posts.seen.map((b) => JSON.parse(b))).toEqual([{ title: "Buy milk", priority: "normal", projectId: null }]);
     expect(await savedTitles()).toEqual(["Buy milk"]);
 
     // Add chosen twice quickly.
@@ -86,7 +86,7 @@ test.describe("Add a todo", () => {
     await page.getByRole("button", { name: "Add" }).dblclick();
     posts.release();
     await expect(titles(page)).toHaveText(["Buy milk"]);
-    expect(posts.seen).toEqual(['{"title":"Buy milk","priority":"normal"}']);
+    expect(posts.seen.map((b) => JSON.parse(b))).toEqual([{ title: "Buy milk", priority: "normal", projectId: null }]);
     expect(await savedTitles()).toEqual(["Buy milk"]);
   });
 
@@ -371,7 +371,7 @@ test.describe("Errors don't reveal internals", () => {
     const { todos } = await (await request.get("/todos")).json();
     for (const raw of [
       await request.post("/todos", { data: { title: "Buy\u0000eggs" } }),
-      await request.patch(`/todos/${todos[0].id}`, { data: { title: "Buy\u0000bread" } }),
+      await request.patch(`/todos/${todos[0].id}`, { data: { version: 1, title: "Buy\u0000bread" } }),
     ]) {
       expect(raw.status()).toBe(400);
       expect(await raw.text()).not.toMatch(internals);
@@ -425,27 +425,29 @@ test.describe("Everything is available as a JSON API", () => {
       return text ? JSON.parse(text) : undefined;
     };
 
-    const by = { priority: "normal", createdBy: OWNER.email, updatedBy: OWNER.email };
+    const by = { priority: "normal", projectId: null, createdBy: OWNER.email, updatedBy: OWNER.email };
     const milk = await call("POST", "/todos", { title: "Buy milk" });
-    expect(milk).toEqual({ id: milk.id, title: "Buy milk", done: false, ...by });
+    expect(milk).toEqual({ id: milk.id, title: "Buy milk", done: false, version: 1, ...by });
     const dog = await call("POST", "/todos", { title: "Walk dog" });
     expect(await call("GET", "/todos")).toEqual({ todos: [dog, milk] });
 
-    expect(await call("PATCH", `/todos/${milk.id}`, { title: "Buy bread" })).toEqual({
+    expect(await call("PATCH", `/todos/${milk.id}`, { version: 1, title: "Buy bread" })).toEqual({
       id: milk.id,
       title: "Buy bread",
       done: false,
+      version: 2,
       ...by,
     });
-    expect(await call("PATCH", `/todos/${milk.id}`, { done: true })).toEqual({
+    expect(await call("PATCH", `/todos/${milk.id}`, { version: 2, done: true })).toEqual({
       id: milk.id,
       title: "Buy bread",
       done: true,
+      version: 3,
       ...by,
     });
     expect(await call("DELETE", `/todos/${dog.id}`)).toBeUndefined();
     expect(await call("GET", "/todos")).toEqual({
-      todos: [{ id: milk.id, title: "Buy bread", done: true, ...by }],
+      todos: [{ id: milk.id, title: "Buy bread", done: true, version: 3, ...by }],
     });
   });
 });
@@ -476,7 +478,7 @@ test.describe("Built beyond the spec", () => {
     const t = await (await request.post("/todos", { data: { title: "Buy milk" } })).json();
     await request.delete(`/todos/${t.id}`);
     for (const res of [
-      await request.patch(`/todos/${t.id}`, { data: { done: true } }),
+      await request.patch(`/todos/${t.id}`, { data: { version: 1, done: true } }),
       await request.delete(`/todos/${t.id}`),
     ]) {
       expect(res.status()).toBe(404);
@@ -506,6 +508,6 @@ test.describe("Built beyond the spec", () => {
     await title.press("Enter");
     patches.release();
     await expect(titles(page)).toHaveText(["Buy bread"]);
-    expect(patches.seen).toEqual(['{"title":"Buy bread"}']);
+    expect(patches.seen.map((b) => JSON.parse(b))).toEqual([{ version: 1, title: "Buy bread" }]);
   });
 });

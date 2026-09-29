@@ -51,7 +51,7 @@ test.describe("Set a priority", () => {
   test("Make it urgent", async ({ page, request }) => {
     await seed(request, ["Walk dog", "Buy milk", "Pay rent"]);
     const { todos } = await (await request.get("/todos")).json();
-    await request.patch(`/todos/${todos[1].id}`, { data: { done: true } });
+    await request.patch(`/todos/${todos[1].id}`, { data: { version: 1, done: true } });
     await page.goto("/");
     const priority = item(page, "Buy milk").getByRole("combobox", { name: "Priority" });
     await expect(priority).toHaveValue("normal");
@@ -85,7 +85,7 @@ test.describe("The contract is enforced both ways", () => {
     const before = await (await request.get("/todos")).json();
     for (const res of [
       await request.post("/todos", { data: { title: "Call Sam", priority: "urgent" } }),
-      await request.patch(`/todos/${milk.id}`, { data: { title: "Buy bread", priority: "urgent" } }),
+      await request.patch(`/todos/${milk.id}`, { data: { version: 1, title: "Buy bread", priority: "urgent" } }),
     ]) {
       expect(res.status()).toBe(400);
       const body = await res.json();
@@ -162,8 +162,8 @@ test.describe("A published API contract", () => {
 
     const milk = (await call("POST:todo.create", {}, { title: "Buy milk", priority: "high" })).json;
     expect((await call("GET:todo.list")).json.todos).toEqual([milk]);
-    const changed = await call("PATCH:todo.update", { id: milk.id }, { title: "Buy bread", done: true });
-    expect(changed.json).toEqual({ ...milk, title: "Buy bread", done: true });
+    const changed = await call("PATCH:todo.update", { id: milk.id }, { version: milk.version, title: "Buy bread", done: true });
+    expect(changed.json).toEqual({ ...milk, title: "Buy bread", done: true, version: 2 });
     expect((await call("DELETE:todo.remove", { id: milk.id })).status).toBe(200);
 
     // A bad request, a missing todo and a server error, each as documented.

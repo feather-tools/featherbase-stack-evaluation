@@ -126,7 +126,7 @@ test.describe("The API needs sign-in too", () => {
     });
     for (const change of [
       await request.post("/todos", { data: { title: "Buy milk" } }),
-      await request.patch("/todos/1", { data: { done: true } }),
+      await request.patch("/todos/1", { data: { version: 1, done: true } }),
       await request.delete("/todos/1"),
     ]) {
       expect(change.status()).toBe(401);

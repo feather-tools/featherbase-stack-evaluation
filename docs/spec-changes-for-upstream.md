@@ -132,3 +132,63 @@ the shared spec.
 - **Chosen:** upgrading is `npm run migrate` followed by the new version's
   `npm start`; the start never migrates.
 - **Status:** logged only; consistent with the spec.
+
+## 04-projects-and-reliable-editing
+
+### 12. What counts as a "character" in a title
+
+- **Where:** "Titles follow clear rules", "Emoji count as characters".
+- **Question:** code points or what a person sees (grapheme clusters)?
+- **Chosen:** Unicode code points, as Postgres's `char_length` counts. A
+  simple emoji (🍎) is one; an emoji built from several code points (a
+  family, a skin tone) counts as several.
+- **Proposed wording:** "…200 characters (Unicode code points)…"
+- **Status:** logged only.
+
+### 13. Which changes count as "competing edits"
+
+- **Where:** "Competing edits are caught".
+- **Question:** only renames, or any change to a todo someone changed
+  since I opened it?
+- **Chosen:** any change (title, done, priority, project) carries the
+  version I saw and is refused if the todo changed since. A rename shows
+  their title and "Save mine anyway"; a done/priority/project change takes
+  the current todo and says it wasn't saved. Deleting is not version-checked.
+- **Proposed wording:** add "…including marking it done, its priority and
+  its project; deleting is not checked."
+- **Status:** logged only.
+
+### 14. Deleting a busy project: which kind of error
+
+- **Where:** "Keep projects that still have todos".
+- **Chosen:** `400 failed_precondition` (Encore's code for "the data
+  doesn't allow it"), message "This project still has todos. Move or delete
+  them first."
+- **Status:** logged only.
+
+### 15. Project titles, and where a new todo goes
+
+- **Where:** "Manage projects", "View by project".
+- **Questions:** must project titles be unique? Where does a todo added
+  while viewing a project go?
+- **Chosen:** titles need not be unique; a todo added while a project is
+  chosen goes into that project (otherwise it would vanish from view).
+- **Status:** logged only.
+
+### 16. The readiness check's address and answer
+
+- **Where:** technical, "Readiness reflects the database".
+- **Chosen:** `GET /ready`, no sign-in: `200 { "ready": true,
+  "schemaVersion": 4 }`, or `503 unavailable` with the reason (database
+  unreachable, or schema at another version).
+- **Status:** logged only.
+
+### 17. The first second of an outage
+
+- **Where:** "An unavailable database is never hidden".
+- **Gap:** the spec doesn't say how quickly a refusal must come.
+- **Done here:** the app trusts a database check for one second; a request
+  in that second can wait up to Encore's 30-second connection timeout
+  before being refused with the same `503`. After that, refusals take about
+  2 seconds or less.
+- **Status:** logged only.

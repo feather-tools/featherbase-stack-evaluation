@@ -8,7 +8,7 @@ import { OWNER, OWNER_STATE } from "./users";
 export default async function globalSetup() {
   await startServer();
   // Every run starts from empty tables in the e2e namespace.
-  await withE2eDatabase((db) => db.query("TRUNCATE todos, sessions, users RESTART IDENTITY"));
+  await withE2eDatabase((db) => db.query("TRUNCATE todos, projects, sessions, users RESTART IDENTITY"));
 
   const api = await request.newContext({ baseURL: baseUrl() });
   const res = await api.post("/auth/signup", { data: OWNER });

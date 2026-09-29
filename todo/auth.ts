@@ -1,10 +1,12 @@
 import { api, APIError, Cookie, Gateway } from "encore.dev/api";
 import { authHandler } from "encore.dev/auth";
+import log from "encore.dev/log";
 import { IsEmail, MinLen } from "encore.dev/validate";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { getAuthData } from "~encore/auth";
 import { db } from "./db";
+import { probeDatabase, requireDatabase, unavailable } from "./health";
 
 const SESSION_DAYS = 30;
 
@@ -85,7 +87,21 @@ async function startSession(user: User): Promise<SessionResponse> {
 
 const normalEmail = (email: string) => email.trim().toLowerCase();
 
-export const auth = authHandler<AuthParams, AuthData>(async ({ session }) => {
+// Auth handlers run outside service middleware, so this one does its own
+// outage check and hides unexpected errors itself.
+export const auth = authHandler<AuthParams, AuthData>(async (params) => {
+  await requireDatabase();
+  try {
+    return await authenticate(params);
+  } catch (err) {
+    if (err instanceof APIError) throw err;
+    log.error(err, "auth handler failed");
+    if (!(await probeDatabase({ fresh: true }))) throw unavailable();
+    throw APIError.internal("the request could not be completed");
+  }
+});
+
+async function authenticate({ session }: AuthParams): Promise<AuthData> {
   if (!session?.value) throw APIError.unauthenticated("not signed in");
   const sessionHash = tokenHash(session.value);
   const row = await db.queryRow<{ id: number; email: string }>`
@@ -93,7 +109,7 @@ export const auth = authHandler<AuthParams, AuthData>(async ({ session }) => {
     WHERE s.token_hash = ${sessionHash} AND s.expires_at > now()`;
   if (!row) throw APIError.unauthenticated("not signed in");
   return { userID: String(row.id), email: row.email, sessionHash };
-});
+}
 
 export const gateway = new Gateway({ authHandler: auth });
 
