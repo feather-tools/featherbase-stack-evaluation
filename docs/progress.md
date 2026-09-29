@@ -170,3 +170,59 @@ means.
   loading text instead.
 - Nothing framework-specific was hard here: Elysia and Eden aren't involved
   in browser behaviour.
+
+## Verifier findings on changes 03–04 fixed (2026-09-29, commits f438336, 9572873)
+
+An independent verifier accepted changes 02 and 05 and found five problems.
+Change 06 not started.
+
+**Fixed.**
+1. *The OpenAPI document wasn't valid 3.1.* `@elysiajs/openapi` 1.4.16
+   emits fragment `$id`s from `.model()` (on nested copies too), a bare
+   `$ref: "Todo"` inside arrays, 3.0's `nullable`, and
+   `content: {type: "void"}` on 204s; in production it also listed the UI's
+   `""` and `/*` routes. The plugin option `exclude.paths` drops the UI
+   routes. For the rest it has no option, so `src/server/api-docs.ts`
+   returns a repaired copy from a local `onAfterHandle`; the plugin isn't
+   patched. Test: *the served document is valid OpenAPI 3.1*, served with a
+   UI mounted, checked by Hyperjump (official 3.1 `schema-base`) and
+   `@readme/openapi-parser` (resolves every `$ref`).
+2. *The bad response test was hollow.* The blanked title crashed
+   `titleProblem()` before any response existed. The list now leaves a
+   non-text title for the contract, and the test asserts the contract's own
+   log line. It fails with the list's `200` schema removed, and with the old
+   crash restored.
+3. *Ids weren't bounded integers.* All ids are
+   `t.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })`, versions
+   1..2147483647: `2.6`, `1e30` and `9223372036854775808` get 422 (they gave
+   500, or a different project). A whole number naming no project is still
+   422 "That project doesn't exist". Tests in both suites cover path and body
+   ids and versions.
+4. *Typing during an add was erased.* The reply clears the title and
+   priority only if they still hold what was sent. Browser test.
+5. *An outage on page load showed the sign-in form.* Only 401 means signed
+   out; otherwise the page says the database is unavailable, with Try again.
+   Browser test through the TCP proxy. Auth routes now document 503.
+
+**How verified.** Each fix broken on purpose in a scratch clone (8 breaks:
+repair removed, exclusion removed, list contract removed, crash restored,
+ids and versions back to `t.Number`, field always cleared, 503 treated as
+signed out); each failed its test. CHECKLIST from a fresh clone: install,
+Playwright, migrate, build, check, test (53 API + 68 browser) passed with a
+clean `git status`; dev server + Vite loaded, signed up and added a todo;
+production start on a throwaway database with the README's curl calls,
+malformed JSON 400, unknown routes 404, bad ids 422, no internals; the real
+database migrated (nothing pending) and its five todos byte-identical.
+
+**Surprises.**
+- Writing the full pointer in `t.Ref('#/components/schemas/Todo')` fixes the
+  document and still validates, but Eden then types the list as `unknown[]`.
+- Inside `t.Nullable`, Elysia reports the outer schema's `error`, so the
+  project id's message had to go on both.
+- Elysia's path coercion is `Number()`-like: `/api/todos/1e3` is todo 1000.
+  Harmless (a whole number either way), logged.
+
+**Spec gaps logged:** typing while an add saves; opening the app during an
+outage; what an id is; how "valid OpenAPI 3.1" is judged.
+
+**Next:** change 06.
