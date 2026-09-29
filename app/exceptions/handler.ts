@@ -47,7 +47,9 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     if (isApiRequest(ctx) && status < 500 && !(error instanceof vineErrors.E_VALIDATION_ERROR)) {
       const { message, code } = error as { message: string; code?: string }
-      return ctx.response.status(status).send({ errors: [{ message, code }] })
+      return ctx.response
+        .status(status)
+        .send({ errors: [{ message: isMalformedJson(error) ? MALFORMED_JSON : message, code }] })
     }
 
     return super.handle(error, ctx)
@@ -71,6 +73,16 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 function statusOf(error: unknown) {
   const status = (error as { status?: unknown })?.status
   return typeof status === 'number' && status >= 400 ? status : 500
+}
+
+const MALFORMED_JSON = "The request body isn't valid JSON"
+
+/**
+ * The body parser rejects invalid JSON with the parser's own SyntaxError
+ * (status 400), whose message describes the parser's internals.
+ */
+function isMalformedJson(error: unknown) {
+  return (error as { name?: string })?.name === 'SyntaxError'
 }
 
 function isApiRequest(ctx: HttpContext) {
