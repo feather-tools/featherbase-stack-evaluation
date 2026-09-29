@@ -7,7 +7,7 @@ A simple shared todo list.
 ## ADDED Requirements
 
 ### Requirement: Add a todo
-The app MUST let me add a todo by typing a title and choosing Add or pressing Enter. A title can't be blank: spaces at either end are removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it.
+The app MUST let me add a todo by typing a title and choosing Add or pressing Enter. A title can't be blank: whitespace at either end is removed, and a title with nothing left isn't saved. The Add control is unavailable while the title field is blank. The list shows the newest todo first; renaming a todo or marking it done doesn't move it. The list is shared: changes made elsewhere appear when I reload.
 
 #### Scenario: Add
 - **WHEN** I type "Buy milk" and add it
@@ -26,7 +26,7 @@ The app MUST let me add a todo by typing a title and choosing Add or pressing En
 - **THEN** it stays where it was
 
 ### Requirement: Rename a todo
-The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title. Save or Enter saves the new title; Cancel or Escape leaves it unchanged.
+The app MUST let me change a todo's title, either with its Rename button or by double-clicking its title. Save or Enter saves the new title; Cancel or Escape leaves it unchanged. Save is unavailable while the title is blank.
 
 #### Scenario: Rename with the button
 - **WHEN** I choose Rename on "Buy milk", change it to "Buy bread" and save
@@ -67,6 +67,10 @@ The app MUST let me show all todos, only open ones, or only done ones, and show 
 
 ### Requirement: Show an empty list clearly
 The app MUST say so when there are no todos to show, in the whole list or in the current filter.
+
+#### Scenario: No todos yet
+- **WHEN** the list has no todos
+- **THEN** I see a message that there are no todos yet
 
 #### Scenario: Nothing done yet
 - **WHEN** I choose "Done" and no todo is done
