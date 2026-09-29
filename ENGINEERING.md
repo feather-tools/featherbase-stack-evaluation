@@ -84,12 +84,16 @@ Rules that are testable from outside and felt by users live in the
   weren't; never claim certification.
   *Why: original engineering requirement; keeps reports honest.*
 
-> The section below is the original text, reviewed under the evidence rule
-> when change 6 starts.
+## From the declarative framework
 
-## From declarative extraction
-
-- Keep application declarations, trusted extension implementations and framework core separate. No resource-name conditionals or copied resource implementations in the generic core.
-- Runtime definitions drive dynamic field validation and API documentation; static types cover the generic protocol without pretending to know fields introduced after compilation.
-- Document extension types, order, transaction boundaries and failure/side-effect semantics. Do not claim an external side effect is transactional or exactly-once without providing that guarantee.
-- Preserve the populated application's APIs and behavior through extraction. Add Milestones through the public definition/extension mechanism, not an internal shortcut.
+- Keep definitions, extensions and the engine separate. The engine has no
+  branches on resource names ("if todo…") and no copied per-resource
+  handlers, forms or lists.
+  *Why: the change's purpose — moving copied code into a "framework" folder
+  doesn't make it generic.*
+- Add Milestones only through the public definition and extension mechanism.
+  *Why: it is the proof that the framework works for a new resource.*
+- Say which extension points run inside the save's transaction and which
+  don't; never claim an outside side effect is transactional.
+  *Why: original engineering requirement; validators must leave nothing
+  half-saved.*
