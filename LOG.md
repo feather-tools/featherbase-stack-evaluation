@@ -74,3 +74,6 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Encore 03–05 fix re-check ACCEPT (runs/02-05/encore/VERIFY-FIXES.md, 647a4a0). impl/encore fast-forwarded fc914db → 6222380.
 - Encore builder resumed: two small open items (focus after sign-up; duplicate after lost add reply), then change 06 in encore-fix05.
 - Adonis 07 midpoint at 9b48857 (designer, real tables, grid, form; TanStack Virtual + DOM ARIA grid, not Glide). Resumed to finish import/export/checklist.
+- Recordings delivered (previews/recordings/*.mp4); phone upload failed with 503.
+- Elysia 07 verify: NOT YET (runs/07/elysia/VERIFY.md, 257f386). F1 phone numbers become Whole numbers on import; F2 export writes NaN/#NUM!; F3 choice picker Enter-Enter empties the cell; F4 focus lost after the form; F5 NUL gives 500; F6 silent rounding past about 15 digits; F7 chip contrast 4.34:1. Sent back to the builder with 5 UX fixes; 08 on hold (being redesigned as schema changes).
+- Owner: new 08 = schema changes after creation, 09 = schema history; old 08 (rebuild on tables) becomes 10. Options in research/schema-changes.md. Q75 (rename semantics) pending.
