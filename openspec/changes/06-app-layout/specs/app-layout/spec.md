@@ -7,11 +7,18 @@ A project-management shell that shows where everything lives.
 ## ADDED Requirements
 
 ### Requirement: The app shell
-The app MUST have a full-height sidebar on the left (the app name at its top, then My tasks, All tasks and Projects, listing every project with its number of open tasks) and, to its right, a top bar over the body only (who is signed in, and Sign out). Inside the body, from the top: my starred projects as tabs, then the current view's title with its filters, then the add box and the list.
+The app MUST have a full-height sidebar on the left (the app name at its top, then My tasks, All tasks and Projects, listing every project with its number of open tasks) and, to its right, a top bar over the body only, holding my account button (a round avatar with my initials). Inside the body, from the top: my starred projects as tabs, then the current view's title with its filters, then the add box and the list.
 
 #### Scenario: See the shell
 - **WHEN** I sign in
 - **THEN** the sidebar runs the full height with My tasks first, then All tasks, then Projects and each project with its open count; the top bar sits beside it, not over it; and the tabs sit at the top of the body
+
+### Requirement: Account menu and theme
+The account button MUST open a menu showing my email, a light/dark theme switch and Sign out. The theme MUST start light, switch instantly, and be remembered on this browser without a flash of the wrong theme on load.
+
+#### Scenario: Switch to dark
+- **WHEN** I open my account menu and switch to dark
+- **THEN** the app turns dark at once, and stays dark when I reload or come back later on this browser
 
 ### Requirement: My tasks and All tasks
 My tasks MUST show my personal tasks — those without a project. All tasks MUST show every task, each labelled with its project or "My tasks". A task added in My tasks or All tasks has no project; a task added while viewing a project goes into that project.
