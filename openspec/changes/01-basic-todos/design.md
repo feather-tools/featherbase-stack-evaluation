@@ -1,4 +1,132 @@
 # Design
 
-To be agreed with the owner before building: the framework facilities used,
-anything hand-rolled and why, and the trade-offs.
+Agreed with the owner on 2026-09-29. Background on the kits and what we
+reuse later: [docs/kit-evaluation.md](../../../docs/kit-evaluation.md).
+
+## Context
+
+The first version of a shared todo list, and the base for a CRUD framework
+that later changes grow toward an ERP. Built with AdonisJS 7 on the server
+and React + Vite in the browser, on PostgreSQL 17.
+
+## Starter kit
+
+The official AdonisJS **React kit** (`create-adonisjs --kit=react`, Inertia).
+It is the framework's own React + Vite path: one process on port 8101, with
+Vite running inside the Adonis server in development, so no second dev
+server is needed.
+
+Rejected: the `api-monorepo` kit (empty frontend folder; the React/Vite app
+and a second port would be hand-rolled) and the community kits (see
+kit-evaluation.md; ideas from them are picked individually).
+
+## Framework facilities used
+
+| Need | Facility |
+|---|---|
+| HTTP routing, controllers, env validation, logging | `@adonisjs/core` |
+| Database access, migrations, schema generation | Lucid (`@adonisjs/lucid`) on `pg` |
+| Input validation | VineJS, via `request.validateUsing` |
+| JSON shape of a todo | Transformer (`BaseTransformer`) with the kit's `{ data: … }` serializer |
+| React pages with server-typed props | Inertia (`@adonisjs/inertia`, `@inertiajs/react`) |
+| Asset bundling and dev reload | `@adonisjs/vite` (Vite 8) |
+| Typed calls from React to the JSON API | Tuyau (`@tuyau/core`), generated from the routes |
+| CSRF and security headers | `@adonisjs/shield`, left as the kit ships it (CSRF on) |
+| Styling and components | Tailwind 4 + shadcn CLI (Base UI) + the COSS UI registry |
+| Tests | Japa: `@japa/api-client` for HTTP, `@japa/browser-client` (Playwright) for the UI, Lucid test utils for migrations and per-test transactions |
+
+## Decisions
+
+**Postgres only.** The kit defaults to SQLite. We configure Lucid for `pg`
+from `DATABASE_URL` and remove `better-sqlite3`, so dev, test and production
+use the same database engine. Migrations run only with
+`node ace migration:run`; starting the server never migrates, resets or
+seeds.
+
+**Schema.** One table: `todos(id, title, done, created_at, updated_at)`.
+`title` is `text`, `done` is `boolean not null default false`, timestamps
+are `timestamptz`.
+
+**Order.** Newest first: `created_at desc, id desc`. We don't use
+`updated_at`, because the spec says renaming or completing doesn't move a
+todo. `id` is only a tie-break, so a later switch to UUID keys doesn't
+change the order.
+
+**One write path: a JSON API.** Inertia renders the Todos page. Every change
+goes through a small JSON API that the page calls with Tuyau and that curl
+can call too:
+
+| Operation | Request | Success | Errors |
+|---|---|---|---|
+| List | `GET /api/todos?filter=all\|open\|done` | 200 `{ data: Todo[], meta: { counts: { all, open, done } } }` | 422 unknown filter |
+| Add | `POST /api/todos` `{ title }` | 201 `{ data: Todo }` | 422 blank title |
+| Rename / complete | `PATCH /api/todos/:id` `{ title?, done? }` | 200 `{ data: Todo }` | 404, 422 |
+| Delete | `DELETE /api/todos/:id` | 204 | 404 |
+
+`Todo` is `{ id, title, done, createdAt, updatedAt }`. This is the base that
+change 03 turns into a published, runtime-checked contract.
+
+**Filtering on the server.** The filter is in the page URL (`/?filter=open`),
+so reload and shared links keep it. The server returns the filtered todos
+and all three counts from one query (`count(*) filter (where …)`). After a
+change succeeds, the page asks Inertia to reload only the `todos` and
+`counts` props, so a todo leaves the Done view and the counts update as soon
+as the save returns. An unknown filter in the page URL shows All. The API
+rejects an unknown filter with a 422.
+
+**Titles.** VineJS trims the title and rejects one with nothing left (422),
+on add and rename. Full title rules come in change 04.
+
+**Blank title in the rename editor.** Save with a blank title keeps the
+editor open with the typed text and shows "Title can't be blank" tied to the
+field. The saved title doesn't change. Cancel closes the editor and shows the
+saved title. Adding a blank title shows the same message under the new-todo
+field, and nothing is added.
+
+**Accessible names** follow HARNESS.md: textbox "New todo title", button
+"Add"; one list item per todo; checkbox "Done", buttons "Rename" and
+"Delete"; while renaming, textbox "Todo title" and buttons "Save" and
+"Cancel"; filter links "All", "Open", "Done" with their counts in the name
+(e.g. "Open 3"), the current one marked `aria-current="page"`.
+
+**Sign-in scaffolding stays in place but unused.** Change 02 adds users, so
+the kit's auth provider, config, `User` model, users migration, sign-up and
+sign-in controllers, validators and pages stay in the repo. Their routes are
+not registered. The users migration stays because the generated
+`database/schema.ts` gives the `User` model its columns, so change 01 creates
+an empty `users` table that nothing uses.
+
+**CSRF stays on**, as the kit ships it. Tuyau sends the `X-XSRF-TOKEN` header
+automatically. Curl users first `GET /` to receive the `XSRF-TOKEN` cookie
+(the README shows how). This protects the sessions change 02 introduces.
+
+**UI.** The kit's hand-written CSS is replaced by Tailwind 4 and components
+from the shadcn CLI (Base UI) and the COSS registry, set up the way the
+framework author's COSS kit does. Form errors are wired to fields
+ourselves, because that kit has no licence to copy from. The kit's
+marketing, dashboard and settings pages are removed; the Todos page is `/`.
+
+## Hand-rolled, and why
+
+- **Test database lifecycle.** HARNESS.md asks for a new `todo_adonis_t_*`
+  database per test run, dropped afterwards. Lucid can migrate, truncate and
+  wrap tests in transactions but can't create or drop a database. A small
+  step in the test entry point creates the database before the app boots,
+  and a teardown hook drops it. Inside a run we use Lucid's own tools:
+  `migrate()` once, then a global transaction per test.
+- **Restart test.** Proving todos survive a restart needs the real server
+  started, stopped and started again as a separate process. Japa has no
+  helper for that. That test commits real data and truncates afterwards,
+  because a separate process can't see a rolled-back transaction.
+
+## Risks / Trade-offs
+
+- **Two round trips per change** (save, then reload the list). Simple and
+  always consistent with the server. The cost is a short wait before the
+  list updates; the instant-update variant was rejected because it would
+  duplicate the filtering logic in the browser.
+- **An unused `users` table** exists from change 01 onwards.
+- **CSRF makes curl slightly clumsier** (fetch the token first).
+- **Tailwind and a component library** are more than a todo list needs; they
+  are chosen for the ERP direction.
+- **Browser tests need Chromium** installed once by Playwright (~150 MB).
