@@ -8,7 +8,7 @@ import { recordComments, recordFiles, recordHistory, tableModules, users, viewSe
 import { addColumn, changeColumn, createTable, moveColumn, mustLoad, removeColumn, renameColumn, setTitleColumn, TableError } from './ddl'
 import { importRows } from './import'
 import { findTableByPath, listTables, loadTable, type TableMeta } from './meta'
-import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from './records'
+import { createRecord, deleteRecord, type Filter, getRecord, listRecords, type Sort, updateRecord } from './records'
 
 // The routes for tables people create (change 07): managing tables and
 // columns, and the generic record API every table gets.
@@ -91,13 +91,31 @@ const errors = { 400: ErrorBody, 401: ErrorBody, 404: ErrorBody, 409: ErrorBody,
 const withPath = (table: TableMeta) => ({ ...table, path: `/api/data/${table.module.schemaName}/${table.dbName}` })
 
 // JSON in a query parameter (filters and sorts), or a 422 that says which.
-const jsonParam = <T>(raw: string | undefined, name: string): T | undefined => {
+const jsonParam = (raw: string | undefined, name: string): unknown => {
 	if (!raw) return undefined
 	try {
-		return JSON.parse(raw) as T
+		return JSON.parse(raw)
 	} catch {
 		throw new TableError(422, `${name} must be JSON`)
 	}
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// The list query's filter and sort: JSON lists, checked for shape before they reach the query builder.
+const filtersParam = (raw: string | undefined): Filter[] | undefined => {
+	const value = jsonParam(raw, 'filter')
+	if (value === undefined) return undefined
+	if (!Array.isArray(value) || !value.every((each) => isObject(each) && typeof each.column === 'string' && typeof each.op === 'string'))
+		throw new TableError(422, 'filter must be a JSON list of {"column", "op", "value"}')
+	return value as Filter[]
+}
+const sortsParam = (raw: string | undefined): Sort[] | undefined => {
+	const value = jsonParam(raw, 'sort')
+	if (value === undefined) return undefined
+	if (!Array.isArray(value) || !value.every((each) => isObject(each) && typeof each.column === 'string' && (each.direction === 'asc' || each.direction === 'desc')))
+		throw new TableError(422, 'sort must be a JSON list of {"column", "direction": "asc" or "desc"}')
+	return value as Sort[]
 }
 
 const mustFind = async (db: Db, schemaName: string, dbName: string) => {
@@ -449,8 +467,8 @@ export const tableRoutes = (db: Db) =>
 			async ({ params, query }) => {
 				const table = await mustFind(db, params.schema, params.table)
 				return listRecords(db, table, {
-					filters: jsonParam(query.filter, 'filter'),
-					sorts: jsonParam(query.sort, 'sort'),
+					filters: filtersParam(query.filter),
+					sorts: sortsParam(query.sort),
 					search: query.q,
 					limit: query.limit,
 					offset: query.offset

@@ -186,6 +186,10 @@ describe('Technical — Requirement: Every table has an API', () => {
 			add(table, { name: 'B', colour: 'red' }),
 			call('GET', `${table.path}?filter=${encodeURIComponent('[{"column":"rating","op":"contains","value":"4"}]')}`),
 			call('GET', `${table.path}?filter=nope`),
+			call('GET', `${table.path}?filter=${encodeURIComponent('{}')}`),
+			call('GET', `${table.path}?filter=${encodeURIComponent('[{"op":"is"}]')}`),
+			call('GET', `${table.path}?sort=${encodeURIComponent('{}')}`),
+			call('GET', `${table.path}?sort=${encodeURIComponent('[{"column":"rating","direction":"sideways"}]')}`),
 			call('GET', `${table.path}/2.5`),
 			call('GET', `${table.path}/999999`),
 			call('GET', '/api/data/nowhere/nothing')
@@ -197,6 +201,10 @@ describe('Technical — Requirement: Every table has an API', () => {
 			[422, 'Unknown column "colour"'],
 			[422, '"Rating" can\'t be filtered with "contains"'],
 			[422, 'filter must be JSON'],
+			[422, 'filter must be a JSON list of {"column", "op", "value"}'],
+			[422, 'filter must be a JSON list of {"column", "op", "value"}'],
+			[422, 'sort must be a JSON list of {"column", "direction": "asc" or "desc"}'],
+			[422, 'sort must be a JSON list of {"column", "direction": "asc" or "desc"}'],
 			[422, 'Record id must be a whole number'],
 			[404, 'Record not found'],
 			[404, 'Table not found']
