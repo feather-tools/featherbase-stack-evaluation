@@ -79,3 +79,7 @@ Owner: a line exists in a spec or guideline only if an agent broke it, misread i
 ## S16 — Cross-cutting specs withdrawn into ENGINEERING.md sections (2026-09-29)
 
 Owner: `ui` and `security` removed from OpenSpec. Their rules (accessible names; errors never reveal internals) are now ENGINEERING.md change-01 sections UI and Security, beside Framework and Setup, each with its reason. Change 01 specs = `basic-todos` only.
+
+## S17 — 01: `technical` spec (2026-09-29)
+
+New capability `technical` for rules with evidence, testable from outside and felt by users. Change 01: "Errors don't reveal internals" (NUL-title scenario) moved from ENGINEERING Security section. Evidence: Adonis runs 1 and 2 leaked SQL on a NUL title.

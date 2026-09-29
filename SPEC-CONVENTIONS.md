@@ -4,17 +4,25 @@ A reusable standard for writing, building and verifying product specs with
 OpenSpec, proved on the three-stack Todo evaluation. It is amended as the
 evaluation teaches us; each amendment is dated in the log at the end.
 
-## 1. Two layers
+## 1. Where a rule goes
 
 | Layer | Holds | Checked by |
 |---|---|---|
-| **User spec** (`openspec/changes/<change>/specs/<feature>/`) | What a person can do, feature by feature | Tests named after scenarios |
-| **ENGINEERING.md**, in sections | Everything else that must hold across features — framework use, security, UI conventions, setup, and later API, reliability, accessibility | A reviewer, section by section; the verifier probes what it can |
+| **User spec** (`openspec/…/specs/<feature>/`) | What a person can do, feature by feature | Tests named after scenarios |
+| **Technical spec** (`openspec/…/specs/technical/`) | Technical behaviour users feel but wouldn't ask for | Tests named after scenarios |
+| **ENGINEERING.md**, in sections | Everything else that must hold: framework use, UI test conventions, setup, … | A reviewer, section by section |
 
-Cross-cutting rules were tried as OpenSpec capabilities (`ui`, `security`,
-`data-safety`, `operations`) and withdrawn: written as specs they were either
-restatements of the user spec or not testable from outside (S11–S16). As
-reviewed sections they stay short and each carries its reason.
+A rule goes in the **technical spec** only if all three hold:
+1. **Evidence** — an agent got it wrong or flagged it.
+2. **Testable from outside** — a request, a browser, a restart can prove it.
+3. **Users feel it** — even though they wouldn't think to ask for it.
+
+Failing any of the three, it is an ENGINEERING.md review item.
+
+History: cross-cutting rules were first tried as several OpenSpec
+capabilities (`ui`, `security`, `data-safety`, `operations`) and withdrawn —
+they restated the user spec or weren't testable from outside (S11–S16). One
+`technical` capability with the three-part test replaced them (S17).
 
 Visual style (colours, spacing) is not specified; if sameness matters, use a
 shared design-token file instead.
@@ -109,3 +117,5 @@ At the end of every round (a change accepted across the stacks in play):
   ENGINEERING's change-01 section cut to two evidenced rules (S15).
 - 2026-09-29 — Cross-cutting capabilities withdrawn from OpenSpec (S16): two
   layers only; the catalog now lists ENGINEERING.md sections reviewed one by one.
+- 2026-09-29 — `technical` spec capability with the three-part test (S17).
+  Change 01: "Errors don't reveal internals" moved there from ENGINEERING.

@@ -412,6 +412,11 @@ Never shown to implementation workers.
   behaviour. SPEC-CONVENTIONS.md §1–2 and ROUND-CHECKLIST.md updated.
   (Owner, 2026-09-29)
 
+- **D56 — `technical` spec capability.** Rules with evidence, testable from
+  outside and felt by users go into one OpenSpec capability, `technical`;
+  everything else stays an ENGINEERING.md review item. Change 01: "Errors
+  don't reveal internals" (S17). (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
