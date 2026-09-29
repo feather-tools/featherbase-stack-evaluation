@@ -132,3 +132,41 @@ readiness address; deleting a changed todo.
   "permission denied to terminate process", presumably a background
   connection owned by another role. This left three test databases and
   showed up as a nameless bun test failure. Drops now retry briefly.
+
+## Change 05 — everyday usability (commit 1da299a)
+
+**Built.** Keyboard-only use with focus placed after every action (the
+Rename button after a rename, the next todo after a delete, the new-todo
+field after an add) and a visible outline. A status line that only ever
+shows the latest outcome. Errors next to and tied to their field, each
+announced from one live region. Rows that wrap from 320 to 1440 pixels, and
+at 200% zoom (tested as the halved width), with long titles and project
+names. An axe-core scan with no violations. Screenshots in
+`docs/screenshots/`. Browser only; the real data is unchanged.
+
+**Decisions.**
+- No UI library: native controls, ARIA attributes, CSS, and one small
+  focus hook for controls that disappear.
+- Row controls keep their fixed names (ENGINEERING.md) and are *described*
+  by the todo's title, so a screen reader says which todo a Rename is for.
+- Retry shows only for failures that might succeed if sent again; a title
+  the server rejects needs editing instead.
+- Screenshots come from a separate command, so `bun run test` never
+  rewrites committed files.
+
+**Spec gaps logged:** where "Saved / Saving" come from, errors without a
+field, focus after delete, 200% zoom as half width, what "announced once"
+means.
+
+**Surprises.**
+- The layout test caught a 2,000-pixel sideways scroll that no screenshot
+  showed. After deleting a todo with a 200-character title, the status line
+  "Deleted “WWW…”" was one unbreakable word.
+- `AxeBuilder` refuses pages made with `browser.newPage()`; it needs a
+  page from `browser.newContext()`.
+- An always-present but empty status line broke change 01's "loading
+  disappears" check, which asked for *no* status region. Hiding the empty line
+  would also hide it from screen readers, so the check now looks for the
+  loading text instead.
+- Nothing framework-specific was hard here: Elysia and Eden aren't involved
+  in browser behaviour.
