@@ -169,3 +169,37 @@ None of these edits were made to the spec files.
    parser (`@readme/openapi-parser`), checked in the tests. *Proposed
    wording:* "…an OpenAPI 3.1 document that a standard 3.1 validator
    accepts."
+
+## Change 06 — app layout (questions decided without the owner, 2026-09-29)
+
+1. **The view after sign-in.** Not specified (the prototype opens on My
+   tasks). *Built:* All tasks, the shared list of changes 01–05, so nothing
+   anyone had disappears from the first screen. *Proposed wording:* "After
+   signing in I see All tasks."
+2. **Does moving count as a change?** "Moving a task changes only its
+   project." *Built:* title, priority and done state never change; like any
+   other edit, a move raises the version and updates "Last changed by".
+   *Proposed wording:* "…changes only its project (and who last changed it)."
+3. **The keyboard route for dragging.** The spec asks for dragging onto the
+   sidebar; dragging can't be done by keyboard. *Built:* the task's actions
+   menu, Move to, and Select + Move selected to, both by Tab, Enter and arrow
+   keys. *Proposed wording:* "…by dragging it (or, by keyboard, from its
+   actions menu) onto a project or My tasks."
+4. **Priority in the actions menu.** The prototype's menu item cycles the
+   priority like the badge. *Built:* a sub-menu to choose Low, Normal or High
+   directly; the badge cycles. *Proposed wording:* "The actions menu lets me
+   choose a priority."
+5. **Where projects are renamed and deleted.** Not said for the new layout.
+   *Built:* Rename project and Delete project on the project's own view.
+6. **Empty lists.** The prototype says "No tasks here"; change 01 requires
+   "No todos yet" / "No open todos" / "No done todos". *Built:* change 01's
+   words, in every view.
+7. **Counts and accessible names.** ENGINEERING asks for each project named
+   by its name; the spec asks for its open count beside it. *Built:* the
+   count is the entry's accessible description ("2 open"), so the name stays
+   the project's.
+8. **Tabs on a phone.** "Tabs must stay reachable." *Built:* they stay in the
+   top bar and scroll sideways within it; the page itself never does.
+9. **Stars made at the same moment.** "In the order I starred them" can tie.
+   *Built:* ties go by project; the API gives each starred project its `tab`
+   position.

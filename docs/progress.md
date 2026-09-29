@@ -226,3 +226,101 @@ database migrated (nothing pending) and its five todos byte-identical.
 outage; what an id is; how "valid OpenAPI 3.1" is judged.
 
 **Next:** change 06.
+
+## Change 06 — app layout and look (2026-09-29)
+
+The framework work that was change 06 is now change 07 (paused on
+`claude/elysia-06`). This change was built on `claude/elysia-layout` from
+`impl/elysia`.
+
+**Built.** The owner-approved prototype's shell with shadcn/ui on Tailwind
+CSS v4:
+- A top bar with the app name, your starred projects as tabs (in the order
+  you starred them, ✕ to unstar), who is signed in and Sign out.
+- A sidebar with My tasks, All tasks, Projects and each project, with open
+  counts and stars. Each view has an address (`/`, `/my-tasks`, `/projects`,
+  `/projects/:id`).
+- A Projects page with open and done counts and New project.
+- Filter chips above every list, and a priority badge (icon and word) that
+  cycles Low → Normal → High. Open high-priority rows have a red bar.
+- The ⋯ Task actions menu: Rename, Priority, Move to, Delete. Double-click
+  still renames.
+- Moving: drag a task onto the sidebar, or use Move to. Select several and
+  use Move selected to (one atomic `POST /api/todos/move`).
+- The phone sidebar behind Open menu (a shadcn Sheet).
+
+Server: `project_stars` (migration 0004, per person, cascades), `starred`
+and `tab` on each project, idempotent `PUT`/`DELETE /api/projects/:id/star`.
+
+**Framework help vs hand-rolled.**
+- shadcn/ui gave Button, Badge, Checkbox, DropdownMenu (sub-menus, radio
+  items), Sheet, Input and NativeSelect, copied into
+  `src/web/components/ui/`. Through Radix they bring menu roles, arrow keys,
+  focus traps and focus return; lucide gives the icons; the Tailwind v4 Vite
+  plugin gives the styles.
+- Elysia gave the new routes with `t` schemas (bounded ids, 422s, the OpenAPI
+  document, still valid 3.1), and Drizzle gave the stars table, the
+  transaction and `onConflictDoNothing`.
+- Hand-rolled: the shell composition, the badge cycle, `useView` (History
+  API), three Elysia routes that serve `index.html` for the view addresses
+  (`@elysiajs/static` has no page fallback), the drag targets (native HTML
+  drag and drop), and the tab order (a SQL count).
+
+**How verified.**
+- Checklist from a fresh clone, in README order: 59 API and 86 browser tests
+  pass, and `git status` is clean.
+- Dev server plus Vite: signed up, created and starred a project, added
+  inside it, reloaded its address, dragged a task, and opened the phone
+  menu, all by accessible names.
+- curl against the dev API: bad ids, malformed JSON and a gone id in a bulk
+  move all get 4xx, with no internals; both OpenAPI 3.1 validators pass.
+- Five behaviours broken on purpose in the clone, each failing its test:
+  - stars not per person;
+  - a bulk move that isn't atomic;
+  - the badge cycling the wrong way;
+  - a drop that does nothing;
+  - adding in a project going to My tasks.
+- The real database (`db.env`) migrated: its user, 5 todos, 2 projects and
+  3 sessions are byte-for-byte unchanged, `project_stars` was added empty,
+  and a second run changed nothing.
+- Production start is deferred by the owner (ENGINEERING.md), so it wasn't
+  run.
+
+**Earlier tests changed, and why.** Only where change 06 moved or replaced
+the control:
+- *Task actions in one place.* Rename and Delete are chosen from the menu
+  (`chooseAction`). The keyboard tests open the menu with Enter and wait for
+  it to finish opening. Focus returns to Task actions, not the old Rename
+  button.
+- *Priority at a glance.* The row's Priority select became the badge: in
+  `priority.spec`, the layout test, and "Move a todo".
+- *View by project (modified) and Projects page.* "Show projects", "All
+  projects" and "No project" became the sidebar's entries. Create project
+  moved to the Projects page. After deleting a project the view is All
+  tasks. The Project select became Move to.
+- *Everyday usability.* The row-controls-on-screen check now lists Select,
+  Done, the badge and Task actions.
+- *The published contract.* The document's path list gained
+  `/api/todos/move` and `/api/projects/{id}/star`.
+
+**Surprises.**
+- The shadcn CLI now writes a `cn` package import (shadcn's own
+  replacement for clsx + tailwind-merge), not a local helper. It also needed
+  a preset flag (`-p nova`) to run without prompts.
+- Its default `--destructive` red and muted badge grey failed axe's 4.5:1
+  contrast; both were darkened.
+- Radix menus move focus a moment after each key. Tests that pressed keys
+  back to back lost some, so the tests now check focus after every key.
+- Timestamps at millisecond precision tied when two stars were made at
+  once; the server now gives each tab its position.
+- `@elysiajs/static` has no index fallback for client-side paths.
+- TypeScript 7 rejects `baseUrl`; `paths` alone works.
+- A throwaway database `todo_elysia_t_31bdb4d33c86` was still open by
+  another process at the end, so it was left alone.
+
+**Spec gaps logged:** the first view, whether a move counts as a change, the
+keyboard route for dragging, priority in the menu, where projects are renamed
+and deleted, empty-list wording, counts versus accessible names, tabs on a
+phone, and star ties.
+
+**Next:** change 07 (the declarative framework), rebuilt on this layout.
