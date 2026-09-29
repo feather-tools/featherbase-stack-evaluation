@@ -461,6 +461,15 @@ Never shown to implementation workers.
   recorded as a known difference. Owner keeps Elysia's 02–05 as built.
   (Owner, 2026-09-29)
 
+- **D62 — Adonis real database reset (owner-approved exception).** `todo_adonis`
+  held only leftovers of the abandoned run 1 (an empty `todos` table, 0 rows,
+  and migration records for a file no longer in the code), which blocked the
+  current migrations; the builder's permission guard refused to move them.
+  Owner approved dropping them; the coordinator re-checked 0 rows and dropped
+  todos, adonis_schema, adonis_schema_versions; a sub-agent then migrated with
+  cae9b8f and seeded users, projects and todos through the app (baseline in
+  runs/02-05/adonis/REAL-DB-BASELINE.md). (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
