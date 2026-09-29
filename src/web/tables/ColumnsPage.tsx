@@ -32,6 +32,7 @@ const draftOf = (column: DataColumn): ColumnDraft => ({
 	required: column.required,
 	unique: column.unique,
 	defaultValue: column.defaultValue ?? '',
+	description: column.description ?? '',
 	settings: column.settings,
 	include: true
 })
@@ -92,6 +93,7 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		if (spec.required !== column.required) change.required = spec.required
 		if (spec.unique !== column.unique) change.unique = spec.unique
 		if ((spec.defaultValue ?? null) !== (column.defaultValue ?? null)) change.defaultValue = spec.defaultValue
+		if ((spec.description ?? null) !== (column.description ?? null)) change.description = spec.description
 		if (JSON.stringify(spec.settings) !== JSON.stringify(column.settings)) change.settings = spec.settings
 		if (!Object.keys(change).length) return done(`Saved ${draft.name}`)
 		// Rehearse: what converts, and what would be kept flagged.
@@ -100,7 +102,9 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		if (rehearsed.data.conversion?.flags.length) return setRehearsal({ column, change, conversion: rehearsed.data.conversion })
 		const applied = await patch(column, change)
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
-		await done(`Saved ${draft.name}${applied.data.conversion ? `: ${applied.data.conversion.converts} value${applied.data.conversion.converts === 1 ? '' : 's'} converted` : ''}`)
+		// Values are rechecked for any settings change, but only a new type converts them.
+		const converted = change.type && applied.data.conversion ? applied.data.conversion.converts : null
+		await done(`Saved ${draft.name}${converted !== null ? `: ${converted} value${converted === 1 ? '' : 's'} converted` : ''}`)
 	})
 
 	// Cancel puts the column's saved type and settings back in the form (a rename already made stays).

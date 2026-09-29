@@ -7,7 +7,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { type ColumnSettings, type FieldType, fieldTypes, inferType, registry } from '../../shared/field-types'
+import { type ChoiceOption, type ColumnSettings, choiceColours, type FieldType, fieldTypes, inferType, registry } from '../../shared/field-types'
+import { Pill } from './cells'
 import { sentence } from '../api'
 import { api, type DataTable, outcome, viewerTimeZone } from './client'
 import { downloadWorkbook, failedRowsWorkbook, guessHeaderRow, headings, readWorkbook, type Sheet } from './spreadsheet'
@@ -21,6 +22,8 @@ export type ColumnDraft = {
 	required: boolean
 	unique: boolean
 	defaultValue: string
+	// Shown under the field in the form.
+	description: string
 	settings: ColumnSettings
 	// From a file: which file column, and whether to keep it.
 	source?: number
@@ -35,13 +38,19 @@ export const blankColumn = (name = 'Name', type: FieldType = 'text'): ColumnDraf
 	required: false,
 	unique: false,
 	defaultValue: '',
+	description: '',
 	settings: {},
 	include: true
 })
 
 const optionsText = (settings: ColumnSettings) => (settings.options ?? []).map(({ value }) => value).join(', ')
-const optionsFrom = (text: string) =>
-	[...new Set(text.split(',').map((part) => part.trim()).filter(Boolean))].map((value) => ({ value }))
+// Options from the typed list, keeping the colour of any that were there before.
+const optionsFrom = (text: string, before: ChoiceOption[] = []) =>
+	[...new Set(text.split(',').map((part) => part.trim()).filter(Boolean))].map((value) => {
+		const colour = before.find((option) => option.value === value)?.colour
+		return colour ? { value, colour } : { value }
+	})
+const colourName = (colour: string) => (colour === 'slate' ? 'Grey' : colour[0].toUpperCase() + colour.slice(1))
 
 // One column's settings: name, type, required, unique, default, and the type's own settings.
 export function ColumnFields({
@@ -92,9 +101,38 @@ export function ColumnFields({
 					<Input
 						id={`${idPrefix}-options`}
 						defaultValue={optionsText(column.settings)}
-						onBlur={(event) => onChange({ settings: { ...column.settings, options: optionsFrom(event.target.value) } })}
+						onBlur={(event) => onChange({ settings: { ...column.settings, options: optionsFrom(event.target.value, column.settings.options) } })}
 					/>
 				</div>
+			)}
+			{(column.type === 'singleChoice' || column.type === 'multipleChoice') && Boolean(column.settings.options?.length) && (
+				<fieldset className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1.5">
+					<legend className="sr-only">Option colours</legend>
+					{column.settings.options!.map((option, index) => (
+						<label key={option.value} className="flex items-center gap-1.5 text-xs">
+							<Pill column={column} value={option.value} />
+							<NativeSelect
+								size="sm"
+								aria-label={`Colour of ${option.value}`}
+								value={option.colour ?? ''}
+								onChange={(event) => {
+									const options = column.settings.options!.map((each, at) => {
+										if (at !== index) return each
+										return event.target.value ? { value: each.value, colour: event.target.value } : { value: each.value }
+									})
+									onChange({ settings: { ...column.settings, options } })
+								}}
+							>
+								<NativeSelectOption value="">Automatic</NativeSelectOption>
+								{choiceColours.map((colour) => (
+									<NativeSelectOption key={colour} value={colour}>
+										{colourName(colour)}
+									</NativeSelectOption>
+								))}
+							</NativeSelect>
+						</label>
+					))}
+				</fieldset>
 			)}
 			{column.type === 'currency' && (
 				<div className="flex w-24 flex-col gap-1">
@@ -145,6 +183,17 @@ export function ColumnFields({
 					</div>
 				</>
 			)}
+			<div className="flex basis-full flex-col gap-1">
+				<Label htmlFor={`${idPrefix}-description`} className="text-xs text-muted-foreground">
+					Description
+				</Label>
+				<Input
+					id={`${idPrefix}-description`}
+					placeholder="Optional: a hint shown under the field in the form"
+					value={column.description}
+					onChange={(event) => onChange({ description: event.target.value })}
+				/>
+			</div>
 		</div>
 	)
 }
@@ -155,6 +204,7 @@ export const specOf = (column: ColumnDraft) => ({
 	required: column.required,
 	unique: column.unique,
 	defaultValue: column.defaultValue.trim() || null,
+	description: column.description.trim() || null,
 	settings: column.settings
 })
 

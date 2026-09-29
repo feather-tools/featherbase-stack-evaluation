@@ -83,6 +83,44 @@ test.describe('Requirement: One designer, three ways in', () => {
 		await expect(page.getByText('0 rows', { exact: true })).toBeVisible()
 	})
 
+	test('Requirement: One designer, three ways in — choice colours and a column description (the Data block)', async ({ page }) => {
+		const module = `Sales ${unique()}`
+		await page.goto('/tables/new')
+		await page.getByRole('textbox', { name: 'Table name' }).fill('Leads')
+		await page.getByRole('combobox', { name: 'Module' }).fill(module)
+		const column = (n: number) => page.getByRole('listitem', { name: new RegExp(`^Column ${n}:`) })
+		await page.getByRole('button', { name: 'Add Single choice' }).click()
+		await column(2).getByRole('textbox', { name: 'Column name' }).fill('Region')
+		await column(2).getByRole('textbox', { name: 'Options (comma-separated)' }).fill('North, South')
+		await column(2).getByRole('textbox', { name: 'Options (comma-separated)' }).blur()
+		await column(2).getByRole('combobox', { name: 'Colour of North' }).selectOption({ label: 'Green' })
+		await column(2).getByRole('textbox', { name: 'Description' }).fill('Where the lead is based')
+		await page.getByRole('button', { name: 'Create table' }).click()
+		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Leads')
+
+		const table = ((await (await page.request.get('/api/tables')).json()) as Json[]).find(({ name, module: { name: m } }) => name === 'Leads' && m === module)!
+		const region = table.columns.find(({ name }: Json) => name === 'Region')
+		expect([region.description, region.settings.options]).toEqual(['Where the lead is based', [{ value: 'North', colour: 'green' }, { value: 'South' }]])
+
+		// The colour is what the grid shows, and the description is the form's hint.
+		await addRecord(page, table, { name: 'Acme', region: 'North' })
+		await openTable(page, table)
+		await expect(cell(page, 1, 2).locator('span').first()).toHaveClass(/bg-green-100/)
+		await row(page, 1).getByRole('rowheader').click()
+		await expect(page.getByRole('dialog', { name: 'Acme' }).getByRole('radiogroup', { name: 'Region' })).toHaveAccessibleDescription('Where the lead is based')
+		await page.keyboard.press('Escape')
+
+		// And both can be changed later.
+		await page.goto(`/tables/${table.id}/columns`)
+		const edit = page.getByRole('listitem', { name: 'Column Region' })
+		await edit.getByRole('combobox', { name: 'Colour of South' }).selectOption({ label: 'Rose' })
+		await edit.getByRole('textbox', { name: 'Description' }).fill('Sales region')
+		await edit.getByRole('button', { name: 'Save Region' }).click()
+		await expect(page.getByRole('status')).toHaveText('Saved Region')
+		const changed = ((await (await page.request.get(`/api/tables/${table.id}`)).json()) as Json).columns.find(({ name }: Json) => name === 'Region')
+		expect([changed.description, changed.settings.options]).toEqual(['Sales region', [{ value: 'North', colour: 'green' }, { value: 'South', colour: 'rose' }]])
+	})
+
 	test('Requirement: One designer, three ways in — from a pasted header row', async ({ page }) => {
 		await page.goto('/tables/new')
 		await page.getByRole('tab', { name: 'Paste a header row' }).click()
