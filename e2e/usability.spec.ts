@@ -378,7 +378,8 @@ test.describe("Screen readers can follow", () => {
     const check = async (what: string, { menuOpen = false } = {}) => {
       // Rows and menus fade in; check what people see once they have.
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
-      const axe = new AxeBuilder({ page });
+      // WCAG 2.2 AA rules (target size included), as the verifier runs them.
+      const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
       const { violations } = await (menuOpen ? axe.disableRules(["region"]) : axe).analyze();
       expect(
         violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
@@ -391,7 +392,9 @@ test.describe("Screen readers can follow", () => {
     const signIn = await signedOut.newPage();
     await signIn.goto("/");
     await expect(signIn.getByRole("button", { name: "Sign in" })).toBeVisible();
-    const { violations } = await new AxeBuilder({ page: signIn }).analyze();
+    const { violations } = await new AxeBuilder({ page: signIn })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
     expect(violations.map((v) => v.id), "sign-in form").toEqual([]);
     await signedOut.close();
 

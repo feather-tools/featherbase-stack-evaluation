@@ -206,6 +206,42 @@ test.describe("No duplicates from lost replies: Enter again", () => {
   });
 });
 
+test.describe("No duplicates from lost replies: correcting a lost add", () => {
+  // The add reaches the server but its reply is lost; then I change what I
+  // typed and press Enter. That is the same add, corrected: one todo, and
+  // the list shows what the server has.
+  for (const [change, fix] of [
+    ["the priority", async (page: import("@playwright/test").Page) => {
+      await page.getByRole("combobox", { name: "New todo priority" }).selectOption("high");
+    }],
+    ["the title", async (page: import("@playwright/test").Page) => {
+      await newTitle(page).fill("Buy milk and eggs");
+    }],
+  ] as const) {
+    test(`A lost add, then changing ${change} and pressing Enter: one todo, as corrected`, async ({ page, request }) => {
+      await open(page);
+      let lost = false;
+      await page.route("**/todos", async (route) => {
+        if (route.request().method() !== "POST" || lost) return route.continue();
+        lost = true;
+        await route.fetch();
+        await route.abort("connectionreset");
+      });
+      await newTitle(page).fill("Buy milk");
+      await newTitle(page).press("Enter");
+      await expect(page.getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+      await fix(page);
+      await newTitle(page).press("Enter");
+      const want = change === "the title" ? ["Buy milk and eggs", "normal"] : ["Buy milk", "high"];
+      await expect(titles(page)).toHaveText([want[0]]);
+      await expect(page.getByRole("status")).toHaveText("Saved.");
+      expect((await allTodos(request)).map((t) => [t.title, t.priority])).toEqual([want]);
+      await page.reload();
+      await expect(titles(page)).toHaveText([want[0]]);
+    });
+  }
+});
+
 test.describe("No duplicates from lost replies: a lost rename", () => {
   // The first rename reaches the server and is saved as "Buy bread"; its
   // reply never arrives. Returns the Idempotency-Key of every rename sent.

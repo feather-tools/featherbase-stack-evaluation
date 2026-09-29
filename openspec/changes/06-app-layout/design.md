@@ -35,9 +35,12 @@ provides and what was hand-rolled.
   file server has no single-page fallback. A reload keeps the view; Back
   works. No router library: four views, one small hook (`src/route.ts`).
 - A view change resets the filter to All, clears the selection and closes a
-  rename. A project id that no longer exists sends you to Projects.
+  rename. A project id that no longer exists sends you to Projects, and so
+  does deleting the project you're viewing; both *replace* the history entry
+  (`history.replaceState`), so Back skips the gone project instead of
+  bouncing back to Projects (verifier finding F3).
 - Sidebar: app name, My tasks, All tasks, Projects, then every project with
-  a star button and its open count. My tasks / All tasks show open counts;
+  a star button (24 × 24 px, WCAG 2.2 target size) and its open count. My tasks / All tasks show open counts;
   Projects shows how many projects there are.
 - Top bar: the phone's "Open menu" button (hidden from 768 px up) and the
   account button. The account menu shows the email, a Light / Dark radio
@@ -61,7 +64,8 @@ provides and what was hand-rolled.
 ## Tasks in the new layout
 
 - My tasks = todos with no project (the list is still shared, so that
-  includes other people's; see spec gap 22). All tasks = every todo, each
+  includes other people's; see spec gap 21). Its subtitle says so: "Tasks in
+  no project, from everyone who shares this list". All tasks = every todo, each
   labelled with its project or "My tasks" (the label hides below 640 px).
 - Adding in My tasks or All tasks gives no project; in a project, that
   project.
@@ -105,6 +109,10 @@ provides and what was hand-rolled.
 | Clear selection | "New todo title" |
 | New project | "New project title"; Escape or Cancel returns to "New project" |
 | Deleting a project | "New project" on the Projects page |
+| Closing a starred tab | the next tab's close button, else the previous one's, else "New todo title" (on the Projects page, "New project") |
+| A failed or refused "Move to" | that todo's "Task actions" |
+| A failed or refused "Move selected to" | "Move selected to" (the rest stay selected) |
+| Signing in | "New todo title", or "New project" when the address is the Projects page |
 
 A menu choice that moves focus itself tells the menu not to hand focus back
 to its button when it closes.
@@ -136,7 +144,8 @@ to its button when it closes.
   menu, the priority badge, sidebar links, the account menu); their
   scenarios and expected values are unchanged except where this change
   moved a control (focus after a rename now lands on "Task actions").
-- Accessibility (axe): the list, a selection, the account menu, dark, the
+- Accessibility (axe, WCAG 2.2 AA tags: wcag2a, wcag2aa, wcag21a, wcag21aa,
+  wcag22aa): the list, a selection, the account menu, dark, the
   Projects page, a project, a rename, a conflict, a phone and its open menu.
 
 ## Trade-offs
@@ -161,4 +170,5 @@ to its button when it closes.
 | A failed star or unstar rolls back and says so | polish |
 | The phone's sidebar closes itself after choosing a view | polish |
 | Sidebar entries highlight while a task is dragged over them | polish |
+| Back and Forward move between views; redirects replace their entry (tested) | polish |
 | Select boxes always show on touch screens | polish (spec gap 25) |

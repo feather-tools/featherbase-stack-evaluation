@@ -36,6 +36,12 @@ const CONFLICT = "Someone else changed this todo, so your change wasn't saved.";
 const NEW_TODO = "#new-todo-title";
 const RENAME_FIELD = "#rename-title";
 const CURRENT_FILTER = '[aria-label="Filter"] [aria-pressed="true"]';
+const NEW_PROJECT = '[data-action="new-project"]';
+const MOVE_SELECTED = '[data-action="move-selected"]';
+// The main control of whichever view is showing: the add box, or on the
+// Projects page, New project.
+const VIEW_START = [NEW_TODO, NEW_PROJECT];
+const unstarTab = (projectId: number) => `[aria-label="Starred projects"] [data-unstar="${projectId}"]`;
 const control = (id: number, action: "done" | "actions" | "priority" | "save-anyway") =>
   `[data-todo="${id}"] [data-action="${action}"]`;
 
@@ -99,16 +105,19 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   // A menu choice that moves focus itself tells the menu not to return it.
   const menuMovesFocus = useRef(false);
 
-  // Focus goes to `selector` once React has rendered.
-  const [focusRequest, setFocusRequest] = useState<{ selector: string }>();
-  const focusNext = useCallback((selector: string) => setFocusRequest({ selector }), []);
+  // Focus goes to the first of `selectors` that exists, once React has rendered.
+  const [focusRequest, setFocusRequest] = useState<{ selectors: string[] }>();
+  const focusNext = useCallback(
+    (selector: string | string[]) => setFocusRequest({ selectors: typeof selector === "string" ? [selector] : selector }),
+    [],
+  );
   useEffect(() => {
-    if (focusRequest) document.querySelector<HTMLElement>(focusRequest.selector)?.focus();
+    if (!focusRequest) return;
+    for (const s of focusRequest.selectors) {
+      const el = document.querySelector<HTMLElement>(s);
+      if (el) return el.focus();
+    }
   }, [focusRequest]);
-
-  useEffect(() => {
-    if (justSignedIn) document.querySelector<HTMLElement>(NEW_TODO)?.focus();
-  }, [justSignedIn]);
 
   useEffect(() => {
     Promise.all([client.todo.list(), client.todo.listProjects(), client.todo.titleProblems(), client.todo.listStars()])
@@ -118,8 +127,13 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
         setTitleIssues(problems);
         setStarred(projectIds);
         setLoad("loaded");
+        // The sign-in form just went away: focus the view's main control
+        // (the Projects page only has it once loaded).
+        if (justSignedIn) focusNext(VIEW_START);
       })
       .catch((err) => (outcomeOf(err).kind === "signed-out" ? onSignedOut() : setLoad("failed")));
+    // Loads once; justSignedIn only matters for that first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onSignedOut]);
 
   // A new view starts at All, with nothing selected and no rename open
@@ -137,7 +151,8 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   // A project that no longer exists: back to Projects.
   const project = route.kind === "project" ? projects.find((p) => p.id === route.id) : undefined;
   useEffect(() => {
-    if (load === "loaded" && route.kind === "project" && !project) go({ kind: "projects" });
+    // A redirect: replace the entry, so Back doesn't come here again.
+    if (load === "loaded" && route.kind === "project" && !project) go({ kind: "projects" }, { replace: true });
   }, [load, route, project, go]);
 
   const replace = useCallback((saved: Todo) => {
@@ -181,22 +196,35 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
 
   // ---- Adding ----
 
-  // An add whose reply never came: it may have been saved. Adding the same
-  // thing again reuses its key, so it can't make a second todo.
+  // An add whose reply never came: it may have been saved. The next add
+  // from the same box is that add again, corrected if I changed what I
+  // typed: its key is resent (so the server returns the todo if it was
+  // made), then the todo is changed to what the box holds now. One add, one
+  // todo, and the list shows what the server has.
   const unsureAdd = useRef<AddAttempt | undefined>(undefined);
+  type Wanted = Omit<AddAttempt, "key">;
+  const wantedNow = useRef<Wanted>({ title: "", priority: "normal", projectId: null });
+  wantedNow.current = {
+    title: newTitle.trim(),
+    priority: newPriority,
+    // A project view adds to that project; My tasks and All tasks add without one.
+    projectId: route.kind === "project" ? route.id : null,
+  };
+
+  // Add, Enter and Retry all add what the box holds now.
+  function submitAdd() {
+    const wanted = wantedNow.current;
+    if (!wanted.title || adding.current) return;
+    const u = unsureAdd.current;
+    runAdd(u ?? { ...wanted, key: newKey() }, wanted);
+  }
 
   function add(e: FormEvent) {
     e.preventDefault();
-    const title = newTitle.trim();
-    if (!title || adding.current) return;
-    // A project view adds to that project; My tasks and All tasks add without one.
-    const attempt = { title, priority: newPriority, projectId: route.kind === "project" ? route.id : null };
-    const u = unsureAdd.current;
-    const same = u && u.title === title && u.priority === attempt.priority && u.projectId === attempt.projectId;
-    runAdd({ ...attempt, key: same ? u.key : newKey() });
+    submitAdd();
   }
 
-  async function runAdd(attempt: AddAttempt) {
+  async function runAdd(attempt: AddAttempt, wanted: Wanted) {
     if (adding.current) return;
     adding.current = true;
     setAddPending(true);
@@ -204,11 +232,29 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
     try {
       const created = await client.todo.create(attempt);
       unsureAdd.current = undefined;
-      setTodos((ts) => (ts.some((t) => t.id === created.id) ? ts : [created, ...ts]));
+      let shown = created;
+      let correctionFailed = false;
+      const fix: { title?: string; priority?: Priority; projectId?: number | null } = {};
+      if (created.title !== wanted.title) fix.title = wanted.title;
+      if (created.priority !== wanted.priority) fix.priority = wanted.priority;
+      if (created.projectId !== wanted.projectId) fix.projectId = wanted.projectId;
+      if (Object.keys(fix).length > 0) {
+        try {
+          shown = await client.todo.update(created.id, { version: created.version, key: newKey(), ...fix });
+        } catch (err) {
+          if (outcomeOf(err).kind === "signed-out") return onSignedOut();
+          correctionFailed = true;
+        }
+      }
+      setTodos((ts) => (ts.some((t) => t.id === shown.id) ? ts.map((t) => (t.id === shown.id ? shown : t)) : [shown, ...ts]));
       // Keep anything typed while the add was on its way.
-      setNewTitle((typed) => (typed.trim() === attempt.title ? "" : typed));
+      setNewTitle((typed) => (typed.trim() === wanted.title ? "" : typed));
       setNewPriority("normal");
-      setFeedback({ kind: "saved" });
+      setFeedback(
+        correctionFailed
+          ? { kind: "error", where: "new-todo", message: `Added “${created.title}”, but your change to it wasn't saved.` }
+          : { kind: "saved" },
+      );
     } catch (err) {
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
@@ -216,7 +262,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
       setFeedback(
         o.kind === "conflict" || o.kind === "gone"
           ? { kind: "error", where: "new-todo", message: "Your todo wasn't saved." }
-          : errorAt("new-todo", o, () => runAdd(attempt)),
+          : errorAt("new-todo", o, submitAdd),
       );
     } finally {
       adding.current = false;
@@ -340,7 +386,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   type Change = Partial<Pick<Todo, "done" | "priority" | "projectId">>;
 
   // Saves one change to one todo; true if it was saved.
-  async function change(t: Todo, fields: Change, key = newKey()): Promise<boolean> {
+  async function change(t: Todo, fields: Change, key = newKey(), focusAfterFailure?: string): Promise<boolean> {
     if (busy.current.has(t.id)) return false;
     busy.current.add(t.id);
     setFeedback({ kind: "saving" });
@@ -366,9 +412,12 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
         focusNeighbour(t.id, "done", NEW_TODO);
         drop(t.id);
         setFeedback({ kind: "error", where: "list", message: "That todo no longer exists." });
+        return false;
       } else {
         setFeedback(errorAt(`todo-${t.id}`, o, () => void change(t, fields, key)));
       }
+      // A move chosen from a menu gave focus up; the todo is still here.
+      if (focusAfterFailure) focusNext(focusAfterFailure);
       return false;
     } finally {
       busy.current.delete(t.id);
@@ -379,7 +428,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   function move(t: Todo, projectId: number | null) {
     if (t.projectId === projectId) return;
     if (!inRoute({ ...t, projectId })) menuMovesFocus.current = true;
-    void change(t, { projectId });
+    void change(t, { projectId }, newKey(), control(t.id, "actions"));
   }
 
   function dropTask(todoId: number, projectId: number | null) {
@@ -392,7 +441,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
   async function moveSelected(projectId: number | null) {
     const chosen = shown.filter((t) => selected.has(t.id));
     for (const t of chosen) {
-      if (t.projectId !== projectId && !(await change(t, { projectId }))) return;
+      if (t.projectId !== projectId && !(await change(t, { projectId }, newKey(), MOVE_SELECTED))) return;
       setSelected((s) => new Set([...s].filter((x) => x !== t.id)));
     }
     focusNext(NEW_TODO);
@@ -454,11 +503,22 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
 
   const tabs = starred.map((id) => projects.find((p) => p.id === id)).filter((p): p is todo.Project => !!p);
 
+  // Closing a tab unstars it; focus moves to the next tab's close button,
+  // else the previous one's, else the view's main control.
+  function closeTab(projectId: number) {
+    const i = tabs.findIndex((p) => p.id === projectId);
+    const next = tabs[i + 1] ?? tabs[i - 1];
+    focusNext(next ? [unstarTab(next.id), ...VIEW_START] : VIEW_START);
+    void star(projectId, false);
+  }
+
   // ---- Layout ----
 
   const viewTitle = route.kind === "all" ? "All tasks" : route.kind === "mine" ? "My tasks" : "";
   const viewSub =
-    route.kind === "all" ? "Everything, across My tasks and every project" : "Personal tasks, not in a project";
+    route.kind === "all"
+      ? "Everything, across My tasks and every project"
+      : "Tasks in no project, from everyone who shares this list";
   const shared = { setProjects, feedback, setFeedback, focusNext, onSignedOut, go };
 
   return (
@@ -509,8 +569,9 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                     <button
                       type="button"
                       aria-label={`Unstar ${p.title}`}
-                      onClick={() => void star(p.id, false)}
-                      className="flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
+                      data-unstar={p.id}
+                      onClick={() => closeTab(p.id)}
+                      className="flex size-6 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
                     >
                       <XIcon aria-hidden className="size-3.5" />
                     </button>
@@ -644,7 +705,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                   <span>{selected.size} selected</span>
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="outline" size="sm" className="ml-auto">
+                      <Button type="button" variant="outline" size="sm" className="ml-auto" data-action="move-selected">
                         Move selected to <ChevronDownIcon aria-hidden />
                       </Button>
                     </DropdownMenuTrigger>

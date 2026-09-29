@@ -486,3 +486,134 @@ test.describe("Works on a phone", () => {
     await expect(tabs(page)).toHaveCount(0);
   });
 });
+
+// Verifier findings on change 06.
+test.describe("Everything by keyboard: focus in the shell", () => {
+  const focusedControl = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      return el === document.body ? "BODY" : (el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "");
+    });
+
+  test("Closing starred tabs by keyboard moves focus to the next tab, then to the add box", async ({ page, request }) => {
+    const home = await addProject(request, "Home");
+    const errands = await addProject(request, "Errands");
+    await request.put(`/stars/${home}`);
+    await request.put(`/stars/${errands}`);
+    await open(page);
+    await tabs(page).getByRole("button", { name: "Unstar Home" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tabLinks(page)).toHaveText(["Errands"]);
+    await expect(tabs(page).getByRole("button", { name: "Unstar Errands" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(tabs(page)).toHaveCount(0);
+    await expect(newTitle(page)).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await focusedControl(page)).toBe("New todo title");
+  });
+
+  test("Closing the last tab on the Projects page moves focus to New project", async ({ page, request }) => {
+    const home = await addProject(request, "Home");
+    await request.put(`/stars/${home}`);
+    await open(page, "projects");
+    await tabs(page).getByRole("button", { name: "Unstar Home" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tabs(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New project" })).toBeFocused();
+  });
+
+  test("A failed Move to keeps focus on the task's actions", async ({ page, request }) => {
+    await addProject(request, "Home");
+    await addTodo(request, "Buy milk");
+    await open(page);
+    await page.route("**/todos/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionreset") : route.continue(),
+    );
+    await item(page, "Buy milk").getByRole("button", { name: "Task actions" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Home" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(item(page, "Buy milk").getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+    await expect(item(page, "Buy milk").getByRole("button", { name: "Task actions" })).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await focusedControl(page)).toBe("Task actions");
+  });
+
+  test("A failed Move selected to keeps focus on Move selected to", async ({ page, request }) => {
+    await addProject(request, "Home");
+    await addTodo(request, "Buy milk");
+    await open(page);
+    await page.route("**/todos/*", (route) =>
+      route.request().method() === "PATCH" ? route.abort("connectionreset") : route.continue(),
+    );
+    await item(page, "Buy milk").hover();
+    await item(page, "Buy milk").getByRole("checkbox", { name: "Select" }).check();
+    await page.getByRole("button", { name: "Move selected to" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Home" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(item(page, "Buy milk").getByRole("alert")).toHaveText(/^Not saved: couldn't reach the server\.\s*Retry$/);
+    await expect(page.getByRole("button", { name: "Move selected to" })).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await focusedControl(page)).toBe("Move selected to");
+    await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+  });
+
+  test("Signing in onto the Projects page focuses New project", async ({ browser }) => {
+    const context = await browser.newContext({ storageState: SIGNED_OUT });
+    const page = await context.newPage();
+    await page.goto("/#/projects");
+    await page.getByRole("textbox", { name: "Email" }).fill(OWNER.email);
+    await page.getByLabel("Password").fill(OWNER.password);
+    await page.getByRole("button", { name: "Sign in" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(viewTitle(page)).toHaveText("Projects");
+    await expect(page.getByRole("button", { name: "New project" })).toBeFocused();
+    await page.waitForTimeout(300);
+    expect(await focusedControl(page)).toBe("New project");
+    await context.close();
+  });
+});
+
+test.describe("Views in the address (built beyond the spec)", () => {
+  test("Back after deleting a project goes back past it", async ({ page, request }) => {
+    await open(page);
+    await sidebarLink(page, "All tasks").click();
+    await expect(viewTitle(page)).toHaveText("All tasks");
+    const gone = await addProject(request, "Gone soon");
+    await page.reload();
+    await sidebarLink(page, "Projects").click();
+    await sidebarLink(page, "Gone soon").click();
+    await expect(viewTitle(page)).toHaveText("Gone soon");
+    await page.getByRole("button", { name: "Delete project" }).click();
+    await expect(viewTitle(page)).toHaveText("Projects");
+    expect(new URL(page.url()).hash).toBe("#/projects");
+    // The deleted project's entry was replaced: Back goes to the Projects
+    // page I came from, then on to All tasks and My tasks.
+    await page.goBack();
+    await expect(viewTitle(page)).toHaveText("Projects");
+    expect(new URL(page.url()).hash).toBe("#/projects");
+    await page.goBack();
+    await expect(viewTitle(page)).toHaveText("All tasks");
+    await page.goBack();
+    await expect(viewTitle(page)).toHaveText("My tasks");
+    expect(new URL(page.url()).hash).not.toBe(`#/projects/${gone}`);
+  });
+
+  test("A link to a missing project doesn't trap Back", async ({ page }) => {
+    await open(page, "all-tasks");
+    await page.goto("/#/projects/999999");
+    await expect(viewTitle(page)).toHaveText("Projects");
+    expect(new URL(page.url()).hash).toBe("#/projects");
+    await page.goBack();
+    await expect(viewTitle(page)).toHaveText("All tasks");
+  });
+});
+
+test.describe("My tasks and All tasks: what My tasks holds", () => {
+  test("My tasks says it is the shared list's tasks without a project", async ({ page }) => {
+    await open(page);
+    await expect(viewTitle(page)).toHaveText("My tasks");
+    await expect(page.getByText("Tasks in no project, from everyone who shares this list", { exact: true })).toBeVisible();
+  });
+});

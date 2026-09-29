@@ -16,7 +16,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { todo } from "../lib/client.ts";
-import { hrefOf, sameRoute, type Route } from "../route.ts";
+import { hrefOf, sameRoute, type Go, type Route } from "../route.ts";
 import { DRAG_TYPE } from "../tasks.ts";
 
 interface Props {
@@ -27,7 +27,7 @@ interface Props {
   openMine: number;
   openAll: number;
   openIn: (projectId: number) => number;
-  go: (r: Route) => void;
+  go: Go;
   onStar: (projectId: number, on: boolean) => void;
   // A task dropped on My tasks (null) or a project.
   onDropTask: (todoId: number, projectId: number | null) => void;
@@ -75,7 +75,7 @@ function ProjectItem(props: Props & { p: todo.Project; close: () => void }) {
   const here: Route = { kind: "project", id: p.id };
   return (
     <SidebarMenuSubItem data-project={p.id} {...drop.handlers}>
-      <SidebarMenuSubButton asChild isActive={sameRoute(route, here)} className={`pr-14 ${drop.over ? DROP_RING : ""}`}>
+      <SidebarMenuSubButton asChild isActive={sameRoute(route, here)} className={`pr-[3.25rem] ${drop.over ? DROP_RING : ""}`}>
         <a
           href={hrefOf(here)}
           aria-current={sameRoute(route, here) ? "page" : undefined}
@@ -94,7 +94,7 @@ function ProjectItem(props: Props & { p: todo.Project; close: () => void }) {
         aria-label={`${isStarred ? "Unstar" : "Star"} ${p.title}`}
         aria-pressed={isStarred}
         onClick={() => onStar(p.id, !isStarred)}
-        className={`absolute top-1 right-7 flex size-5 items-center justify-center rounded-md hover:bg-sidebar-accent ${
+        className={`absolute top-0.5 right-6 flex size-6 items-center justify-center rounded-md hover:bg-sidebar-accent ${
           isStarred ? "text-star" : "text-muted-foreground opacity-60 hover:opacity-100 focus-visible:opacity-100"
         }`}
       >
@@ -123,7 +123,7 @@ function NavItem({
 }: {
   target: Route;
   route: Route;
-  go: (r: Route) => void;
+  go: Go;
   icon: ReactNode;
   label: string;
   count: ReactNode;

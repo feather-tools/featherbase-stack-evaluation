@@ -13,7 +13,11 @@ These changes are ordered and cumulative. Each introduces only its own scope; la
 | [3. Priority and API contracts](openspec/changes/03-task-priority-and-contracts/proposal.md) | Priority on todos (existing become normal); a published, enforced API contract; migrations that keep existing data. |
 | [4. Projects and reliable editing](openspec/changes/04-projects-and-reliable-editing/proposal.md) | Projects and title rules; competing edits caught; failed or lost saves retried without loss or duplicates. |
 | [5. Everyday usability](openspec/changes/05-keyboard-and-ui-polish/proposal.md) | Keyboard and focus, current-only feedback, phone to desktop and 200% zoom, screen readers. |
-| [6. Declarative application and Milestones](openspec/changes/06-declarative-project-framework/proposal.md) | Define the existing app declaratively, provide named extension points and add Project Milestones using the framework. |
+| [6. App layout and look](openspec/changes/06-app-layout/proposal.md) | A project-management shell: My tasks, All tasks, projects in the sidebar, starred projects as tabs, visible priority, easy moves; shadcn/ui throughout. |
+| [7. Tables from Excel or on screen](openspec/changes/07-tables/proposal.md) | A generic CRUD generator: tables from an Excel upload or an on-screen designer, in modules as schemas; Excel-like grid, type-aware forms, filters, comments. |
+| [8. Change a table after it exists](openspec/changes/08-change-tables/proposal.md) | Add columns with defaults or a backfill, rename safely, change types with a rehearsal, remove to a trash; tables renamed, moved and deleted without losing data. |
+| [9. Table history](openspec/changes/09-table-history/proposal.md) | Every design change to every table recorded — who, when, what, rows affected — with undo for the reversible ones. |
+| [10. Rebuild on tables, then Milestones](openspec/changes/10-rebuild-on-tables/proposal.md) | Todos and projects move onto the table engine unchanged for users; Milestones added as a table. |
 
 Each change contains a proposal, behavior specifications, technical design and implementation tasks. [Engineering requirements](ENGINEERING.md) describe shared constraints and when they begin to apply. The numbered changes describe planned product increments, not an already implemented application. `openspec/specs/` receives the implemented specifications through the normal OpenSpec lifecycle.
 
@@ -163,7 +167,7 @@ What was checked, and how:
 | No sideways scrolling, every control in view, at 320, 390, 640, 768 and 1440 px | Browser tests at those viewport widths | automated |
 | 200% zoom | Emulated as a 640 px viewport (a 1280 px window at 200%) | automated, emulated only |
 | Accessible names, states, errors tied to fields, each error announced once (counted) | Browser tests reading the accessibility tree and ARIA attributes | automated |
-| WCAG rules axe-core can detect (contrast, names, landmarks, ARIA use) | `@axe-core/playwright` on the sign-in form, the list, an error, a rename, a conflict and a phone width: no violations | automated |
+| WCAG 2.2 AA rules axe-core can detect (contrast, names, target size, ARIA use) | `@axe-core/playwright` with the tags wcag2a, wcag2aa, wcag21a, wcag21aa and wcag22aa, on the sign-in form, the list, a selection, the account menu, dark, the Projects page, a project, an error, a rename, a conflict, a phone width and its open menu: no violations | automated |
 | Keyboard walk-through of this change's scenarios | By hand, in Chromium, finding controls by name | by hand |
 | A real screen reader (VoiceOver, NVDA, JAWS) | — | **not done** |
 | Real browser zoom, real phones and tablets, other browsers (Safari, Firefox) | — | **not done** |

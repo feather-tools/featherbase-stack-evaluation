@@ -232,7 +232,9 @@ the shared spec.
   project", but everyone still shares one list (personal lists come later).
   Are other people's project-less tasks "mine"?
 - **Chosen:** the rule at a glance, literally: My tasks = every task with no
-  project, whoever made it; All tasks labels them "My tasks".
+  project, whoever made it; All tasks labels them "My tasks". Its subtitle
+  says what it holds: "Tasks in no project, from everyone who shares this
+  list" (it said "Personal tasks", which misled).
 - **Proposed wording:** "My tasks shows the tasks that are in no project
   (until personal lists, everyone's)."
 - **Status:** logged only.
@@ -278,10 +280,21 @@ the shared spec.
   touch screens)…"
 - **Status:** logged only.
 
-### 26. README's product table links a change that doesn't exist
+### 26. README's product table
 
-- **Where:** README "Product evolution", row 6.
-- **Found:** it links `06-declarative-project-framework`; the change in the
-  repository is `06-app-layout` (then 07 tables, 08 rebuild on tables).
-  Left as written (owner's text).
+- **Where:** README "Product evolution".
+- **Found:** it still listed the old change 6 (declarative framework).
+- **Done:** the rows are now copied from the canonical
+  `featherbase-stack-evaluation/spec/README.md`. Its links to changes 08–10
+  point to folders this repository doesn't have yet.
+- **Status:** fixed here.
+
+### 27. A lost add, then corrected
+
+- **Where:** 04 "No duplicates from lost replies"; 05 "Everything by keyboard".
+- **Question:** after an add's reply is lost, I fix a typo or change the
+  priority and press Enter. Is that the same add or a new one?
+- **Chosen:** the same add, corrected (owner, via the verifier): the first
+  request is resent and the todo changed to match. One intended add, one
+  todo.
 - **Status:** logged only.

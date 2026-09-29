@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { client } from "../api.ts";
 import type { todo } from "../lib/client.ts";
 import { ErrorAt } from "../Problem.tsx";
-import { hrefOf, type Route } from "../route.ts";
+import { hrefOf, type Go } from "../route.ts";
 import { describedBy, errorAt, newKey, outcomeOf, type Feedback, type SetFeedback, type Where } from "../saves.ts";
 
 const NEW_PROJECT_TITLE = "#new-project-title";
@@ -23,7 +23,7 @@ interface Shared {
   setFeedback: SetFeedback;
   focusNext: (selector: string) => void;
   onSignedOut: () => void;
-  go: (r: Route) => void;
+  go: Go;
 }
 
 // Runs one project save at a time. A failure keeps the typed text, is shown
@@ -44,7 +44,7 @@ function useSave({ setProjects, setFeedback, focusNext, onSignedOut, go }: Share
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
       if (o.kind === "gone") {
-        go({ kind: "projects" });
+        go({ kind: "projects" }, { replace: true });
         setFeedback({ kind: "error", where: "new-project", message: "That project no longer exists." });
         setProjects((ps) => ps.filter((p) => p.id !== id));
         focusNext(NEW_PROJECT);
@@ -232,7 +232,8 @@ export function ProjectHeader(props: HeaderProps) {
         async () => {
           await client.todo.deleteProject(id);
           setProjects((ps) => ps.filter((p) => p.id !== id));
-          go({ kind: "projects" });
+          // The deleted project's view is gone: replace it, so Back skips it.
+          go({ kind: "projects" }, { replace: true });
         },
         attempt,
         NEW_PROJECT,
