@@ -25,7 +25,7 @@ tables + Milestones (was 08). Production hardening deferred (D64).
 |---|---|---|---|
 | Elysia | 01–06 (impl a489828) | 07 NOT YET (runs/07/elysia/VERIFY.md F1–F7 + 5 UX); builder fixing | elysia-tables |
 | AdonisJS | 01–06 (impl 105b71e) | 07 NOT YET (runs/07/adonis/VERIFY.md, 7 FAILs); builder fixing | adonis-tables |
-| Encore | 01–05 (impl 6222380) | 06 NOT YET (runs/06/encore/VERIFY.md, F1–F3); builder fixing; then re-check and STOP | encore-fix05 |
+| Encore | **01–06, DONE** (impl 61008b3; runs/06/encore/VERIFY-5.md ACCEPT) | — stopped per D70 | encore-fix05 |
 
 **Sub-agents (SendMessage by id):** builders Elysia `af41c004bffdf580e`, AdonisJS
 `a3a4421bb6056134d`, Encore `abce99cc529fd8200` (done after 06). Verifiers: Adonis 07
