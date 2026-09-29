@@ -300,6 +300,88 @@ test.describe("No duplicates from lost replies: correcting a lost add", () => {
   });
 });
 
+test.describe("Competing edits are caught: an unsaved todo", () => {
+  // Sam, through the API.
+  async function samApi() {
+    const api = await playwrightRequest.newContext({ baseURL: baseUrl(), storageState: SIGNED_OUT });
+    if (!(await api.post("/auth/signup", { data: SAM })).ok()) {
+      expect((await api.post("/auth/signin", { data: SAM })).status()).toBe(200);
+    }
+    return api;
+  }
+  async function samRenames(id: number, title: string) {
+    const sam = await samApi();
+    expect((await sam.patch(`/todos/${id}`, { data: { version: 1, title } })).status()).toBe(200);
+    await sam.dispose();
+  }
+
+  test("Retrying an unsaved todo I didn't change keeps someone else's later rename", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    const [milk] = await allTodos(request);
+    await samRenames(milk.id, "Buy oat milk");
+
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    const [saved] = await allTodos(request);
+    expect([saved.title, saved.version]).toEqual(["Buy oat milk", 2]);
+  });
+
+  test("Someone renamed the unsaved todo I corrected: I see their title and can save mine anyway", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await expect(unsavedTitle(page)).toHaveValue("Buy milk");
+    const [milk] = await allTodos(request);
+    await samRenames(milk.id, "Buy oat milk");
+
+    await unsavedTitle(page).fill("Buy whole milk");
+    await unsavedTitle(page).press("Enter");
+    await expect(unsaved(page).getByRole("alert")).toHaveText(
+      /^Someone else changed this todo after it was added\. Their title: “Buy oat milk”\s*Save mine anyway$/,
+    );
+    await expect(unsavedTitle(page)).toHaveValue("Buy whole milk");
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    expect((await allTodos(request)).map((t) => t.title)).toEqual(["Buy oat milk"]);
+    await expect(unsaved(page).getByRole("button", { name: "Save mine anyway" })).toBeFocused();
+
+    await unsaved(page).getByRole("button", { name: "Save mine anyway" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(titles(page)).toHaveText(["Buy whole milk"]);
+    const [saved] = await allTodos(request);
+    expect([saved.title, saved.version]).toEqual(["Buy whole milk", 3]);
+  });
+
+  test("A correction whose reply was lost is recognised as mine on Retry", async ({ page, request }) => {
+    await open(page);
+    await loseNextAdd(page);
+    await newTitle(page).fill("Buy milk");
+    await newTitle(page).press("Enter");
+    await unsavedTitle(page).fill("Buy oat milk");
+    let lostPatch = false;
+    await page.route("**/todos/*", async (route) => {
+      if (route.request().method() !== "PATCH" || lostPatch) return route.continue();
+      lostPatch = true;
+      await route.fetch();
+      await route.abort("connectionreset");
+    });
+    await unsavedTitle(page).press("Enter");
+    await expect(unsaved(page).getByRole("alert")).toHaveText("Not saved: couldn't reach the server.");
+    expect((await allTodos(request)).map((t) => [t.title, t.version])).toEqual([["Buy oat milk", 2]]);
+
+    await unsaved(page).getByRole("button", { name: "Retry" }).click();
+    await expect(unsaved(page)).toHaveCount(0);
+    await expect(page.getByRole("status")).toHaveText("Saved.");
+    await expect(titles(page)).toHaveText(["Buy oat milk"]);
+    expect((await allTodos(request)).map((t) => [t.title, t.version])).toEqual([["Buy oat milk", 2]]);
+  });
+});
+
 test.describe("No duplicates from lost replies: a lost rename", () => {
   // The first rename reaches the server and is saved as "Buy bread"; its
   // reply never arrives. Returns the Idempotency-Key of every rename sent.

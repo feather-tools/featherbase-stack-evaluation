@@ -209,6 +209,14 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
     priority: Priority;
     // The todo, once the add is known to have been made.
     made?: Todo;
+    // The version my correction is based on: the one my add created (1), or
+    // theirs after "Save mine anyway".
+    base: number;
+    // Corrections whose reply never came; resending one reuses its key, so
+    // one that landed is recognised as mine.
+    corrections: { title: string; priority: Priority; key: string; version: number }[];
+    // Someone else changed the todo after it was added.
+    theirs?: Todo;
   }
   const [unsavedAdds, setUnsavedAdds] = useState<Unsaved[]>([]);
   const unsavedNow = useRef(unsavedAdds);
@@ -250,7 +258,10 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
         // No reply at all, so it may have been saved: it moves out of the
         // box into its own card. (An answer like 503 says it wasn't.)
         const id = ++unsavedCount.current;
-        setUnsavedAdds((us) => [...us, { id, attempt, title: attempt.title, priority: attempt.priority }]);
+        setUnsavedAdds((us) => [
+          ...us,
+          { id, attempt, title: attempt.title, priority: attempt.priority, base: 1, corrections: [] },
+        ]);
         setFeedback({ kind: "error", where: `unsaved-${id}`, message: "Not saved: couldn't reach the server." });
         focusTo = unsavedField(id);
       } else {
@@ -274,14 +285,25 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
     setNewPriority("normal");
   }
 
-  // Saves an unsaved todo as its card holds it now.
-  async function retryUnsaved(id: number) {
+  // Saves an unsaved todo as its card holds it now. The add is resent with
+  // its own key; a correction (a title or priority changed in the card) is
+  // then saved against the version my add created, like a rename: someone
+  // else's later change is a conflict, never silently overwritten, and a
+  // todo I didn't correct is left as it is on the server.
+  async function retryUnsaved(id: number, mineAnyway?: Todo) {
     const u = unsavedNow.current.find((x) => x.id === id);
-    if (!u || retrying.current.has(id)) return;
+    if (!u || retrying.current.has(id) || (u.theirs && !mineAnyway)) return;
     const title = u.title.trim();
     if (!title) return;
     retrying.current.add(id);
     setFeedback({ kind: "saving" });
+    let base = mineAnyway ? mineAnyway.version : u.base;
+    let corrections = mineAnyway ? [] : u.corrections;
+    const finish = () => {
+      setUnsavedAdds((us) => us.filter((x) => x.id !== id));
+      setFeedback({ kind: "saved" });
+      focusNext(NEW_TODO);
+    };
     try {
       let todo = u.made;
       if (!todo) {
@@ -289,26 +311,41 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
         showTodo(todo);
         updateUnsaved(id, { made: todo });
       }
-      const fix: { title?: string; priority?: Priority } = {};
-      if (todo.title !== title) fix.title = title;
-      if (todo.priority !== u.priority) fix.priority = u.priority;
-      if (Object.keys(fix).length > 0) {
+      const corrected = title !== u.attempt.title || u.priority !== u.attempt.priority;
+      if (!corrected && !mineAnyway) return finish();
+      const again = corrections.findLast((c) => c.title === title && c.priority === u.priority);
+      let key = again?.key ?? newKey();
+      let version = again?.version ?? base;
+      for (;;) {
         try {
-          todo = await client.todo.update(todo.id, { version: todo.version, key: newKey(), ...fix });
+          const saved = await client.todo.update(todo.id, { version, key, title, priority: u.priority });
+          showTodo(saved);
+          return finish();
         } catch (err) {
           const o = outcomeOf(err);
-          // Someone changed it meanwhile: correct their version instead.
-          if (o.kind === "conflict") {
+          // My own earlier correction, whose reply was lost, is what changed
+          // it: save this one on top of it.
+          const mine =
+            o.kind === "conflict" &&
+            o.current.updatedBy === user.email &&
+            corrections.some(
+              (c) => c.title === o.current.title && c.priority === o.current.priority && c.version + 1 === o.current.version,
+            );
+          if (o.kind === "conflict" && mine) {
             showTodo(o.current);
-            updateUnsaved(id, { made: o.current });
+            base = version = o.current.version;
+            corrections = [];
+            key = newKey();
+            updateUnsaved(id, { base, corrections });
+            continue;
+          }
+          if (o.kind === "failed") {
+            corrections = [...corrections, { title, priority: u.priority, key, version }];
+            updateUnsaved(id, { corrections, base });
           }
           throw err;
         }
-        showTodo(todo);
       }
-      setUnsavedAdds((us) => us.filter((x) => x.id !== id));
-      setFeedback({ kind: "saved" });
-      focusNext(NEW_TODO);
     } catch (err) {
       const o = outcomeOf(err);
       if (o.kind === "signed-out") return onSignedOut();
@@ -320,16 +357,32 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
         focusNext(NEW_TODO);
         return;
       }
+      if (o.kind === "conflict") {
+        // Someone else changed it after it was added: show theirs, keep mine.
+        showTodo(o.current);
+        updateUnsaved(id, { made: o.current, theirs: o.current });
+        setFeedback(undefined);
+        focusNext(`#unsaved-anyway-${id}`);
+        return;
+      }
       // Keep what I typed, say why, and leave Retry there.
-      setFeedback({
-        kind: "error",
-        where: `unsaved-${id}`,
-        message: o.kind === "conflict" ? "Someone else changed this todo, so your correction wasn't saved." : o.message,
-      });
+      setFeedback({ kind: "error", where: `unsaved-${id}`, message: o.message });
       focusNext(unsavedField(id));
     } finally {
       retrying.current.delete(id);
     }
+  }
+
+  // Deliberately save my correction over their change.
+  function saveUnsavedAnyway(id: number) {
+    const u = unsavedNow.current.find((x) => x.id === id);
+    if (!u?.theirs) return;
+    const theirs = u.theirs;
+    updateUnsaved(id, { theirs: undefined, base: theirs.version, corrections: [] });
+    unsavedNow.current = unsavedNow.current.map((x) =>
+      x.id === id ? { ...x, theirs: undefined, base: theirs.version, corrections: [] } : x,
+    );
+    void retryUnsaved(id, theirs);
   }
 
   // ---- Renaming ----
@@ -740,7 +793,7 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                   key={u.id}
                   role="group"
                   aria-label="Unsaved todo"
-                  className="mt-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3 motion-safe:animate-in motion-safe:fade-in"
+                  className="mt-3 rounded-lg border border-l-4 border-destructive/50 border-l-destructive bg-card p-3 motion-safe:animate-in motion-safe:fade-in"
                 >
                   <p className="text-sm">
                     This todo may not have been saved. <strong className="font-medium">Retry</strong> saves it once, as
@@ -773,10 +826,24 @@ export default function Workspace({ user, onSignedOut, justSignedIn }: Props) {
                         </option>
                       ))}
                     </select>
-                    <Button type="submit" variant="outline" disabled={!u.title.trim()}>
+                    <Button type="submit" variant="outline" disabled={!u.title.trim() || !!u.theirs}>
                       Retry
                     </Button>
                   </form>
+                  {u.theirs && (
+                    <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-destructive">
+                      <span>Someone else changed this todo after it was added. Their title: “{u.theirs.title}”</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        id={`unsaved-anyway-${u.id}`}
+                        onClick={() => saveUnsavedAnyway(u.id)}
+                      >
+                        Save mine anyway
+                      </Button>
+                    </div>
+                  )}
                   <ErrorAt feedback={feedback} where={`unsaved-${u.id}`} className="mt-2" />
                 </div>
               ))}

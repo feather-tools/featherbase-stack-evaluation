@@ -88,6 +88,12 @@ VALID` would still refuse to mark such a todo done).
   add box is free meanwhile, and whatever I add there is a new todo. An
   answer that says nothing was saved (a title rule, 503) keeps the text in
   the box as before.
+- The card's correction is a change like a rename: it is sent against the
+  version my add created (1), with its own key. So a correction that
+  landed but whose reply was lost is recognised as mine when resent, and a
+  change someone else made after the add is a conflict: their title shows in
+  the card with **Save mine anyway**. A card I didn't correct only resends
+  the add, leaving any later change on the server as it is.
 - If a new title then meets a conflict whose current todo is one of my own
   unanswered saves (my email, that title, that save's version + 1), my
   earlier save landed: it isn't a competing edit, so the new title is saved

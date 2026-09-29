@@ -425,6 +425,28 @@ test.describe("Screen readers can follow", () => {
     await check("a project");
     await sidebarLink(page, "All tasks").click();
 
+    // An add with no reply, waiting in its card, in light and in dark.
+    let lost = false;
+    await page.route("**/todos", async (route) => {
+      if (route.request().method() !== "POST" || lost) return route.continue();
+      lost = true;
+      await route.abort("connectionreset");
+    });
+    await newTitle(page).fill("Call mum");
+    await newTitle(page).press("Enter");
+    await expect(page.getByRole("group", { name: "Unsaved todo" }).getByRole("alert")).toBeVisible();
+    await check("an unsaved todo");
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await page.keyboard.press("Escape");
+    await check("an unsaved todo, dark");
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitemradio", { name: "Light" }).click();
+    await page.keyboard.press("Escape");
+    await page.unrouteAll();
+    await page.getByRole("group", { name: "Unsaved todo" }).getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("group", { name: "Unsaved todo" })).toHaveCount(0);
+
     // An error next to its field.
     await newTitle(page).fill("z".repeat(201));
     await newTitle(page).press("Enter");
