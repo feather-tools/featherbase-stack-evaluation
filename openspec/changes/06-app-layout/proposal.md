@@ -19,6 +19,23 @@ the framework change builds on it.
 
 A clickable prototype the owner approved is in `prototype.html` in this change.
 
+## Data
+
+- **Star:** a person and a project they starred. One star per person per
+  project; unstarring removes it; deleting a project removes its stars.
+  Nothing else changes.
+
+## Rules at a glance
+
+- My tasks = tasks with no project. All tasks = every task, labelled with its
+  project or "My tasks".
+- Adding in My tasks or All tasks → no project; adding in a project → that
+  project.
+- Tabs = my starred projects only, in the order I starred them; stars are
+  per person and survive sign-out.
+- Sidebar counts are open tasks. Priority badge cycles Low → Normal → High → Low.
+- Moving a task changes only its project.
+
 ## Capabilities
 
 ### New Capabilities

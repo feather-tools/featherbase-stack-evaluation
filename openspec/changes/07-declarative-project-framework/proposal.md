@@ -17,6 +17,28 @@ can't say. Then prove it by adding Milestones through definitions alone.
   engine — at least a custom validator and a custom field presenter.
 - Milestones are added to projects using only definitions and extensions.
 
+## Data
+
+- **Definition:** a resource's name; its fields (name, type, required,
+  default, rules); its relations (to which resource, required or not, what
+  happens on delete); its list (columns, filters, order) and form (fields,
+  presenters); the named extensions it uses. Stored, versioned, and marked
+  active or not.
+- **Milestone:** title (1–200 characters after trimming, no line breaks —
+  the project title rules), project (required). Title unique within its
+  project, regardless of letter case.
+
+## Rules at a glance
+
+- Activation is explicit: migrate, then activate. A normal request never
+  changes the schema.
+- A definition that's invalid or names an unregistered extension is refused;
+  the active app is untouched.
+- The engine has no resource names in it; todos, projects and milestones are
+  all definitions.
+- A validator runs inside the save; if it rejects, nothing is saved.
+- A project with milestones can't be deleted.
+
 ## Capabilities
 
 ### New Capabilities
