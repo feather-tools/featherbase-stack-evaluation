@@ -27,10 +27,10 @@ entry per v1 type:
 | Long text | `text` | string | anything | textarea popover (Enter commits, Shift+Enter new line) | Textarea | contains, doesn't contain, is empty, is not empty | text |
 | Number | `numeric` | JSON number, at most 15 significant digits (more is refused, never rounded) | `1,234.5`, `12,34,567`, `1,5` (comma decimal when unambiguous), `(12)` → -12; not `n/a`, and not text a number would read differently: a leading `+`, digits in space-separated groups, leading zeros | right-aligned input | number Input | =, ≠, <, ≤, >, ≥, is empty, is not empty | number |
 | Whole number | `bigint` | number | integers within ±2⁵³; `1,200` ok, `1.5` no; the same refusals as Number | as Number | as Number | as Number | number |
-| Currency | `numeric(18,2)` | JSON number, 2 decimals | as Number, a currency symbol allowed (₹ $ € £ Rs.), rounded half up to 2 places on the decimal text (not through floating point) | as Number, symbol shown | Input with symbol prefix | as Number | number, currency format |
+| Currency | `numeric(18,2)` | JSON number, 2 decimals | as Number, a currency symbol allowed (₹ $ € £ Rs.), at most 2 decimal places: more is refused and kept flagged, never rounded (D77) | as Number, symbol shown | Input with symbol prefix | as Number | number, currency format |
 | Percent | `numeric` | JSON number | `12`, `12%`, `12.5 %` (the value is 12) | as Number, `%` shown | Input with `%` suffix | as Number | number with `%` (as 0.12, format `0.00%`) |
 | Yes/No | `boolean` | boolean | yes/no, y/n, true/false, 1/0, ✓ | checkbox, Space toggles | Switch | is yes, is no | TRUE/FALSE / Yes, No |
-| Date | `date` | `YYYY-MM-DD` | ISO, `DD/MM/YYYY`, `DD-MM-YYYY`, `D Mon YYYY`, Excel serial numbers | date input | date Input | is, before, after, on or before, on or after, is empty, is not empty | date cell, `dd-mmm-yyyy` / ISO |
+| Date | `date` | `YYYY-MM-DD` | ISO, `DD/MM/YYYY`, `DD-MM-YYYY`, `D Mon YYYY`, Excel serial numbers; a time of day other than midnight is refused (D77) | date input | date Input | is, before, after, on or before, on or after, is empty, is not empty | date cell, `dd-mmm-yyyy` / ISO |
 | Date & time | `timestamptz` | ISO instant | ISO, `DD/MM/YYYY HH:mm`, Excel date-times; text without a zone is the clock in the viewer's (or the import's) time zone | datetime-local input | datetime-local Input | as Date | date-time cell / ISO |
 | Single choice | `text` + `CHECK (value IN options)` | string | exact option (case-insensitive match to its spelling) | searchable pill list (Command) | pill list, or radio group when ≤5 options | is, is not, is any of, is empty, is not empty | text |
 | Multiple choice | `text[]` + `CHECK (value <@ options)` | string[] | `a, b; c` split on comma or semicolon; each an option | searchable multi-select | multi-select | has any of, has all of, is empty, is not empty | `a, b` |
@@ -340,6 +340,30 @@ The verifier found values changed without a word (F1, F2, F3, F6), focus lost
   Columns page. Options keep their colour when the list is retyped.
 - **Cancel on a retype rehearsal** puts the saved type back in the picker.
 - **The grid is `aria-busy` while its records load;** the tests wait for it.
+
+## Decisions from the re-check (2026-09-29)
+
+- **JSON numbers are read as sent (F6).** JSON.parse rounds a literal to
+  about 15 significant digits before any check can see it. The table
+  routes parse bodies with `exactJson`: a literal with more digits is kept
+  as its text, so the column's type decides: 9007199254740991 fits a Whole
+  number exactly and is saved; 0.12345678901234567 is refused. Excel's own
+  numbers are doubles, so the browser sends them at Excel's 15 digits.
+- **D77: a value a type can't hold exactly is kept flagged.** Currency with
+  more than 2 decimals, a Date with a time of day, a Date & time finer than
+  milliseconds: refused by `parse`, so flagged in the grid, a failed row on
+  import, and 422 in the API. Nothing rounds any more.
+- **Excel times to the nearest second (F8).** A day's fraction isn't exact in
+  binary (09:15 is stored as 09:14:59.999…); the browser and the server
+  round it to the nearest second.
+- **NUL in a table's address (F5)** is checked on the raw path: on a
+  listening server the hook can see route params still encoded.
+- **`timeZone` is in the published document** for each table's list.
+- **Keyboard:** dialogs opened from state return focus where it was (Keep
+  editing, Cancel on a rehearsal, the remove dialog). A new type always
+  shows its rehearsal, even when everything converts ("All 3 values will
+  convert"). A double-click on Add row adds one row and keeps its editor.
+  Undoing a paste removes the rows it added.
 
 ## Built beyond the spec
 

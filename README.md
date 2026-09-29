@@ -184,7 +184,9 @@ and history. Addresses: `/tables/new`, `/tables/:id`, `/tables/:id/columns`,
   column is kept as typed and flagged, in the grid, imports and exports.
   Number types don't take text that would read differently (a leading `+`,
   digits in space-separated groups, leading zeros: use Phone or Text), or
-  more than 15 significant digits.
+  more than 15 significant digits. Currency takes at most 2 decimal places
+  (12.345 is kept flagged, not rounded), a Date no time of day, and a Date &
+  time no more than milliseconds.
 - **Date & time** is shown and typed on your own clock; the server's own
   text (history) is in UTC and says so. An Excel date cell imports as the
   day the sheet shows.
@@ -320,8 +322,7 @@ Each table has its own paths in the API document, with its columns and their
 types: `/api/data/<module>/<table>` and `/api/data/<module>/<table>/{id}`
 (module and table as database names, such as `purchasing/suppliers`). Values
 are keyed by column database name; each is checked by its column's type, the
-same rules as typing in the grid. Numbers are JSON numbers, with at most 15
-significant digits; a date and time is an ISO instant (one without a zone is
+same rules as typing in the grid. Numbers are JSON numbers; one with more than 15 significant digits is read exactly as sent (never rounded), so it is saved only if its column holds it exactly, and is otherwise refused (422). A date and time is an ISO instant (one without a zone is
 UTC). Text anywhere in a request can't contain the NUL character (422).
 
 | Operation | Request | Success | Errors |

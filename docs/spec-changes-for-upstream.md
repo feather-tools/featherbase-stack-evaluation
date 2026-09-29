@@ -266,7 +266,11 @@ None of these edits were made to the spec files.
    "A value fits a number type only if the number reads the same."
 10. **Number precision.** Not specified. *Built:* at most 15 significant
     digits (what Excel keeps); more is refused and kept flagged, never
-    rounded. Currency still rounds to 2 decimal places, as the design says.
-    *Proposed wording:* state the limit, or ask for exact decimals.
+    rounded, whether typed, pasted, imported, or sent to the API as text or
+    as a JSON number. *Decided (D77):* a Currency value with more decimals
+    than the currency has (12.345 in rupees) is kept flagged, not rounded;
+    likewise a time of day in a Date, and more than millisecond precision in
+    a Date & time. *Proposed wording:* "A value a column can't hold exactly
+    is kept as typed and flagged." 
 11. **Closing a form with unsaved changes.** Not specified. *Built:* it
     asks: Keep editing or Discard changes.
