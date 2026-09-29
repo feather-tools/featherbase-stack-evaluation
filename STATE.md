@@ -3,7 +3,7 @@
 Snapshot 2026-09-29. The coordinating session is compacting; this file is
 the handoff. Decisions with reasons: DECISIONS.md (D1–D56, later ones
 supersede earlier). Spec history: spec/CHANGELOG.md (S1–S17). Standard:
-SPEC-CONVENTIONS.md. Per-round steps: ROUND-CHECKLIST.md. Raw log: LOG.md.
+SPEC-CONVENTIONS.md. Per-round steps: ROUND-CHECKLIST.md. Verifier brief: VERIFY-CHECKLIST.md. Raw log: LOG.md.
 
 ## What we're doing
 
