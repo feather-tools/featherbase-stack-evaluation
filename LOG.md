@@ -36,3 +36,14 @@ Assignment time = when the owner starts the chip (session creation time).
 
 Run 1 (local_17144bba…, branch claude/suspicious-wing-e59bb1) kept as pathfinder evidence.
 Run 2 starts from impl/adonis @ f8cc3a3 (canonical spec with S1–S2), all five proposals visible.
+
+## 2026-09-29 — guided round, change 01
+
+- Adonis run 2 (Inertia React kit) built change 01 with the owner; verified
+  twice (VERIFY.md, VERIFY-FINAL.md) plus a traceability audit; final fixes
+  in progress.
+- Spec rewritten plain (S3), refined S6–S17; cross-cutting rules tried as
+  OpenSpec capabilities and withdrawn; one `technical` spec kept; ENGINEERING
+  cut to evidenced rules.
+- Elysia change 01 launched (guided). Encore not yet prepared.
+- Handoff written to STATE.md before context compaction.

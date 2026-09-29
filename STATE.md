@@ -1,0 +1,145 @@
+# Coordinator state — read this first
+
+Snapshot 2026-09-29. The coordinating session is compacting; this file is
+the handoff. Decisions with reasons: DECISIONS.md (D1–D56, later ones
+supersede earlier). Spec history: spec/CHANGELOG.md (S1–S17). Standard:
+SPEC-CONVENTIONS.md. Per-round steps: ROUND-CHECKLIST.md. Raw log: LOG.md.
+
+## What we're doing
+
+Building the same product — a Todo app evolving into project management —
+on three stacks, guided and watched by the owner (Siraj), to learn how each
+framework copes and to prove a reusable spec standard. Not a blind benchmark
+any more (D34, D36). Comparison of framework-provided vs custom, timing,
+correction rounds and causes, preserved first submissions.
+
+Stacks: **AdonisJS (Node)**, **Elysia (Bun)**, **Encore.ts (Node)**; React +
+Vite frontend on each. Order: breadth-first — all three do change 01, then
+change 02 is refined and run across all three, and so on (D48).
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `featherbase-stack-evaluation/` (this folder, local git, no remote) | Coordination: decisions, canonical spec, verification records. Workers never see it. |
+| `spec/` | **Canonical spec** — README, ENGINEERING.md, `openspec/changes/01…06`. The coordinator edits it; stacks receive it via `impl/<stack>`. |
+| `runs/01/<stack>/` | Per-change records: prompts, VERIFY*.md, TRACEABILITY.md |
+| `templates/` | FIRST-CHANGE-PROMPT.md, HARNESS-<stack>.md, CHANGE-PROMPT.md (older) |
+| `secrets/` (gitignored) | `<stack>.env` = admin DATABASE_URL per stack login; `docker-anon/` Docker client config |
+| `../featherbase-stack-implementations/<stack>/` | One git repo per stack (single upstream commit a32c359, no remote). Branch `impl/<stack>` = accepted mainline + canonical spec. |
+| `../featherbase-stack-implementations/<stack>-harness/` | What the worker gets: HARNESS.md, db.env (real DB), dev.env (dev DB) |
+| Older, retired: `acceptance/`, `reference/`, `validation/`, `runs/launch.sh`, `templates/CONTRACT.md`, `templates/WORKER-PROMPT.md` | The first, strict-contract harness (D6–D30), superseded by the behaviour-only guided protocol. Kept as history. |
+
+Databases (Homebrew Postgres 17, localhost:5432): per stack a login
+`todo_<stack>` with CREATEDB, real DB `todo_<stack>` (never touched by dev or
+tests), dev DB `todo_<stack>_dev`, disposable test DBs `todo_<stack>_t_*`.
+Ports: Adonis 8101/5201, Encore 8102/5202, Elysia 8103/5203. Adonis listens on
+IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
+
+## Protocol (current)
+
+1. **Spec first.** Specs are plain, brief, user-facing (D42). Two spec kinds in
+   OpenSpec: the user spec (`basic-todos`, …) and one `technical` spec for rules
+   with evidence, testable from outside, felt by users (D56). Everything else
+   is an ENGINEERING.md review section (Framework, UI accessible names, Setup).
+   **Evidence rule** (D54): no line without an incident behind it.
+2. **Launch** a chip per stack per change (`spawn_task`, cwd = the stack's
+   repo, so it gets a fresh worktree from `impl/<stack>`). Prompt from
+   templates/FIRST-CHANGE-PROMPT.md. Worker model: Opus 5.5, effort medium
+   (what the desktop default gave; keep equal).
+3. **Guided build.** The worker walks the owner through its design first;
+   proposes spec edits; the owner agrees in-session; the worker logs them in
+   `docs/spec-changes-for-upstream.md`; the coordinator copies them into
+   `spec/`, logs S-numbers, syncs every `impl/<stack>`, and tells workers to
+   `git merge impl/<stack>` (D47).
+4. **Coordinator messages workers directly** with `send_message` (session ids
+   below): fixes, spec updates, rules. Behaviour-only descriptions of failures.
+5. **Verify in a sub-agent** when a worker says ready (only in this evaluation,
+   see memory): fresh clone, README in order, commands, every scenario in a real
+   browser by accessible names, probes, **two-way traceability audit** (spec →
+   tests, tests → spec, built-but-unspecified), transcript timeline. Record to
+   `runs/<change>/<stack>/VERIFY*.md`.
+6. **Extras** (D52): keep, classify (later change / polish), adopt useful ones
+   into the spec; only contradictions are defects. Tests are named after the
+   scenario they prove (D50).
+7. **Accept**: merge the worker branch into `impl/<stack>`; keep the session
+   (never clear or archive — D51); next change = new chip.
+8. **End of round**: ROUND-CHECKLIST.md (revisit ENGINEERING sections and the
+   standard; rewrite the next change just in time, diffing against the
+   previous version — D43, D49; seed and back up real DBs — D27).
+
+## Status right now
+
+| Stack | Change 01 | Session | Branch / worktree |
+|---|---|---|---|
+| **AdonisJS** run 2 | Verified: all 16 behaviours pass; fixing the last round (fresh-clone `npm test` failure; oversized id → 500 should be not-found; 2 missing tests; list 5 extras; `.env.example` newline) and merging the latest spec (S11–S17 incl. `technical`). Awaiting "ready". | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` in `adonis/.claude/worktrees/nice-babbage-faaa15` |
+| AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
+| **Elysia** | Building (guided). Has queued messages: merge impl/elysia for S10–S17, traceability rule, prove README from a fresh clone. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
+| **Encore** | **Not prepared yet.** Its repo still has the sparse checkout and old spec; its harness folder still has the retired CONTRACT.md + acceptance/. | — | `impl/encore` @ a32c359 |
+
+### Next steps
+
+1. When Adonis says ready: sub-agent re-check of just the fixes (fresh clone,
+   README in order, `npm test`, oversized id, the two tests, design.md list,
+   traceability incl. `technical`). If green: merge its branch into
+   `impl/adonis`; record acceptance.
+2. When Elysia says ready: full verification sub-agent (as for Adonis — see
+   runs/01/adonis-run2/VERIFY-FINAL.md for the brief's shape).
+3. Prepare Encore exactly as Elysia was: disable sparse checkout, sync `spec/`
+   into the repo and commit on `impl/encore`, add `.claude/` to
+   `.git/info/exclude`, create `todo_encore_dev`, write `encore-harness/dev.env`,
+   move old CONTRACT.md/acceptance into `runs/01/encore/harness-old/`, render
+   HARNESS.md from templates/HARNESS-elysia.md (Encore.ts on Node, ports
+   8102/5202, prefix `todo_encore_t_`; Encore dev may use its own Docker DB),
+   render the prompt from templates/FIRST-CHANGE-PROMPT.md, launch the chip.
+   Launch Docker first; pulls need `DOCKER_CONFIG=secrets/docker-anon` (D30).
+4. After all three accept 01: end-of-round checklist, then the change 02
+   (Users) refinement — carry in: a duplicate-email scenario; settle sessions
+   vs tokens, password minimum, email case in design; seed real DBs first.
+5. Leftover to clean when Elysia is idle: `todo_elysia_t_892f012e6fbc` (a test
+   DB still present at snapshot time; may be in use).
+
+## Change 01 as specified now
+
+`basic-todos`: add (Add or Enter; blank not saved; Add unavailable while
+blank; trimmed; newest first; order stays on rename/done), rename (button or
+double-click; Save/Enter saves; Cancel/Escape leaves it), delete, done/not
+done, filter All/Open/Done with counts that update live, empty list / empty
+filter message, keep todos across reload and restart. `technical`: errors
+don't reveal internals (NUL title). ENGINEERING change-01 section: Framework,
+UI (accessible names), Setup (README from a fresh clone).
+
+Product plan: 01 todos · 02 Users (sign up/in/out, shared list, creator and
+last changer) · 03 priority and API contracts · 04 Projects and reliable
+editing · 05 keyboard/usability · 06 declarative framework + Milestones ·
+then personal lists. Changes 03–06 are still in the original long wording;
+rewrite each just in time.
+
+## What we've learned (use in later phases)
+
+- Plain user specs plus a design conversation surface real gaps; long machine
+  specs produced friction, not insight.
+- The starter kit is the biggest architectural choice even within one
+  framework (Adonis run 1: API kit + own React; run 2: Inertia React kit).
+  Make it an explicit design-discussion item.
+- Framework defaults surprise: Adonis trims strings, listens on IPv6 only,
+  puts CSRF on the JSON API, stays on TypeScript 6.
+- Agents certify from their own worktree; always verify from a fresh clone.
+- Rewrites silently drop decisions — diff every rewrite (S3 lost two rules).
+- Speculative rules (data-safety, operations, "extras don't change specs")
+  were noise; only evidenced rules survive.
+- A fixed strict harness (routes, pins, script names) fought the frameworks;
+  behaviour-only + accessible names works.
+- Separate dev DB prevents agents writing into the real DB (run 1 did).
+- Machine hazards: Docker Desktop's credential helper blocks on a Keychain
+  prompt (use the anonymous config); the Claude CLI needed re-login for
+  headless runs (headless is no longer used).
+- Owner preferences: one question per message; verification in sub-agents
+  (this evaluation only); keep every session for later comparison.
+
+## Timing so far (change 01)
+
+- Adonis run 1: 34 min assignment → delivery; ~15 min tool time; 281k output tokens.
+- Adonis run 2: first ready 04:57Z after ~70 min active with the owner (18
+  owner messages); through final round ~1h53m active, 21 owner + coordinator
+  messages; 219k output tokens. Setup tool time ~2.4 min.
