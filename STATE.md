@@ -57,7 +57,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
    worker (the S19 sync reset Adonis's agreed design; the agent restored it).
 4. **Coordinator messages workers directly** with `send_message` (session ids
    below): fixes, spec updates, rules. Behaviour-only descriptions of failures.
-5. **Verify in a sub-agent** when a worker says ready (only in this evaluation,
+5. **Verify in a sub-agent** when a worker says ready (also start the README's dev servers and load the page — S20) (only in this evaluation,
    see memory): fresh clone, README in order, commands, every scenario in a real
    browser by accessible names, probes, **two-way traceability audit** (spec →
    tests, tests → spec, built-but-unspecified), transcript timeline. Record to

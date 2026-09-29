@@ -91,3 +91,7 @@ Agreed by the owner in the Elysia change-01 session, carried from its docs/spec-
 ## S19 — 01: loading and failure are not "empty" (2026-09-29)
 
 Evidence: Elysia verification — "No todos yet" showed while loading, and a failed load looked empty. Restores a rule the original spec had ("empty results distinguishable from loading and failure"), lost when completion and filtering moved from change 03 into 01. Owner approved. "Show an empty list clearly" extended; new scenario "Loading or failed, not empty".
+
+## S20 — ENGINEERING Setup: dev commands work too (2026-09-29)
+
+Evidence: Elysia dev page blank because the Vite proxy prefix `/api` also matched `/api.ts`; the owner found it by hand. Verification briefs now also start the dev servers.
