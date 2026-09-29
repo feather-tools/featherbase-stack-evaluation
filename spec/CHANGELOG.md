@@ -175,3 +175,13 @@ drag to sidebar / move several, actions menu with double-click rename, phone
 layout. MODIFIES `projects` "View by project" (My tasks, All tasks, one
 project). ENGINEERING: shadcn/ui + Tailwind; accessible names for the shell.
 Scope note: "tasks assigned to me" needs assignments, not in the product yet.
+
+## S25 — Production hardening deferred (2026-09-29)
+
+Owner: the evaluation runs in a development setup; production hardening waits
+until a framework is chosen. Removed: ENGINEERING "production start against
+the real database and a separate migration command"; change 03 `technical`
+"Upgrades keep existing data" no longer requires a separate step that never
+runs as a side effect of starting (it still requires data kept and reruns
+harmless). CHECKLIST steps 3 and 8 relaxed accordingly. Evidence: Encore spent
+most of change 03 on self-hosting (Docker image, undocumented infra config).

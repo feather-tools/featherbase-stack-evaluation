@@ -9,8 +9,9 @@ yourself first, for the change you just built and everything before it.
    afterwards.
 2. **Dev commands.** Start the README's development commands and load the UI;
    add a todo through it.
-3. **Production start.** Start the app the production way against a throwaway
-   database, and use the README's API instructions with an HTTP client.
+3. **API by hand.** Start the app as the README says, against a throwaway
+   database where you can, and use the README's API instructions with an
+   HTTP client. (No production hardening needed — development setup only.)
 4. **Every scenario.** Each scenario of every change so far has a test named
    after it, asserting exact values. Also walk this change's scenarios in a
    real browser, finding controls only by their accessible names.
@@ -21,8 +22,10 @@ yourself first, for the change you just built and everything before it.
    internals.
 7. **One action, one effect.** Pressing a submit key or button twice quickly
    saves once.
-8. **Real data survives.** Migrate your real database (`db.env`) and confirm
-   the todos in it are all still there, unchanged except as the change says.
+8. **Real data survives.** Migrate the app's persistent database — `db.env`,
+   or the framework's own local database if that's what the app uses — and
+   confirm the data in it is all still there, unchanged except as the change
+   says.
 9. **Records.** design.md holds the design decisions and the "Built beyond the
    spec" list; tasks.md is ticked; FRAMEWORK-USAGE.md is current; spec gaps
    are in docs/spec-changes-for-upstream.md.

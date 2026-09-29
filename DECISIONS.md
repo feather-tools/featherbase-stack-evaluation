@@ -479,6 +479,10 @@ Never shown to implementation workers.
   (claude/elysia-06 @ 30f9f9a) resumes as change 07 later. (Owner,
   2026-09-29)
 
+- **D64 — Development setup only; production hardening deferred.** No
+  self-hosted production start or separate migration step is required until
+  a framework is chosen (S25). (Owner, 2026-09-29)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

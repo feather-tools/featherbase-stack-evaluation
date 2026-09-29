@@ -9,4 +9,4 @@
 - [ ] 2.2 Check every request and response against the contract, with tests for bad input and a bad response.
 
 ## 3. Docs
-- [ ] 3.1 README: migration command, production start against the real database, API document location.
+- [ ] 3.1 README: how migrations run, API document location.

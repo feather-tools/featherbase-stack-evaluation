@@ -21,7 +21,7 @@ start; where to write the record; cleanup.
 | 6 | One add creates one todo: Enter twice quickly, with and without a delayed request | verifier-only | Elysia and Encore duplicated |
 | 7 | Bad input: malformed JSON, unknown routes, nonexistent / out-of-range ids → sensible 4xx | verifier-only | Adonis and Encore returned 500 on bad ids |
 | 8 | Stop (SIGTERM) within seconds, port freed, restart on the same port keeps data | user spec (restart); stop speed verifier-only | none failed |
-| 9 | Production path exists and uses the real database | verifier-only | Encore has none (deferred to 03) |
+| 9 | ~~Production path~~ — dropped: development setup only until a framework is chosen (D64) | — | — |
 | 10 | Break-the-behaviour: sabotage 3 behaviours in the scratch clone; each test must fail | verifier-only | Elysia contains-match titles passed with Escape broken |
 | 11 | Two-way traceability: scenarios and uncovered MUSTs → tests (by assertions); tests → scenario or "Built beyond the spec"; built-but-unspecified behaviour | harness "tests trace"; SPEC-CONVENTIONS §4 | Adonis/Elysia/Encore test gaps each round |
 | 12 | design.md has a "Built beyond the spec" list | told only by message (D52) | Encore missing it |
