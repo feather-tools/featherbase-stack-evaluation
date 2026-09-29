@@ -95,3 +95,6 @@ At the end of every round (a change accepted across the stacks in play):
   changes: keep typed text on failure; tell me when the database is unreachable.
 - 2026-09-29 — Don't write requirements that restate what other scenarios
   already prove (dropped "extras don't change what's specified", S12).
+- 2026-09-29 — `data-safety` removed from change 01 (S13): nothing there beyond
+  "Keep my todos". A cross-cutting capability must add something the user
+  specs don't already prove.

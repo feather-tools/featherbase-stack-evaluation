@@ -4,8 +4,8 @@ These constraints support the product behavior; they do not prescribe a particul
 
 ## From the initial Todo application
 
-Checked by review, not by tests. Anything observable lives in the `ui`,
-`data-safety`, `security` and `operations` specs.
+Checked by review, not by tests. Anything observable lives in the specs
+(`basic-todos`, `ui`, `security`, `operations`).
 
 - Use what the framework and its official ecosystem provide before writing
   your own; record each capability as native or custom in FRAMEWORK-USAGE.md.

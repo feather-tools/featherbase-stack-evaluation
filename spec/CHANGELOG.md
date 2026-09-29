@@ -63,3 +63,7 @@ Change 01 adds `ui` (plain control names; polish never changes specified behavio
 ## S12 — 01: drop "Extras don't change what's specified" (2026-09-29)
 
 Owner: it is obvious — any such break already fails the specified scenarios. The rule stays in SPEC-CONVENTIONS §4 as process, not as a requirement.
+
+## S13 — 01: drop `data-safety` (2026-09-29)
+
+Owner: its two requirements only restated "Keep my todos". The capability stays in the catalog, first needed when upgrades must keep existing data (change 03).
