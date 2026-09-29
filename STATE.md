@@ -127,8 +127,9 @@ Note: 02–05 chips ran at effort **high**; change-01 sessions at **medium**.
 ### Change 06 = app layout (D63), framework = 07
 
 - Spec: openspec/changes/06-app-layout (+ prototype.html). Synced to all impl branches.
-- Elysia: layout builder (sub-agent af41c004…) in worktree elysia-layout
-  (branch claude/elysia-layout). Framework WIP stays on claude/elysia-06 @ 30f9f9a.
+- Elysia: 06 **accepted** (runs/06/elysia/VERIFY.md, VERIFY-2.md; final 3f038ca), merged into
+  impl/elysia (a489828). Change 07 builder = same sub-agent af41c004…, worktree elysia-tables.
+  Framework WIP on claude/elysia-06 @ 30f9f9a is reusable input.
 - Adonis: 02–05 **accepted** (VERIFY.md + VERIFY-FIXES.md at 5e7ff7f), merged into
   impl/adonis. Layout builder = sub-agent a3a4421b… in worktree adonis-layout.
 - Encore: 02–05 chip running with MCP; then verify, then layout.
