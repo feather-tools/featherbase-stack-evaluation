@@ -226,3 +226,184 @@ database migrated (nothing pending) and its five todos byte-identical.
 outage; what an id is; how "valid OpenAPI 3.1" is judged.
 
 **Next:** change 06.
+
+## Change 06 — app layout and look (2026-09-29)
+
+The framework work that was change 06 is now change 07 (paused on
+`claude/elysia-06`). This change was built on `claude/elysia-layout` from
+`impl/elysia`.
+
+**Built.** The owner-approved prototype's shell with shadcn/ui on Tailwind
+CSS v4:
+- A top bar with the app name, your starred projects as tabs (in the order
+  you starred them, ✕ to unstar), who is signed in and Sign out.
+- A sidebar with My tasks, All tasks, Projects and each project, with open
+  counts and stars. Each view has an address (`/`, `/my-tasks`, `/projects`,
+  `/projects/:id`).
+- A Projects page with open and done counts and New project.
+- Filter chips above every list, and a priority badge (icon and word) that
+  cycles Low → Normal → High. Open high-priority rows have a red bar.
+- The ⋯ Task actions menu: Rename, Priority, Move to, Delete. Double-click
+  still renames.
+- Moving: drag a task onto the sidebar, or use Move to. Select several and
+  use Move selected to (one atomic `POST /api/todos/move`).
+- The phone sidebar behind Open menu (a shadcn Sheet).
+
+Server: `project_stars` (migration 0004, per person, cascades), `starred`
+and `tab` on each project, idempotent `PUT`/`DELETE /api/projects/:id/star`.
+
+**Framework help vs hand-rolled.**
+- shadcn/ui gave Button, Badge, Checkbox, DropdownMenu (sub-menus, radio
+  items), Sheet, Input and NativeSelect, copied into
+  `src/web/components/ui/`. Through Radix they bring menu roles, arrow keys,
+  focus traps and focus return; lucide gives the icons; the Tailwind v4 Vite
+  plugin gives the styles.
+- Elysia gave the new routes with `t` schemas (bounded ids, 422s, the OpenAPI
+  document, still valid 3.1), and Drizzle gave the stars table, the
+  transaction and `onConflictDoNothing`.
+- Hand-rolled: the shell composition, the badge cycle, `useView` (History
+  API), three Elysia routes that serve `index.html` for the view addresses
+  (`@elysiajs/static` has no page fallback), the drag targets (native HTML
+  drag and drop), and the tab order (a SQL count).
+
+**How verified.**
+- Checklist from a fresh clone, in README order: 59 API and 86 browser tests
+  pass, and `git status` is clean.
+- Dev server plus Vite: signed up, created and starred a project, added
+  inside it, reloaded its address, dragged a task, and opened the phone
+  menu, all by accessible names.
+- curl against the dev API: bad ids, malformed JSON and a gone id in a bulk
+  move all get 4xx, with no internals; both OpenAPI 3.1 validators pass.
+- Five behaviours broken on purpose in the clone, each failing its test:
+  - stars not per person;
+  - a bulk move that isn't atomic;
+  - the badge cycling the wrong way;
+  - a drop that does nothing;
+  - adding in a project going to My tasks.
+- The real database (`db.env`) migrated: its user, 5 todos, 2 projects and
+  3 sessions are byte-for-byte unchanged, `project_stars` was added empty,
+  and a second run changed nothing.
+- Production start is deferred by the owner (ENGINEERING.md), so it wasn't
+  run.
+
+**Earlier tests changed, and why.** Only where change 06 moved or replaced
+the control:
+- *Task actions in one place.* Rename and Delete are chosen from the menu
+  (`chooseAction`). The keyboard tests open the menu with Enter and wait for
+  it to finish opening. Focus returns to Task actions, not the old Rename
+  button.
+- *Priority at a glance.* The row's Priority select became the badge: in
+  `priority.spec`, the layout test, and "Move a todo".
+- *View by project (modified) and Projects page.* "Show projects", "All
+  projects" and "No project" became the sidebar's entries. Create project
+  moved to the Projects page. After deleting a project the view is All
+  tasks. The Project select became Move to.
+- *Everyday usability.* The row-controls-on-screen check now lists Select,
+  Done, the badge and Task actions.
+- *The published contract.* The document's path list gained
+  `/api/todos/move` and `/api/projects/{id}/star`.
+
+**Surprises.**
+- The shadcn CLI now writes a `cn` package import (shadcn's own
+  replacement for clsx + tailwind-merge), not a local helper. It also needed
+  a preset flag (`-p nova`) to run without prompts.
+- Its default `--destructive` red and muted badge grey failed axe's 4.5:1
+  contrast; both were darkened.
+- Radix menus move focus a moment after each key. Tests that pressed keys
+  back to back lost some, so the tests now check focus after every key.
+- Timestamps at millisecond precision tied when two stars were made at
+  once; the server now gives each tab its position.
+- `@elysiajs/static` has no index fallback for client-side paths.
+- TypeScript 7 rejects `baseUrl`; `paths` alone works.
+- A throwaway database `todo_elysia_t_31bdb4d33c86` was still open by
+  another process at the end, so it was left alone.
+
+**Spec gaps logged:** the first view, whether a move counts as a change, the
+keyboard route for dragging, priority in the menu, where projects are renamed
+and deleted, empty-list wording, counts versus accessible names, tabs on a
+phone, and star ties.
+
+**Next:** change 07 (the declarative framework), rebuilt on this layout.
+
+## Change 06 — feedback round: placement, calm rows, account and theme (2026-09-29)
+
+The owner's feedback, the new "Account menu and theme" requirement, and the
+verifier's findings on 242f718, in one round.
+
+**Changed.**
+- The sidebar runs the full height with the app name at its top. The top bar
+  sits over the body only and holds the account button. The body starts with
+  the starred tabs, then the title with its chips, then the add box and list,
+  filling the width.
+- One round Done check per row. Select appears on hover or focus, and stays
+  on every row while anything is selected.
+- One compact meta line per row, with who created and changed it left out on
+  phones.
+- The sidebar star sits before the count. Rename and Delete project are in a
+  ⋯ Project actions menu.
+- An account button (initials) opens a menu with the email, Light / Dark and
+  Sign out. The theme is kept in a cookie and rendered into `index.html` by
+  Elysia, so it loads without a flash. A head script covers the dev server.
+- Verifier findings:
+  - Focus no longer drops to the page after Move to, Move selected to or
+    closing a tab.
+  - Done badges are grey instead of faded (they failed 4.5:1), and axe now
+    scans done tasks.
+- Quick hover and fade transitions, all off under reduced motion.
+
+**Framework help vs hand-rolled.**
+- shadcn/Radix gave the account and project menus with radio items, focus
+  return, and the `.dark` theme variables; Tailwind gave the `dark:` and
+  `motion` variants.
+- Elysia gave the page route that reads the cookie.
+- Hand-rolled: the `index.html` rewrite, initials, where focus goes when a
+  control removes itself, the reduced-motion rule.
+
+**Tests changed, and why.**
+- *The app shell:* placement checks, and who is signed in is read from the
+  account menu. Sign out goes through it too (`users.spec`, `app-layout`).
+- *Project actions:* `projects.spec`.
+- New:
+  - *Select several*, and the Select box showing when reached by keyboard;
+  - *Switch to dark*, and initials;
+  - focus after a move out of the view, after Move selected to, and after
+    closing tabs, each checked again once the page settles.
+- The axe scan includes done tasks of every priority.
+
+**How verified.**
+- A fresh clone passes in README order: 59 API and 91 browser tests, with a
+  clean `git status`.
+- The dev server and Vite work, including dark before the document finished
+  loading.
+- Page routes: themed from the cookie; any value other than `dark` is
+  ignored; unknown paths are still 404.
+- Five breaks on purpose, each caught by its test:
+  - the server ignoring the theme cookie;
+  - Select always shown;
+  - no focus after a move;
+  - no focus after closing a tab;
+  - faded done badges.
+- The real database migrated with nothing pending: its user, 5 todos and
+  2 projects are byte-for-byte unchanged.
+
+**Surprises.**
+- `getByRole('button', { name: 'Account' })` also matched "Create an
+  account": substring matching, so the helper is exact.
+- Radix menus move focus a beat after each key. Tests check focus after
+  every key, and once more after the page settles.
+- Screenshots caught rows mid fade-in; they now wait for animations.
+
+## Change 06 — last two fixes (2026-09-29)
+
+Re-verification of 71ea239 passed except two items, now fixed:
+- **Sidebar count pills** were 4.34:1 in light mode (grey 500 on grey 100);
+  axe flags them once a count has two digits. They now use grey 700 (and 300
+  in dark). The axe scan has a project with ten open tasks; with the old
+  colour it fails (`color-contrast (2)`), with the new one it passes.
+- **Vite's ports** came from `vite.config.ts` literals. It now reads
+  `WEB_PORT` (default 5203) and proxies to `PORT` (default 8103, the API's
+  own variable) from the environment or `.env`. Checked on two free ports:
+  the page served and `/api/health/ready` answered through the proxy.
+
+Hiding "Created by / Last changed by" on phones was accepted by the
+coordinator.

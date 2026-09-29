@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { startDbProxy } from '../support/db-proxy'
 import { createTestDatabase, dropTestDatabase, freePort, startServer, stopServer } from './server'
-import { add, addButton, deleteAllTodos, item, items, newTitle, shownTitles, signUp, uniqueEmail } from './ui'
+import { add, addButton, deleteAllTodos, item, items, newTitle, shownTitles, signUp, uniqueEmail, chooseAction } from './ui'
 
 test.beforeEach(async ({ page }) => {
 	await signUp(page, uniqueEmail('me'))
@@ -18,7 +18,7 @@ const todoNamed = async (page: Page, title: string): Promise<{ id: number; versi
 test.describe('Requirement: Competing edits are caught', () => {
 	test('Scenario: Someone saved first', async ({ page, browser }) => {
 		await add(page, 'Buy milk')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('Buy soy milk')
 
 		// Meanwhile Sam renames it and saves first.
@@ -42,7 +42,7 @@ test.describe('Requirement: Competing edits are caught', () => {
 
 	test('Scenario: Someone deleted it', async ({ page, browser }) => {
 		await add(page, 'Buy milk')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('Buy oat milk')
 
 		const sam = await browser.newPage()
@@ -67,7 +67,7 @@ test.describe('Requirement: Failed saves can be retried', () => {
 			route.request().method() === 'PATCH' ? route.abort('internetdisconnected') : route.continue()
 		)
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await editor(page).fill('Buy oat milk')
 		await page.getByRole('button', { name: 'Save' }).click()
 

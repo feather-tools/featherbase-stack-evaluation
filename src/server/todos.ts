@@ -1,9 +1,10 @@
-import { and, desc, eq, type SQL, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { TransactionRollbackError } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
 import { titleProblem, trimTitle } from '../shared/title'
 import { authGuard } from './auth'
-import { contract, Id, idParams, Priority, RequestId, titleSchema, Version } from './contract'
+import { contract, Id, idParams, MAX_ID, Priority, RequestId, titleSchema, Version } from './contract'
 import type { Db } from './db'
 import { isForeignKeyViolation } from './errors'
 import { todos, users } from './schema'
@@ -101,6 +102,47 @@ export const todoRoutes = (db: Db) => {
 					summary: 'Add a todo',
 					description:
 						'The title is trimmed. Priority defaults to normal, project to none. Send a requestId so a retry after a lost reply returns the same todo instead of adding another.'
+				}
+			}
+		)
+		.post(
+			'/todos/move',
+			async ({ body, user, status }) => {
+				const ids = [...new Set(body.ids)]
+				try {
+					const moved = await db.transaction(async (tx) => {
+						const updated = await tx
+							.update(todos)
+							.set({ projectId: body.projectId, version: sql`${todos.version} + 1`, updatedAt: new Date(), updatedById: user.id })
+							.where(inArray(todos.id, ids))
+							.returning({ id: todos.id })
+						// All or none: a todo that's gone undoes the whole move.
+						if (updated.length !== ids.length) tx.rollback()
+						return updated
+					})
+					return (await selectTodos(inArray(todos.id, moved.map(({ id }) => id))))
+				} catch (error) {
+					if (error instanceof TransactionRollbackError) return status(404, todoNotFound)
+					if (isForeignKeyViolation(error)) return status(422, noSuchProject)
+					throw error
+				}
+			},
+			{
+				auth: true,
+				parse: 'json',
+				body: t.Object({
+					ids: t.Array(Id({ error: `Todo ids must be whole numbers from 1 to ${MAX_ID}` }), {
+						minItems: 1,
+						maxItems: 1000,
+						error: 'Ids must be a list of 1 to 1000 todo ids'
+					}),
+					projectId: projectIdSchema
+				}),
+				response: { 200: t.Array(t.Ref('Todo')), 400: 'Error', 401: 'Error', 404: 'Error', 422: 'Error', 500: 'Error', 503: 'Error' },
+				detail: {
+					summary: 'Move several todos',
+					description:
+						'Puts every todo in `ids` into the project, or in none when `projectId` is null. All move or none do: 404 if any of them no longer exists.'
 				}
 			}
 		)

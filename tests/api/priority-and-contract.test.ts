@@ -218,9 +218,11 @@ describe('Technical — Requirement: A published API contract', () => {
 				'/api/auth/sign-out',
 				'/api/auth/me',
 				'/api/todos',
+				'/api/todos/move',
 				'/api/todos/{id}',
 				'/api/projects',
 				'/api/projects/{id}',
+				'/api/projects/{id}/star',
 				'/api/health/ready'
 			])
 		} finally {

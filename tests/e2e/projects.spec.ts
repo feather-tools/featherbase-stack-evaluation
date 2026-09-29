@@ -1,9 +1,26 @@
 import { expect, type Page, test } from '@playwright/test'
 import { runSql } from './server'
-import { add, addButton, deleteAllTodos, filter, item, items, newTitle, shownTitles, signUp } from './ui'
+import {
+	add,
+	addButton,
+	chooseAction,
+	deleteAllTodos,
+	filter,
+	item,
+	items,
+	moveTo,
+	newTitle,
+	openView,
+	projectAction,
+	priorityBadge,
+	shownTitles,
+	sidebar,
+	signUp,
+	viewHeading
+} from './ui'
 
-const projectView = (page: Page, name: string) =>
-	page.getByRole('navigation', { name: 'Show projects' }).getByRole('button', { name, exact: true })
+// Change 06: projects are chosen from the sidebar (View by project, modified).
+const projectView = (page: Page, name: string) => sidebar(page).getByRole('link', { name, exact: true })
 
 // Projects and todos made through the API, as someone else might have.
 const createProject = async (page: Page, name: string): Promise<number> =>
@@ -32,11 +49,15 @@ const emojiTitle = `${'a'.repeat(190)}${'\u{1F44D}\u{1F3FD}'.repeat(5)}${family.
 
 test.describe('Requirement: Manage projects', () => {
 	test('Scenario: Create a project', async ({ page }) => {
+		// Change 06: New project is on the Projects page.
+		await openView(page, 'Projects')
+		await page.getByRole('button', { name: 'New project' }).click()
 		await page.getByRole('textbox', { name: 'New project name' }).fill('Home')
 		await page.getByRole('button', { name: 'Create project' }).click()
 
 		await expect(projectView(page, 'Home')).toBeVisible()
-		await expect(page.getByRole('textbox', { name: 'New project name' })).toHaveValue('')
+		await expect(page.getByRole('textbox', { name: 'New project name' })).toHaveCount(0)
+		await expect(page.getByRole('button', { name: 'New project' })).toBeFocused()
 		await page.reload()
 		await expect(projectView(page, 'Home')).toBeVisible()
 	})
@@ -46,14 +67,16 @@ test.describe('Requirement: Manage projects', () => {
 		await page.reload()
 
 		await projectView(page, 'Home').click()
-		await page.getByRole('button', { name: 'Rename project' }).click()
+		await projectAction(page, 'Rename project')
 		await page.getByRole('textbox', { name: 'Project name', exact: true }).fill('House')
 		await page.getByRole('button', { name: 'Save name' }).click()
 		await expect(projectView(page, 'House')).toBeVisible()
 
-		await page.getByRole('button', { name: 'Delete project' }).click()
+		await projectAction(page, 'Delete project')
 		await expect(projectView(page, 'House')).toHaveCount(0)
-		await expect(projectView(page, 'All projects')).toHaveAttribute('aria-pressed', 'true')
+		// Change 06: back to All tasks.
+		await expect(viewHeading(page)).toHaveText('All tasks')
+		await expect(projectView(page, 'All tasks')).toHaveAttribute('aria-current', 'page')
 	})
 })
 
@@ -64,12 +87,13 @@ test.describe('Requirement: Put todos in projects', () => {
 		await createTodo(page, { title: 'Buy milk', projectId: home, priority: 'high', done: true })
 		await page.reload()
 
-		await item(page, 'Buy milk').getByRole('combobox', { name: 'Project' }).selectOption({ label: 'Errands' })
+		// Change 06: moving is in the task's actions menu.
+		await moveTo(page, 'Buy milk', 'Errands')
 		await projectView(page, 'Errands').click()
 
 		const milk = item(page, 'Buy milk')
 		await expect(shownTitles(page)).toHaveText(['Buy milk'])
-		await expect(milk.getByRole('combobox', { name: 'Priority' })).toHaveValue('high')
+		await expect(priorityBadge(page, 'Buy milk')).toHaveAccessibleName('Priority: High')
 		await expect(milk.getByRole('checkbox', { name: 'Done' })).toBeChecked()
 		await projectView(page, 'Home').click()
 		await expect(items(page)).toHaveCount(0)
@@ -84,9 +108,10 @@ test.describe('Requirement: Put todos in projects', () => {
 		await projectView(page, 'Home').click()
 		await add(page, 'Water the plants')
 
-		await item(page, 'Water the plants').getByRole('combobox', { name: 'Project' }).selectOption({ label: 'No project' })
+		// Change 06: "No project" is My tasks.
+		await moveTo(page, 'Water the plants', 'My tasks')
 		await expect(items(page)).toHaveCount(0)
-		await projectView(page, 'No project').click()
+		await projectView(page, 'My tasks').click()
 		await expect(shownTitles(page)).toHaveText(['Water the plants'])
 	})
 })
@@ -110,7 +135,7 @@ test.describe('Requirement: View by project', () => {
 		await expect(filter(page, 'Open')).toHaveAccessibleName('Open 2')
 		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 1')
 
-		await projectView(page, 'No project').click()
+		await projectView(page, 'My tasks').click()
 		await expect(shownTitles(page)).toHaveText(['Call Sam'])
 		await expect(filter(page, 'All')).toHaveAccessibleName('All 1')
 	})
@@ -123,7 +148,7 @@ test.describe('Requirement: Keep projects that still have todos', () => {
 		await page.reload()
 
 		await projectView(page, 'Errands').click()
-		await page.getByRole('button', { name: 'Delete project' }).click()
+		await projectAction(page, 'Delete project')
 
 		await expect(page.getByRole('alert')).toHaveText('This project still has todos: move or delete them first')
 		await page.reload()
@@ -149,7 +174,7 @@ test.describe('Requirement: Titles follow clear rules', () => {
 		await add(page, 'Buy milk')
 		const tooLong = 'b'.repeat(201)
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
 		await editor.fill(tooLong)
 		await editor.press('Enter')
@@ -182,7 +207,7 @@ test.describe('Requirement: Titles follow clear rules', () => {
 		await expect(toFix).toHaveText([`${long} Title is too long: 224 characters, at most 200`])
 		await expect(shownTitles(page)).toHaveText([long])
 
-		await item(page, long).getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, long, 'Rename')
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Short and fine')
 		await page.getByRole('button', { name: 'Save' }).click()
 

@@ -36,3 +36,10 @@ export const newRequestId = () => {
 	const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
+
+export const priorityLabels: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High' }
+// Choosing the badge moves to the next level.
+export const nextPriority: Record<Priority, Priority> = { low: 'normal', normal: 'high', high: 'low' }
+
+// Where a todo lives, in words.
+export const MY_TASKS = 'My tasks'

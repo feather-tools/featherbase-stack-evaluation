@@ -13,7 +13,7 @@ official ecosystem, and which facility) or **custom** (and why).
 | Schema and migrations | native (ecosystem) | `drizzle-kit generate` writes committed SQL in `drizzle/`; `bun run db:migrate` applies it with Drizzle's migrator. Never run on startup |
 | Typed browser API client | native | Eden Treaty `treaty<App>()`: types come from the same route schemas as the OpenAPI document, with no hand-written interfaces; an incompatible server change fails `tsc` for the browser |
 | Serving the built UI | native | `@elysiajs/static` over `dist/`, production only — `createServer` in `src/server/server.ts` |
-| Browser UI and build | native | React + Vite (`@vitejs/plugin-react`); Vite dev server on 5203 proxies `/api` to 8103 |
+| Browser UI and build | native (ecosystem) | React + Vite (`@vitejs/plugin-react`); Vite dev server on `WEB_PORT` (5203) proxies `/api` to `PORT` (8103), read by `vite.config.ts` from the environment or `.env` |
 | Browser state, filters, counts | native | React `useState`; filters and counts are derived from the loaded list |
 | Enter to add/save, Escape to cancel | native + one handler | Enter is native `<form>` submission; Escape is a single `onKeyDown` on the rename field |
 | Password hashing | native (runtime) | `Bun.password.hash`/`verify`, argon2id — `src/server/auth.ts` |
@@ -37,7 +37,7 @@ official ecosystem, and which facility) or **custom** (and why).
 | Readiness | custom | `GET /api/health/ready` compares `drizzle.__drizzle_migrations` with Drizzle's `readMigrationFiles`; Elysia has no health-check facility |
 | Focus after actions | native (library) + small custom hook | React refs and effects; `useFocusAfterRender` (`src/web/focus.ts`) focuses a selector once React has rendered, for controls that disappear (closed editor, deleted row) |
 | Announcements and error ties | native (platform) | ARIA: one `role="status"` line for outcomes, `role="alert"` per error, `aria-describedby` + `aria-invalid` on the field |
-| Layout 320–1440 px, 200% zoom | native (platform) | CSS flex-wrap, `overflow-wrap: anywhere`, `max-width: 100%` on controls, `:focus-visible` outline; no CSS framework |
+| Layout 320–1440 px, 200% zoom | native (library) | Tailwind CSS v4 (`@tailwindcss/vite`) utilities: a grid shell, flex-wrap rows, `[overflow-wrap:anywhere]`; the phone sidebar is a shadcn Sheet |
 | Accessibility check | ecosystem | `@axe-core/playwright` in the browser tests |
 | Screenshots | ecosystem | A separate Playwright config (`playwright.screenshots.config.ts`), run by `bun run screenshots` |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
@@ -49,3 +49,14 @@ official ecosystem, and which facility) or **custom** (and why).
 | Taking the database away in tests | custom | `tests/support/db-proxy.ts`, a `node:net` TCP proxy in front of PostgreSQL that can stop and start; stopping the shared server would also stop the real database |
 | Free ports for browser tests | custom | `freePort()` asks the OS for one (`listen(0)`); `global-setup.ts` passes the URL to Playwright through `E2E_BASE_URL` |
 | Starting/stopping the server in browser tests | custom | `tests/e2e/server.ts`: the restart scenario needs to stop and restart the real server, which Playwright's `webServer` can't do mid-test |
+| Look and components (change 06) | ecosystem (shadcn/ui on Tailwind CSS) | `shadcn add` copies Button, Badge, Checkbox, DropdownMenu, Sheet, Input, NativeSelect and Separator into `src/web/components/ui/` (committed, owned by the app); they use Radix primitives (`radix-ui`), `lucide-react` icons and shadcn's `cn` class merger. Setup in `components.json`; theme variables in `src/web/styles.css` |
+| Task actions menu, sub-menus, radio items | ecosystem (Radix via shadcn DropdownMenu) | menu roles, arrow keys, Escape, focus return; the app only prevents focus return when Rename opens the editor |
+| Phone sidebar | ecosystem (Radix Dialog via shadcn Sheet) | focus trap, Escape, focus return |
+| Select and Done checkboxes | ecosystem (Radix via shadcn Checkbox) | `role="checkbox"`, Space to toggle |
+| Priority badge | ecosystem + small custom | shadcn `badgeVariants` on a `<button>`; the cycle and colours are ours |
+| Views and addresses | custom (browser) + native (server) | `useView` (`src/web/view.ts`, History API); the server answers `/`, `/my-tasks`, `/projects` and `/projects/:id` with the built `index.html` (themed from the cookie) through Elysia routes; `@elysiajs/static` serves the assets only |
+| Drag and drop to the sidebar | native (platform) | the HTML drag-and-drop API; keyboard route is the Move to menu |
+| Stars (per person) | native (framework + ecosystem) | Elysia routes with `t` schemas; Drizzle table `project_stars` (composite primary key, cascading foreign keys), `onConflictDoNothing` for a repeated star, `leftJoin` for `starred`/`starredAt` |
+| Moving several at once | native (ecosystem) | one Drizzle transaction; `tx.rollback()` when any todo is gone, so all move or none |
+| Light / dark theme | ecosystem + small custom | shadcn's `.dark` variables and Tailwind's `dark:` variant; the choice is a Radix radio group in the account menu, kept in a `theme` cookie; Elysia's page route reads the cookie and renders `class="dark"` into `index.html` (no flash); a two-line head script covers the Vite dev server |
+| Reduced motion | native (platform) | one `prefers-reduced-motion` rule in `styles.css` cuts every transition and animation |

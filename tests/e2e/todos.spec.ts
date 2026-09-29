@@ -10,7 +10,8 @@ import {
 	items,
 	newTitle,
 	shownTitles,
-	signUp
+	signUp,
+	chooseAction
 } from './ui'
 
 // Each test signs up a fresh account and starts from an empty shared list.
@@ -89,7 +90,7 @@ test.describe('Requirement: Add a todo', () => {
 		await expect(page.getByText('No todos yet')).toBeVisible()
 
 		await add(page, 'Buy milk')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
 		await editor.fill('   ')
 		await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -112,7 +113,7 @@ test.describe('Requirement: Add a todo', () => {
 	test('Scenario: Order stays put', async ({ page }) => {
 		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
 		await page.getByRole('button', { name: 'Save' }).click()
 		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
@@ -127,7 +128,7 @@ test.describe('Requirement: Rename a todo', () => {
 	test('Scenario: Rename with the button — choosing Save', async ({ page }) => {
 		await add(page, 'Buy milk')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
 		await page.getByRole('button', { name: 'Save' }).click()
 
@@ -140,7 +141,7 @@ test.describe('Requirement: Rename a todo', () => {
 	test('Scenario: Rename with the button — pressing Enter', async ({ page }) => {
 		await add(page, 'Buy milk')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
 		await editor.fill('Buy bread')
 		await editor.press('Enter')
@@ -152,7 +153,7 @@ test.describe('Requirement: Rename a todo', () => {
 	test('Scenario: Cancel a rename — choosing Cancel', async ({ page }) => {
 		await add(page, 'Buy milk')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
 		await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -164,7 +165,7 @@ test.describe('Requirement: Rename a todo', () => {
 	test('Scenario: Cancel a rename — pressing Escape', async ({ page }) => {
 		await add(page, 'Buy milk')
 
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
 		await editor.fill('Buy bread')
 		await editor.press('Escape')
@@ -207,7 +208,7 @@ test.describe('Requirement: Delete a todo', () => {
 	test('Scenario: Delete', async ({ page }) => {
 		await add(page, 'Buy bread', 'Buy milk')
 
-		await item(page, 'Buy bread').getByRole('button', { name: 'Delete' }).click()
+		await chooseAction(page, 'Buy bread', 'Delete')
 
 		await expect(items(page)).toHaveCount(1)
 		await expect(item(page, 'Buy bread')).toHaveCount(0)
@@ -340,11 +341,11 @@ test.describe("Technical — Requirement: Errors don't reveal internals", () => 
 test.describe('Requirement: Keep my todos', () => {
 	test('Scenario: Come back later — reload', async ({ page }) => {
 		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
-		await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+		await chooseAction(page, 'Buy milk', 'Rename')
 		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
 		await page.getByRole('button', { name: 'Save' }).click()
 		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
-		await item(page, 'Buy eggs').getByRole('button', { name: 'Delete' }).click()
+		await chooseAction(page, 'Buy eggs', 'Delete')
 		await expect(items(page)).toHaveCount(2)
 
 		await page.reload()
@@ -362,11 +363,11 @@ test.describe('Requirement: Keep my todos', () => {
 			await signUp(page, undefined, `http://localhost:${port}`)
 			await page.goto(`http://localhost:${port}/`)
 			await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
-			await item(page, 'Buy milk').getByRole('button', { name: 'Rename' }).click()
+			await chooseAction(page, 'Buy milk', 'Rename')
 			await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
 			await page.getByRole('button', { name: 'Save' }).click()
 			await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
-			await item(page, 'Buy eggs').getByRole('button', { name: 'Delete' }).click()
+			await chooseAction(page, 'Buy eggs', 'Delete')
 			await expect(items(page)).toHaveCount(2)
 
 			await stopServer(server)

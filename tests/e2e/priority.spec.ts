@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { add, deleteAllTodos, item, newTitle, shownTitles, signUp } from './ui'
+import { add, deleteAllTodos, item, newTitle, priorityBadge, shownTitles, signUp } from './ui'
 
 test.beforeEach(async ({ page }) => {
 	await signUp(page)
@@ -12,11 +12,12 @@ test.describe('Requirement: Set a priority', () => {
 		await add(page, 'Buy bread', 'Buy milk', 'Buy eggs')
 		await item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }).check()
 
-		await item(page, 'Buy milk').getByRole('combobox', { name: 'Priority' }).selectOption({ label: 'High' })
+		// Change 06: the badge cycles Low → Normal → High.
+		await priorityBadge(page, 'Buy milk').click()
 
 		const check = async () => {
 			const milk = item(page, 'Buy milk')
-			await expect(milk.getByRole('combobox', { name: 'Priority' })).toHaveValue('high')
+			await expect(priorityBadge(page, 'Buy milk')).toHaveAccessibleName('Priority: High')
 			await expect(milk.getByRole('checkbox', { name: 'Done' })).toBeChecked()
 			await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy milk', 'Buy bread'])
 		}
@@ -30,16 +31,16 @@ test.describe('Requirement: Set a priority', () => {
 		await newTitle(page).fill('Call Sam')
 		await newTitle(page).press('Enter')
 
-		await expect(item(page, 'Call Sam').getByRole('combobox', { name: 'Priority' })).toHaveValue('normal')
+		await expect(priorityBadge(page, 'Call Sam')).toHaveAccessibleName('Priority: Normal')
 		await page.reload()
-		await expect(item(page, 'Call Sam').getByRole('combobox', { name: 'Priority' })).toHaveValue('normal')
+		await expect(priorityBadge(page, 'Call Sam')).toHaveAccessibleName('Priority: Normal')
 	})
 
 	test('Requirement: Set a priority — choosing one when adding', async ({ page }) => {
 		await page.getByRole('combobox', { name: 'New todo priority' }).selectOption({ label: 'Low' })
 		await add(page, 'Water the plants')
 
-		await expect(item(page, 'Water the plants').getByRole('combobox', { name: 'Priority' })).toHaveValue('low')
+		await expect(priorityBadge(page, 'Water the plants')).toHaveAccessibleName('Priority: Low')
 		// The next add starts from Normal again.
 		await expect(page.getByRole('combobox', { name: 'New todo priority' })).toHaveValue('normal')
 	})

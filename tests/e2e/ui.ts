@@ -50,3 +50,53 @@ export const holdRequests = async (page: Page, method: string) => {
 	})
 	return release
 }
+
+// Change 06: a task's actions are in its "Task actions" menu.
+export const actionsButton = (page: Page, title: string) => item(page, title).getByRole('button', { name: 'Task actions' })
+export const chooseAction = async (page: Page, title: string, action: 'Rename' | 'Delete') => {
+	await actionsButton(page, title).click()
+	await page.getByRole('menuitem', { name: action }).click()
+}
+// Moves a task through its menu's "Move to" (to a project, or "My tasks").
+export const moveTo = async (page: Page, title: string, where: string) => {
+	await actionsButton(page, title).click()
+	await page.getByRole('menuitem', { name: 'Move to' }).click()
+	await page.getByRole('menuitem', { name: where, exact: true }).click()
+}
+export const priorityBadge = (page: Page, title: string) => item(page, title).getByRole('button', { name: /^Priority: / })
+// The sidebar's entries: "My tasks", "All tasks", "Projects" and each project.
+export const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Sidebar' })
+export const openView = (page: Page, name: string) => sidebar(page).getByRole('link', { name, exact: true }).click()
+export const viewHeading = (page: Page) => page.getByRole('heading', { level: 2 }).first()
+// Opens a task's menu with Enter from its focused Task actions button, and waits
+// until the menu has finished opening (its animation), as a person would see it.
+export const openActionsByKeyboard = async (page: Page) => {
+	await page.keyboard.press('Enter')
+	const menu = page.getByRole('menu')
+	await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map(({ finished }) => finished)))
+	await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused()
+}
+
+// Change 06: who is signed in, and Sign out, are in the account menu.
+export const accountButton = (page: Page) => page.getByRole('button', { name: 'Account', exact: true })
+export const accountEmail = async (page: Page) => {
+	await accountButton(page).click()
+	const email = await page.getByRole('menu').locator('.account-email').textContent()
+	await page.keyboard.press('Escape')
+	return email
+}
+export const signOut = async (page: Page) => {
+	await accountButton(page).click()
+	await page.getByRole('menuitem', { name: 'Sign out' }).click()
+}
+// Change 06 (feedback round): a project's Rename and Delete are in its "Project actions" menu.
+export const projectAction = async (page: Page, action: 'Rename project' | 'Delete project') => {
+	await page.getByRole('button', { name: 'Project actions' }).click()
+	await page.getByRole('menuitem', { name: action }).click()
+}
+// Focus is judged once the page has settled: menus closed, animations over.
+export const expectFocusSettled = async (page: Page, target: ReturnType<Page['getByRole']>) => {
+	await expect(target).toBeFocused()
+	await page.waitForTimeout(400)
+	await expect(target).toBeFocused()
+}
