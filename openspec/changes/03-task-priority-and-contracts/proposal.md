@@ -11,8 +11,7 @@ can rely on.
 - Each todo has a priority: low, normal or high. Existing todos become normal.
 - The API is published as an OpenAPI document and every request and response
   is checked against it.
-- Schema changes run as a separate, repeatable migration step against the real
-  database, keeping every existing todo.
+- Schema changes keep every existing todo and are safe to rerun.
 
 ## Capabilities
 
