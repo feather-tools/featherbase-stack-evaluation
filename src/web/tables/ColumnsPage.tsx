@@ -103,11 +103,23 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 		await done(`Saved ${draft.name}${applied.data.conversion ? `: ${applied.data.conversion.converts} value${applied.data.conversion.converts === 1 ? '' : 's'} converted` : ''}`)
 	})
 
+	// Cancel puts the column's saved type and settings back in the form (a rename already made stays).
+	const applying = useRef(false)
+	const cancelRehearsal = () => {
+		// The confirm button closes the dialog too; that isn't a cancel.
+		if (rehearsal && !applying.current) {
+			const { column } = rehearsal
+			setDrafts((current) => ({ ...current, [column.id]: { ...draftOf(column), name: current[column.id]?.name ?? column.name } }))
+		}
+		setRehearsal(null)
+	}
+
 	const applyRehearsed = once(async () => {
 		if (!rehearsal) return
 		const { column, change, conversion } = rehearsal
+		applying.current = true
 		setRehearsal(null)
-		const applied = await patch(column, change)
+		const applied = await patch(column, change).finally(() => (applying.current = false))
 		if (!applied.ok) return setErrors((current) => ({ ...current, [column.id]: sentence(applied.message) }))
 		await done(`Changed ${column.name}: ${conversion.converts} converted, ${conversion.flags.length} kept and flagged`)
 	})
@@ -230,7 +242,7 @@ export function ColumnsPage({ table, tables, view, go, onChanged, onStatus }: Pr
 				</Button>
 			</form>
 
-			<AlertDialog open={rehearsal !== null} onOpenChange={(open) => !open && setRehearsal(null)}>
+			<AlertDialog open={rehearsal !== null} onOpenChange={(open) => !open && cancelRehearsal()}>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>

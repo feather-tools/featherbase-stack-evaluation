@@ -637,6 +637,7 @@ export function Grid(props: GridProps) {
 			<div ref={scroller} className="relative min-h-64 flex-1 overflow-auto rounded-lg border bg-card">
 				<div
 					ref={grid}
+					aria-busy={props.loading}
 					role="grid"
 					aria-label={table.name}
 					aria-rowcount={total + drafts.length + 1}

@@ -37,6 +37,8 @@ const shown = async (page: Page) => {
 const openTable = async (page: Page, table: Json) => {
 	await page.goto(`/tables/${table.id}`)
 	await expect(grid(page)).toBeVisible()
+	// Its records have arrived.
+	await expect(grid(page)).toHaveAttribute('aria-busy', 'false')
 }
 // A workbook made in the test, as a file to upload.
 const xlsxFile = (name: string, rows: unknown[][], sheetName = 'Suppliers', extraSheets: { name: string; hidden?: boolean; rows: unknown[][] }[] = []) => {
@@ -246,10 +248,12 @@ test.describe('Requirement: Change a table without losing data', () => {
 			'Balaji: “n/a” is not a whole number',
 			'Madurai: “n/a” is not a whole number'
 		])
-		// Cancel changes nothing.
+		// Cancel changes nothing, and the type picker shows the column's type again.
 		await dialog.getByRole('button', { name: 'Cancel' }).click()
 		expect((await recordsOf(page, table)).map(({ values }) => values.rating)).toEqual(['4', 'n/a', '5', 'n/a'])
+		await expect(rating.getByRole('combobox', { name: 'Type' }).locator('option:checked')).toHaveText('Text')
 
+		await rating.getByRole('combobox', { name: 'Type' }).selectOption({ label: 'Whole number' })
 		await rating.getByRole('button', { name: 'Save Rating' }).click()
 		await page.getByRole('button', { name: 'Change and keep 2 flagged' }).click()
 
