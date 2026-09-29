@@ -72,7 +72,7 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 | Stack | Change 01 | Session | Branch / worktree |
 |---|---|---|---|
-| **AdonisJS** run 2 | **Accepted** at d1ea8eb (VERIFY-ACCEPT.md: fresh clone 45/45, traceability complete); merged into `impl/adonis` (40a88a9). Small S18 follow-up sent (Save unavailable while blank, whitespace trim, "No todos yet" test, opens on All, .env.example newline, raw JSON-parse message). | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
+| **AdonisJS** run 2 | **Accepted, change 01 done** at fba5608 incl. S18 follow-up (VERIFY-ACCEPT.md, VERIFY-S18.md: fresh clone 48/48, specs match); merged into `impl/adonis`. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
 | **Elysia** | Ready at 0633c08; its 5 owner-agreed spec edits carried as S18. Verification sub-agent running (runs/01/elysia/VERIFY.md). | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | Prepared (impl/encore 9e3c2cc = canonical spec; dev DB; HARNESS.md with Docker notes; prompt at runs/01/encore/prompt.md). Chip to launch after Elysia's verification (owner). | — | `impl/encore` |
