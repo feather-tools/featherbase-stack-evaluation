@@ -224,3 +224,35 @@ None of these edits were made to the spec files.
     sensible, enabled control". *Built:* after a move out of the view, the
     next task (else the add box); after closing a tab, the next tab (else the
     add box).
+
+## Change 07 — tables (questions decided without the owner, 2026-09-29)
+
+1. **Conflicts: record or cell?** "A save never overwrites someone else's
+   change." *Built:* record-level versions, as the spec's version rule
+   implies: my cell save is refused if anything in the record changed, even
+   another column; the conflict view offers Keep mine / Keep theirs for my
+   cell. *Proposed wording:* say which, since cell-level merging is what
+   spreadsheet users expect.
+2. **Dry run before a table exists.** A new table from a file needs a dry
+   run before anything is created. *Built:* the browser parses every row
+   with the shared registry and shows the report; the server checks again
+   when the rows arrive. *Proposed wording:* "…before anything is created,
+   I see which rows would fail and why."
+3. **Renaming a table or moving it to another module.** Not asked for.
+   *Not built* in v1; a table's name and module are fixed after creation.
+4. **Import size.** Not specified. *Built:* at most 50,000 rows per import,
+   in one transaction. *Proposed wording:* state a limit.
+5. **Date order.** 03/04/2026 is ambiguous. *Built:* DD/MM first (the
+   users are in India); MM/DD only when the first part can't be a month
+   (12/25/2020). Excel's own date cells are read exactly. *Proposed
+   wording:* "Dates are read day first."
+6. **Rows added in the grid with required columns.** A new row can't be
+   saved until its required cells are filled. *Built:* the row stays a
+   draft, its empty required cells marked "Required", until they are
+   filled; then it saves by itself.
+7. **Time zone for Date & time.** Not specified. *Built:* stored as UTC
+   instants and shown in UTC in the grid and export (not labelled as UTC yet), so
+   everyone sees the same text. *Proposed wording:* name the zone.
+8. **Values that don't fit, in the API.** The spec keeps them flagged in the
+   UI. *Built:* the API accepts them only when sent under `flagged`; a bad
+   value under `values` is 422, so an API client can't flag by accident.

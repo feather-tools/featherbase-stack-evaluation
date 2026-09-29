@@ -130,18 +130,24 @@ data change.
   - `GET`, `PATCH` and `DELETE /api/data/:module/:table/:id`.
 
   `:module` and `:table` are the schema and table db names.
-- Each request is validated against the table's **current** TypeBox schema,
-  built from the registry and cached by the table's metadata version. It is
-  compiled with TypeBox's `TypeCompiler`, the checker Elysia itself uses.
-  Errors come back in the usual `{error}` shape: 422 names the column and the
-  reason, and 409 carries `current` for a stale save.
+- Elysia validates the **shape** of each request with TypeBox (`values` and
+  `flagged` are objects, `version` an integer, `requestId` a UUID). Each
+  **value** is then checked by the registry's `parse` for its column: the
+  same function that parses typed, pasted and imported values, so the API
+  can never accept what the grid refuses. Required and unique are also
+  enforced by the table's own constraints. Errors come back in the usual
+  `{error}` shape: 422 names the column and the reason, and 409 carries
+  `current` for a stale save. (The first draft planned a per-table TypeBox
+  schema compiled with `TypeCompiler`; a second validator beside the parser
+  would only have duplicated it.)
 - Per-table routes mounted with `app.use()` were rejected. They would give
   Elysia's own validation per table, but a column rename or retype would
   leave the old route and schema in place: Elysia has no route removal.
 - **The OpenAPI document lists each table as concrete paths.** Examples:
   `/api/data/purchasing/suppliers` and `/api/data/purchasing/suppliers/{id}`,
-  with components `Purchasing.Suppliers` (a record) and
-  `Purchasing.SuppliersInput` (what can be written), built from the registry.
+  with components `PurchasingSuppliers` (a record), `…Values`, `…Input`
+  (a new record) and `…Changes` (a PATCH), built from the registry's
+  `jsonSchema`.
   The generic routes are hidden from the document. The existing
   document-repair hook adds the table paths from metadata on each request, so
   the document follows every schema change at once. It is still validated as
@@ -251,7 +257,7 @@ The research compared Glide Data Grid, AG Grid and TanStack Table.
 | Capability | Provided by | Hand-rolled |
 |---|---|---|
 | API routes, auth, 4xx mapping | Elysia (routes, `auth` macro, `onError`) | — |
-| Per-table validation | TypeBox `TypeCompiler` (Elysia's validator) | schema built from the registry |
+| Per-table validation | Elysia/TypeBox for the request shape; PostgreSQL constraints | each value parsed by the registry |
 | Per-table API document | `@elysiajs/openapi` for the static API | per-table paths/components added from metadata |
 | Metadata tables, migrations | Drizzle schema + drizzle-kit migration 0005 | — |
 | Real tables, DDL, dynamic queries | Drizzle `sql`, `sql.identifier`, transactions | the DDL and the query builder over metadata |
@@ -278,6 +284,19 @@ The research compared Glide Data Grid, AG Grid and TanStack Table.
   refuses my cell save, even in another column, as the spec says. The
   conflict view shows my cell's value against theirs, so choosing is quick.
 - **No table rename or module move** in v1 (the spec doesn't ask for them).
+
+## Late decisions
+
+- **Eden without date parsing.** Eden Treaty turns any date-like string in a
+  response into a `Date`, including a Text cell that happens to read like a
+  date. The tables client uses `treaty<App>(origin, { parseDate: false })`;
+  dates stay ISO text and the registry formats them.
+- **Dates exported as Excel day numbers.** A `Date` handed to SheetJS is
+  shifted by the browser's time zone; writing the day number with an
+  `dd-mmm-yyyy` format keeps 12/03/2019 as 12/03/2019 everywhere.
+- **SheetJS loads on demand** (a dynamic import), so the grid doesn't carry
+  it until someone imports or exports. It is installed from the SheetJS CDN
+  tarball, pinned to 0.20.3 in the lockfile; the npm copy is years old.
 
 ## Built beyond the spec
 

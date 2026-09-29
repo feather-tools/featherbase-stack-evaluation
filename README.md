@@ -68,7 +68,7 @@ database.
 | `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on `PORT` (8103), and Vite on http://localhost:5203 (or `WEB_PORT`) (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
-| `bun run screenshots` | Rewrites `docs/screenshots/` (desktop 1440 and phone 390, light and dark, and the phone menu) from a throwaway database. Not part of `test`, so tests never change committed files. |
+| `bun run screenshots` | Rewrites `docs/screenshots/` (desktop 1440 and phone 390, light and dark, and the phone menu; for tables, the import review, designer, grid and form, light and dark) from a throwaway database. Not part of `test`, so tests never change committed files. |
 
 ### Upgrading the real database and starting in production
 
@@ -157,6 +157,35 @@ There is no password reset or email verification.
   app, it says so (not the sign-in form), with **Try again**.
 - **Typing ahead.** You can type the next todo while one is still being
   added; the reply doesn't erase it.
+
+### Tables (change 07)
+
+**Tables** in the sidebar lists every table under its module; **New table**
+makes one in three ways: start empty, paste a header row, or upload an Excel
+or CSV file. For a file, pick the sheet and the header row; each column gets
+a suggested type (Text, Number, Currency, Date, Single choice and 11 more)
+with sample values and how many fit. Change any of them, then read the dry
+run (which rows would fail, and why) before anything is created. Every table
+also gets an ID, who created and last changed each record and when, comments
+and history. Addresses: `/tables/new`, `/tables/:id`, `/tables/:id/columns`,
+`/tables/:id/import`.
+
+- **The grid** edits like a spreadsheet: arrow keys, Enter or typing to
+  edit, Tab to move on, Escape to cancel, Shift+arrows to select a range,
+  Ctrl/Cmd+C and V (pasting past the last row asks to add rows), Delete to
+  clear, Ctrl/Cmd+Z to undo. Every cell saves by itself; if someone changed
+  the record since you loaded it, you choose Keep mine or Keep theirs. A
+  value that doesn't fit its column is kept and flagged, never dropped.
+- **Filter, Sort, Hide fields, Search**, dragging headers to reorder and
+  their edges to resize: remembered per person, per table.
+- **The form** opens from a row's expand button: every field, the record's
+  details, comments and history, and files.
+- **Columns** adds, renames, reorders, retypes and removes columns. A
+  retype shows first what will convert; what won't is kept and flagged.
+  Removing asks you to type the column's name.
+- **Import** adds rows to an existing table, or updates rows matched on a
+  column; failed rows download as .xlsx. **Export** saves the current view as
+  .xlsx or .csv. Up to 50,000 rows per import.
 
 ### Keyboard, screen readers and small screens
 
@@ -273,4 +302,31 @@ curl -b jar.txt -X DELETE localhost:8103/api/todos/1
 curl -b jar.txt -X DELETE localhost:8103/api/projects/1
 curl localhost:8103/api/health/ready
 curl -b jar.txt -c jar.txt -X POST localhost:8103/api/auth/sign-out
+```
+
+#### Tables and their records
+
+Each table has its own paths in the API document, with its columns and their
+types: `/api/data/<module>/<table>` and `/api/data/<module>/<table>/{id}`
+(module and table as database names, such as `purchasing/suppliers`). Values
+are keyed by column database name; each is checked by its column's type, the
+same rules as typing in the grid.
+
+| Operation | Request | Success | Errors |
+|---|---|---|---|
+| List records | `GET /api/data/:module/:table?filter=&sort=&q=&limit=&offset=`; `filter` is JSON `[{"column","op","value"}]`, `sort` JSON `[{"column","direction"}]` | 200 `{"records", "total"}` | 401; 404 no such table; 422 unknown column or operator |
+| Add a record | `POST /api/data/:module/:table` with `{"values", "flagged"?, "requestId"?}` | 201 the record (200 for a repeated `requestId`) | 401; 404; 422 a value doesn't fit, a required value is missing, a unique value is taken |
+| Read a record | `GET /api/data/:module/:table/:id` | 200 | 401; 404 |
+| Change a record | `PATCH /api/data/:module/:table/:id` with `{"values"?, "flagged"?, "version"?}` | 200 | 401; 404; **409** `{"error", "current"}` changed since `version`; 422 |
+| Delete a record | `DELETE /api/data/:module/:table/:id` | 204 | 401; 404 |
+| Tables, modules | `GET /api/tables`, `GET /api/tables/modules`, `GET /api/tables/:id`; `POST /api/tables` with `{"name", "module", "columns", "titleColumn"?}` (a new module is created) | 200 / 201 | 401; 404; 422 blank or taken name, bad column |
+| Change columns | `POST /api/tables/:id/columns`; `PATCH` and `DELETE /api/tables/:id/columns/:columnId` (`dryRun` rehearses; `DELETE` needs `?confirm=<column name>`); `PUT /api/tables/:id/title-column` | 200 / 201, with what converts and what would be kept flagged | 401; 404; 422 |
+| Import | `POST /api/tables/:id/import` with `{"rows", "rowNumbers", "mapping", "mode": "add" \| "update", "matchOn"?, "dryRun"}` (at most 50,000 rows) | 200 `{"added", "updated", "unchanged", "failed", "unmatched", "dryRun"}` | 401; 404; 422 |
+| Your arrangement | `GET` / `PUT /api/tables/:id/view` | 200 | 401; 404 |
+| Comments, history, files | `GET /api/tables/:id/records/:recordId/activity`; `POST …/comments`; `POST …/files` (multipart); `GET` / `DELETE /api/tables/files/:id` | 200 / 201 / 204 | 401; 404; 422 (a file over 10 MB) |
+
+```sh
+curl -b jar.txt 'localhost:8103/api/data/purchasing/suppliers?sort=%5B%7B%22column%22%3A%22rating%22%2C%22direction%22%3A%22desc%22%7D%5D'
+curl -b jar.txt -X POST localhost:8103/api/data/purchasing/suppliers -H 'content-type: application/json' -d '{"values":{"name":"Acme Traders","rating":"5"}}'
+curl -b jar.txt -X PATCH localhost:8103/api/data/purchasing/suppliers/1 -H 'content-type: application/json' -d '{"values":{"rating":4},"version":1}'
 ```

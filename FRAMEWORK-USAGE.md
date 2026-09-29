@@ -60,3 +60,15 @@ official ecosystem, and which facility) or **custom** (and why).
 | Moving several at once | native (ecosystem) | one Drizzle transaction; `tx.rollback()` when any todo is gone, so all move or none |
 | Light / dark theme | ecosystem + small custom | shadcn's `.dark` variables and Tailwind's `dark:` variant; the choice is a Radix radio group in the account menu, kept in a `theme` cookie; Elysia's page route reads the cookie and renders `class="dark"` into `index.html` (no flash); a two-line head script covers the Vite dev server |
 | Reduced motion | native (platform) | one `prefers-reduced-motion` rule in `styles.css` cuts every transition and animation |
+| Field types (change 07) | custom | one registry, `src/shared/field-types.ts`, shared by server and browser: SQL type and CHECK, `parse` (typed, pasted, imported, API values alike), `format`, `excel`, `jsonSchema` and filter operators per type, plus type inference for imports. No library covers Indian number grouping, DD/MM dates and kept-but-flagged values together |
+| Modules and user tables | native (ecosystem + database) + custom DDL | a PostgreSQL schema per module and a real table per table; metadata in Drizzle tables (migration 0005); the DDL is built with Drizzle `sql` and `sql.identifier` from metadata, never request text — `src/server/tables/ddl.ts` |
+| Safe schema changes | native (database) + custom | transactional DDL and `pg_advisory_xact_lock`; a rehearsal runs the change and `tx.rollback()`s it to report what converts; values that don't are kept in `flagged_values` |
+| Record routes for every table | native routes + custom queries | one generic set, `/api/data/:module/:table[/:id]`, with Elysia `t` for the request shape and the registry for each value. Per-table Elysia routes were rejected: Elysia can't remove a route when a table changes |
+| Per-table API document | official plugin + custom | the generic routes are hidden (`detail.hide`); the document hook adds each table's paths and `…Values/…Input/…Changes` components from metadata on every request — `src/server/tables/openapi.ts` |
+| Grid column order, visibility, sizing | ecosystem | TanStack Table v8 (headless) |
+| Grid row virtualisation | ecosystem | TanStack Virtual |
+| Grid keyboard, range selection, copy/paste, undo, autosave, conflicts | custom | the WAI-ARIA grid pattern by hand in `src/web/tables/Grid.tsx`; no headless grid library does keyboard editing, TSV paste and per-record save queues with versions |
+| Excel and CSV read/write | ecosystem | SheetJS Community Edition 0.20.3 from the SheetJS CDN tarball, loaded on demand; dates written as Excel day numbers so no time zone shifts them |
+| Dates in the tables client | native + one option | Eden `treaty<App>(origin, { parseDate: false })`, so a Text cell that looks like a date stays text |
+| Form, dialogs, pickers | ecosystem (shadcn/ui) | Sheet, AlertDialog, Popover, Command, Tabs, RadioGroup, Switch, Textarea; the per-type composition is ours — `src/web/tables/cells.tsx` |
+| Comments, history, files | native (ecosystem) | Drizzle tables; files as `bytea` through Elysia's `t.File` |
