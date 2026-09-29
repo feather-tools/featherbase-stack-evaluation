@@ -7,7 +7,7 @@ import { type FieldType, inferType, registry } from '../../shared/field-types'
 import { sentence } from '../api'
 import { ViewLink } from '../Shell'
 import type { View } from '../view'
-import { api, type DataTable, outcome } from './client'
+import { api, type DataTable, outcome, viewerTimeZone } from './client'
 import { FailedList } from './Designer'
 import { downloadWorkbook, failedRowsWorkbook, guessHeaderRow, headings, readWorkbook, type Sheet } from './spreadsheet'
 
@@ -112,6 +112,7 @@ export function ImportPage({ table, view, go, onChanged, onStatus }: Props) {
 					mapping,
 					mode,
 					matchOn: mode === 'update' ? matchOn : undefined,
+					timeZone: viewerTimeZone(),
 					dryRun
 				}),
 			"Couldn't import"

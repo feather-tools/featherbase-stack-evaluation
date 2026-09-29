@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { type ChoiceOption, type FieldType, registry, type Value } from '../../shared/field-types'
+import { type ChoiceOption, type FieldType, registry, type Value, wallClockText } from '../../shared/field-types'
 import { type DataColumn, type DataTable, records } from './client'
 
 // One component per type for showing a value, editing it in the grid, and in
@@ -77,7 +77,8 @@ export const editText = (column: DataColumn, value: Value, flag: string | null) 
 		case 'date':
 			return String(value)
 		case 'dateTime':
-			return String(value).slice(0, 16)
+			// The viewer's own clock, as a date-time input shows it.
+			return wallClockText(String(value))
 		case 'number':
 		case 'wholeNumber':
 		case 'currency':

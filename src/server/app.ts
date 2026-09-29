@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia'
+import { showTimesIn } from '../shared/field-types'
 import { apiDocs } from './api-docs'
 import { authRoutes } from './auth'
 import type { Db } from './db'
@@ -8,6 +9,9 @@ import { projectRoutes } from './projects'
 import { TableError } from './tables/ddl'
 import { tableDocumentsFrom } from './tables/openapi'
 import { tableRoutes } from './tables/routes'
+
+// The server has no viewer: date-times it reads or writes as text are UTC, and say so.
+showTimesIn('UTC')
 import { todoRoutes } from './todos'
 
 const somethingWentWrong = { error: 'Something went wrong' }

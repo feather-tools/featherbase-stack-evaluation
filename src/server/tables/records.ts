@@ -26,7 +26,8 @@ export type ApiRecord = {
 
 export type Filter = { column: string; op: Operator; value?: unknown }
 export type Sort = { column: string; direction: 'asc' | 'desc' }
-export type ListQuery = { filters?: Filter[]; sorts?: Sort[]; search?: string; limit?: number; offset?: number }
+// `timeZone`: the viewer's, for date-time filters ("is" a day, and times written without a zone).
+export type ListQuery = { filters?: Filter[]; sorts?: Sort[]; search?: string; limit?: number; offset?: number; timeZone?: string }
 
 const id = (name: string) => sql.identifier(name)
 const rows = async <T = Record<string, unknown>>(db: Pick<Db, 'execute'>, query: SQL) => (await db.execute(query)) as unknown as T[]
@@ -106,7 +107,7 @@ const columnNamed = (table: TableMeta, dbName: string) => {
 
 const textLike = new Set(['text', 'longText', 'email', 'phone', 'url', 'singleChoice'])
 
-const filterSql = (table: TableMeta, filter: Filter): SQL => {
+const filterSql = (table: TableMeta, filter: Filter, zone = 'UTC'): SQL => {
 	const column = columnNamed(table, filter.column)
 	const info = registry[column.type]
 	if (!info.operators.includes(filter.op)) throw new TableError(422, `"${column.name}" can't be filtered with "${filter.op}"`)
@@ -125,7 +126,7 @@ const filterSql = (table: TableMeta, filter: Filter): SQL => {
 			if (typeof raw !== 'string' || !raw.trim()) throw new TableError(422, `The filter on "${column.name}" needs a value`)
 			return raw.trim()
 		}
-		const parsed = info.parse(raw, column.settings)
+		const parsed = info.parse(raw, column.settings, { timeZone: zone })
 		if (!parsed.ok || parsed.value === null) throw new TableError(422, `The filter value for "${column.name}" ${parsed.ok ? 'is missing' : parsed.reason}`)
 		return parsed.value
 	}
@@ -152,9 +153,10 @@ const filterSql = (table: TableMeta, filter: Filter): SQL => {
 		}
 	}
 	const typed = valueFromJson(column.type, sql`${JSON.stringify(value)}::text::jsonb`)
-	// "is" on a date and time means that day.
-	const left = column.type === 'dateTime' && filter.op === 'is' ? sql`${c}::date` : c
-	const right = column.type === 'dateTime' && filter.op === 'is' ? sql`${typed}::date` : typed
+	// "is" on a date and time means that day, on the viewer's calendar.
+	const dayOf = (instant: SQL) => sql`(${instant} at time zone ${zone})::date`
+	const left = column.type === 'dateTime' && filter.op === 'is' ? dayOf(c) : c
+	const right = column.type === 'dateTime' && filter.op === 'is' ? dayOf(typed) : typed
 	const comparisons: Partial<Record<Operator, SQL>> = {
 		is: sql`${left} = ${right}`,
 		eq: sql`${left} = ${right}`,
@@ -181,7 +183,7 @@ const systemSorts: Record<string, SQL> = {
 }
 
 const whereSql = (table: TableMeta, query: ListQuery) => {
-	const conditions = (query.filters ?? []).map((filter) => filterSql(table, filter))
+	const conditions = (query.filters ?? []).map((filter) => filterSql(table, filter, query.timeZone))
 	const search = query.search?.trim().toLowerCase()
 	if (search) {
 		const parts = table.columns.filter(physical).map((column) => sql`${col(column)}::text`)

@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { fieldTypes, inferType, registry } from '../../src/shared/field-types'
+import { fieldTypes, inferType, registry, showTimesIn, wallClockText } from '../../src/shared/field-types'
+
+// As on the server: date-times are read and shown in UTC unless a zone is given.
+showTimesIn('UTC')
 
 // Change 07: the one registry that parses typed, pasted and imported values.
 
@@ -74,6 +77,29 @@ describe('Rules at a glance: never lose or silently change a value', () => {
 		// Currency rounds half up on the decimal text, not through binary floating point.
 		expect(parse('currency', '1.005')).toBe(1.01)
 		expect(parse('currency', '2.675')).toBe(2.68)
+	})
+})
+
+describe("Date & time in the viewer's time zone", () => {
+	test("Rules at a glance — a date and time is read and shown in the viewer's time zone, never shifted", () => {
+		const day = (Date.UTC(2026, 2, 15) - Date.UTC(1899, 11, 30)) / 86400000
+		showTimesIn('Asia/Kolkata')
+		try {
+			expect(parse('dateTime', '15/03/2026 16:00')).toBe('2026-03-15T10:30:00.000Z')
+			expect(parse('dateTime', '2026-03-15T16:00')).toBe('2026-03-15T10:30:00.000Z')
+			expect(parse('dateTime', '2026-03-15T10:30:00Z')).toBe('2026-03-15T10:30:00.000Z')
+			// An Excel cell showing 15/03/2026 16:00.
+			expect(parse('dateTime', day + 16 / 24)).toBe('2026-03-15T10:30:00.000Z')
+			expect(registry.dateTime.format('2026-03-15T10:30:00.000Z', {})).toBe('15/03/2026 16:00')
+			expect(registry.dateTime.excel('2026-03-15T10:30:00.000Z', {})).toEqual({ t: 'n', v: day + 960 / 1440, z: 'dd-mmm-yyyy hh:mm' })
+			expect(wallClockText('2026-03-15T10:30:00.000Z')).toBe('2026-03-15T16:00')
+			// A zone given with the value wins: an import from a browser elsewhere.
+			expect(registry.dateTime.parse('15/03/2026 16:00', {}, { timeZone: 'America/New_York' })).toEqual({ ok: true, value: '2026-03-15T20:00:00.000Z' })
+		} finally {
+			showTimesIn('UTC')
+		}
+		// The server says which zone it shows.
+		expect(registry.dateTime.format('2026-03-15T10:30:00.000Z', {})).toBe('15/03/2026 10:30 UTC')
 	})
 })
 

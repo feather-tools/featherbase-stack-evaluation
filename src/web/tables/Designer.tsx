@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { type ColumnSettings, type FieldType, fieldTypes, inferType, registry } from '../../shared/field-types'
 import { sentence } from '../api'
-import { api, type DataTable, outcome } from './client'
+import { api, type DataTable, outcome, viewerTimeZone } from './client'
 import { downloadWorkbook, failedRowsWorkbook, guessHeaderRow, headings, readWorkbook, type Sheet } from './spreadsheet'
 
 // The table designer (change 07): one review screen for the three ways in.
@@ -340,6 +340,7 @@ export function Designer({ tables, onCreated, onOpen, onStatus }: Props) {
 						.map((column, index) => ({ source: column.source ?? -1, column: table.columns[index]?.dbName }))
 						.filter(({ source, column }) => source >= 0 && column && table.columns.find((each) => each.dbName === column)?.type !== 'attachment'),
 					mode: 'add',
+					timeZone: viewerTimeZone(),
 					dryRun: false
 				}),
 			"Couldn't import the rows"

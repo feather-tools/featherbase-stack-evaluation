@@ -213,6 +213,23 @@ describe('Technical — Requirement: Every table has an API', () => {
 })
 
 describe('Technical — bad input is a 4xx', () => {
+	test('Technical — an unknown time zone is a 422', async () => {
+		const table = await newTable([...suppliers, { name: 'Visit', type: 'dateTime' }])
+		const cases = await Promise.all([
+			call('GET', `${table.path}?timeZone=Mars%2FOlympus`),
+			call('POST', `/api/tables/${table.id}/import`, { rows: [['Acme']], rowNumbers: [2], mapping: [{ source: 0, column: 'name' }], mode: 'add', timeZone: 'Mars/Olympus', dryRun: true })
+		])
+		expect(cases.map(({ status, body }) => [status, body.error])).toEqual([
+			[422, '"Mars/Olympus" is not a time zone'],
+			[422, '"Mars/Olympus" is not a time zone']
+		])
+		// A real one is used for "is" a day: 20:00 UTC on the 15th is the 16th in India.
+		await add(table, { name: 'Late', visit: '2026-03-15T20:00:00Z' })
+		const onDay = async (zone: string) =>
+			(await list(table, `?timeZone=${encodeURIComponent(zone)}&filter=${encodeURIComponent(JSON.stringify([{ column: 'visit', op: 'is', value: '16/03/2026' }]))}`)).total
+		expect([await onDay('Asia/Kolkata'), await onDay('UTC')]).toEqual([1, 0])
+	})
+
 	test('Technical — a NUL character anywhere is a 422 with a plain message, never a 500', async () => {
 		const table = await newTable(suppliers)
 		const created = await add(table, { name: 'Acme' })

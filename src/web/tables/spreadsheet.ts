@@ -8,8 +8,10 @@ import { type FieldType, registry, type Value } from '../../shared/field-types'
 
 export type Sheet = { name: string; hidden: boolean; rows: (string | number | boolean | null)[][] }
 
-// Every sheet of a workbook, as rows of plain cell values. Dates become ISO
-// dates (or date-times when they have a time), so the parsers read them exactly.
+// Every sheet of a workbook, as rows of plain cell values. A date cell becomes
+// the clock Excel shows, without a zone ("2026-03-15", or "2026-03-15T16:00:00"
+// with a time): SheetJS gives it as a local Date, and turning that into a UTC
+// instant would move a date to the day before east of Greenwich.
 export const readWorkbook = async (file: File): Promise<Sheet[]> => {
 	const XLSX = await sheetjs()
 	const data = await file.arrayBuffer()
@@ -20,8 +22,10 @@ export const readWorkbook = async (file: File): Promise<Sheet[]> => {
 		const rows = raw.map((row) =>
 			row.map((cell) => {
 				if (cell instanceof Date) {
-					const iso = cell.toISOString()
-					return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso
+					const pad = (n: number) => String(n).padStart(2, '0')
+					const day = `${String(cell.getFullYear()).padStart(4, '0')}-${pad(cell.getMonth() + 1)}-${pad(cell.getDate())}`
+					const time = `${pad(cell.getHours())}:${pad(cell.getMinutes())}:${pad(cell.getSeconds())}`
+					return time === '00:00:00' ? day : `${day}T${time}`
 				}
 				if (cell === null || cell === undefined) return null
 				return typeof cell === 'number' || typeof cell === 'boolean' ? cell : String(cell)

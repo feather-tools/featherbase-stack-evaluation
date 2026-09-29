@@ -164,6 +164,57 @@ test.describe('Requirement: Import from Excel', () => {
 	})
 })
 
+test.describe("Date & time in the viewer's time zone", () => {
+	test("Rules at a glance — dates and times from Excel land as the sheet shows them, and show in the viewer's time zone", async ({ browser }) => {
+		const context = await browser.newContext({ baseURL: process.env.E2E_BASE_URL, timezoneId: 'Asia/Kolkata' })
+		const page = await context.newPage()
+		await signUp(page)
+		const serial = (Date.UTC(2026, 2, 15) - Date.UTC(1899, 11, 30)) / 86400000
+		await page.goto('/tables/new')
+		await page.getByRole('tab', { name: 'Upload a file' }).click()
+		await page.getByLabel('Excel or CSV file').setInputFiles(
+			xlsxFile('visits.xlsx', [
+				['Name', 'Joined', 'Visit'],
+				['Acme', { t: 'n', v: serial, z: 'dd/mm/yyyy' }, { t: 'n', v: serial + 16 / 24, z: 'dd/mm/yyyy hh:mm' }],
+				['Kovai', { t: 'n', v: serial + 1, z: 'dd/mm/yyyy' }, { t: 'n', v: serial + 1 + 9.5 / 24, z: 'dd/mm/yyyy hh:mm' }]
+			])
+		)
+		const columns = page.getByRole('list', { name: 'Columns' }).getByRole('listitem')
+		await expect(columns.nth(1).getByRole('combobox', { name: 'Type' }).locator('option:checked')).toHaveText('Date')
+		await expect(columns.nth(2).getByRole('combobox', { name: 'Type' }).locator('option:checked')).toHaveText('Date & time')
+		await page.getByRole('textbox', { name: 'Table name' }).fill('Visits')
+		await page.getByRole('combobox', { name: 'Module' }).fill(`Sales ${unique()}`)
+		await page.getByRole('button', { name: /^Create table and import 2 rows$/ }).click()
+		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Visits is ready')
+		await page.getByRole('button', { name: 'Open table' }).click()
+		await expect(grid(page)).toHaveAttribute('aria-busy', 'false')
+
+		const table = ((await (await page.request.get('/api/tables')).json()) as Json[]).find(({ name }) => name === 'Visits')!
+		expect((await recordsOf(page, table)).map(({ values }) => [values.joined, values.visit])).toEqual([
+			['2026-03-15', '2026-03-15T10:30:00.000Z'],
+			['2026-03-16', '2026-03-16T04:00:00.000Z']
+		])
+		expect(await shown(page)).toEqual([
+			['Acme', '15/03/2026', '15/03/2026 16:00'],
+			['Kovai', '16/03/2026', '16/03/2026 09:30']
+		])
+		// Editing starts from the clock I see, and what I type is my time.
+		await cell(page, 1, 3).click()
+		await page.keyboard.press('Enter')
+		await expect(page.getByLabel('Visit, row 1')).toHaveValue('2026-03-15T16:00')
+		await page.keyboard.press('Escape')
+		await page.keyboard.type('15/03/2026 18:00')
+		await page.keyboard.press('Enter')
+		await expect.poll(async () => (await recordsOf(page, table))[0].values.visit).toBe('2026-03-15T12:30:00.000Z')
+		// "is" a day means that day on my calendar: 16/03 09:30 here is 04:00 UTC the same day, and 15/03 18:00 is not 16/03.
+		const onDay = async (day: string) =>
+			(await recordsOf(page, table, `?timeZone=Asia%2FKolkata&filter=${encodeURIComponent(JSON.stringify([{ column: 'visit', op: 'is', value: day }]))}`)).map(({ values }) => values.name)
+		expect(await onDay('16/03/2026')).toEqual(['Kovai'])
+		expect(await onDay('15/03/2026')).toEqual(['Acme'])
+		await context.close()
+	})
+})
+
 test.describe('Requirement: Import into an existing table', () => {
 	test('Scenario: Update prices', async ({ page }) => {
 		const table = await createTable(page, 'Products', `Stores ${unique()}`, [

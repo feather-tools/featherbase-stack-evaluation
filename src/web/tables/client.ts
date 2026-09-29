@@ -23,6 +23,9 @@ export type Filter = { column: string; op: Operator; value?: unknown }
 export type Sort = { column: string; direction: 'asc' | 'desc' }
 
 // The route for one table's records.
+// The viewer's time zone: date-times without one are theirs.
+export const viewerTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
 export const records = (table: Pick<DataTable, 'module' | 'dbName'>) => api.data({ schema: table.module.schemaName })({ table: table.dbName })
 
 // A result that either worked or says why, in words for a person.

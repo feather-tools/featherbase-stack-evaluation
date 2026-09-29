@@ -101,7 +101,8 @@ export type FieldTypeInfo = {
 	// The column's SQL type, and a CHECK on `col` (a quoted identifier), if any.
 	sqlType: (settings: ColumnSettings) => string | null
 	check?: (col: string, settings: ColumnSettings) => string | null
-	parse: (raw: unknown, settings: ColumnSettings) => Parsed
+	// `timeZone`: where a date and time without one was written (default: where times are shown).
+	parse: (raw: unknown, settings: ColumnSettings, context?: { timeZone?: string }) => Parsed
 	// Shown in the grid and written to CSV.
 	format: (value: Value, settings: ColumnSettings) => string
 	excel: (value: Value, settings: ColumnSettings) => ExcelCell
@@ -242,24 +243,87 @@ const parseDate = (raw: unknown): Parsed => {
 	return date ? ok(date) : fail('is not a date (use DD/MM/YYYY)')
 }
 
-const parseDateTime = (raw: unknown): Parsed => {
+// ── Date and time: a wall clock in a time zone ──────────────────────────────
+
+// Where date-times are read and shown: the viewer's own zone in the browser
+// (undefined: the runtime's); the server sets UTC and says so.
+let displayZone: string | undefined
+export const showTimesIn = (zone: string | undefined) => {
+	displayZone = zone
+}
+
+type WallClock = { y: number; m: number; d: number; h: number; mi: number; s: number }
+const wallClockIn = (instant: number, zone: string | undefined): WallClock => {
+	const parts = Object.fromEntries(
+		new Intl.DateTimeFormat('en-GB', {
+			timeZone: zone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			hourCycle: 'h23'
+		})
+			.formatToParts(new Date(instant))
+			.map(({ type, value }) => [type, value])
+	)
+	return { y: +parts.year, m: +parts.month, d: +parts.day, h: +parts.hour, mi: +parts.minute, s: +parts.second }
+}
+const utcOf = ({ y, m, d, h, mi, s }: WallClock) => {
+	const date = new Date(Date.UTC(2000, m - 1, d, h, mi, s))
+	date.setUTCFullYear(y)
+	return date.getTime()
+}
+// The instant at which a clock in `zone` shows this date and time.
+const instantIn = (wall: WallClock, zone: string | undefined) => {
+	const target = utcOf(wall)
+	let instant = target
+	for (let i = 0; i < 3; i++) instant += target - utcOf(wallClockIn(instant, zone))
+	return new Date(instant).toISOString()
+}
+export const validTimeZone = (zone: string) => {
+	try {
+		new Intl.DateTimeFormat('en', { timeZone: zone })
+		return true
+	} catch {
+		return false
+	}
+}
+
+// "YYYY-MM-DDTHH:mm" as the clock shows it where times are shown (for date-time inputs).
+export const wallClockText = (iso: string) => {
+	const { y, m, d, h, mi } = wallClockIn(Date.parse(iso), displayZone)
+	return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(mi)}`
+}
+
+const parseDateTime = (raw: unknown, zone: string | undefined): Parsed => {
 	if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? fail('is not a date and time') : ok(raw.toISOString())
 	if (typeof raw === 'number') {
+		// An Excel date-time is the clock as shown in the sheet.
 		const date = excelSerialDate(raw)
-		return date ? ok(date.toISOString()) : fail('is not a date and time')
+		if (!date) return fail('is not a date and time')
+		const d = date
+		return ok(instantIn({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() }, zone))
 	}
 	const s = text(raw)
-	if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) {
-		const date = new Date(/Z|[+-]\d{2}:?\d{2}$/.test(s) ? s : `${s}Z`)
-		return Number.isNaN(date.getTime()) ? fail('is not a date and time') : ok(date.toISOString())
+	let m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s)
+	if (m) {
+		if (m[8]) {
+			const date = new Date(s)
+			return Number.isNaN(date.getTime()) ? fail('is not a date and time') : ok(date.toISOString())
+		}
+		if (!validDate(+m[1], +m[2], +m[3]) || +m[4] > 23 || +m[5] > 59) return fail('is not a date and time')
+		return ok(instantIn({ y: +m[1], m: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +(m[6] ?? 0) }, zone))
 	}
-	const m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s)
+	m = /^(.+?)[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i.exec(s)
 	const day = parseDateText(m ? m[1] : s)
 	if (!day) return fail('is not a date and time (use DD/MM/YYYY HH:mm)')
 	let hours = m ? +m[2] : 0
 	if (m?.[5]) hours = (hours % 12) + (m[5].toLowerCase() === 'pm' ? 12 : 0)
 	if (hours > 23 || (m && +m[3] > 59)) return fail('is not a time of day')
-	return ok(new Date(`${day}T${pad(hours)}:${m ? m[3] : '00'}:${m?.[4] ?? '00'}Z`).toISOString())
+	const [y, mo, d] = day.split('-').map(Number)
+	return ok(instantIn({ y, m: mo, d, h: hours, mi: m ? +m[3] : 0, s: m?.[4] ? +m[4] : 0 }, zone))
 }
 
 // Days since 1899-12-30, Excel's day 0, for a YYYY-MM-DD date.
@@ -404,19 +468,18 @@ export const registry: Record<FieldType, FieldTypeInfo> = {
 		label: 'Date & time',
 		hint: 'A date with a time of day',
 		sqlType: () => 'timestamptz',
-		parse: (raw) => (empty(raw) ? ok(null) : parseDateTime(raw)),
+		parse: (raw, _settings, context) => (empty(raw) ? ok(null) : parseDateTime(raw, context?.timeZone ?? displayZone)),
+		// The clock where times are shown: the viewer's zone in the browser; "UTC" is said.
 		format: (value) => {
 			if (value === null) return ''
-			const iso = String(value)
-			const [y, m, d] = iso.slice(0, 10).split('-')
-			return `${d}/${m}/${y} ${iso.slice(11, 16)}`
+			const { y, m, d, h, mi } = wallClockIn(Date.parse(String(value)), displayZone)
+			return `${pad(d)}/${pad(m)}/${String(y).padStart(4, '0')} ${pad(h)}:${pad(mi)}${displayZone === 'UTC' ? ' UTC' : ''}`
 		},
-		// Day number plus the time of day as shown (UTC, as the grid shows it).
+		// Day number plus the time of day, as the grid shows it.
 		excel: (value) => {
 			if (value === null) return null
-			const iso = String(value)
-			const [hours, minutes] = iso.slice(11, 16).split(':').map(Number)
-			return { t: 'n', v: excelDay(iso.slice(0, 10)) + (hours * 60 + minutes) / 1440, z: 'dd-mmm-yyyy hh:mm' }
+			const { y, m, d, h, mi } = wallClockIn(Date.parse(String(value)), displayZone)
+			return { t: 'n', v: excelDay(`${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`) + (h * 60 + mi) / 1440, z: 'dd-mmm-yyyy hh:mm' }
 		},
 		jsonSchema: () => ({ type: ['string', 'null'], format: 'date-time' }),
 		operators: dateOperators

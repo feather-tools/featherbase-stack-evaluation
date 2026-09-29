@@ -1,6 +1,6 @@
 import { and, desc, eq, sql, TransactionRollbackError } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
-import { fieldTypes, registry } from '../../shared/field-types'
+import { fieldTypes, registry, validTimeZone } from '../../shared/field-types'
 import { authGuard } from '../auth'
 import { Id, idParams } from '../contract'
 import type { Db } from '../db'
@@ -101,6 +101,12 @@ const jsonParam = (raw: string | undefined, name: string): unknown => {
 	}
 	if (hasNul(value)) throw new TableError(422, nulMessage)
 	return value
+}
+
+const zoneParam = (zone: string | undefined) => {
+	if (zone === undefined) return undefined
+	if (!validTimeZone(zone)) throw new TableError(422, `"${zone}" is not a time zone`)
+	return zone
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -283,7 +289,7 @@ export const tableRoutes = (db: Db) =>
 			'/tables/:id/import',
 			async ({ params, body, user }) => {
 				const table = await mustLoad(db, params.id)
-				return importRows(db, table, body, user.id)
+				return importRows(db, table, { ...body, timeZone: zoneParam(body.timeZone) }, user.id)
 			},
 			{
 				auth: true,
@@ -295,6 +301,7 @@ export const tableRoutes = (db: Db) =>
 					mapping: t.Array(t.Object({ source: t.Integer({ minimum: 0 }), column: t.String() })),
 					mode: t.UnionEnum(['add', 'update'], { default: undefined }),
 					matchOn: t.Optional(t.String()),
+					timeZone: t.Optional(t.String({ description: 'Where the file was made (IANA name): date-times without a zone are read there; UTC if absent' })),
 					dryRun: t.Boolean()
 				}),
 				response: {
@@ -486,6 +493,7 @@ export const tableRoutes = (db: Db) =>
 					filters: filtersParam(query.filter),
 					sorts: sortsParam(query.sort),
 					search: query.q,
+					timeZone: zoneParam(query.timeZone),
 					limit: query.limit,
 					offset: query.offset
 				})
@@ -497,6 +505,7 @@ export const tableRoutes = (db: Db) =>
 					filter: t.Optional(t.String()),
 					sort: t.Optional(t.String()),
 					q: t.Optional(t.String()),
+					timeZone: t.Optional(t.String({ description: "The viewer's time zone (IANA name), for date-time filters; UTC if absent" })),
 					limit: t.Optional(t.Integer({ minimum: 1, maximum: 5000 })),
 					offset: t.Optional(t.Integer({ minimum: 0 }))
 				}),

@@ -15,7 +15,7 @@ import { type Operator, operatorLabels, registry, unaryOperators } from '../../s
 
 import { ViewLink } from '../Shell'
 import type { View } from '../view'
-import { api, type DataColumn, type DataRecord, type DataTable, type Filter, records, type Sort, type ViewSettings } from './client'
+import { api, type DataColumn, type DataRecord, type DataTable, type Filter, records, type Sort, type ViewSettings, viewerTimeZone } from './client'
 import { Grid } from './Grid'
 import { RecordSheet } from './RecordSheet'
 import { csvOf, download, downloadWorkbook, workbookOf } from './spreadsheet'
@@ -71,6 +71,7 @@ export function TablePage({ table, tables, view, go, onStatus }: Props) {
 		filter: filters.length ? JSON.stringify(filters.filter((filter) => complete(filter))) : undefined,
 		sort: sorts.length ? JSON.stringify(sorts) : undefined,
 		q: settings?.search || undefined,
+		timeZone: viewerTimeZone(),
 		limit: PAGE,
 		offset
 	})

@@ -17,6 +17,7 @@ export type ImportRequest = {
 	mode: 'add' | 'update'
 	matchOn?: string
 	dryRun: boolean
+	timeZone?: string
 }
 
 export type ImportResult = {
@@ -74,7 +75,7 @@ const run = async (
 	// Linked records by title, looked up once per distinct value.
 	const linkCache = new Map<string, { ok: true; value: Value } | { ok: false; reason: string }>()
 	const parseCell = async (column: Column, raw: unknown) => {
-		const parsed = registry[column.type].parse(raw, column.settings)
+		const parsed = registry[column.type].parse(raw, column.settings, { timeZone: input.timeZone ?? 'UTC' })
 		if (column.type !== 'link') return parsed
 		const key = `${column.id}:${String(raw).trim().toLowerCase()}`
 		const cached = linkCache.get(key)
