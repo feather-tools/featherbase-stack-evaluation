@@ -200,6 +200,9 @@ descriptive names rather than a change 01 scenario name.
 | An id beyond the database's integer range answers 404, like any missing todo | `Todo.findByIdOrFail`; API test "answers 404 for an id beyond the database integer range" | 03 (missing-record errors) |
 | Browser tab title "Todos - AdonisJS" | `Page` title + the kit's app name | polish |
 | Theme choice remembered in a cookie (`app_theme`) | the kit's theme toggle | polish |
+| The app stops within seconds on SIGTERM, frees its port and starts on it again | test "stops within seconds, frees its port and starts on it again" | review item (ENGINEERING.md reviews how the app runs) |
+| The app takes its database from `DATABASE_URL` in the environment | test "uses the database given in DATABASE_URL" | review item |
+| Every control has its plain accessible name, checked in one test | test "every control has its plain accessible name" | ENGINEERING.md, UI (a review item) |
 
 Not yet built: titles have no length limit in change 01. Change 04 adds the
 1–200 code point rule and the other title rules.

@@ -277,7 +277,7 @@ test.group('Todos page', (group) => {
     await page.assertNotExists(list(page))
   })
 
-  test('Find controls by name: every control is announced by its plain name', async ({ visit }) => {
+  test('every control has its plain accessible name (ENGINEERING.md, UI)', async ({ visit }) => {
     const page = await visit('/')
     await add(page, 'Buy milk')
 

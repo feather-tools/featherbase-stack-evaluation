@@ -6,8 +6,9 @@ import { createServer } from 'node:net'
 import { spawn, type ChildProcess } from 'node:child_process'
 
 /**
- * Running the real app as a separate process: "Keep my todos" (basic-todos)
- * and "Stops cleanly" / "Configured from the environment" (operations).
+ * Running the real app as a separate process: "Keep my todos" (basic-todos),
+ * plus two checks of how the app runs (stopping cleanly, taking its database
+ * from the environment) that ENGINEERING.md leaves to review.
  *
  * The server runs against the run's throwaway database, so its writes are
  * real commits (a separate process can't see the other tests' rolled-back
@@ -142,9 +143,7 @@ test.group('Running the app as its own process', (group) => {
     )
   }).timeout(60_000)
 
-  test('Stop and start again: it stops within seconds, frees its port and starts on it again', async ({
-    assert,
-  }) => {
+  test('stops within seconds, frees its port and starts on it again', async ({ assert }) => {
     await server.start()
 
     const stoppedIn = await server.stop()
@@ -155,9 +154,7 @@ test.group('Running the app as its own process', (group) => {
     assert.deepEqual(await server.list(), [])
   }).timeout(60_000)
 
-  test('Point at another database: it uses the database given in DATABASE_URL', async ({
-    assert,
-  }) => {
+  test('uses the database given in DATABASE_URL', async ({ assert }) => {
     /**
      * .env points at the development database; this run's DATABASE_URL
      * (inherited by the app process) points at its throwaway database. A row
