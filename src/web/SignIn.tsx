@@ -1,5 +1,6 @@
 import { type FormEvent, useRef, useState } from 'react'
 import { api, failure, type User } from './api'
+import { errorIdFor } from './focus'
 
 type Mode = 'sign-in' | 'sign-up'
 
@@ -11,6 +12,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 	// One submission at a time, as with Add.
 	const submitting = useRef(false)
 	const [busy, setBusy] = useState(false)
+	const emailField = useRef<HTMLInputElement>(null)
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault()
@@ -33,9 +35,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 		}
 	}
 
+	// The switch button is replaced by the other one, so focus moves to Email.
 	const switchTo = (next: Mode) => {
 		setMode(next)
 		setError(null)
+		emailField.current?.focus()
 	}
 
 	const action = mode === 'sign-in' ? 'Sign in' : 'Sign up'
@@ -48,6 +52,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 					Email
 					<input
 						type="email"
+						ref={emailField}
+						autoFocus
+						aria-invalid={error ? true : undefined}
+						aria-describedby={error ? errorIdFor('sign-in') : undefined}
 						autoComplete="email"
 						required
 						value={email}
@@ -61,6 +69,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 					Password
 					<input
 						type="password"
+						aria-invalid={error ? true : undefined}
+						aria-describedby={error ? errorIdFor('sign-in') : undefined}
 						autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
 						required
 						value={password}
@@ -75,7 +85,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (user: User) => void }) {
 				</button>
 			</form>
 			{error && (
-				<p className="error" role="alert">
+				<p className="error" role="alert" id={errorIdFor('sign-in')}>
 					{error}
 				</p>
 			)}

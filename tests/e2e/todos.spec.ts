@@ -288,7 +288,7 @@ test.describe('Requirement: Show an empty list clearly', () => {
 
 		release()
 		await expect(page.getByText('No todos yet')).toBeVisible()
-		await expect(page.getByRole('status')).toHaveCount(0)
+		await expect(page.getByText('Loading todos…')).toHaveCount(0)
 	})
 
 	test('Scenario: Loading or failed, not empty — when loading fails', async ({ page }) => {

@@ -28,7 +28,7 @@ bun run spec:check
 
 ## The application (Elysia on Bun, React with Vite)
 
-Changes 1 (Basic Todos), 2 (Users), 3 (Priority and API contracts) and 4 (Projects and reliable editing) are implemented. The server is Elysia on
+Changes 1 to 5 are implemented: basic todos, users, priority and API contracts, projects and reliable editing, and everyday usability. Change 6 is not. The server is Elysia on
 Bun; the UI is React built with Vite; data lives in PostgreSQL. See
 [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md) for which framework facilities are
 used, and each change's `design.md` for its decisions.
@@ -67,6 +67,7 @@ database.
 | `bun run start` | Serves the API and the built UI on http://localhost:8103 (or `PORT`). `GET /api/health/ready` answers 200 once the database is reachable and migrated. |
 | `bun run dev:server` and `bun run dev:web` | Development: the API with reload on 8103, and Vite on http://localhost:5203 (proxies `/api/`). Run each in its own terminal. |
 | `bun run db:generate` | After changing `src/server/schema.ts`: writes a new migration into `drizzle/` to commit. |
+| `bun run screenshots` | Rewrites `docs/screenshots/phone-390.png` and `desktop-1440.png` from a throwaway database. Not part of `test`, so tests never change committed files. |
 
 ### Upgrading the real database and starting in production
 
@@ -124,6 +125,39 @@ There is no password reset or email verification.
 - **Failures.** If a save can't reach the server or the database is down,
   you're told it wasn't saved, your text stays, and **Retry** sends it again
   (an add is never made twice).
+
+### Keyboard, screen readers and small screens
+
+- **Keyboard.** Everything works with Tab, Shift+Tab, Enter, Space and
+  Escape, in page order, with a visible focus outline. After adding, focus
+  stays in the new todo field. After saving, cancelling, retrying or
+  resolving a rename, it returns to that todo's Rename button. After a
+  delete, it goes to the next todo (or the new todo field when none is left).
+  After deleting a project, it goes to All projects.
+- **Feedback.** A status line under the heading says what is happening now
+  ("Saving…", then "Saved “Buy bread”"); anything newer replaces it, and a
+  failure clears it. Errors sit next to their field and are tied to it
+  (`aria-describedby`, `aria-invalid`).
+- **Screen readers.** Every control has a name; Done is a checkbox, the
+  chosen filter and project are "pressed", and each row's controls are
+  described by the todo's title. Errors are announced once (one `alert`
+  each) and outcomes through the status line.
+- **Screens.** Usable from 320 to 1440 pixels wide and at 200% zoom, with long
+  titles and long project names, without sideways scrolling. See
+  `docs/screenshots/`.
+
+**What was checked, and how.** Automated, in Chromium through Playwright:
+keyboard-only flows with real key presses and focus checked after each
+action; layout at 320, 390, 720 and 1440 pixels (720 is how 1440 lays out at
+200% zoom) with no sideways scroll and every row action on screen; errors
+tied to their fields and in exactly one live region; and an axe-core scan
+(`@axe-core/playwright`) of the sign-in page, the list, and a rename with an
+error, which reported no violations. Also looked at by the implementer, in
+Chromium only: the two screenshots, and the keyboard flow and focus outline.
+**Not checked:** a real screen reader (VoiceOver, NVDA, JAWS, TalkBack), real
+phones or tablets, real browser zoom (Ctrl/Cmd +), Firefox and Safari,
+Windows high-contrast mode, and reduced motion. Automated checks find some
+problems, not all; this is not an accessibility certification.
 
 ### HTTP operations
 

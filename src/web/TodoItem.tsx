@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { type Priority, type Project, priorities, sentence, type Todo } from './api'
 
 export const priorityLabels: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High' }
@@ -36,6 +36,22 @@ export function TodoItem({ todo, projects, rowError, onRename, onToggle, onPrior
 	// The version the rename started from; after a conflict, the one I chose to overwrite.
 	const baseVersion = useRef(todo.version)
 	const saving = useRef(false)
+	// When the editor closes, focus goes back to this todo's Rename button.
+	const renameButton = useRef<HTMLButtonElement>(null)
+	const returnFocus = useRef(false)
+
+	useEffect(() => {
+		if (draft === null && returnFocus.current) {
+			returnFocus.current = false
+			renameButton.current?.focus()
+		}
+	}, [draft])
+
+	const titleId = `todo-${todo.id}-title`
+	const editorErrorId = `todo-${todo.id}-editor-error`
+	const rowErrorId = `todo-${todo.id}-error`
+	// Row controls keep their fixed names; the title says which todo they are for.
+	const describedBy = rowError ? `${titleId} ${rowErrorId}` : titleId
 
 	const open = () => {
 		baseVersion.current = todo.version
@@ -43,7 +59,8 @@ export function TodoItem({ todo, projects, rowError, onRename, onToggle, onPrior
 		setDraft(todo.title)
 	}
 	const close = () => {
-		if (state.kind === 'gone') onGone()
+		if (state.kind === 'gone') return onGone()
+		returnFocus.current = true
 		setDraft(null)
 		setState({ kind: 'editing' })
 	}
@@ -68,11 +85,14 @@ export function TodoItem({ todo, projects, rowError, onRename, onToggle, onPrior
 	}
 
 	if (draft !== null) {
+		const hasError = state.kind !== 'editing'
 		return (
-			<li className="todo editing">
+			<li className="todo editing" data-todo-id={todo.id}>
 				<form onSubmit={submit}>
 					<input
 						aria-label="Todo title"
+						aria-invalid={hasError || undefined}
+						aria-describedby={hasError ? editorErrorId : undefined}
 						value={draft}
 						autoFocus
 						onChange={(event) => {
@@ -82,38 +102,40 @@ export function TodoItem({ todo, projects, rowError, onRename, onToggle, onPrior
 						}}
 						onKeyDown={(event) => event.key === 'Escape' && close()}
 					/>
-					{state.kind === 'editing' && (
-						<button type="submit" disabled={!draft.trim()}>
-							Save
+					<span className="buttons">
+						{state.kind === 'editing' && (
+							<button type="submit" disabled={!draft.trim()}>
+								Save
+							</button>
+						)}
+						{state.kind === 'failed' && (
+							<button type="submit" disabled={!draft.trim()}>
+								{state.retryable ? 'Retry' : 'Save'}
+							</button>
+						)}
+						{state.kind === 'conflict' && (
+							<button type="submit" disabled={!draft.trim()}>
+								Save mine anyway
+							</button>
+						)}
+						<button type="button" onClick={close}>
+							Cancel
 						</button>
-					)}
-					{state.kind === 'failed' && (
-						<button type="submit" disabled={!draft.trim()}>
-							{state.retryable ? 'Retry' : 'Save'}
-						</button>
-					)}
-					{state.kind === 'conflict' && (
-						<button type="submit" disabled={!draft.trim()}>
-							Save mine anyway
-						</button>
-					)}
-					<button type="button" onClick={close}>
-						Cancel
-					</button>
+					</span>
 				</form>
 				{state.kind === 'failed' && (
-					<p className="error" role="alert">
+					<p className="error" role="alert" id={editorErrorId}>
 						Not saved: {sentence(state.message)} Your text is still here{state.retryable ? '' : ' to fix'}.
 					</p>
 				)}
 				{state.kind === 'conflict' && (
-					<p className="error" role="alert">
+					<p className="error" role="alert" id={editorErrorId}>
 						Not saved: {state.current.updatedBy?.email ?? 'someone else'} changed it first, to:{' '}
 						<q className="theirs">{state.current.title}</q>
 					</p>
 				)}
 				{state.kind === 'gone' && (
-					<p className="error" role="alert">
+					<p className="error" role="alert" id={editorErrorId}>
 						This todo no longer exists: someone deleted it. Your text is kept here.
 					</p>
 				)}
@@ -122,57 +144,66 @@ export function TodoItem({ todo, projects, rowError, onRename, onToggle, onPrior
 	}
 
 	return (
-		<li className={`todo priority-${todo.priority}${todo.done ? ' done' : ''}`}>
-			<label className="check">
+		<li className={`todo priority-${todo.priority}${todo.done ? ' done' : ''}`} data-todo-id={todo.id}>
+			<div className="main">
 				<input
 					type="checkbox"
 					aria-label="Done"
+					aria-describedby={describedBy}
 					checked={todo.done}
 					onChange={(event) => onToggle(event.target.checked)}
 				/>
-			</label>
-			<div className="text">
-				<span className="title" onDoubleClick={open}>
-					{todo.title}
-				</span>
-				{todo.titleProblem && <span className="problem">{todo.titleProblem}</span>}
-				{(todo.createdBy || todo.updatedBy) && (
-					<span className="who">
-						{todo.createdBy && <span>Created by {todo.createdBy.email}</span>}
-						{todo.updatedBy && <span>Last changed by {todo.updatedBy.email}</span>}
+				<div className="text">
+					<span className="title" id={titleId} onDoubleClick={open}>
+						{todo.title}
 					</span>
-				)}
-				{rowError && (
-					<span className="error" role="alert">
-						{rowError}
-					</span>
-				)}
+					{todo.titleProblem && <span className="problem">{todo.titleProblem}</span>}
+					{(todo.createdBy || todo.updatedBy) && (
+						<span className="who">
+							{todo.createdBy && <span>Created by {todo.createdBy.email}</span>}
+							{todo.updatedBy && <span>Last changed by {todo.updatedBy.email}</span>}
+						</span>
+					)}
+					{rowError && (
+						<span className="error" role="alert" id={rowErrorId}>
+							{rowError}
+						</span>
+					)}
+				</div>
 			</div>
-			<select aria-label="Priority" value={todo.priority} onChange={(event) => onPrioritise(event.target.value as Priority)}>
-				{priorities.map((priority) => (
-					<option key={priority} value={priority}>
-						{priorityLabels[priority]}
-					</option>
-				))}
-			</select>
-			<select
-				aria-label="Project"
-				value={todo.projectId ?? ''}
-				onChange={(event) => onMove(event.target.value ? Number(event.target.value) : null)}
-			>
-				<option value="">No project</option>
-				{projects.map((project) => (
-					<option key={project.id} value={project.id}>
-						{project.name}
-					</option>
-				))}
-			</select>
-			<button type="button" onClick={open}>
-				Rename
-			</button>
-			<button type="button" onClick={onDelete}>
-				Delete
-			</button>
+			<div className="actions">
+				<select
+					aria-label="Priority"
+					aria-describedby={describedBy}
+					value={todo.priority}
+					onChange={(event) => onPrioritise(event.target.value as Priority)}
+				>
+					{priorities.map((priority) => (
+						<option key={priority} value={priority}>
+							{priorityLabels[priority]}
+						</option>
+					))}
+				</select>
+				<select
+					aria-label="Project"
+					aria-describedby={describedBy}
+					value={todo.projectId ?? ''}
+					onChange={(event) => onMove(event.target.value ? Number(event.target.value) : null)}
+				>
+					<option value="">No project</option>
+					{projects.map((project) => (
+						<option key={project.id} value={project.id}>
+							{project.name}
+						</option>
+					))}
+				</select>
+				<button type="button" ref={renameButton} aria-describedby={describedBy} onClick={open}>
+					Rename
+				</button>
+				<button type="button" aria-describedby={describedBy} onClick={onDelete}>
+					Delete
+				</button>
+			</div>
 		</li>
 	)
 }

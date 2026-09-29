@@ -117,3 +117,25 @@ None of these edits were made to the spec files.
 8. **Deleting a todo someone just changed.** Not covered. *Built:* delete
    isn't version-checked. *Proposed wording:* "Deleting always deletes; only
    saves are checked for competing edits."
+
+### Change 05 — everyday usability
+
+1. **"Saved" and "Saving" messages.** The requirement speaks of them as if
+   they existed; no earlier change asked for them. *Built:* one status line
+   that says "Saving…" / "Adding…" / "Deleting…" and then "Saved “…”",
+   "Added “…”" or "Deleted “…”". *Proposed wording:* "The app says when a
+   change is being saved and when it has been saved; …".
+2. **Errors that aren't about a field.** A failed Done, priority or project
+   change, or a failed delete, has no text field. *Built:* the message
+   appears in the todo's row and is tied to that row's controls. *Proposed
+   wording:* "…errors appear next to the field or control they're about."
+3. **Where focus goes after a delete.** "A sensible, enabled control".
+   *Built:* the next todo's Done checkbox, else the previous one's, else the
+   new todo field. *Proposed wording:* state it.
+4. **200% zoom.** *Built and tested* as the equivalent halved width (1440 px
+   at 200% lays out like 720 px); real browser zoom not tested. *Proposed
+   wording:* "…at 200% zoom (equivalently, half the width)".
+5. **"Announced once".** *Interpreted* as: each message is in exactly one
+   live region, so it is read once when it appears. Real screen readers
+   weren't used. *Proposed wording:* "…each error or outcome is announced
+   once when it appears."

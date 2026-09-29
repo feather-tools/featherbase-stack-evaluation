@@ -12,10 +12,12 @@
     "test": "bun run test:api && bun run test:e2e",
     "test:api": "bun test tests/api",
     "test:e2e": "bun run build && playwright test",
+    "screenshots": "bun run build && playwright test --config playwright.screenshots.config.ts",
     "start": "NODE_ENV=production bun src/server/index.ts",
     "spec:check": "openspec validate --changes --strict --no-interactive"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@fission-ai/openspec": "1.13.2",
     "@playwright/test": "^1.63.0",
     "@types/bun": "^1.4.2",

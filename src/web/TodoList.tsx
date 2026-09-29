@@ -10,6 +10,7 @@ import {
 	type Todo,
 	unreachable
 } from './api'
+import { errorIdFor, useFocusAfterRender } from './focus'
 import { type ProjectView, ProjectsBar } from './ProjectsBar'
 import { priorityLabels, type RenameResult, TodoItem } from './TodoItem'
 
@@ -43,6 +44,10 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	const [addError, setAddError] = useState<{ message: string; retryable: boolean } | null>(null)
 	// Failed one-click changes, by todo id.
 	const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
+	// What is happening now ("Saving…", "Saved …"); anything newer replaces it.
+	const [status, setStatus] = useState<string | null>(null)
+	const newTitleField = useRef<HTMLInputElement>(null)
+	const focusLater = useFocusAfterRender()
 	// One add at a time: a second Enter before the reply must not add it again.
 	// A ref, because two key presses can arrive before React re-renders.
 	const adding = useRef(false)
@@ -69,11 +74,26 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	const setRowError = (id: number, message: string | null) =>
 		setRowErrors(({ [id]: _, ...others }) => (message ? { ...others, [id]: message } : others))
 
+	// A new action makes earlier feedback out of date.
+	const startAction = (doing: string) => {
+		setStatus(doing || null)
+		setAddError(null)
+		setRowErrors({})
+	}
+
+	// After a row disappears: the next row, else the previous one, else the new todo field.
+	const focusAfterRemoving = (id: number) => {
+		const index = visible.findIndex((todo) => todo.id === id)
+		const neighbour = visible[index + 1] ?? visible[index - 1]
+		focusLater(neighbour ? `[data-todo-id="${neighbour.id}"] input[type="checkbox"]` : '#new-todo-title')
+	}
+
 	const add = async (event?: FormEvent) => {
 		event?.preventDefault()
 		if (!newTitle.trim() || adding.current) return
 		adding.current = true
 		setIsAdding(true)
+		startAction('Adding…')
 		addRequestId.current ??= newRequestId()
 		try {
 			const result = await api.todos.post({
@@ -88,12 +108,16 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 				setTodos((current) => [data, ...current.filter((todo) => todo.id !== data.id)])
 				setNewTitle('')
 				setNewPriority('normal')
-				setAddError(null)
+				setStatus(`Added “${data.title}”`)
 				addRequestId.current = null
+				// Ready for the next one, even if Add was clicked.
+				newTitleField.current?.focus()
 			} else {
+				setStatus(null)
 				setAddError(failure(result, "Couldn't add the todo"))
 			}
 		} catch {
+			setStatus(null)
 			setAddError({ message: unreachable, retryable: true })
 		} finally {
 			adding.current = false
@@ -102,6 +126,13 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	}
 
 	const rename = async (id: number, title: string, version: number): Promise<RenameResult> => {
+		startAction('Saving…')
+		const outcome = await saveTitle(id, title, version)
+		setStatus(outcome.kind === 'saved' ? `Saved “${title.trim()}”` : null)
+		return outcome
+	}
+
+	const saveTitle = async (id: number, title: string, version: number): Promise<RenameResult> => {
 		try {
 			const result = await api.todos({ id }).patch({ title, version })
 			const { data, error, status } = result
@@ -131,8 +162,9 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 		const before = todos.find((todo) => todo.id === id)
 		if (!before) return
 		replace(id, (todo) => ({ ...todo, ...changes }))
-		setRowError(id, null)
+		startAction('Saving…')
 		const undo = (message: string) => {
+			setStatus(null)
 			replace(id, (todo) => ({ ...todo, ...Object.fromEntries(Object.keys(changes).map((key) => [key, before[key as keyof typeof changes]])) }))
 			setRowError(id, `Not saved: ${sentence(message)}`)
 		}
@@ -140,8 +172,15 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 			const result = await api.todos({ id }).patch(changes)
 			const { data, status } = result
 			if (status === 401) return onSignedOut()
-			if (data) return replace(id, () => data)
-			if (status === 404) return forget(id)
+			if (data) {
+				replace(id, () => data)
+				return setStatus(`Saved “${data.title}”`)
+			}
+			if (status === 404) {
+				setStatus(null)
+				focusAfterRemoving(id)
+				return forget(id)
+			}
 			undo(failure(result, "the server couldn't save it").message)
 		} catch {
 			undo(unreachable.toLowerCase())
@@ -149,15 +188,24 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	}
 
 	const remove = async (id: number) => {
-		setRowError(id, null)
+		const title = todos.find((todo) => todo.id === id)?.title
+		startAction('Deleting…')
+		const failed = (message: string) => {
+			setStatus(null)
+			setRowError(id, `Not deleted: ${sentence(message)}`)
+		}
 		try {
 			const result = await api.todos({ id }).delete()
 			if (result.status === 401) return onSignedOut()
 			// 404: someone else deleted it already, which is what I wanted.
-			if (result.status === 204 || result.status === 404) return forget(id)
-			setRowError(id, `Not deleted: ${sentence(failure(result, "the server couldn't delete it").message)}`)
+			if (result.status === 204 || result.status === 404) {
+				setStatus(`Deleted “${title}”`)
+				focusAfterRemoving(id)
+				return forget(id)
+			}
+			failed(failure(result, "the server couldn't delete it").message)
 		} catch {
-			setRowError(id, `Not deleted: ${sentence(unreachable.toLowerCase())}`)
+			failed(unreachable.toLowerCase())
 		}
 	}
 
@@ -168,9 +216,19 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 	return (
 		<>
 			<h1>Todos</h1>
+			{loadState === 'ready' && (
+				<p className="status" role="status">
+					{status}
+				</p>
+			)}
 			<form className="new-todo" onSubmit={add}>
 				<input
+					id="new-todo-title"
+					ref={newTitleField}
 					aria-label="New todo title"
+					aria-invalid={addError ? true : undefined}
+					aria-describedby={addError ? errorIdFor('new-todo-title') : undefined}
+					autoFocus
 					placeholder="What needs doing?"
 					value={newTitle}
 					onChange={(event) => {
@@ -195,7 +253,7 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 				</button>
 			</form>
 			{addError && (
-				<div className="error" role="alert">
+				<div className="error" role="alert" id={errorIdFor('new-todo-title')}>
 					<span>Not added: {sentence(addError.message)} Your text is still here.</span>
 					{addError.retryable && (
 						<>
@@ -209,7 +267,14 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 			)}
 
 			{loadState === 'ready' && (
-				<ProjectsBar projects={projects} view={view} onView={setView} onChanged={setProjects} onSignedOut={onSignedOut} />
+				<ProjectsBar
+					projects={projects}
+					view={view}
+					onView={setView}
+					onChanged={setProjects}
+					onSignedOut={onSignedOut}
+					onActivity={() => startAction('')}
+				/>
 			)}
 
 			<nav className="filters" aria-label="Filter todos">
@@ -255,7 +320,10 @@ export function TodoList({ onSignedOut }: { onSignedOut: () => void }) {
 							onPrioritise={(priority) => change(todo.id, { priority })}
 							onMove={(projectId) => change(todo.id, { projectId })}
 							onDelete={() => remove(todo.id)}
-							onGone={() => forget(todo.id)}
+							onGone={() => {
+								focusAfterRemoving(todo.id)
+								forget(todo.id)
+							}}
 						/>
 					))}
 				</ul>

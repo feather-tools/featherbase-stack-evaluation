@@ -33,6 +33,11 @@ official ecosystem, and which facility) or **custom** (and why).
 | Busy projects can't be deleted | native (database) | Foreign key `ON DELETE RESTRICT` (Drizzle `references`), with a count first for the message |
 | Database outage | native client + custom mapping | Bun's Postgres client fails fast and reconnects by itself; `onError` maps its connection error codes to 503 |
 | Readiness | custom | `GET /api/health/ready` compares `drizzle.__drizzle_migrations` with Drizzle's `readMigrationFiles`; Elysia has no health-check facility |
+| Focus after actions | native (library) + small custom hook | React refs and effects; `useFocusAfterRender` (`src/web/focus.ts`) focuses a selector once React has rendered, for controls that disappear (closed editor, deleted row) |
+| Announcements and error ties | native (platform) | ARIA: one `role="status"` line for outcomes, `role="alert"` per error, `aria-describedby` + `aria-invalid` on the field |
+| Layout 320–1440 px, 200% zoom | native (platform) | CSS flex-wrap, `overflow-wrap: anywhere`, `max-width: 100%` on controls, `:focus-visible` outline; no CSS framework |
+| Accessibility check | ecosystem | `@axe-core/playwright` in the browser tests |
+| Screenshots | ecosystem | A separate Playwright config (`playwright.screenshots.config.ts`), run by `bun run screenshots` |
 | Configuration | native | Bun loads `.env`; `DATABASE_URL` and `PORT` from the environment |
 | API tests | native | `bun test` with Eden `treaty(app)` against the real app (Elysia's documented pattern) |
 | Stopping cleanly | native + two signal handlers | `app.stop()` and closing the Postgres client on SIGINT/SIGTERM — `src/server/index.ts` |
