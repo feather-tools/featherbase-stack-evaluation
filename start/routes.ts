@@ -29,7 +29,14 @@ router
   .use(middleware.guest())
 
 /**
- * The JSON API: everything the browser does, any HTTP client can do.
+ * The API's contract (OpenAPI 3.1), for anyone.
+ */
+router.get('api/openapi.json', [controllers.ApiDocs, 'show'])
+
+/**
+ * The JSON API: everything the browser does, any HTTP client can do. Each
+ * route is an operation in app/contract/operations.ts, and every response is
+ * checked against it (enforceContract).
  */
 router
   .group(() => {
@@ -52,3 +59,4 @@ router
       .use(middleware.auth())
   })
   .prefix('api')
+  .use(middleware.enforceContract())

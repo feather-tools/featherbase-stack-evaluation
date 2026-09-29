@@ -11,6 +11,7 @@ import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 const LARGEST_ID = 2_147_483_647
 
 export const TODO_FILTERS = ['all', 'open', 'done'] as const
+export const PRIORITIES = ['low', 'normal', 'high'] as const
 export type TodoFilter = (typeof TODO_FILTERS)[number]
 
 export type TodoCounts = Record<TodoFilter, number>

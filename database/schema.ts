@@ -8,7 +8,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class TodoSchema extends BaseModel {
-  static $columns = ['createdAt', 'createdById', 'done', 'id', 'lastChangedById', 'title', 'updatedAt'] as const
+  static $columns = ['createdAt', 'createdById', 'done', 'id', 'lastChangedById', 'priority', 'title', 'updatedAt'] as const
   $columns = TodoSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -20,6 +20,8 @@ export class TodoSchema extends BaseModel {
   declare id: number
   @column()
   declare lastChangedById: number | null
+  @column()
+  declare priority: 'low' | 'normal' | 'high'
   @column()
   declare title: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })

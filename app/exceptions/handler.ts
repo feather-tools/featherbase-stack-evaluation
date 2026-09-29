@@ -1,6 +1,9 @@
 import { errors as vineErrors } from '@vinejs/vine'
+import type { SchemaTypes } from '@vinejs/vine/types'
+import { SERVER_ERROR_BODY, conforms } from '#contract/enforce'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
+import { clientErrorSchema, serverErrorSchema, validationErrorSchema } from '#contract/schemas'
 
 /**
  * ENGINEERING.md: error responses never expose internal details such as SQL
@@ -9,8 +12,10 @@ import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/h
  * - server errors (5xx) answer a generic message: JSON for API and JSON
  *   clients, the kit's server-error page for pages. The details still go to
  *   the log through `report`.
- * - API client errors (4xx) answer { errors: [{ message, code }] }, the shape
- *   VineJS uses for validation errors (which keep VineJS's own rendering).
+ * - API validation errors (422) answer VineJS's { errors: [{ message, rule,
+ *   field }] }; other API client errors { errors: [{ message, code }] }.
+ * - Every API error body is checked against the contract's error schemas
+ *   (change 03) before it is sent.
  */
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
@@ -39,16 +44,16 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
-    const status = statusOf(error)
+    if (isApiRequest(ctx)) {
+      const { status, body, schema } = apiError(error)
+      if (await conforms(schema, body)) return ctx.response.status(status).send(body)
 
-    if (status >= 500 && wantsJson(ctx)) {
-      return ctx.response.status(status).send({ errors: [{ message: 'Internal server error' }] })
+      ctx.logger.error({ status }, 'Error response breaks the API contract')
+      return ctx.response.status(500).send(SERVER_ERROR_BODY)
     }
 
-    if (isApiRequest(ctx) && status < 500 && !(error instanceof vineErrors.E_VALIDATION_ERROR)) {
-      const { message, code } = error as { message: string; code?: string }
-      const wording = isMalformedJson(error) ? MALFORMED_JSON : (MESSAGES[code ?? ''] ?? message)
-      return ctx.response.status(status).send({ errors: [{ message: wording, code }] })
+    if (statusOf(error) >= 500 && wantsJson(ctx)) {
+      return ctx.response.status(500).send(SERVER_ERROR_BODY)
     }
 
     return super.handle(error, ctx)
@@ -65,15 +70,6 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   }
 }
 
-/**
- * The HTTP status an error carries; errors without one (e.g. a failed
- * database query) are server errors.
- */
-function statusOf(error: unknown) {
-  const status = (error as { status?: unknown })?.status
-  return typeof status === 'number' && status >= 400 ? status : 500
-}
-
 const MALFORMED_JSON = "The request body isn't valid JSON"
 
 /**
@@ -85,11 +81,51 @@ const MESSAGES: Record<string, string> = {
 }
 
 /**
+ * An API error as status, JSON body and the contract schema that body must
+ * match.
+ */
+function apiError(error: unknown): { status: number; body: unknown; schema: SchemaTypes } {
+  const status = statusOf(error)
+
+  if (status >= 500) {
+    return { status: 500, body: SERVER_ERROR_BODY, schema: serverErrorSchema }
+  }
+  if (isMalformedJson(error)) {
+    return {
+      status: 400,
+      body: { errors: [{ message: MALFORMED_JSON }] },
+      schema: clientErrorSchema,
+    }
+  }
+  if (error instanceof vineErrors.E_VALIDATION_ERROR) {
+    return { status, body: { errors: error.messages }, schema: validationErrorSchema }
+  }
+
+  const { message, code } = error as { message: string; code?: string }
+  return {
+    status,
+    body: { errors: [{ message: MESSAGES[code ?? ''] ?? message, code }] },
+    schema: clientErrorSchema,
+  }
+}
+
+/**
+ * The HTTP status an error carries; errors without one (e.g. a failed
+ * database query) are server errors.
+ */
+function statusOf(error: unknown) {
+  const status = (error as { status?: unknown })?.status
+  return typeof status === 'number' && status >= 400 ? status : 500
+}
+
+/**
  * The body parser rejects invalid JSON with the parser's own SyntaxError
- * (status 400), whose message describes the parser's internals.
+ * (status 400), whose message describes the parser's internals, and a body
+ * that is valid JSON but not an object or array with a plain 422.
  */
 function isMalformedJson(error: unknown) {
-  return (error as { name?: string })?.name === 'SyntaxError'
+  const { name, message } = (error ?? {}) as { name?: string; message?: string }
+  return name === 'SyntaxError' || message === 'Invalid JSON, only supports object and array'
 }
 
 function isApiRequest(ctx: HttpContext) {
@@ -97,9 +133,9 @@ function isApiRequest(ctx: HttpContext) {
 }
 
 /**
- * API requests always get JSON; elsewhere, whoever asks for JSON rather
- * than a page (Inertia visits ask for HTML).
+ * Outside the API, whoever asks for JSON rather than a page (Inertia visits
+ * ask for HTML).
  */
 function wantsJson(ctx: HttpContext) {
-  return isApiRequest(ctx) || ctx.request.accepts(['html', 'json']) === 'json'
+  return ctx.request.accepts(['html', 'json']) === 'json'
 }

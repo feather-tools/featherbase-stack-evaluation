@@ -43,6 +43,7 @@ scenarios broken on purpose, their tests failed, restored. Bad input: all
 4xx after one fix (below). Step 8 (real database): not done, see above.
 
 **Hard or surprising.**
+
 - A NUL character in the sign-in email reached PostgreSQL and became a 500
   (caught by the bad-input check); the sign-in validator now checks the
   email's shape.
@@ -58,3 +59,56 @@ scenarios broken on purpose, their tests failed, restored. Bad input: all
   `DATABASE_URL` exported silently points a production start at another
   database. My first production check hit the development database that
   way (its data only).
+
+## Change 03: Priority and API contracts
+
+**Built.** A priority (low, normal, high) on every todo, set per todo with a
+"Priority" select and optionally when adding; existing todos become normal
+through the migration's column default. The API is published as an OpenAPI
+3.1 document at `/api/openapi.json`, generated from the same VineJS schemas
+and validators the server runs. Responses are checked against those schemas
+on the way out (success bodies in a route middleware, error bodies in the
+exception handler); a mismatch, an extra field included, becomes a `500`.
+Transformers are typed by the contract, so the browser's types follow it.
+
+**Decisions.** Priority stored as text with a check constraint and a
+database default. The contract's one source is VineJS (`toJSONSchema()` for
+the document, `validate()` for the checks); "equal after validation" catches
+extra response fields that VineJS would silently drop. Unknown request
+fields are ignored, and the document says so. A field sent as null, or a
+body that's an array, is refused.
+
+**Checked.** Tests for every change 03 scenario, including a client that
+uses only the published document, with every response checked by Ajv against
+it; a transformer bug (missing title, or a leaked password hash) becoming a
+`500`; and upgrades of a populated throwaway database: the upgrade keeps
+every todo's title, done state, creator and order; a second run changes
+nothing; a failed run (a column in the way) leaves everything as it was and
+succeeds once the cause is removed. Renaming `title` in the contract broke
+the server's type check (the transformer) and, once types regenerated, the
+browser's (`inertia/pages/todos/index.tsx`); restored afterwards.
+
+**Checklist.** Fresh clone: install, migrate, check, 94 tests, clean
+checkout. Dev server: priority set and kept after a reload; the development
+database's older todos came through as normal. Production build on a
+throwaway database: 4 migrations, README curl flow and the document work.
+Three scenarios broken on purpose, their tests failed. Bad input found two
+requests the contract should have refused (a `null` priority, an array body),
+both silently answered `200`; fixed and tested. Step 8 (real database)
+still blocked.
+
+**Spec gaps logged:** accessible names for priority, choosing a priority
+when adding, unknown request fields, where the document is served.
+
+**Hard or surprising.**
+- No OpenAPI generator for AdonisJS 7 / Tuyau 1.x; `@tuyau/openapi` is for
+  Tuyau 0.x. VineJS 4's `toJSONSchema()` made the hand-rolled part small.
+- VineJS drops unknown fields instead of rejecting them, and has no strict
+  mode, so its JSON Schema (`additionalProperties: false`) doesn't match its
+  own behaviour for requests.
+- VineJS's `{{ choices }}` joins without spaces ("low,normal,high").
+- The body parser answers JSON that isn't an object or array with its own
+  `422` without a code; it is now a `400` like other malformed JSON.
+- A shell `rm -rf` of the previous clone failed silently (a `build` folder
+  in use), and the rest of that command ran in the worktree instead; the
+  fresh-clone check was redone in a new folder.

@@ -28,7 +28,7 @@ npm run spec:check
 
 ## The application (AdonisJS + React)
 
-This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: change 01 (Basic Todos) and change 02 (Users). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
+This implementation uses AdonisJS 7 with the official React (Inertia) starter kit, PostgreSQL 17 and Vite. Implemented: changes 01 (Basic Todos), 02 (Users) and 03 (Priority and API contracts). Design decisions are in each change's `design.md` ([01](openspec/changes/01-basic-todos/design.md), [02](openspec/changes/02-users/design.md), [03](openspec/changes/03-task-priority-and-contracts/design.md)). Which framework facility covers each need: [FRAMEWORK-USAGE.md](FRAMEWORK-USAGE.md).
 
 ### Requirements
 
@@ -101,27 +101,34 @@ To confirm everything works, run `npm run check` and `npm test`.
 
 Migrations run only when you ask. Starting the server never migrates, resets or seeds data.
 
+**Upgrading a database that already holds data** (development or real) is the same command, `npm run migrate` (or `node ace migration:run --force` in the production build). It applies only the migrations that database hasn't had yet, and keeps every existing record: for example, change 03 gives every existing todo the priority `normal` and changes nothing else. Running it again changes nothing. Each migration runs in one transaction, so a run that fails leaves the database as it was; fix the cause and run it again. See which migrations a database has had with `node ace migration:status`.
+
 **After changing routes**, run `npm run dev` once: the dev server regenerates the typed API client (`.adonisjs/client/registry`, committed so a fresh checkout type-checks) from the routes, and the browser code's types follow.
 
 **Tests** never touch the database in `DATABASE_URL`. Each run creates a throwaway database named `todo_adonis_t_<time>_<random>` on the same server, migrates it, and drops it at the end; upgrade tests create and drop one more of their own. It also serves the app on a free port, so tests can run while `npm run dev` is up. Most tests run inside a transaction that is rolled back. The restart test runs the real server as a separate process.
 
-**Production start** (the kit's standard layout: the build is a self-contained app):
+**Production start against the real database** (the kit's standard layout: the build is a self-contained app). Put the real database in `DATABASE_URL`:
 
 ```sh
 npm run build
 cd build
 npm ci --omit=dev
-cp ../.env .env   # or provide the variables from .env.example another way
-export NODE_ENV=production        # or set it in build/.env
-node ace migration:run --force    # --force is required when NODE_ENV=production
+cp ../.env .env                   # then set DATABASE_URL (real database), NODE_ENV=production and PORT in build/.env
+node ace migration:run --force    # the separate upgrade step; --force is required when NODE_ENV=production
 node bin/server.js                # serves on PORT (8101)
 ```
 
-Stop it with Ctrl+C or `SIGTERM`; it shuts down gracefully.
+Variables set in the shell win over `.env`: if your shell exports `DATABASE_URL`, the app uses that database instead. Stop the server with Ctrl+C or `SIGTERM`; it shuts down gracefully.
 
-### Accounts
+### Using the app
+
+Each todo has a priority, Low, Normal or High, changed with its "Priority" select; a new todo is Normal unless you pick another in "New todo priority". Priority doesn't change the order.
 
 Everyone signs up with an email and a password (8 to 32 characters) and then sees the one shared list. Emails are compared without case. Each todo shows who added it and who last changed it (renaming or marking done); todos from before accounts show neither. Without signing in, `/` sends you to `/login`, and the API answers `401`. Passwords are stored only as scrypt hashes and never appear in a response.
+
+### The API contract
+
+The API is published as an **OpenAPI 3.1 document at `GET /api/openapi.json`** (no sign-in needed), e.g. `curl http://localhost:8101/api/openapi.json`. It lists every operation, its inputs, every response and error with its JSON schema, and how to sign in. Every request is checked against it (a bad one gets a `4xx` and nothing is saved), and every response is checked on the way out: a response that would break it becomes a `500` instead. Unknown fields in a request are ignored.
 
 ### HTTP operations
 
@@ -138,13 +145,14 @@ The browser UI is at `/` (`/?filter=open`, `/?filter=done` for the filtered view
 | Delete                 | `DELETE /api/todos/:id`                                              | `204`                                                                     | `401`, `404` no such todo                                                         |
 
 - `User` is `{ "id": number, "email": string }`.
-- `Todo` is `{ "id": number, "title": string, "done": boolean, "createdAt": string, "updatedAt": string, "createdBy": User | null, "lastChangedBy": User | null }`, with timestamps in ISO 8601.
+- `Priority` is `"low"`, `"normal"` or `"high"`.
+- `Todo` is `{ "id": number, "title": string, "done": boolean, "priority": Priority, "createdAt": string, "updatedAt": string, "createdBy": User | null, "lastChangedBy": User | null }`, with timestamps in ISO 8601.
 - The list is newest first (`createdAt` descending). Renaming or completing a todo doesn't move it.
 - Titles are trimmed of whitespace (spaces, tabs, line breaks) at either end; a title with nothing left, or containing a NUL character, is rejected (`422`).
 - Errors are JSON and never include internals such as SQL or stack traces:
   - validation errors: `{ "errors": [{ "message", "rule", "field" }] }`
   - other client errors: `{ "errors": [{ "message", "code" }] }`, e.g. `E_UNAUTHORIZED_ACCESS`, `E_INVALID_CREDENTIALS`, `E_ROW_NOT_FOUND` or `E_BAD_CSRF_TOKEN`
-  - malformed JSON: `400 { "errors": [{ "message": "The request body isn't valid JSON" }] }`
+  - malformed JSON (or JSON that isn't an object or array): `400 { "errors": [{ "message": "The request body isn't valid JSON" }] }`
   - server errors: `500 { "errors": [{ "message": "Internal server error" }] }`; the details go to the server log
 
 **Signing in with an HTTP client.** The API uses the same session cookie as the browser. Requests that change data (`POST`, `PATCH`, `DELETE`, signing in included) need a CSRF token. Make any request once to receive the `XSRF-TOKEN` cookie and a session cookie, then send the cookies back with the URL-decoded token in an `X-XSRF-TOKEN` header. With curl, keep the cookies in a file (`-b`/`-c`), because signing in changes the session cookie:
@@ -159,7 +167,7 @@ api -d '{"email":"me@example.com","password":"correct horse"}' http://localhost:
 api -d '{"email":"me@example.com","password":"correct horse"}' http://localhost:8101/api/session
 
 api -d '{"title":"Buy milk"}' http://localhost:8101/api/todos
-api -X PATCH -d '{"done":true}' http://localhost:8101/api/todos/1
+api -X PATCH -d '{"done":true,"priority":"high"}' http://localhost:8101/api/todos/1
 api 'http://localhost:8101/api/todos?filter=done'
 api -X DELETE http://localhost:8101/api/todos/1
 api -X DELETE http://localhost:8101/api/session
@@ -167,6 +175,6 @@ api -X DELETE http://localhost:8101/api/session
 
 ### Database
 
-- `todos`: `id`, `title` (text), `done` (boolean, default false), `created_by_id` and `last_changed_by_id` (nullable, referencing `users`), `created_at` and `updated_at` (timestamptz). Created by the migrations in `database/migrations`.
+- `todos`: `id`, `title` (text), `done` (boolean, default false), `priority` (text: low, normal or high; default normal), `created_by_id` and `last_changed_by_id` (nullable, referencing `users`), `created_at` and `updated_at` (timestamptz). Created by the migrations in `database/migrations`.
 - `users`: `id`, `email` (unique), `password` (scrypt hash), `full_name` (unused), `created_at`, `updated_at`.
 - Lucid regenerates `database/schema.ts` from the database after each migration.

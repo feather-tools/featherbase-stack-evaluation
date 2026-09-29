@@ -25,11 +25,12 @@ export default class TodosController {
   }
 
   async store({ auth, request, response, serialize }: HttpContext) {
-    const { title } = await request.validateUsing(createTodoValidator)
+    const { title, priority = 'normal' } = await request.validateUsing(createTodoValidator)
     const { id: userId } = auth.getUserOrFail()
     const todo = await Todo.create({
       title,
       done: false,
+      priority,
       createdById: userId,
       lastChangedById: userId,
     })

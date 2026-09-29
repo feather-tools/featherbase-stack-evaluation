@@ -42,3 +42,28 @@ reading this implementation chose, and proposed wording.
    endpoints `POST /api/signup`, `POST /api/session`, `DELETE /api/session`.
    _Proposed:_ "An HTTP client signs in through the JSON API and keeps the
    session it gets, as a browser does."
+
+### 03 Priority and API contracts
+
+6. **Accessible names for priority.** Not listed in ENGINEERING.md.
+   _Chosen:_ each todo's select is "Priority"; the new-todo form's is "New
+   todo priority" (options Low, Normal, High).
+   _Proposed (ENGINEERING.md, UI):_ add ""Priority" on each todo and "New
+   todo priority" when adding."
+
+7. **Can a priority be chosen when adding?** The requirement says "a todo I
+   add without choosing one is normal", implying one can be chosen.
+   _Chosen:_ yes, optionally, in the API and the form.
+   _Proposed:_ "…I can choose a priority when adding; without choosing, it
+   is normal."
+
+8. **Unknown request fields.** "Every request MUST be checked against the
+   contract" doesn't say whether unknown fields are an error.
+   _Chosen:_ ignored (VineJS drops them), and the document says so
+   (`additionalProperties: true` on request bodies).
+   _Proposed:_ "Fields the contract doesn't know are ignored" — or "…are
+   rejected", if a misspelled field on a change should be an error.
+
+9. **Where the document is served.** Not specified.
+   _Chosen:_ `GET /api/openapi.json`, no sign-in needed.
+   _Proposed:_ "…served at a documented URL without signing in."

@@ -10,6 +10,14 @@ import SharedListLayout from '~/layouts/shared_list'
 type Filter = 'all' | 'open' | 'done'
 type Counts = Record<Filter, number>
 
+type Priority = Data.Todo['priority']
+
+const PRIORITIES: { value: Priority; label: string }[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'high', label: 'High' },
+]
+
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'open', label: 'Open' },
@@ -119,6 +127,7 @@ TodosIndex.layout = [SharedListLayout]
 
 function NewTodoForm() {
   const [title, setTitle] = useState('')
+  const [priority, setPriority] = useState<Priority>('normal')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -133,8 +142,9 @@ function NewTodoForm() {
 
     setSaving(true)
     try {
-      await client.request('todos.store', { body: { title } })
+      await client.request('todos.store', { body: { title, priority } })
       setTitle('')
+      setPriority('normal')
       setError(null)
       await reloadList()
     } catch (failure) {
@@ -169,6 +179,12 @@ function NewTodoForm() {
           </span>
         )}
       </div>
+      <PrioritySelect
+        label="New todo priority"
+        value={priority}
+        disabled={saving}
+        onChange={setPriority}
+      />
       <button type="submit" className="btn btn--primary" disabled={saving || blank}>
         Add
       </button>
@@ -184,6 +200,7 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
    * click visibly toggles it; it falls back to the saved state afterwards.
    */
   const [pendingDone, setPendingDone] = useState<boolean | null>(null)
+  const [pendingPriority, setPendingPriority] = useState<Priority | null>(null)
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
@@ -196,6 +213,7 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
     } finally {
       setBusy(false)
       setPendingDone(null)
+      setPendingPriority(null)
     }
   }
 
@@ -232,6 +250,15 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
         </span>
         <People todo={todo} />
       </div>
+      <PrioritySelect
+        label="Priority"
+        value={pendingPriority ?? todo.priority}
+        disabled={busy}
+        onChange={(priority) => {
+          setPendingPriority(priority)
+          run(() => client.request('todos.update', { params: { id: todo.id }, body: { priority } }))
+        }}
+      />
       <div className="todo__actions">
         <button
           type="button"
@@ -252,6 +279,32 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
         </button>
       </div>
     </li>
+  )
+}
+
+/**
+ * Low, Normal or High. In a list row it saves as soon as it changes.
+ */
+function PrioritySelect(props: {
+  label: string
+  value: Priority
+  disabled: boolean
+  onChange: (priority: Priority) => void
+}) {
+  return (
+    <select
+      className={`field__input priority priority--${props.value}`}
+      aria-label={props.label}
+      value={props.value}
+      disabled={props.disabled}
+      onChange={(event) => props.onChange(event.target.value as Priority)}
+    >
+      {PRIORITIES.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </select>
   )
 }
 

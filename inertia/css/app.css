@@ -1038,3 +1038,17 @@ input {
     flex-wrap: wrap;
   }
 }
+
+/* --- priority (change 03) --- */
+.priority {
+  width: auto;
+  flex: none;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+.priority--high {
+  font-weight: 600;
+}
+.priority--low {
+  color: var(--muted);
+}
