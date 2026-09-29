@@ -64,3 +64,20 @@ export async function createTestDatabase(appRoot: URL) {
     await onServer(baseUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
   }
 }
+
+/**
+ * Another throwaway database on the same server, for tests that need a
+ * database of their own (e.g. upgrading a populated database). Returns its
+ * URL and a function that drops it.
+ */
+export async function createExtraDatabase(label: string) {
+  const baseUrl = process.env.DATABASE_URL
+  if (!baseUrl) throw new Error('DATABASE_URL is not set')
+  const name = `${TEST_DATABASE_PREFIX}${label}_${Date.now()}_${randomBytes(3).toString('hex')}`
+
+  await onServer(baseUrl, `CREATE DATABASE "${name}"`)
+  return {
+    url: withDatabase(baseUrl, name),
+    drop: () => onServer(baseUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
+  }
+}

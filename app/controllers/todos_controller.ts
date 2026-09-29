@@ -6,6 +6,8 @@ import { createTodoValidator, listTodosValidator, updateTodoValidator } from '#v
 /**
  * The JSON API for todos (/api/todos). It is the only way todos are changed:
  * the Todos page calls it through Tuyau, and any HTTP client can call it too.
+ * Every route needs a signed-in session (the auth middleware); each change
+ * records who made it.
  */
 export default class TodosController {
   /**
@@ -22,22 +24,28 @@ export default class TodosController {
     }
   }
 
-  async store({ request, response, serialize }: HttpContext) {
+  async store({ auth, request, response, serialize }: HttpContext) {
     const { title } = await request.validateUsing(createTodoValidator)
-    const todo = await Todo.create({ title, done: false })
+    const { id: userId } = auth.getUserOrFail()
+    const todo = await Todo.create({
+      title,
+      done: false,
+      createdById: userId,
+      lastChangedById: userId,
+    })
 
     response.status(201)
-    return serialize(TodoTransformer.transform(todo))
+    return serialize(TodoTransformer.transform(await todo.withPeople()))
   }
 
-  async update({ params, request, serialize }: HttpContext) {
+  async update({ auth, params, request, serialize }: HttpContext) {
     const todo = await Todo.findByIdOrFail(params.id)
     const changes = await request.validateUsing(updateTodoValidator)
 
-    todo.merge(changes)
+    todo.merge({ ...changes, lastChangedById: auth.getUserOrFail().id })
     await todo.save()
 
-    return serialize(TodoTransformer.transform(todo))
+    return serialize(TodoTransformer.transform(await todo.withPeople()))
   }
 
   async destroy({ params, response }: HttpContext) {

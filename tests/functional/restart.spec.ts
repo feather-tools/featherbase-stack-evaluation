@@ -1,9 +1,8 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import app from '@adonisjs/core/services/app'
-import { freePort } from '#tests/support/free_port'
 import { createServer } from 'node:net'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { freePort } from '#tests/support/free_port'
+import { ServerProcess, type TodoJson } from '#tests/support/server_process'
 
 /**
  * Running the real app as a separate process: "Keep my todos" (basic-todos),
@@ -12,86 +11,15 @@ import { spawn, type ChildProcess } from 'node:child_process'
  *
  * The server runs against the run's throwaway database, so its writes are
  * real commits (a separate process can't see the other tests' rolled-back
- * transactions). The table is emptied afterwards.
+ * transactions). The tables are emptied afterwards.
+ *
+ * Since change 02 the list needs a signed-in session. Tests run with the
+ * memory session store, so a restart ends the session and the client signs
+ * in again, as a person would.
  */
 
-type TodoJson = { id: number; title: string; done: boolean }
-
-class ServerProcess {
-  #child?: ChildProcess
-  readonly url: string
-  #cookies = new Map<string, string>()
-
-  constructor(readonly port: number) {
-    this.url = `http://localhost:${port}`
-  }
-
-  async start() {
-    this.#child = spawn(process.execPath, ['--import', '@poppinss/ts-exec', 'bin/server.ts'], {
-      cwd: app.appRoot,
-      env: { ...process.env, PORT: String(this.port), NODE_ENV: 'test' },
-      stdio: 'ignore',
-    })
-
-    for (let attempt = 0; attempt < 150; attempt++) {
-      try {
-        const response = await fetch(`${this.url}/api/todos`)
-        if (response.ok) return
-      } catch {}
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    throw new Error(`server on port ${this.port} did not become ready`)
-  }
-
-  /**
-   * Asks the app to stop (SIGTERM) and waits for it to exit. Returns how
-   * long that took, in milliseconds.
-   */
-  async stop() {
-    const child = this.#child
-    if (!child || child.exitCode !== null) return 0
-    const startedAt = Date.now()
-    const exited = new Promise((resolve) => child.once('exit', resolve))
-    child.kill('SIGTERM')
-    await exited
-    return Date.now() - startedAt
-  }
-
-  /**
-   * Browser-like request: keeps cookies and sends the CSRF token the way the
-   * Todos page (Tuyau) does. The token cookie comes from GET /api/todos, not
-   * the page, so this works before the browser assets have been built.
-   */
-  async request(method: string, path: string, body?: unknown) {
-    if (!this.#cookies.has('XSRF-TOKEN')) this.#remember(await fetch(`${this.url}/api/todos`))
-
-    const response = await fetch(`${this.url}${path}`, {
-      method,
-      headers: {
-        'content-type': 'application/json',
-        'cookie': [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; '),
-        'x-xsrf-token': decodeURIComponent(this.#cookies.get('XSRF-TOKEN') ?? ''),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    this.#remember(response)
-    if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`)
-    return response.status === 204 ? undefined : response.json()
-  }
-
-  async list(): Promise<TodoJson[]> {
-    const response = await fetch(`${this.url}/api/todos`)
-    return ((await response.json()) as { data: TodoJson[] }).data
-  }
-
-  #remember(response: Response) {
-    for (const cookie of response.headers.getSetCookie()) {
-      const [pair] = cookie.split(';')
-      const index = pair.indexOf('=')
-      this.#cookies.set(pair.slice(0, index), pair.slice(index + 1))
-    }
-  }
-}
+const EMAIL = 'me@example.com'
+const PASSWORD = 'correct horse battery'
 
 /**
  * Whether nothing is listening on the port any more.
@@ -112,11 +40,13 @@ test.group('Running the app as its own process', (group) => {
     return async () => {
       await server.stop()
       await db.from('todos').delete()
+      await db.from('users').delete()
     }
   })
 
   test('Come back later: after a restart my list is exactly as I left it', async ({ assert }) => {
     await server.start()
+    await server.signUp(EMAIL, PASSWORD)
 
     const add = async (title: string) =>
       ((await server.request('POST', '/api/todos', { title })) as { data: TodoJson }).data
@@ -131,6 +61,8 @@ test.group('Running the app as its own process', (group) => {
     await server.stop()
     await assert.rejects(() => fetch(`${server.url}/api/todos`))
     await server.start()
+    server.forget()
+    await server.signIn(EMAIL, PASSWORD)
 
     const after = await server.list()
     assert.deepEqual(after, before)
@@ -151,6 +83,7 @@ test.group('Running the app as its own process', (group) => {
     assert.isBelow(stoppedIn, 5000)
     assert.isTrue(await portIsFree(server.port))
     await server.start()
+    await server.signUp(EMAIL, PASSWORD)
     assert.deepEqual(await server.list(), [])
   }).timeout(60_000)
 
@@ -169,6 +102,7 @@ test.group('Running the app as its own process', (group) => {
     })
 
     await server.start()
+    await server.signUp(EMAIL, PASSWORD)
 
     const todos = await server.list()
     const titles = todos.map((todo) => todo.title)

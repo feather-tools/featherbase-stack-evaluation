@@ -47,9 +47,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
 
     if (isApiRequest(ctx) && status < 500 && !(error instanceof vineErrors.E_VALIDATION_ERROR)) {
       const { message, code } = error as { message: string; code?: string }
-      return ctx.response
-        .status(status)
-        .send({ errors: [{ message: isMalformedJson(error) ? MALFORMED_JSON : message, code }] })
+      const wording = isMalformedJson(error) ? MALFORMED_JSON : (MESSAGES[code ?? ''] ?? message)
+      return ctx.response.status(status).send({ errors: [{ message: wording, code }] })
     }
 
     return super.handle(error, ctx)
@@ -76,6 +75,14 @@ function statusOf(error: unknown) {
 }
 
 const MALFORMED_JSON = "The request body isn't valid JSON"
+
+/**
+ * The framework's own errors, worded for people.
+ */
+const MESSAGES: Record<string, string> = {
+  E_INVALID_CREDENTIALS: 'The email or password is wrong',
+  E_UNAUTHORIZED_ACCESS: 'Sign in first',
+}
 
 /**
  * The body parser rejects invalid JSON with the parser's own SyntaxError

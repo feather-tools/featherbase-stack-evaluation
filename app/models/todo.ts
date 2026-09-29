@@ -1,7 +1,9 @@
 import { errors } from '@adonisjs/lucid'
 import db from '@adonisjs/lucid/services/db'
 import { TodoSchema } from '#database/schema'
-import { scope } from '@adonisjs/lucid/orm'
+import User from '#models/user'
+import { belongsTo, scope } from '@adonisjs/lucid/orm'
+import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 
 /**
  * The largest id the `increments` (Postgres integer) column can hold.
@@ -14,6 +16,18 @@ export type TodoFilter = (typeof TODO_FILTERS)[number]
 export type TodoCounts = Record<TodoFilter, number>
 
 export default class Todo extends TodoSchema {
+  /**
+   * Who added the todo. Todos from before accounts have none.
+   */
+  @belongsTo(() => User, { foreignKey: 'createdById' })
+  declare createdBy: BelongsTo<typeof User>
+
+  /**
+   * Who last added, renamed or completed the todo.
+   */
+  @belongsTo(() => User, { foreignKey: 'lastChangedById' })
+  declare lastChangedBy: BelongsTo<typeof User>
+
   /**
    * Narrow a query to one filter of the list.
    */
@@ -43,13 +57,26 @@ export default class Todo extends TodoSchema {
   }
 
   /**
-   * The todos a filter shows, newest first.
+   * The todos a filter shows, newest first, with who created and last
+   * changed each.
    */
   static list(filter: TodoFilter) {
-    return this.query().withScopes((scopes) => {
-      scopes.filteredBy(filter)
-      scopes.newestFirst()
-    })
+    return this.query()
+      .withScopes((scopes) => {
+        scopes.filteredBy(filter)
+        scopes.newestFirst()
+      })
+      .preload('createdBy')
+      .preload('lastChangedBy')
+  }
+
+  /**
+   * Load who created and last changed this todo, for its JSON.
+   */
+  async withPeople() {
+    const todo: Todo = this
+    await todo.load((loader) => loader.load('createdBy').load('lastChangedBy'))
+    return todo
   }
 
   /**

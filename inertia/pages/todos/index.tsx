@@ -4,7 +4,7 @@ import { type Data } from '@generated/data'
 import { router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import { type FormEvent, useEffect, useState } from 'react'
-import { type TuyauError } from '@tuyau/core/client'
+import { describe } from '~/lib/api_errors'
 import SharedListLayout from '~/layouts/shared_list'
 
 type Filter = 'all' | 'open' | 'done'
@@ -15,19 +15,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'open', label: 'Open' },
   { value: 'done', label: 'Done' },
 ]
-
-/**
- * Turns a failed API call into a sentence for the person: the server's
- * validation message when there is one, otherwise a generic retry hint.
- */
-function describe(error: unknown) {
-  const failure = error as TuyauError
-  const serverMessage = (failure?.response as { errors?: { message?: string }[] } | undefined)
-    ?.errors?.[0]?.message
-
-  if (failure?.kind === 'network') return "Couldn't reach the server. Try again."
-  return serverMessage ?? 'Something went wrong. Try again.'
-}
 
 /**
  * After any change, reload only the list and the counts from the server,
@@ -239,9 +226,12 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
         and drag-selecting stay free for copying. The Rename button is the
         keyboard and screen-reader way to do the same.
       */}
-      <span className="todo__title" onDoubleClick={() => !busy && setEditing(true)}>
-        {todo.title}
-      </span>
+      <div className="todo__text">
+        <span className="todo__title" onDoubleClick={() => !busy && setEditing(true)}>
+          {todo.title}
+        </span>
+        <People todo={todo} />
+      </div>
       <div className="todo__actions">
         <button
           type="button"
@@ -262,6 +252,20 @@ function TodoItem({ todo, onError }: { todo: Data.Todo; onError: (error: string 
         </button>
       </div>
     </li>
+  )
+}
+
+/**
+ * Who added the todo and who last changed it, each only when known: todos
+ * from before accounts show neither.
+ */
+function People({ todo }: { todo: Data.Todo }) {
+  if (!todo.createdBy && !todo.lastChangedBy) return null
+  return (
+    <span className="todo__people">
+      {todo.createdBy && <span>Added by {todo.createdBy.email}</span>}
+      {todo.lastChangedBy && <span>Last changed by {todo.lastChangedBy.email}</span>}
+    </span>
   )
 }
 
