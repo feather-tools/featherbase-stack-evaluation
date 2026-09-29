@@ -461,3 +461,65 @@ Each now has a test.
 **Next.** Owner decisions in `docs/spec-changes-for-upstream.md` (change 07
 list): record- vs cell-level conflicts, date order, and labelling
 date-times as UTC. Then change 08, which rebuilds todos on tables.
+
+## Change 07 — verification fixes (2026-09-29)
+
+The verifier's record (`runs/07/elysia/VERIFY.md`, on 068b982) found values
+changed silently, lost focus, a 500 and a contrast failure. Each fix below
+has a test that failed before it:
+
+- **F1:** phone numbers suggested as Whole number, stored without `+` and
+  spaces. Number types now refuse text they'd read differently (a leading
+  `+`, space-grouped digits, leading zeros), so the suggestion is Phone and
+  the review count is honest.
+- **F2:** flagged values exported as `NaN`/`#NUM!`. They are now written as
+  typed.
+- **F3:** in the choice picker, Enter-Enter emptied the cell and opened the
+  next row's picker. The picker now starts on the current value (or "Keep"
+  for a flagged one), and one key acts once. The same fix covers typing
+  after Enter: a refocus queued by an earlier click was stealing focus from
+  the picker.
+- **F4:** closing the form left focus on BODY. It now returns to the row
+  number, New record, or the grid.
+- **F5:** a NUL gave a 500. It is now a 422 anywhere in a table request.
+- **F6:** numbers past 15 significant digits were rounded. They are now
+  refused (flagged in the grid, 422 in the API), and currency rounds on the
+  decimal text.
+- **F7:** the sample chips' contrast now passes. The tables axe scan covers
+  light and dark, the upload review and an open picker.
+
+The coordinator's other items, each also with a test:
+- the README status;
+- Cancel on a retype puts the saved type back;
+- the form asks before discarding edits;
+- the designer sets choice colours and descriptions;
+- Date & time is shown in the viewer's local time. Imports and filters use
+  the browser's zone.
+
+**Found on the way.**
+- An Excel date cell imported a day early east of Greenwich: SheetJS local
+  Dates were sent as UTC instants.
+- `GET /api/tables` fanned out 2N+1 queries at once. With the suite's many
+  tables, Bun's pool sometimes stalled, so a grid never loaded (1 run in
+  3), and shutdown then hung forever. Tables now load in two queries, and
+  shutdown is bounded; five repeat runs were clean.
+- A test race: `openTable` read rows before they loaded. The grid is now
+  `aria-busy` while loading, and the tests wait for that.
+
+**Checked.**
+- `bun run check`; `bun run test`: 86 API tests and 117 browser tests.
+- A fresh clone: install, migrate, build, check and test pass, and git
+  status stays clean.
+- Dev servers on free ports: a todo and a typed record added through Vite.
+- The verifier's API cases by hand: every one is now a 4xx with a plain
+  message.
+- Breaks on purpose (F1 `+` rule, F2 export flags, F4 focus return): each
+  caught.
+- The real database: the migration is a no-op, and before and after are
+  byte-identical. A production start is ready and stops on SIGTERM.
+
+Not mine: sessions went from 3 to 11 and the todos' contents changed
+between my two snapshots. The owner's preview runs against that database.
+
+**Next.** Owner decisions in `docs/spec-changes-for-upstream.md` (07 #1–11).
+Change 08 is being redesigned (schema changes after creation); not started.
