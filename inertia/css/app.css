@@ -1003,6 +1003,11 @@ input {
 .todo-rename__field {
   flex: 1;
 }
+.todo-status {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
 .todo-empty {
   padding: 28px 0;
   color: var(--muted);

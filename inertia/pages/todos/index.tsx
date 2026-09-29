@@ -3,7 +3,7 @@ import { client } from '~/client'
 import { type Data } from '@generated/data'
 import { router } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { type TuyauError } from '@tuyau/core/client'
 import SharedListLayout from '~/layouts/shared_list'
 
@@ -39,6 +39,32 @@ function reloadList() {
   )
 }
 
+/**
+ * Whether the list on screen is current. The first render already carries
+ * the list (Inertia sends it with the page), so loading only happens when
+ * the page fetches it again: choosing a filter, or refreshing after a
+ * change. Those go through Inertia's router, whose events drive this.
+ * A server error during such a load swaps in the error page instead.
+ */
+type ListState = 'ready' | 'loading' | 'failed'
+
+function useListState(): ListState {
+  const [state, setState] = useState<ListState>('ready')
+
+  useEffect(() => {
+    const stop = [
+      router.on('start', () => setState('loading')),
+      router.on('success', () => setState('ready')),
+      router.on('networkError', () => setState('failed')),
+      router.on('httpException', () => setState('failed')),
+      router.on('finish', () => setState((current) => (current === 'loading' ? 'ready' : current))),
+    ]
+    return () => stop.forEach((off) => off())
+  }, [])
+
+  return state
+}
+
 export default function TodosIndex({
   filter,
   todos,
@@ -49,6 +75,7 @@ export default function TodosIndex({
   counts: Counts
 }) {
   const [error, setError] = useState<string | null>(null)
+  const listState = useListState()
 
   return (
     <Page title="Todos">
@@ -75,8 +102,21 @@ export default function TodosIndex({
         </p>
       )}
 
+      {listState === 'loading' && (
+        <p className="todo-status" role="status">
+          Loading…
+        </p>
+      )}
+      {listState === 'failed' && (
+        <p className="field__error" role="alert">
+          Couldn&apos;t load the list. Check your connection and try again.
+        </p>
+      )}
+
       {todos.length === 0 ? (
-        <p className="todo-empty">{filter === 'all' ? 'No todos yet.' : `No ${filter} todos.`}</p>
+        listState === 'ready' && (
+          <p className="todo-empty">{filter === 'all' ? 'No todos yet.' : `No ${filter} todos.`}</p>
+        )
       ) : (
         <ul className="todo-list" aria-label="Todos">
           {todos.map((todo) => (

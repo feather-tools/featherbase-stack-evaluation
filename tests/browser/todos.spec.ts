@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { Page } from 'playwright'
 import Todo from '#models/todo'
+import db from '@adonisjs/lucid/services/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 
 /**
@@ -319,6 +320,61 @@ test.group('Todos page', (group) => {
     await page.assertExists(page.getByRole('textbox', { name: 'Todo title', exact: true }))
     await page.assertExists(page.getByRole('button', { name: 'Save', exact: true }))
     await page.assertExists(page.getByRole('button', { name: 'Cancel', exact: true }))
+  })
+
+  test('Loading or failed, not empty: a first load that fails shows an error, never "No todos yet"', async ({
+    visit,
+  }) => {
+    /**
+     * A genuine database failure: the table is renamed inside this test's
+     * transaction (rolled back afterwards), so loading the list fails.
+     */
+    await db.rawQuery('ALTER TABLE todos RENAME TO todos_hidden_for_this_test')
+
+    const page = await visit('/')
+
+    await page.getByText('Something broke.').waitFor()
+    await page.assertNotExists(page.getByText('No todos yet.'))
+  })
+
+  test('Loading or failed, not empty: while the list loads it says so, not an empty message', async ({
+    visit,
+  }) => {
+    await Todo.create({ title: 'Buy milk', done: false })
+    const page = await visit('/?filter=done')
+    await page.getByText('No done todos.').waitFor()
+
+    /** Hold back the page's list requests (Inertia visits) for a moment. */
+    await page.route('**/*', async (route) => {
+      if (route.request().headers()['x-inertia']) await new Promise((r) => setTimeout(r, 1500))
+      await route.continue()
+    })
+    await filterLink(page, 'All', 1).click()
+
+    await page.getByRole('status').getByText('Loading…').waitFor()
+    await page.assertNotExists(page.getByText('No done todos.'))
+    await page.assertNotExists(page.getByText('No todos yet.'))
+    await assertTitles(page, ['Buy milk'])
+  })
+
+  test("Loading or failed, not empty: a list that can't be loaded says so, not an empty message", async ({
+    visit,
+  }) => {
+    await Todo.create({ title: 'Buy milk', done: false })
+    const page = await visit('/')
+    await assertTitles(page, ['Buy milk'])
+
+    /** The server can't be reached for the page's list requests. */
+    await page.route('**/*', (route) =>
+      route.request().headers()['x-inertia']
+        ? route.abort('internetdisconnected')
+        : route.continue()
+    )
+    await filterLink(page, 'Done', 0).click()
+
+    await page.getByRole('alert').getByText("Couldn't load the list.", { exact: false }).waitFor()
+    await page.assertNotExists(page.getByText('No done todos.'))
+    await page.assertNotExists(page.getByText('No todos yet.'))
   })
 
   test('Nothing done yet: choosing "Done" with no done todos shows a message', async ({
