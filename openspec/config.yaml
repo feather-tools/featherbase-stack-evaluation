@@ -1,32 +1,37 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+# What every agent receives when it writes a change.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+context: |
+  Levels: domain -> feature -> requirement -> scenario.
+    Domain (also called area or module): a folder under specs/ (tables/).
+    Feature: one capability, a job a user would name (tables/import).
+    Requirement: a screen or wizard step, a big action, a report, or a
+    business rule. Scenario: one step, the happy path, or an edge case.
+    Requirement text is a summary for people; scenarios are what is enforced,
+    and each becomes one test named after it.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+  What each file in a change holds:
+  - proposal.md: why the change exists, what it covers and leaves out, and the
+    capabilities it adds or modifies.
+  - specs/: behaviour, as requirements and scenarios. specs/technical/ holds
+    technical behaviour users feel but wouldn't ask for.
+  - design.md: how it is built (libraries, schema, framework facilities,
+    trade-offs).
+  - tasks.md: vertical slices, each built through every layer with tests and
+    ending with "Try it:", the steps a person takes in the running app to see it
+    working.
+  - research.md: how other products solve it, options weighed, sources.
+  - prototype.html: one or more clickable prototypes of the change's screens or
+    reports.
+  - data-model.md: tables, fields, constraints and relationships. Plain words
+    where they are clear; technical terms where they help more.
+
+  For worked examples and the reasoning behind this organisation, read
+  openspec/CONVENTIONS.md.
+
+rules:
+  specs:
+    - Order requirements as a user meets them.
+    - Put the happy-path scenarios first, then edge cases, each named after its situation.
+    - When a reader or an agent misreads the spec or needs something clarified, update the spec with the answer.
