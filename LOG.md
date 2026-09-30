@@ -100,3 +100,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Adonis 07 VERIFY-6: NOT YET (7782693), with only M left: the choice editors drop typed text and Enter saves null. The choice/link typing rule was sent to both builders.
 - Owner: the Adonis password rotation isn't needed (throwaway). Leftover URL-named database dropped with owner approval. Its name held a default local credential (postgres/postgres), which was printed once in an error message.
 - Review previews: Elysia 07 on 8123 (a152cb7), Adonis 07 on 8121 (4adee66), throwaway DBs; the old 8113 preview was stopped and its DB dropped. Review files are in previews/review-files/.
+- Review board artifact published: https://claude.ai/artifact/W9BMj31ZFbYQL7FvRJhJTs (db: cards 07-01..12, notes; assets for screenshots). Source: review/stack-review.html.

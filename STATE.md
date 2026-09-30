@@ -40,6 +40,8 @@ verify → accept → 09 → verify → accept. Stop before 10 unless told. Enco
 merge, then done. Send screenshots and recordings as things land (the phone upload has failed
 with 503; they may only show in the desktop app).
 
+**Review board:** https://claude.ai/artifact/W9BMj31ZFbYQL7FvRJhJTs (cards per requirement; read it with ArtifactData and file notes as S/D/fixes, then write cards.filed and notes.filed).
+
 **Open for the owner on return:** the "key column" naming (D76); spec-gap reconciliation for
 01–05 and gaps logged in 06/07; (password rotation: not needed, owner; URL-named DB: dropped); clean old previews and
 leftover todo_*_t_* databases.
