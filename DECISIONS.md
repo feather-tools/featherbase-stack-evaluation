@@ -617,6 +617,22 @@ Never shown to implementation workers.
   for agents live in spec/openspec/config.yaml; SPEC-CONVENTIONS.md explains
   them. Draft is pending the owner's review.
 
+- **D83 — The v2-rewrite branch (owner, 2026-09-30).** The featherbase repo
+  gets an orphan branch, `v2-rewrite`, that grows only with matured, approved
+  artifacts:
+  1. install OpenSpec;
+  2. the spec conventions;
+  3. then, per approved change: its spec, the chosen stack's accepted
+     implementation as one squashed commit linking its verification record,
+     and an archive step;
+  4. an ADR for the stack choice.
+
+  `main` stays today's Featherbase until v2-rewrite replaces it; the old main
+  is then kept as an archive. For now the branch is local only, in
+  featherbase/.claude/worktrees/v2-rewrite; pushing is the owner's call.
+  Commits so far: 50de11e (install OpenSpec 1.13.2) and 0f9f939 (how we write
+  specs). The top level is named domain (also called area or module).
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
