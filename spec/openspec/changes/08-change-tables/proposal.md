@@ -24,7 +24,7 @@ Rails migrations ask how existing rows get a value).
 - Remove a column or table to a trash (restore, or delete permanently);
   what depends on it is listed first.
 - Rename, merge and remove choice options; rename a table, move it to another
-  module, choose its title column.
+  module, choose its display column and its key column.
 - Someone working in the table while its design changes loses nothing.
 
 ## Data
@@ -44,6 +44,11 @@ Rails migrations ask how existing rows get a value).
   "Delete permanently" at any time.
 - **Table:** gains a label and database name (same rules as columns) and can
   move between modules.
+- **Key column** (optional, one per table): the value people use to identify
+  a record (a code, an invoice number). Always required and unique; the
+  default match for imports and what links match when a value is pasted or
+  typed. Separate from the **display column**, which is what a record shows
+  as and need not be unique; the hidden id stays the real key underneath.
 
 ## Rules at a glance
 
@@ -53,7 +58,7 @@ Rails migrations ask how existing rows get a value).
   applied, and applies completely or not at all.
 - Renaming never breaks a view, filter, link or import mapping.
 - Nothing is destroyed without a second, explicit step that names what goes.
-- The title column can only be removed after another is chosen.
+- The display column can only be removed after another is chosen.
 
 Later (not in this change): split or merge columns, formulas, per-row
 computed backfills, batched changes on very large tables.

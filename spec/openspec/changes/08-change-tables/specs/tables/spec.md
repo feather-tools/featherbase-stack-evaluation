@@ -83,9 +83,9 @@ Removing a column or table MUST first list what depends on it, put it in the tab
 - **WHEN** I choose "Delete permanently" on Fax in the trash
 - **THEN** I'm told "214 values will be deleted" and it's gone only after I confirm
 
-#### Scenario: The title column
-- **WHEN** I try to remove "Name", the title column
-- **THEN** I'm asked to choose another title column first
+#### Scenario: The display column
+- **WHEN** I try to remove "Name", the display column
+- **THEN** I'm asked to choose another display column first
 
 ### Requirement: Change choice options
 The app MUST let me rename a choice option (every row using it follows), merge two options, and remove an option, asking what rows using it become — another option, blank, or kept and flagged — with their count.
@@ -95,11 +95,22 @@ The app MUST let me rename a choice option (every row using it follows), merge t
 - **THEN** every row that had either shows "Chennai", and the option list has one Chennai
 
 ### Requirement: Rename, move and delete a table
-The app MUST let me rename a table, move it to another module, and choose its title column; deleting a table MUST list the tables that link to it and put it in the trash.
+The app MUST let me rename a table, move it to another module, and choose its display column; deleting a table MUST list the tables that link to it and put it in the trash.
 
 #### Scenario: Move a table to another module
 - **WHEN** I move "Suppliers" from "Purchasing" to "Vendors"
 - **THEN** it appears under Vendors in the sidebar with all its rows, and links to it still work
+
+### Requirement: Choose a key column
+The app MUST let me choose one column as the table's key column — the value people use to identify a record, such as a code or an invoice number — which then MUST be required and unique, is offered first when matching an import to existing rows, and is used when I paste or type a value into a link to this table; choosing it first shows any blank or duplicate values to fix, as making a column required and unique does.
+
+#### Scenario: Choose a key column
+- **WHEN** I choose "Code" as the key column of Products and two products share a code
+- **THEN** I'm shown the pair to fix first; once fixed, Code is the key column, and importing a price list into Products matches on Code without my choosing it
+
+#### Scenario: Link by key
+- **WHEN** I paste "P-104" into an order's Product cell
+- **THEN** it links to the product whose Code is P-104
 
 ### Requirement: Design changes while I'm working
 If a table's design changes while I have it open, a save that no longer fits the design MUST be refused with an explanation, the grid MUST pick up the new design, and my typed value MUST NOT be lost.

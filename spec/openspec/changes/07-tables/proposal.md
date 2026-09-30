@@ -27,7 +27,7 @@ engine the product will be rebuilt on (change 10).
 ## Data
 
 - **Module:** name (unique). Each module is a database schema.
-- **Table:** name (unique within its module), module, title column, columns
+- **Table:** name (unique within its module), module, display column, columns
   in order. Every table also gets an id, created at/by and modified at/by
   (read-only).
 - **Column:** name (unique within its table), type, required, unique,

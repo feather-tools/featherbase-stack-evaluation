@@ -597,6 +597,15 @@ Never shown to implementation workers.
   CSV export quotes any field with a line break. The formula guard applies to
   the start of the field. (Adonis 07 VERIFY-5 FAIL L.)
 
+- **D81 — Display column and key column (owner, Q79).** "Title column" is
+  renamed **display column**: what a record shows as, which needn't be unique.
+  New optional **key column**, the owner's term used with everyone: one per
+  table, required and unique, the default match for imports and what links
+  match when a value is pasted or typed. The hidden id stays the real key.
+  Added to change 08 (S31). The owner chose the proposed review order: hands-on
+  spec review at 07, side by side, first; the comparison report after.
+  (Owner, 2026-09-30)
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

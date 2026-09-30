@@ -25,7 +25,7 @@ this is the same for the design of tables.
   that created or added columns, add, rename label, rename in database and
   API, change default, required, optional, unique, change type, choice
   options, reorder, remove, restore, delete permanently, rename, move or
-  delete table, title column), before, after, rows affected, rehearsal
+  delete table, display column), before, after, rows affected, rehearsal
   summary as confirmed, undone by (another change).
 - **Reversible kinds:** rename (label or database), reorder, change default,
   required ↔ optional, unique off, choice option rename, remove (restore

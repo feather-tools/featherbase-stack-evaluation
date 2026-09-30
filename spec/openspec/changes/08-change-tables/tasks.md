@@ -7,8 +7,9 @@
 - [ ] 1.4 Choice options: rename, merge, remove; with tests.
 
 ## 2. Trash and tables
-- [ ] 2.1 Remove to trash with dependents listed; restore; delete permanently; 30-day clearing; the title-column rule; with tests.
-- [ ] 2.2 Rename, move and delete a table; choose the title column; with tests.
+- [ ] 2.1 Remove to trash with dependents listed; restore; delete permanently; 30-day clearing; the display-column rule; with tests.
+- [ ] 2.2 Rename, move and delete a table; choose the display column; with tests.
+- [ ] 2.3 Key column: choose it (blanks and duplicates shown first), import matching on it by default, links matched by key on paste and typing; with tests.
 
 ## 3. While others work
 - [ ] 3.1 Saves against an old design refused without losing the typed value; the grid picks up the new design; with tests.

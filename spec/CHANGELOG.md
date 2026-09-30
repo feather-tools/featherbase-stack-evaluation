@@ -205,3 +205,7 @@ Owner: round avatar with initials opens a menu (email, light/dark switch, Sign o
 ## S30 — 08 "Change a table after it exists", 09 "Table history"; rebuild becomes 10 (2026-09-29)
 
 Owner: design the experience after a table is created — adding columns with defaults or a backfill (as Django and Rails ask), rename, retype, remove — then a history of every design change. Options in the evaluation's research/schema-changes.md; decisions D71–D76. 08 adds to `tables` (defaults, three fill choices for required columns, label vs database name, rehearsed type changes with an optional kept original, trash, choice options, table rename/move/delete, saves against an old design) and `technical` (a change applies whole; the database and API follow — evidence Featherbase #250, #251). 09 adds `table-history` (every change recorded, per table/module/all, in record history, undo for reversible changes). The old 08 (rebuild on tables, Milestones) is renumbered 10. Prototype: 08-change-tables/prototype.html.
+
+## S31 — Display column and key column (2026-09-30)
+
+Owner: "title column" becomes **display column** (what a record shows as; need not be unique). New optional **key column** per table — the owner's everyday term for the value people identify a record by — always required and unique, the default import match, and what links match on paste or typing. The hidden id stays the real key. Renamed in 07, 08 and 09; 08 gains "Choose a key column" (D81).
