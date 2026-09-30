@@ -41,7 +41,7 @@ merge, then done. Send screenshots and recordings as things land (the phone uplo
 with 503; they may only show in the desktop app).
 
 **Open for the owner on return:** the "key column" naming (D76); spec-gap reconciliation for
-01–05 and gaps logged in 06/07; rotate the todo_adonis DB password (printed again by the Adonis 07 verifier); a leftover database named after a URL (may contain a password) — ask before dropping; clean old previews and
+01–05 and gaps logged in 06/07; (password rotation: not needed, owner; URL-named DB: dropped); clean old previews and
 leftover todo_*_t_* databases.
 
 **Findings so far (for the final report):** MCP use by Encore in 02–05 was 14 calls vs 246

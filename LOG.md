@@ -98,3 +98,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 . Sent back; the L probe was added to the Elysia 08 check.
 - Elysia 08 VERIFY: NOT YET (2cfb7bd), 13 FAILs. Worst: text→link matches ids first (wrong links); saves lost during a big retype (500); grid shows a stale value; the form ignores design changes; required-from-now-on stuck pending; table list stalls under concurrency; a column named 't' breaks the table. Sent back.
 - Adonis 07 VERIFY-6: NOT YET (7782693), with only M left: the choice editors drop typed text and Enter saves null. The choice/link typing rule was sent to both builders.
+- Owner: the Adonis password rotation isn't needed (throwaway). Leftover URL-named database dropped with owner approval. Its name held a default local credential (postgres/postgres), which was printed once in an error message.
