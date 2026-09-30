@@ -1,7 +1,7 @@
 schema: spec-driven
 
 # What every agent receives. SPEC-CONVENTIONS.md, at the root of the
-# evaluation repo, explains the reasoning and gives a worked example.
+# evaluation repo, maps this to traditional terms and gives a worked example.
 
 context: |
   Levels: area -> feature -> requirement -> scenario.
@@ -14,7 +14,8 @@ context: |
   What each file in a change holds:
   - proposal.md: why the change exists, what it covers and leaves out, and the
     capabilities it adds or modifies.
-  - specs/: behaviour, as requirements and scenarios.
+  - specs/: behaviour, as requirements and scenarios. specs/technical/ holds
+    technical behaviour users feel but wouldn't ask for.
   - design.md: how one stack builds it (libraries, schema, framework
     facilities, trade-offs). Written by each builder; never shared between stacks.
   - tasks.md: vertical slices, each built through every layer with tests and
@@ -23,11 +24,11 @@ context: |
   - research.md: how other products solve it, options weighed, sources.
   - prototype.html: one or more clickable prototypes of the change's screens or
     reports.
-  - data-model.md: tables, fields, constraints and relationships, in plain words
-    or standard database types (text, integer, decimal(12,2), boolean, date,
-    timestamp with time zone); no framework or ORM syntax.
+  - data-model.md: tables, fields, constraints and relationships. Plain words
+    where they are clear; technical terms where they help more.
 
 rules:
   specs:
     - Order requirements as a user meets them.
     - Put the happy-path scenarios first, then edge cases, each named after its situation.
+    - When a reader misreads the spec or needs something clarified, update the spec with the answer.
