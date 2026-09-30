@@ -606,6 +606,17 @@ Never shown to implementation workers.
   spec review at 07, side by side, first; the comparison report after.
   (Owner, 2026-09-30)
 
+- **D82 — How we think about requirements (owner, 2026-09-30).** The levels
+  are area → feature → requirement → scenario. Traditional function points map
+  onto them: a screen, big action, report or business rule becomes a
+  requirement. Requirement text is a summary for people; only scenarios are
+  enforced. CSV and Excel import are one feature. A change folder may hold
+  research.md, prototype.html and data-model.md. The data model uses plain
+  words, or standard database types, never ORM syntax. Tasks are vertical
+  slices, each ending with "Try it:". No requirement tags for now. The rules
+  for agents live in spec/openspec/config.yaml; SPEC-CONVENTIONS.md explains
+  them. Draft is pending the owner's review.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

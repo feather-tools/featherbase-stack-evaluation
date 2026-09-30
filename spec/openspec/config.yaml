@@ -1,32 +1,40 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+# Short rules every agent receives. The reasoning and a worked example are in
+# SPEC-CONVENTIONS.md at the root of the evaluation repo.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+context: |
+  How we think about requirements:
+  - Area -> feature -> requirement -> scenario.
+    Area: a folder under specs/, one vocabulary (tables/).
+    Feature: one capability, a job a user would name (tables/import).
+    Requirement: a screen or wizard step, a big action, a report, or a business rule.
+    Scenario: one step, the happy path, or an edge case.
+  - Requirement text is a summary for people: one or two plain sentences with one MUST.
+    Only scenarios are enforced; each becomes one test named after it.
+  - Shared parts: across scenarios -> the requirement text; across requirements ->
+    a business-rule requirement; across features -> a shared feature (tables/values).
+  - A change folder holds proposal.md, specs/, design.md and tasks.md, and may also hold
+    research.md, prototype.html and data-model.md.
+  - Data model: plain words where clear, standard database types where more precise
+    (text, integer, decimal(12,2), boolean, date, timestamp with time zone).
+    No framework or ORM syntax.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+rules:
+  proposal:
+    - Say why the change exists, what it covers and leaves out, and which capabilities it adds or modifies.
+    - Include Rules at a glance, 3-6 lines naming the business rules; each is a requirement in the specs.
+    - Link research.md, prototype.html and data-model.md when they exist.
+  specs:
+    - One capability per feature, under its area folder.
+    - Order requirements as a user meets them.
+    - Put the happy-path scenario first, then edge cases, each named after its situation.
+    - Scenarios use concrete values and exact expected results.
+    - No implementation words (routes, tables, frameworks) in feature specs.
+  design:
+    - Written by each stack's builder, never synced between stacks.
+    - Holds libraries, schema, framework facilities used and trade-offs.
+  tasks:
+    - Vertical slices, one per requirement or group of its scenarios, each built through every layer with tests.
+    - Happy-path slices first, edge-case slices after; never ordered by layer.
+    - End each task with "Try it:", the steps a person takes in the running app to see that slice working.
