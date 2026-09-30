@@ -5,7 +5,7 @@ Each step names the spec requirement it reviews. For each, note two things:
 - **Spec:** is the requirement right? (keep / change / add)
 - **Build:** which stack did it better, and what felt wrong?
 
-Previews and logins: see `previews/README.md` (accounts in `secrets/review07-users.txt`).
+Previews: **Elysia http://localhost:8123** (accepted 07, a152cb7) and **AdonisJS http://localhost:8121** (latest 07, 4adee66). Logins: `secrets/review07-users.txt` (owner@example.com and sam@example.com in each). Details in `previews/README.md`.
 Files to use: `previews/review-files/`.
 
 Spec: `spec/openspec/changes/07-tables/` — proposal (Data, Rules at a
