@@ -1,8 +1,8 @@
 # Spec conventions
 
-How we write, build and verify product specs. We use OpenSpec; the short
-rules agents receive automatically are in `openspec/config.yaml`, and this
-document explains them.
+How we write, build and verify product specs. We use OpenSpec;
+`openspec/config.yaml` gives agents the purpose of each file and the few
+rules they need, and this document explains the reasoning.
 
 ## 1. How we think about requirements
 
@@ -42,7 +42,7 @@ Function points map onto requirements:
 
 | Shared across | Goes in | Example |
 |---|---|---|
-| Scenarios of one requirement | The requirement text; scenarios add only the case | "Values that don't fit are counted" |
+| Scenarios of one requirement | A scenario of its own in that requirement; the requirement text may summarise it | "Values that don't fit are counted" |
 | Requirements of one feature | A business-rule requirement in that feature | "Good rows import even when others fail" |
 | Features | A shared feature in the same area | `tables/values`: how each type reads and writes a value, used by import, paste, the form and export |
 
@@ -52,7 +52,7 @@ Function points map onto requirements:
 |---|---|---|
 | `proposal.md` | Why the change exists, what it covers and leaves out, the capabilities it adds or modifies, and **Rules at a glance** (3–6 lines naming its business rules). Links research and prototype | Archived with the change |
 | `research.md` | How other products solve it, options weighed, sources | Archived with the change |
-| `prototype.html` | The agreed screens, clickable | Archived with the change |
+| `prototype.html` | One or more clickable prototypes of the change's screens or reports | Archived with the change |
 | `data-model.md` | Tables, fields, constraints and relationships (§4) | A current copy is kept per area |
 | `specs/…/spec.md` | Behaviour: requirements and scenarios, as ADDED / MODIFIED / REMOVED | Merged into `openspec/specs/` on archive: the current truth |
 | `design.md` | How one stack builds it: libraries, schema, framework facilities, trade-offs. Written by each builder, never synced between stacks | Archived with the change |

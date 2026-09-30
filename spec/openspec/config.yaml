@@ -1,40 +1,33 @@
 schema: spec-driven
 
-# Short rules every agent receives. The reasoning and a worked example are in
-# SPEC-CONVENTIONS.md at the root of the evaluation repo.
+# What every agent receives. SPEC-CONVENTIONS.md, at the root of the
+# evaluation repo, explains the reasoning and gives a worked example.
 
 context: |
-  How we think about requirements:
-  - Area -> feature -> requirement -> scenario.
-    Area: a folder under specs/, one vocabulary (tables/).
-    Feature: one capability, a job a user would name (tables/import).
-    Requirement: a screen or wizard step, a big action, a report, or a business rule.
-    Scenario: one step, the happy path, or an edge case.
-  - Requirement text is a summary for people: one or two plain sentences with one MUST.
-    Only scenarios are enforced; each becomes one test named after it.
-  - Shared parts: across scenarios -> the requirement text; across requirements ->
-    a business-rule requirement; across features -> a shared feature (tables/values).
-  - A change folder holds proposal.md, specs/, design.md and tasks.md, and may also hold
-    research.md, prototype.html and data-model.md.
-  - Data model: plain words where clear, standard database types where more precise
-    (text, integer, decimal(12,2), boolean, date, timestamp with time zone).
-    No framework or ORM syntax.
+  Levels: area -> feature -> requirement -> scenario.
+    Area: a folder under specs/ (tables/). Feature: one capability, a job a user
+    would name (tables/import). Requirement: a screen or wizard step, a big
+    action, a report, or a business rule. Scenario: one step, the happy path, or
+    an edge case. Requirement text is a summary for people; scenarios are what is
+    enforced, and each becomes one test named after it.
+
+  What each file in a change holds:
+  - proposal.md: why the change exists, what it covers and leaves out, and the
+    capabilities it adds or modifies.
+  - specs/: behaviour, as requirements and scenarios.
+  - design.md: how one stack builds it (libraries, schema, framework
+    facilities, trade-offs). Written by each builder; never shared between stacks.
+  - tasks.md: vertical slices, each built through every layer with tests and
+    ending with "Try it:", the steps a person takes in the running app to see it
+    working.
+  - research.md: how other products solve it, options weighed, sources.
+  - prototype.html: one or more clickable prototypes of the change's screens or
+    reports.
+  - data-model.md: tables, fields, constraints and relationships, in plain words
+    or standard database types (text, integer, decimal(12,2), boolean, date,
+    timestamp with time zone); no framework or ORM syntax.
 
 rules:
-  proposal:
-    - Say why the change exists, what it covers and leaves out, and which capabilities it adds or modifies.
-    - Include Rules at a glance, 3-6 lines naming the business rules; each is a requirement in the specs.
-    - Link research.md, prototype.html and data-model.md when they exist.
   specs:
-    - One capability per feature, under its area folder.
     - Order requirements as a user meets them.
-    - Put the happy-path scenario first, then edge cases, each named after its situation.
-    - Scenarios use concrete values and exact expected results.
-    - No implementation words (routes, tables, frameworks) in feature specs.
-  design:
-    - Written by each stack's builder, never synced between stacks.
-    - Holds libraries, schema, framework facilities used and trade-offs.
-  tasks:
-    - Vertical slices, one per requirement or group of its scenarios, each built through every layer with tests.
-    - Happy-path slices first, edge-case slices after; never ordered by layer.
-    - End each task with "Try it:", the steps a person takes in the running app to see that slice working.
+    - Put the happy-path scenarios first, then edge cases, each named after its situation.
