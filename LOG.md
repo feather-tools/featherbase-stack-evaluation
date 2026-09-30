@@ -96,3 +96,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Elysia 08 ready at 274c138 (128 API and 146 browser tests; six 07 follow-ups; spec gaps 08 #1–7). New verifier launched → runs/08/elysia/VERIFY.md.
 - Adonis 07 VERIFY-5: NOT YET (bda5a50). I and J fixed; K: typing into a Long text cell moves the first character to the end; L: a bare CR breaks CSV rows and slips past the formula guard. D80: normalise line endings to 
 . Sent back; the L probe was added to the Elysia 08 check.
+- Elysia 08 VERIFY: NOT YET (2cfb7bd), 13 FAILs. Worst: text→link matches ids first (wrong links); saves lost during a big retype (500); grid shows a stale value; the form ignores design changes; required-from-now-on stuck pending; table list stalls under concurrency; a column named 't' breaks the table. Sent back.
