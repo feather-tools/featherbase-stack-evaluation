@@ -35,3 +35,4 @@ rules:
     - Order requirements as a user meets them.
     - Put the happy-path scenarios first, then edge cases, each named after its situation.
     - When a reader or an agent misreads the spec or needs something clarified, update the spec with the answer.
+    - Wherever a decision can make life easier for the user, choose a sensible default for them rather than asking; always show what was chosen and let them override it. Surprise positively, never negatively. Give each default a scenario that shows it and one that overrides it.
