@@ -31,4 +31,4 @@ rules:
   specs:
     - Order requirements as a user meets them.
     - Put the happy-path scenarios first, then edge cases, each named after its situation.
-    - When a reader misreads the spec or needs something clarified, update the spec with the answer.
+    - When a reader or an agent misreads the spec or needs something clarified, update the spec with the answer.
