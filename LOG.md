@@ -102,3 +102,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - Review previews: Elysia 07 on 8123 (a152cb7), Adonis 07 on 8121 (4adee66), throwaway DBs; the old 8113 preview was stopped and its DB dropped. Review files are in previews/review-files/.
 - Review board artifact published: https://claude.ai/artifact/W9BMj31ZFbYQL7FvRJhJTs (db: cards 07-01..12, notes; assets for screenshots). Source: review/stack-review.html.
 - Adonis 07 VERIFY-7: NOT YET (090b5fa). M fixed; O: an editor opened during a row reload writes the old value into another record (serious, older); N: typing a chosen option plus Enter removes it. Sent back; the stale-editor check was also sent to Elysia.
+- Elysia 08 fixes at c26fa85: 13 FAILs, picker rule, editor bound to record, D81 key column (migration 0007 on the real DB, reportedly hash-identical; also migrated the dev DB by mistake). Re-check launched → VERIFY-2. Stopped an orphaned elysia-layout dev server on 56784.
