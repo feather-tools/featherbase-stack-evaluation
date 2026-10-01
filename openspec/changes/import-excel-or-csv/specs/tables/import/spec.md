@@ -2,24 +2,32 @@
 
 ## Purpose
 
-Bring rows from an Excel or CSV file into a new or existing table, seeing what will happen to every row before anything is saved. A value fits a column when the column can hold it, as `tables/values` describes. A row that doesn't fit goes to the table's Needs fixing list (`tables/needs-fixing`) instead of the table. Text in quotation marks in a THEN is the exact wording shown.
+Bring rows from an Excel or CSV file into a new or existing table, seeing what will happen to every row before anything is saved. A value fits a column when the column can hold it, as `tables/values` describes. A row that doesn't fit goes to the table's Needs fixing list (`tables/needs-fixing`) instead of the table.
 
 ## ADDED Requirements
 
 ### Requirement: Choose a file
-The app MUST accept an .xlsx, .xls or .csv file and, when a workbook has several sheets, let me choose which one to import.
+The app MUST accept an .xlsx, .xls or .csv file and, when a workbook has several sheets, choose the first visible sheet with data under a header, show it, and let me choose another.
 
 #### Scenario: A workbook with one sheet
 - **WHEN** I upload "suppliers.xlsx", which has one sheet
 - **THEN** I go straight to choosing the header row
 
-#### Scenario: An .xls or .csv file
-- **WHEN** I upload the same supplier list as "suppliers.xls" or "suppliers.csv"
+#### Scenario: An .xls file
+- **WHEN** I upload the same supplier list as "suppliers.xls"
 - **THEN** I go straight to choosing the header row, with the same columns and values as the .xlsx
 
+#### Scenario: A .csv file
+- **WHEN** I upload the same supplier list as "suppliers.csv"
+- **THEN** I go straight to choosing the header row with the same columns, every value is read as text, and "00042" stays "00042"
+
 #### Scenario: Several sheets
-- **WHEN** I upload a workbook with the sheets "Read me", "Suppliers" and a hidden sheet "Archive"
-- **THEN** I'm asked to choose a sheet, none is chosen for me, and "Archive" is labelled "hidden"
+- **WHEN** I upload a workbook with the sheets "Read me" (2 lines of notes), "Suppliers" and a hidden sheet "Archive"
+- **THEN** "Suppliers" is chosen, and "Archive" is listed as "hidden"
+
+#### Scenario: I choose another sheet
+- **WHEN** I choose "Archive" instead
+- **THEN** the rows of "Archive" are read
 
 #### Scenario: Not a spreadsheet
 - **WHEN** I upload "photo.jpg"
@@ -30,7 +38,7 @@ The app MUST accept an .xlsx, .xls or .csv file and, when a workbook has several
 - **THEN** I see "This workbook is password-protected. Remove the password in Excel and upload it again."
 
 #### Scenario: A sheet over the limit
-- **WHEN** I choose a sheet with 50,001 rows below its header
+- **WHEN** the chosen sheet has 50,001 rows below its header
 - **THEN** I see "This sheet has 50,001 rows; the limit is 50,000 per import." and can't continue
 
 ### Requirement: Find the header row
@@ -42,7 +50,7 @@ The app MUST take the first row with at least two filled cells as the header, sh
 
 #### Scenario: A title above the header
 - **WHEN** row 1 holds only "Supplier list 2026", row 2 is empty and row 3 holds the cells Supplier name, Code and City
-- **THEN** row 3 is the header, and rows 1 and 2 are not imported
+- **THEN** row 3 is the header
 
 #### Scenario: I pick another row
 - **WHEN** I click row 4 in the first 10 rows
@@ -54,26 +62,38 @@ The app MUST take the first row with at least two filled cells as the header, sh
 
 #### Scenario: Blank or repeated headers
 - **WHEN** the header row holds the cells Name, an empty cell, and Name
-- **THEN** the columns are named "Name", "Column 2" and "Name (2)", and I can rename them
+- **THEN** the columns are named "Name", "Column 2" and "Name (2)"
 
 ### Requirement: Choose where the rows go
-The app MUST suggest a destination and let me change it: a new table, named from the file and placed in the module I started from, or an existing table, ranked by how well its columns and name match the file.
+The app MUST choose a destination, show it, and let me change it: an existing table when at least half of the file's columns match its column names, ranked by how many match and how close its name is to the file's, tables in the module I started from first; otherwise a new table in that module, named from the file without its extension, with dashes and underscores as spaces, trailing years and numbers dropped, and a capital first letter.
 
 #### Scenario: Into a new table
-- **WHEN** I start an import from the module "Purchasing" with "suppliers-2026.xlsx" and no table matches it
-- **THEN** a new table "Suppliers" in "Purchasing" is chosen, and I can change the name and the module
+- **WHEN** I start an import from the module "Purchasing" with "suppliers-2026.xlsx" and no table matches half its columns
+- **THEN** a new table "Suppliers" in "Purchasing" is chosen
 
-#### Scenario: An existing table is suggested
+#### Scenario: I rename the new table
+- **WHEN** I change the name to "Vendors"
+- **THEN** the new table will be called "Vendors"
+
+#### Scenario: I choose another module
+- **WHEN** I choose the module "Sales" instead
+- **THEN** the new table will be in "Sales"
+
+#### Scenario: An existing table is chosen
 - **WHEN** the file's columns are Code, Name and Price, and the table "Products" has the columns Code, Name and Price
-- **THEN** "Products" is suggested first, and I can choose a new table instead
+- **THEN** "Products" is chosen
 
-#### Scenario: The same module ranks higher
+#### Scenario: I choose a new table instead
+- **WHEN** I choose "A new table" instead of "Products"
+- **THEN** a new table named from the file is chosen
+
+#### Scenario: The same module ranks first
 - **WHEN** "Purchasing" and "Sales" each have a table matching the file equally well, and I started from "Purchasing"
-- **THEN** the table in "Purchasing" is suggested first
+- **THEN** the table in "Purchasing" is chosen, and the one in "Sales" is listed next
 
 #### Scenario: I search for a table
 - **WHEN** I search "spare"
-- **THEN** every table whose name contains "spare" is listed, from every module I can see
+- **THEN** every table whose name contains "spare" and that I can add records to is listed, from every module
 
 #### Scenario: The name is taken
 - **WHEN** I name the new table "Suppliers" and "Purchasing" already has a table "Suppliers"
@@ -82,28 +102,27 @@ The app MUST suggest a destination and let me change it: a new table, named from
 ### Requirement: How a type is suggested
 For each column of a new table, the app MUST suggest the first type in this list that at least 90% of the column's non-blank values fit:
 
-| Order | Type | A value fits when it is | Example values |
+| Order | Type | A value fits when it is | Example column |
 |---|---|---|---|
 | 1 | Yes/No | Yes, No, Y, N, 1, 0, true, false, or an Excel TRUE/FALSE cell | Yes, No, Yes |
-| 2 | Whole number | a whole number | 4, 5, 3 |
-| 3 | Number | a number | 2.5, 3.75 |
-| 4 | Percent | an Excel percent cell | 12.5% |
-| 5 | Currency | an Excel currency cell | ₹1,200.00 |
-| 6 | Date & time | a date with a time | 01/03/2026 09:15 |
-| 7 | Date | a date | 14/06/2024 |
-| 8 | Email | an email address | a@acme.in |
-| 9 | URL | a web address | acme.in |
-| 10 | Phone | 7 to 15 digits, with optional +, spaces, dashes or brackets | +91 98000 40001 |
-| 11 | Multiple choice | text split by commas, where the column has fewer distinct parts than a quarter of its rows and at least one cell has two or more parts | Red, Blue · Blue · Red, Green |
-| 12 | Single choice | text, where the column has fewer distinct values than a quarter of its rows | Chennai, Mumbai, Pune |
-| 13 | Long text | text with a line break, or longer than 255 characters | two lines of an address |
-| 14 | Text | anything else | Acme Traders |
+| 2 | Percent | an Excel percent cell | 12.5%, 8%, 10% |
+| 3 | Currency | an Excel currency cell | ₹1,200.00, ₹850.00 |
+| 4 | Phone | 7 to 15 digits with a +, space, dash or bracket, or 10 to 15 digits alone | +91 98000 40001, 9800040002 |
+| 5 | Whole number | a whole number | 4, 5, 3 |
+| 6 | Number | a number | 2.5, 3.75 |
+| 7 | Date & time | a date with a time | 01/03/2026 09:15 |
+| 8 | Date | a date | 14/06/2024 |
+| 9 | Email | an email address | a@acme.in |
+| 10 | URL | a web address | acme.in, https://kovai.in |
+| 11 | Multiple choice | text split by commas, where the column has fewer distinct parts than a quarter of its non-blank rows and at least one cell has two or more parts | "Red, Blue", "Blue" and "Red, Green", each 5 times |
+| 12 | Single choice | text, where the column has fewer distinct values than a quarter of its non-blank rows | Chennai, Mumbai and Pune, each 5 times |
+| 13 | Text | anything else | Acme Traders |
 
-A value with a leading zero, such as 00042, is never a number. The review shows why each type was suggested.
+A value with a leading zero, such as 00042, is never a number or a phone. A column with any value longer than 255 characters, or any line break, is suggested as Long text instead. The review shows why each type was suggested.
 
 #### Scenario: Each suggested type
-- **WHEN** a column holds the example values of a row in the table
-- **THEN** that row's type is suggested
+- **WHEN** a column holds the example column of a type in the list
+- **THEN** that type is suggested
 
 #### Scenario: A few values don't fit
 - **WHEN** Rating holds 38 whole numbers and "n/a" twice
@@ -113,12 +132,20 @@ A value with a leading zero, such as 00042, is never a number. The review shows 
 - **WHEN** Code holds only "00042", "00105" and "00731"
 - **THEN** Text is suggested
 
+#### Scenario: Phone numbers as plain digits
+- **WHEN** Mobile holds 9800040001, 9800040002 and 9800040003
+- **THEN** Phone is suggested
+
+#### Scenario: One long value
+- **WHEN** Notes holds 39 short notes and one of 300 characters
+- **THEN** Long text is suggested
+
 #### Scenario: Why a type was suggested
 - **WHEN** City holds 6 different cities across 40 rows
 - **THEN** Single choice is suggested, with "6 different values"
 
 ### Requirement: Review the columns of a new table
-For a new table, the app MUST show each column's suggested type, its first three non-blank values and how many values don't fit, and let me rename, retype or skip any column and make it required, unique or the key column.
+For a new table, the app MUST show each column's suggested type with the reason, its first three non-blank values (or all of them when there are fewer), how many values don't fit, and what was done to the values (as `tables/values` describes), and let me rename, retype or skip any column, make it required, unique or the key column, set its decimal places, or make it a link to another table.
 
 #### Scenario: Samples and counts
 - **WHEN** I review a 40-row supplier sheet
@@ -127,6 +154,10 @@ For a new table, the app MUST show each column's suggested type, its first three
 #### Scenario: See which values don't fit
 - **WHEN** I click "2 of 40 don't fit" on Rating
 - **THEN** I see "Row 17: n/a" and "Row 31: n/a"
+
+#### Scenario: I rename a column
+- **WHEN** I rename "Supplier name" to "Name"
+- **THEN** the new table's column is called "Name"
 
 #### Scenario: I change a type
 - **WHEN** I change Rating to Text
@@ -144,6 +175,10 @@ For a new table, the app MUST show each column's suggested type, its first three
 - **WHEN** I make Code the key column and rows 8 and 20 both hold "SUP-007"
 - **THEN** the review shows "1 repeated key"
 
+#### Scenario: I make a column a link
+- **WHEN** I set Supplier to "Link to Suppliers"
+- **THEN** its values are matched to Suppliers as `tables/values` describes, and the count of values that don't fit updates
+
 ### Requirement: Map the columns of an existing table
 For an existing table, the app MUST map each file column to the table column with the same name, ignoring letter case and spaces, and let me change a mapping, skip a file column, or add it as a new column.
 
@@ -151,16 +186,24 @@ For an existing table, the app MUST map each file column to the table column wit
 - **WHEN** the file has the column "supplier name" and the table has "Supplier Name"
 - **THEN** they are mapped, with the first three non-blank values and how many don't fit
 
+#### Scenario: I change a mapping
+- **WHEN** I map the file's "Vendor" to the table's "Supplier Name"
+- **THEN** the values of "Vendor" go into "Supplier Name"
+
 #### Scenario: A file column with no match
 - **WHEN** the file has a column "Notes" and the table doesn't
-- **THEN** Notes is set to "Skip", and choosing "Add as a new column" suggests a type for it
+- **THEN** Notes is set to "Skip"
+
+#### Scenario: I add a column
+- **WHEN** I choose "Add as a new column" for Notes
+- **THEN** a type is suggested for it, and the table gains a Notes column when I import
 
 #### Scenario: A table column missing from the file
-- **WHEN** the table has a City column and the file doesn't
+- **WHEN** the table has an optional City column and the file doesn't
 - **THEN** added rows have no City, and updated rows keep theirs
 
 ### Requirement: Add or update rows
-For an existing table, the app MUST offer "Add every row", "Update matching rows" and "Update matching rows and add the rest", matching on the key column, or on a unique column I choose when the table has no key; keys match ignoring letter case and spaces, and a blank cell in an update keeps the stored value.
+For an existing table, the app MUST offer "Add every row", "Update matching rows" and "Update matching rows and add the rest". Rows match on the key column, or on a unique column I choose when there is no key, ignoring letter case and spaces. In an update, a blank cell keeps the stored value.
 
 #### Scenario: Add every row
 - **WHEN** I import 10 new suppliers with "Add every row"
@@ -168,7 +211,11 @@ For an existing table, the app MUST offer "Add every row", "Update matching rows
 
 #### Scenario: Update matching rows is chosen for me
 - **WHEN** I import a price list into "Products", whose key column is Code
-- **THEN** "Update matching rows" on Code is chosen, and I can change both
+- **THEN** "Update matching rows" on Code is chosen
+
+#### Scenario: I change the mode
+- **WHEN** I choose "Add every row" instead
+- **THEN** every row of the file will be added
 
 #### Scenario: Update matching rows
 - **WHEN** I choose "Update matching rows" and 10 rows match
@@ -178,21 +225,37 @@ For an existing table, the app MUST offer "Add every row", "Update matching rows
 - **WHEN** the file has 8 codes that exist and 2 that don't, and I choose "Update matching rows and add the rest"
 - **THEN** 8 products are updated and 2 are added
 
+#### Scenario: I match on another unique column
+- **WHEN** "Products" also has a unique column Barcode and I choose to match on it
+- **THEN** rows match on Barcode instead of Code
+
 #### Scenario: A table with no key column
 - **WHEN** "Vendors" has no key column and its Email column is unique
 - **THEN** I'm asked to choose a unique column to match on, and I choose Email
+
+#### Scenario: Nothing to match on
+- **WHEN** "Visits" has no key and no unique column
+- **THEN** only "Add every row" is offered
 
 #### Scenario: A blank cell keeps the value
 - **WHEN** a row updating "P-104" has a blank Discount
 - **THEN** P-104 keeps its Discount
 
+#### Scenario: A blank stays blank
+- **WHEN** a row being added has no City, and City is optional
+- **THEN** it is added with City blank, and nothing is flagged
+
 #### Scenario: Unchanged rows
 - **WHEN** 3 of 10 matching rows already hold the file's values
-- **THEN** the preview shows "7 will be updated, 3 unchanged"
+- **THEN** the preview shows "7 will be updated · 3 unchanged"
 
 #### Scenario: A key that matches nothing
 - **WHEN** I choose "Update matching rows" and a row's Code is "P-900", which no product has
-- **THEN** that row goes to Needs fixing with "Code: no product has “P-900”"
+- **THEN** that row goes to Needs fixing with "Code: “P-900” matches no row in Products"
+
+#### Scenario: A blank key
+- **WHEN** I choose "Update matching rows" and a row's Code is blank
+- **THEN** that row goes to Needs fixing with "Code: is blank"
 
 #### Scenario: The same key twice in the file
 - **WHEN** "P-101" is in rows 3 and 9 of the file
@@ -202,35 +265,43 @@ For an existing table, the app MUST offer "Add every row", "Update matching rows
 - **WHEN** I choose "Add every row" and a row's Code is "P-101", which a product already has
 - **THEN** that row goes to Needs fixing with "Code: “P-101” already exists"
 
+#### Scenario: A repeated unique value
+- **WHEN** Email is unique and a row being added has "a@acme.in", which a vendor already has
+- **THEN** that row goes to Needs fixing with "Email: “a@acme.in” already exists"
+
 ### Requirement: Preview the import
-Before anything is saved, the app MUST show how many rows will be added, updated, left unchanged and sent to Needs fixing, with the reasons grouped, and warn about what can't be undone and what will run.
+Before anything is saved, the app MUST show how many rows will be added, updated, left unchanged and sent to Needs fixing, with the reasons grouped, which rows are left out, and what undo can't reverse.
 
 #### Scenario: Everything fits
 - **WHEN** I preview 40 suppliers that all fit
 - **THEN** I see "40 will be added"
 
 #### Scenario: Rows that will need fixing
-- **WHEN** 2 rows have "n/a" in the Whole number column Rating
-- **THEN** I see "38 will be added · 2 will go to Needs fixing" and "Rating: “n/a” isn't a whole number (2)"
+- **WHEN** 2 rows have "n/a" in the Whole number column Rating and 1 has no Supplier name, which is required
+- **THEN** I see "37 will be added · 3 will go to Needs fixing", "Rating: isn't a whole number (2)" and "Supplier name: is blank (1)"
+
+#### Scenario: Rows left out
+- **WHEN** a sheet has a title in row 1, an empty row 2 and 3 empty rows among its data
+- **THEN** I see "Rows 1–2 above the header and 3 empty rows are not imported"
 
 #### Scenario: Updates can't be undone
 - **WHEN** the preview includes 8 updates
 - **THEN** I see "8 rows will be updated. Undo can't restore their old values."
 
-#### Scenario: A table with automations
-- **WHEN** "Suppliers" sends an email for each new record and 40 will be added
-- **THEN** I see "This table sends an email for each new record — 40 will be sent."
-
-#### Scenario: No row fits
-- **WHEN** no row of a new table's file fits
+#### Scenario: No row fits a new table
+- **WHEN** none of the 40 rows of a new table's file fits
 - **THEN** I see "No rows would be added; all 40 would go to Needs fixing.", and the button reads "Create the table and send 40 rows to Needs fixing"
+
+#### Scenario: No row fits an existing table
+- **WHEN** none of 10 rows fits "Products"
+- **THEN** I see "No rows would be added or updated; all 10 would go to Needs fixing."
 
 #### Scenario: I cancel
 - **WHEN** I cancel at the preview
-- **THEN** no table, column, module, record or import has been created, and the next supplier I add gets the next number
+- **THEN** nothing has been created or changed, and the table's next new record gets the number it would have got without the preview
 
 ### Requirement: Import the rows
-The app MUST save each row as a normal save, applying the table's own rules and automations, after checking every row again, and finish with a summary linking to the table and its Needs fixing list.
+The app MUST save each row as a normal save, applying the table's own rules, after checking every row again, and finish with a summary linking to the table and its Needs fixing list.
 
 #### Scenario: The new table opens with every row
 - **WHEN** I import 40 suppliers that all fit
@@ -244,29 +315,44 @@ The app MUST save each row as a normal save, applying the table's own rules and 
 - **WHEN** someone makes Email required after my preview, and 2 of my rows have no email
 - **THEN** those 2 go to Needs fixing, and the summary says "2 more rows went to Needs fixing because the table changed after the preview"
 
-#### Scenario: Automations run
-- **WHEN** I import 40 suppliers into a table that sends an email for each new record
-- **THEN** 40 emails are sent, as if the records were added by hand
-
-#### Scenario: An admin turns automations off
-- **WHEN** an admin turns off "Run automations" in the preview and imports 40 suppliers
-- **THEN** no emails are sent, and the import's history line says "automations off"
-
-#### Scenario: A large update
+#### Scenario: A large update needs typing
 - **WHEN** the preview says 1,200 will be updated and I press Import
-- **THEN** I must type 1200 before it starts; 1,000 or fewer needs no typing
+- **THEN** I must type 1200 before it starts
+
+#### Scenario: A smaller update needs no typing
+- **WHEN** the preview says 1,000 will be updated and I press Import
+- **THEN** it starts without typing
 
 #### Scenario: A large file
 - **WHEN** I import 50,000 rows
-- **THEN** I see how many rows are imported so far while it runs, and all 50,000 are imported
+- **THEN** I see "12,000 of 50,000 imported" and so on while it runs, and all 50,000 are imported
 
 #### Scenario: Closing the browser
 - **WHEN** I close the browser while an import runs
 - **THEN** the import continues, and its summary is in the import history
 
 #### Scenario: An interrupted import
-- **WHEN** the server stops halfway through importing 10,000 rows
-- **THEN** none of them is in the table, and the import history shows "Interrupted" with "Run again"
+- **WHEN** the server fails after row 5,000 of a 10,000-row import (a test forces the failure)
+- **THEN** none of the 10,000 is in the table, and the import history shows "Interrupted" with "Run again"
+
+#### Scenario: Run again
+- **WHEN** I choose "Run again" on an interrupted import
+- **THEN** it runs again from the stored file with the same choices
+
+### Requirement: Automations during an import
+When the table has automations, the app MUST run them for each imported row as for a typed one, say so in the preview, and let an admin turn them off for one import.
+
+#### Scenario: The preview names the automations
+- **WHEN** "Suppliers" sends an email for each new record and 40 will be added
+- **THEN** the preview says "This table sends an email for each new record — 40 will be sent."
+
+#### Scenario: Automations run
+- **WHEN** I import those 40 suppliers
+- **THEN** 40 emails are sent, as if the records were added by hand
+
+#### Scenario: An admin turns automations off
+- **WHEN** an admin turns off "Run automations" in the preview and imports the 40
+- **THEN** no emails are sent, and the import's history line says "automations off"
 
 ### Requirement: See past imports
 The app MUST keep every import's history line forever, on the table's Imports tab and on the app's Imports page, with the original file, even after the table is removed.
@@ -279,24 +365,44 @@ The app MUST keep every import's history line forever, on the table's Imports ta
 - **WHEN** I choose "Download file" on an import's line
 - **THEN** I get the file exactly as it was uploaded
 
+#### Scenario: An undone import in the history
+- **WHEN** an import has been undone
+- **THEN** its line says "Undone by Siraj, 1 Oct 10:42"
+
 #### Scenario: A removed table's imports
 - **WHEN** "Suppliers" has been removed and I open the app's Imports page
 - **THEN** its imports are still listed under the name "Suppliers", marked "table removed"
 
 ### Requirement: Undo an import
-The app MUST let the person who ran an import, the table's owner or an admin undo it: an import that created a table sends the table to the trash, and an import into an existing table removes the rows it added; rows it updated keep their new values.
+The app MUST let the person who ran an import, the table's owner or an admin undo it at any time: an import that created a table sends the table to the trash; an import into an existing table removes the rows it added, including rows later added from its Needs fixing rows, and discards its open waiting rows; rows it updated and columns it added stay.
 
 #### Scenario: Undo a new table
 - **WHEN** I undo the import that created "Suppliers"
 - **THEN** I see "This removes Suppliers and its 40 rows.", and after I confirm, the table is in the trash
 
-#### Scenario: Others have edited it since
+#### Scenario: Others have edited the new table
 - **WHEN** Sam changed 3 rows of "Suppliers" after the import and I undo it
 - **THEN** the warning says "Sam changed 3 rows since.", and I can still confirm
 
 #### Scenario: Undo added rows
 - **WHEN** I undo an import that added 2 products and updated 8
 - **THEN** the 2 are removed, and I see "8 rows were updated; undo can't restore their old values"
+
+#### Scenario: Others have edited added rows
+- **WHEN** Sam changed 1 of those 2 added products since
+- **THEN** the warning says "Sam changed 1 of the 2 added rows since.", and I can still confirm
+
+#### Scenario: Rows from Needs fixing
+- **WHEN** 1 row of the import was fixed and added later, and 2 are still waiting
+- **THEN** the fixed one is removed with the others, and the 2 waiting rows are discarded with the reason "import undone"
+
+#### Scenario: Columns the import added stay
+- **WHEN** the import added the column Notes to "Products"
+- **THEN** Notes stays after the undo
+
+#### Scenario: The owner or an admin undoes it
+- **WHEN** the table's owner, or an admin, opens the history line of an import Sam ran
+- **THEN** Undo is offered
 
 #### Scenario: Someone who can't undo
 - **WHEN** Sam, who didn't run the import, doesn't own the table and isn't an admin, opens its history line
@@ -319,7 +425,3 @@ A value from the file MUST reach the table with the meaning it has in the file, 
 #### Scenario: A value is never blanked
 - **WHEN** "twelve" is in the Whole number column Rating on row 17
 - **THEN** row 17 goes to Needs fixing holding "twelve", rather than being added with Rating blank
-
-#### Scenario: Rows left out are reported
-- **WHEN** a sheet has a title in row 1, an empty row 2 and 3 empty rows in its data
-- **THEN** the preview says "Rows 1–2 above the header and 3 empty rows are not imported"

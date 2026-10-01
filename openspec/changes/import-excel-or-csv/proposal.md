@@ -48,5 +48,8 @@ them can take days and other people; they must wait safely until then.
   Number, Percent and Currency columns.
 - The trash, for undoing an import that created a table.
 - Record versions and comments, as the grid uses them.
-- Permissions: who can create tables, add records and edit records.
+- Permissions: who can create tables, change a table's columns, add records
+  and edit records.
+- Profile settings: time zone, date order and country, falling back to the
+  browser's.
 - Automations, when they exist: imported rows run them like typed rows.

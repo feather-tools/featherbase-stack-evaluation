@@ -34,6 +34,7 @@ rules:
   specs:
     - Order requirements as a user meets them.
     - Put the happy-path scenarios first, then edge cases, each named after its situation.
+    - Text in quotation marks in a THEN is the exact wording shown; <…> marks the part that varies.
     - When a reader or an agent misreads the spec or needs something clarified, update the spec with the answer.
     - Give a separate job its own requirement, and its own feature and screen when that makes each simpler for the user and the builder (import brings data in; fixing rows is its own feature).
     - Wherever a decision can make life easier for the user, choose a sensible default for them rather than asking; always show what was chosen and let them override it. Surprise positively, never negatively. Give each default a scenario that shows it and one that overrides it.

@@ -50,7 +50,7 @@ const RAW=[
  ["Fine Fasteners","SUP-021","Bengaluru","No","+91 98000 40006","2","09/11/2018"],
  ["Gupta & Sons","SUP-022","Mumbai","Yes","+91 98000 40007","n/a","17/05/2023"]];
 const TYPES=["Text","Long text","Number","Whole number","Currency","Percent","Yes/No","Date","Date & time","Single choice","Multiple choice","Email","URL","Phone"];
-let S={step:0,sheet:null,header:3,noHeader:false,dest:"new",name:"Suppliers",mode:"update",autoOff:false,
+let S={step:0,sheet:"Suppliers",header:3,noHeader:false,dest:"new",name:"Suppliers",mode:"update",autoOff:false,
  cols:[{h:"Supplier name",t:"Text",why:"Text",s:["Acme Traders","Bharat Metals","Kovai Tools"],bad:0,req:true,blank:1},
        {h:"Code",t:"Text",why:"Leading zeros, so Text",s:["00042","SUP-007","00105"],bad:0,key:true},
        {h:"City",t:"Single choice",why:"5 different values · chennai and Chennai merged as Chennai",s:["Chennai","Mumbai","Pune"],bad:0},
@@ -58,13 +58,13 @@ let S={step:0,sheet:null,header:3,noHeader:false,dest:"new",name:"Suppliers",mod
        {h:"Phone",t:"Phone",why:"Phone numbers · 1 tidied to +91 44 2345 6789",s:["+91 98000 40001","+91 44 2345 6789","+91 98000 40003"],bad:0},
        {h:"Rating",t:"Whole number",why:"Whole numbers",s:["4","5","3"],bad:2},
        {h:"Since",t:"Date",why:"Dates · day/month, because 25/12 can only be day first",s:["03/04/2021","25/12/2020","14/06/2019"],bad:0,order:"day/month"}],
- fix:[{row:5,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"},{row:7,col:"Supplier name",val:"",why:"is required",st:"open"},{row:10,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"}],
+ fix:[{row:5,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"},{row:7,col:"Supplier name",val:"",why:"is blank",st:"open"},{row:10,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"}],
  undone:false};
 const TITLES=["File","Header row","Destination","Columns","Preview","Done","Needs fixing"];
 function steps(){$("#steps").innerHTML=TITLES.map((t,i)=>`<span class="${i===S.step?"on":i<S.step?"done":""}">${i+1} · ${i===3&&S.dest==="existing"?"Map and mode":t}</span>`).join("")}
 function nav(next,label){return `<div class="nav"><button data-go="${S.step-1}" ${S.step===0?"hidden":""}>Back</button>${next===null?"":`<button class="bp" data-go="${next}">${label||"Next"}</button>`}</div>`}
 function file(){return `<div class="card"><h2>suppliers-2026.xlsx</h2><p class="muted">Excel workbook · 3 sheets. Also accepted: .xls and .csv.</p>
-<p><b>Which sheet?</b> <span class="muted">None is chosen for you.</span></p>
+<p><b>Which sheet?</b> <span class="muted">The first visible sheet with data is chosen. Choose another if you need to.</span></p>
 ${[["Read me","2 rows"],["Suppliers","40 rows"],["Archive","12,004 rows"]].map(([n,d])=>`<div class="opt ${S.sheet===n?"on":""}" data-sheet="${n}"><input type="radio" name="sheet" ${S.sheet===n?"checked":""} aria-label="${n}"><div><b>${n}</b>${n==="Archive"?' <span class="chip">hidden</span>':""}<div class="muted">${d}</div></div></div>`).join("")}
 ${S.sheet?nav(1):`<div class="note">Choose a sheet to continue.</div>`}</div>`}
 function header(){const h=S.noHeader?0:S.header;return `<div class="card"><h2>Which row holds the column names?</h2><p class="muted">Row 3 is the first row with at least two filled cells. Click another row to use it instead.</p>
@@ -95,7 +95,7 @@ ${nav(4,"Preview import")}</div>`}
 function preview(){const n=S.fix.length,good=7-n,upd=S.dest==="existing"&&S.mode!=="add";
 return `<div class="card"><h2>Preview</h2><p class="muted">Nothing has been saved yet.</p>
 <div class="row" style="margin:10px 0"><span class="chip ok">${upd?`${good-2} will be updated · 2 unchanged`:`${good} will be added`}</span><span class="chip warn">${n} will go to Needs fixing</span></div>
-<div class="note">Rating: “n/a” isn't a whole number (2) · Supplier name is required (1)<br>Rows 1–2 above the header are not imported.</div>
+<div class="note">Rating: isn't a whole number (2) · Supplier name: is blank (1)<br>Rows 1–2 above the header are not imported.</div>
 ${upd?'<div class="note">5 rows will be updated. Undo can\'t restore their old values.</div>':""}
 <div class="note">This table sends an email for each new record — ${good} will be sent. <label><input type="checkbox" id="autooff" ${S.autoOff?"checked":""}> Don't run automations for this import (admins)</label></div>
 ${nav(5,`Import ${good} rows`)}</div>`}
@@ -108,8 +108,8 @@ ${S.confirm?`<div class="note"><b>This removes ${esc(S.name)} and its ${good} ro
 function needs(){const open=S.fix.filter(f=>f.st==="open");
 return `<div class="card"><h2>Needs fixing · ${esc(S.dest==="new"?S.name:"Vendors")}</h2><p class="muted">Rows wait here until they're fixed, by anyone, a few at a time. Fixed rows join the table.</p>
 <div class="row" style="margin:8px 0"><select aria-label="Filter by import"><option>From suppliers-2026.xlsx</option><option>All imports</option></select><select aria-label="Filter by problem"><option>All problems</option><option>isn't a whole number</option><option>is required</option></select><select aria-label="Assigned to"><option>Anyone</option><option>Assigned to me</option></select></div>
-<div class="fixes">${open.some(f=>f.col==="Supplier name")?`<div class="fix"><span>Supplier name is required (1)</span><span class="row"><input type="text" id="fillv" placeholder="Fill all with…" aria-label="Fill all with"><button data-fill="1">Fill all</button></span></div>`:""}</div>
-<div class="scroll"><table class="g"><thead><tr><th>Row</th><th>Problem</th><th>Supplier name</th><th>Rating</th><th>Status</th><th></th></tr></thead><tbody>${S.fix.map((f,i)=>`<tr><td>${f.row}</td><td>${f.st==="open"?`${f.col}: “${esc(f.val)}” ${f.why}`:"—"}</td>
+<div class="fixes">${open.some(f=>f.col==="Supplier name")?`<div class="fix"><span>Supplier name: is blank (1)</span><span class="row"><input type="text" id="fillv" placeholder="Fill all with…" aria-label="Fill all with"><button data-fill="1">Fill all</button></span></div>`:""}</div>
+<div class="scroll"><table class="g"><thead><tr><th>Row</th><th>Problem</th><th>Supplier name</th><th>Rating</th><th>Status</th><th></th></tr></thead><tbody>${S.fix.map((f,i)=>`<tr><td>${f.row}</td><td>${f.st==="open"?(f.val?`${f.col}: “${esc(f.val)}” ${f.why}`:`${f.col}: ${f.why}`):"—"}</td>
 <td class="${f.st==="open"&&f.col==="Supplier name"?"prob":""}">${f.col==="Supplier name"?(f.st==="open"?"":esc(f.val)):esc(RAW[f.row-1][0])}</td>
 <td class="${f.st==="open"&&f.col==="Rating"?"prob":""}">${f.st==="open"&&f.col==="Rating"?`<input type="text" data-fixval="${i}" value="${esc(f.val)}" aria-label="Fix row ${f.row} Rating" style="width:70px">`:esc(f.col==="Rating"?f.val:RAW[f.row-1][5])}</td>
 <td><span class="chip ${f.st==="added"?"ok":f.st==="discarded"?"":"warn"}">${f.st}</span></td>

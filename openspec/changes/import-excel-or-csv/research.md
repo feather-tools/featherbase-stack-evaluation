@@ -65,7 +65,7 @@ probes. Each trap became a case in the specs.
 
 | Trap | Where it is now covered |
 |---|---|
-| Phone numbers suggested as Whole number and rewritten | How a type is suggested (Phone); Email, URL and Phone |
+| Phone numbers suggested as Whole number and rewritten | Phone numbers as plain digits; Email, URL and Phone |
 | A real Excel percent cell (12.5%, held as 0.125) imported as 0.125 | Percent |
 | Text dates read in different orders within one column | Dates written as text |
 | Codes like 00042 turned into 42 | Codes with leading zeros; Text |
@@ -74,6 +74,6 @@ probes. Each trap became a case in the specs.
 | Whole number text like 3.5 rounded to 4 | Reasons a value doesn't fit; Round all |
 | A number too small for the database became 0 | Numbers and currency (held value, 15 digits) |
 | Long text lost its leading and trailing spaces | Text |
-| When every row failed, an empty table was still created | No row fits |
+| When every row failed, an empty table was created without saying so | No row fits a new table |
 | Link text that looked like a number was read as a record id | Links |
 | A preview gave back record ids while someone else was adding records | I cancel |

@@ -43,7 +43,8 @@ What happened to one file column.
 
 ## Added record
 
-A record this import added, so undo can remove it.
+A record this import added, so undo can remove it. A row later added from
+this import's Needs fixing list is recorded here too.
 
 | Field | Type |
 |---|---|
@@ -64,5 +65,5 @@ A row waiting in a table's Needs fixing list.
 | status | open, added or discarded | |
 | record | links to the added record | Once added |
 | assigned to | links to Users | |
-| discarded reason | text | |
+| discarded reason | text | "import undone" when its import was undone |
 | comments | as on records | |
