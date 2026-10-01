@@ -32,37 +32,18 @@ design, tasks, research and prototypes stay with the archived change.
 
 ## 4. Worked example: Import
 
-`specs/tables/import/spec.md`, requirements in the order a user meets them,
-scenarios by name (happy path first):
+`changes/import-excel-or-csv` is the reference change. What to look at:
 
-1. **Choose a file** — A workbook with one sheet · Several sheets · A CSV file ·
-   A file that isn't a spreadsheet
-2. **Find the header row** — Header on row 1 · A title above the header · I pick
-   another row
-3. **Review the columns** — Suggested types with samples · Values that don't fit
-   are counted · I change a type · I skip a column
-4. **Rehearse the import** — Everything fits · Failed rows listed with reasons
-5. **Import** — The new table opens with every row · Good rows import when
-   others fail · Download the failed rows · A large file
-6. **Import into an existing table** — Add new rows · Update rows that match the
-   key column · A blank cell keeps the value · Keys that don't match are
-   reported
-7. **Never lose or silently change a value** (business rule) — one scenario per
-   step where a value could be lost
-
-How a value is read (leading zeros, percentages, currency, day/month dates,
-phone numbers) is shared with paste, the form and export, so it lives in
-`specs/tables/values`.
-
-A task for step 3:
-
-```
-## 3. Review the columns
-- [ ] 3.1 Suggested types with samples, with tests
-- [ ] 3.2 Values that don't fit are counted, with tests
-Try it: upload suppliers.xlsx; Rating shows Whole number and "2 of 40 don't
-fit"; change City to Single choice.
-```
+- **Requirements in the order a user meets them,** happy path first:
+  `specs/tables/import/spec.md`, from "Choose a file" to "Undo an import".
+- **A rule shared by many features lives once:** `specs/tables/values` holds
+  how each type reads a value, one small table per type.
+- **A separate job gets its own feature and screen:** rows that don't fit wait
+  in `specs/tables/needs-fixing`, not inside the import.
+- **A table with one scenario that covers each of its rows:** "Each Percent case".
+- **Every default the app chooses has a scenario that shows it and one that
+  overrides it:** "I see the order", then "I change the order".
+- **Tasks as vertical slices,** each ending with "Try it:": `tasks.md`.
 
 ## 5. Traceability
 
