@@ -1,8 +1,8 @@
 /**
  * Rows waiting in an existing table, held the way an import into that
  * table holds them: the cells are read from a real workbook with the
- * table's columns, checked by RecordStore, and the misfits held.
- * (Importing into an existing table itself arrives with slice 5.)
+ * table's columns, checked by RecordStore, and the misfits held. Quicker
+ * than a whole import when a test is only about the waiting rows.
  */
 import db from '@adonisjs/lucid/services/db'
 import type DataTable from '#models/data_table'

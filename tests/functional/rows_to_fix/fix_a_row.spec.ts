@@ -1,12 +1,13 @@
 /**
- * Rows to fix: Fix a row (tasks.md 4.4).
+ * Rows to fix: Fix a row (tasks.md 4.4, 5.5).
  */
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { resetState } from '#tests/support/state'
 import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
-import { importSheet } from '#tests/support/api_import'
+import { existingDraft, finished, importSheet, start } from '#tests/support/api_import'
+import { makeTable } from '#tests/support/tables'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import type { RowsToFixPage } from '#shared/rows_to_fix'
 
@@ -123,4 +124,74 @@ test.group('Rows to fix: Fix a row', (group) => {
     assert.equal(late.body().row.cells[rating.id], 'still bad')
     assert.lengthOf(await db.from(`data.t_${imp.tableId}`), 19)
   })
+
+  test('A fixed row updates its record', async ({ client, assert }) => {
+    const { siraj, table, price, imp } = await priceImport(client, [
+      ['Code', 'Price'],
+      ['P-101', 120],
+      ['P-104', 'abc'],
+    ])
+    const waiting = await waitingRows(client, siraj, table.id)
+    const [row] = waiting.rows
+    assert.equal(row.problems, "Price: “abc” isn't a number")
+    assert.equal(row.action, 'update')
+    const response = await edit(client, siraj, row.id, { [price.id]: '120' }, row.version)
+    response.assertStatus(200)
+    assert.equal(response.body().row.status, 'updated')
+    const records = await db.from(`data.t_${table.id}`).orderBy('id')
+    assert.lengthOf(records, 5)
+    const p104 = records[3]
+    assert.equal(p104[`c_${price.id}`], '120.00')
+    assert.equal(p104[`c_${price.id - 1}`], 'P-104')
+    assert.equal(p104.version, 2)
+    const fixed = await db.from('rows_to_fix').where('id', row.id).first()
+    assert.equal(fixed.record_id, p104.id)
+    assert.equal(imp.updated, 1)
+  })
+
+  test('A corrected key is matched again', async ({ client, assert }) => {
+    const { siraj, table, code, price } = await priceImport(client, [
+      ['Code', 'Price'],
+      ['P-900', 130],
+    ])
+    const waiting = await waitingRows(client, siraj, table.id)
+    const [row] = waiting.rows
+    assert.equal(row.problems, 'Code: “P-900” matches no row in Products')
+    const response = await edit(client, siraj, row.id, { [code.id]: 'P-104' }, row.version)
+    response.assertStatus(200)
+    assert.equal(response.body().row.status, 'updated')
+    const records = await db.from(`data.t_${table.id}`).orderBy('id')
+    assert.lengthOf(records, 5)
+    assert.equal(records[3][`c_${price.id}`], '130.00')
+    const fixed = await db.from('rows_to_fix').where('id', row.id).first()
+    assert.equal(fixed.matched_record, records[3].id)
+  })
 })
+
+/** "Products" P-101 … P-105 at ₹100, and an "Update matching rows" import of `rows` into it. */
+async function priceImport(client: any, rows: ExcelCell[][]) {
+  const siraj = await makeUser('Siraj')
+  const purchasing = await makeModule('Purchasing')
+  const { table } = await makeTable(
+    purchasing,
+    'Products',
+    siraj,
+    [
+      { name: 'Code', key: true },
+      { name: 'Price', type: 'currency', currency: 'INR', decimalPlaces: 2 },
+    ],
+    Array.from({ length: 5 }, (_, i) => ({ Code: `P-${101 + i}`, Price: '100.00' }))
+  )
+  const draft = await existingDraft(
+    client,
+    siraj,
+    purchasing.id,
+    table.id,
+    'prices.xlsx',
+    buildSheet(rows)
+  )
+  const imp = await finished(await start(client, siraj, draft))
+  const code = await db.from('data_columns').where({ table_id: table.id, name: 'Code' }).first()
+  const price = await db.from('data_columns').where({ table_id: table.id, name: 'Price' }).first()
+  return { siraj, table, imp, code, price }
+}

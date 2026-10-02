@@ -54,6 +54,14 @@ type ReadContext = {
   overrides: Map<string, ReadingOverrides>
   people: Map<number, PersonSettings>
   fileNames: Map<number, string>
+  /** How each import's rows go in: its mode, and the column it matches on. */
+  writes: Map<number, { action: RowWrite['action']; matchOn?: string }>
+}
+
+const ACTION_OF: Record<string, RowWrite['action']> = {
+  add: 'add',
+  update: 'update',
+  update_and_add: 'add-or-update',
 }
 
 async function readContext(
@@ -87,10 +95,23 @@ async function readContext(
     overrides,
     people: new Map(imports.map((i) => [i.id, i.person_settings as PersonSettings])),
     fileNames: new Map(imports.map((i) => [i.id, i.file_name as string])),
+    writes: new Map(
+      imports.map((i) => [
+        i.id,
+        {
+          action: ACTION_OF[i.mode] ?? 'add',
+          ...(i.match_column_id ? { matchOn: `c${i.match_column_id}` } : {}),
+        },
+      ])
+    ),
   } satisfies ReadContext
 }
 
-/** The row as a write: each current cell read into its table column. */
+/**
+ * The row as a write: each current cell read into its table column, with
+ * its import's mode, so an update is matched again on the import's match
+ * column whenever it is checked.
+ */
 function writeFor(row: RowToFix, ctx: ReadContext): RowWrite {
   const me = ctx.people.get(row.importId) ?? { timeZone: 'UTC', dateOrder: 'dmy', country: 'IN' }
   const cells = new Map(
@@ -106,7 +127,8 @@ function writeFor(row: RowToFix, ctx: ReadContext): RowWrite {
       return [column.ref, readCell(cell, column, reading, links)]
     })
   )
-  return { ref: row.rowNumber, action: row.action, cells }
+  const how = ctx.writes.get(row.importId) ?? { action: row.action }
+  return { ref: row.rowNumber, ...how, cells }
 }
 
 /**
@@ -158,7 +180,16 @@ async function decideRow(
   )
   const repeats = repeatsOfOpenRows(row, write, ctx, open).filter((p) => !exists.has(p.columnId))
   const problems = [...tableProblems, ...repeats]
-  return { write, problems }
+  // What the row does once it fits, and the record it matched, as of this check.
+  const action: 'add' | 'update' =
+    outcome.result === 'problems' ? outcome.action : outcome.result === 'added' ? 'add' : 'update'
+  const matchedRecordId =
+    outcome.result === 'problems'
+      ? (outcome.matchedRecordId ?? null)
+      : outcome.result === 'added'
+        ? null
+        : outcome.recordId
+  return { write, problems, action, matchedRecordId }
 }
 
 function view(row: RowToFix, ctx: ReadContext): RowToFixView {
@@ -297,17 +328,25 @@ export class RowsToFix {
         .where({ table_id: table.id, status: 'open' })
         .whereIn('import_id', [...new Set(rows.map((r) => r.importId))])
       for (const row of rows) {
-        const { problems } = await decideRow(row, ctx, open)
-        if (JSON.stringify(problems) !== JSON.stringify(row.problems)) {
+        const { problems, action, matchedRecordId } = await decideRow(row, ctx, open)
+        if (
+          JSON.stringify(problems) !== JSON.stringify(row.problems) ||
+          action !== row.action ||
+          matchedRecordId !== (row.matchedRecord ?? null)
+        ) {
           // Persist the recheck [R4]; idempotent, and it doesn't move the version.
           await db
             .from('rows_to_fix')
             .where({ id: row.id, version: row.version })
             .update({
               problems: JSON.stringify(problems),
+              action,
+              matched_record: matchedRecordId,
               updated_at: new Date(),
             })
           row.problems = problems
+          row.action = action
+          row.matchedRecord = matchedRecordId
         }
       }
     }
@@ -545,9 +584,11 @@ export class RowsToFix {
         import_id: row.importId,
         status: 'open',
       })
-      const { write, problems } = await decideRow(row, ctx, open, trx)
+      const { write, problems, action, matchedRecordId } = await decideRow(row, ctx, open, trx)
       row.version += 1
       row.updatedBy = actor.user.id
+      row.action = action
+      row.matchedRecord = matchedRecordId
       if (problems.length === 0) {
         const [saved] = await RecordStore.for(ctx.shape, trx).save([write], actor.user, {
           importId: row.importId,
@@ -556,7 +597,8 @@ export class RowsToFix {
         if (saved.result === 'problems') {
           row.problems = saved.problems
         } else {
-          row.status = row.action === 'add' ? 'added' : 'updated'
+          // An update that changes nothing still closes the row: the record holds its values.
+          row.status = saved.result === 'added' ? 'added' : 'updated'
           row.recordId = saved.recordId
           row.problems = []
         }
