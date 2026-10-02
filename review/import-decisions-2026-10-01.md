@@ -70,3 +70,6 @@ V5. Coordinator, under D85 (Elysia Q30–Q32):
 - A new table's display column defaults to the first Text column that isn't the key.
 - A row's value problems are listed before table-rule problems, in the preview groups too.
 - "Add <value> as an option" doesn't arise in new-table imports; it is covered by an API test and checked in the browser in slice 5.
+V6. Coordinator, under D85 (Elysia final):
+- Q25 refined: a design change after the preview doesn't refuse the start. The import goes ahead, and the history line counts the extra rows sent to Rows to fix, as the scenario "The table changed after the preview" requires. Start refuses only what can't be done: a mapped column that's gone, a removed table, or lost rights. The sentence "The table changed since your preview" is withdrawn.
+- Q26: Run again also shows "Queued" until its job starts.
