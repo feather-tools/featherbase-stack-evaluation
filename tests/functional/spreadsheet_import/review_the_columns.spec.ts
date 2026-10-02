@@ -241,9 +241,8 @@ test.group('Review the columns of a new table', (group) => {
     assert.deepEqual(reviewed.blockers, [])
     const imp = await finished(await start(client, siraj, withColumns(draft, clash)))
     assert.equal(imp.status, 'done')
-    const names = (
-      await db.from('data_columns').where('table_id', imp.tableId!).orderBy('position')
-    ).map((c) => c.name)
+    const made = await db.from('data_columns').where('table_id', imp.tableId!).orderBy('position')
+    const names = made.map((c) => c.name)
     assert.deepEqual(names.slice(0, 2), ['Supplier name', 'Supplier name (2)'])
   })
 })
