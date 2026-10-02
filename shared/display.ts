@@ -1,0 +1,76 @@
+/**
+ * How a stored value is shown, on the review, in the table view and in
+ * messages: the "Shown" column of the reading-cell-values tables.
+ * Used by the server and the browser alike.
+ */
+import { DateTime } from 'luxon'
+import { Decimal } from './decimal.js'
+import { currencySymbol } from './currencies.js'
+import type { ColumnType, DateOrder, StoredValue } from './types.js'
+
+export type DisplayColumn = {
+  type: ColumnType
+  decimalPlaces?: number | null
+  currency?: string | null
+}
+export type Viewer = { dateOrder: DateOrder; timeZone: string }
+
+function group(fixed: string): string {
+  const negative = fixed.startsWith('-')
+  const [int, frac] = (negative ? fixed.slice(1) : fixed).split('.')
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return `${negative ? '-' : ''}${grouped}${frac !== undefined ? `.${frac}` : ''}`
+}
+
+/**
+ * A number at the column's decimal places. A value that would show as 0 at
+ * those places (1.23E-16 at 2) is shown in scientific notation instead, so it
+ * never looks like zero. Without decimal places the value is shown as stored.
+ */
+export function formatNumber(value: string, places: number | null | undefined): string {
+  const d = new Decimal(value)
+  if (places === null || places === undefined) return group(d.toString())
+  const smallest = new Decimal(10).pow(-places)
+  if (!d.isZero() && d.abs().lt(smallest.div(2))) {
+    return d.toExponential(Math.max(places, 0)).replace('e', 'E')
+  }
+  return group(d.toFixed(places))
+}
+
+export function formatDate(isoDate: string, order: DateOrder): string {
+  const [y, m, d] = isoDate.split('-')
+  if (order === 'mdy') return `${m}/${d}/${y}`
+  if (order === 'ymd') return `${y}-${m}-${d}`
+  return `${d}/${m}/${y}`
+}
+
+export function formatDateTime(iso: string, viewer: Viewer): string {
+  const local = DateTime.fromISO(iso, { zone: 'utc' }).setZone(viewer.timeZone)
+  return `${formatDate(local.toISODate()!, viewer.dateOrder)} ${local.toFormat('HH:mm')}`
+}
+
+export function formatValue(value: StoredValue, column: DisplayColumn, viewer: Viewer): string {
+  if (value === null || value === undefined) return ''
+  switch (column.type) {
+    case 'whole_number':
+    case 'number':
+      return formatNumber(String(value), column.type === 'whole_number' ? 0 : column.decimalPlaces)
+    case 'currency': {
+      const shown = formatNumber(String(value), column.decimalPlaces ?? 2)
+      const symbol = currencySymbol(column.currency)
+      return shown.startsWith('-') ? `-${symbol}${shown.slice(1)}` : `${symbol}${shown}`
+    }
+    case 'percent':
+      return `${formatNumber(String(value), column.decimalPlaces)}%`
+    case 'date':
+      return formatDate(String(value), viewer.dateOrder)
+    case 'date_time':
+      return formatDateTime(String(value), viewer)
+    case 'yes_no':
+      return value ? 'Yes' : 'No'
+    case 'multiple_choice':
+      return Array.isArray(value) ? value.join(', ') : String(value)
+    default:
+      return String(value)
+  }
+}

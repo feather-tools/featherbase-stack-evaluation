@@ -1,0 +1,84 @@
+import type {
+  ColumnType,
+  DateOrder,
+  KeepKind,
+  PersonSettings,
+  Reason,
+  SourceCell,
+  StoredValue,
+} from '#shared/types'
+
+export type { PersonSettings, SourceCell, StoredValue, Reason }
+
+/** What Values needs to know about a column, existing or planned. */
+export type ColumnShape = {
+  id?: number
+  name: string
+  type: ColumnType
+  required: boolean
+  unique: boolean
+  /** Set on an existing column; a new column takes them from its cells. */
+  decimalPlaces?: number | null
+  currency?: string | null
+  options?: string[] | null
+  linkTableId?: number | null
+}
+
+export type PercentReading = 'percentages' | 'fractions'
+
+/** Choices I made on the review for one column, replacing the defaults. */
+export type ReadingOverrides = {
+  decimalPlaces?: number
+  currency?: string
+  dateOrder?: DateOrder
+  timeZone?: string
+  phoneCountry?: string
+  percentReading?: PercentReading
+  keepAsWritten?: KeepKind[]
+}
+
+export type NoteKind =
+  | 'trimmed'
+  | 'decimal_places'
+  | 'currency'
+  | 'time_zone'
+  | 'date_order'
+  | 'percent_reading'
+  | 'links_completed'
+  | 'phones_tidied'
+  | 'phone_country'
+  | 'merged_spellings'
+
+/**
+ * A default the app chose for this column, as the review shows it, with the
+ * control that overrides it (spec rule: every default is shown and can be
+ * overridden).
+ */
+export type Note = {
+  kind: NoteKind
+  text: string
+  action?: { label: string; override: keyof ReadingOverrides; value?: unknown }
+}
+
+/** How one column reads its cells: every default decided, each shown as a note. */
+export type ColumnReading = {
+  decimalPlaces: number | null
+  currency: string | null
+  dateOrder: DateOrder
+  timeZone: string
+  phoneCountry: string
+  percentReading: PercentReading
+  keepAsWritten: KeepKind[]
+  notes: Note[]
+}
+
+export type TidyKind = 'trimmed' | 'https_added' | 'phone_tidied' | 'spelling_merged'
+
+export type CellRead =
+  { fits: true; value: StoredValue; tidied?: TidyKind } | { fits: false; reason: Reason }
+
+export const blank: CellRead = { fits: true, value: null }
+export const misfit = (code: Reason['code'], params?: Reason['params']): CellRead => ({
+  fits: false,
+  reason: params ? { code, params } : { code },
+})

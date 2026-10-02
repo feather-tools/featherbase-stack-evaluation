@@ -1,0 +1,43 @@
+import { Exception } from '@adonisjs/core/exceptions'
+
+/** The file is not an .xlsx, .xls or .csv. */
+export class NotASpreadsheet extends Exception {
+  static status = 422
+  static code = 'E_NOT_A_SPREADSHEET'
+  constructor() {
+    super("This file isn't a spreadsheet. Upload an .xlsx, .xls or .csv file.")
+  }
+}
+
+/** The workbook is encrypted with a password. */
+export class PasswordProtected extends Exception {
+  static status = 422
+  static code = 'E_PASSWORD_PROTECTED'
+  constructor() {
+    super('This workbook is password-protected. Remove the password in Excel and upload it again.')
+  }
+}
+
+/** The file is over the upload limit (Q17). */
+export class FileTooLarge extends Exception {
+  static status = 422
+  static code = 'E_FILE_TOO_LARGE'
+  constructor() {
+    super('This file is larger than 50 MB.')
+  }
+}
+
+/** An upload id that doesn't belong to the signed-in person, or has expired. */
+export class UploadNotFound extends Exception {
+  static status = 404
+  static code = 'E_UPLOAD_NOT_FOUND'
+  constructor() {
+    super('This upload has expired. Upload the file again.')
+  }
+}
+
+/** Something on the review stops the import from starting; the message says what. */
+export class ImportBlocked extends Exception {
+  static status = 422
+  static code = 'E_IMPORT_BLOCKED'
+}
