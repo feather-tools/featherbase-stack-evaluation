@@ -2,13 +2,19 @@
 import { TZDate } from '@date-fns/tz'
 import type { ColumnSettings, ColumnType, Stored } from '../../shared/types'
 import { currencySymbol, type ReasonCode } from '../../shared/wording'
-import type { ReadingChoices, Reading, SourceCell } from './types'
+import type { DateOrder } from '../../shared/types'
+import type { Change, ReadingChoices, Reading, SourceCell } from './types'
 import { canonical, fromExcel, parseNumberText } from './numbers'
+import { looksLikePhone, tidyPhone } from './phones'
+import { parseTextDate, wallClockOf } from './textdates'
 
-export type Settled = { settings: ColumnSettings; reading: ReadingChoices & { timeZone: string } }
+export type Settled = {
+  settings: ColumnSettings
+  reading: ReadingChoices & { timeZone: string; dateOrder: DateOrder; phoneCountry?: string }
+}
 type Reader = (cell: SourceCell, s: Settled) => Reading | Draft
 
-const value = (v: Stored, changed?: 'trimmed'): Reading => ({ kind: 'value', value: v, ...(changed ? { changed } : {}) })
+const value = (v: Stored, changed?: Change): Reading => ({ kind: 'value', value: v, ...(changed ? { changed } : {}) })
 type Draft = { kind: 'misfit'; misfit: { code: ReasonCode; params?: Record<string, string | number> } }
 const misfit = (code: ReasonCode, params?: Record<string, string | number>): Draft => ({ kind: 'misfit', misfit: { code, params } })
 
@@ -67,10 +73,20 @@ const yesNo: Reader = (cell) => {
   return misfit('not_yes_no')
 }
 
-const date: Reader = (cell) => {
-  if (cell.kind !== 'date') return misfit('not_a_date')
-  if (!cell.wallClock.endsWith('T00:00:00.000')) return misfit('not_a_date') // Q28: a time would be lost
-  return value(cell.wallClock.slice(0, 10))
+/** An Excel date cell, or a date written as text read in the column's order. */
+function wallClockOfCell(cell: SourceCell, order: DateOrder): { wallClock: string } | Draft {
+  if (cell.kind === 'date') return { wallClock: cell.wallClock }
+  if (cell.kind !== 'text') return misfit('not_a_date')
+  const td = parseTextDate(cell.text)
+  if (!td) return misfit('not_a_date')
+  return wallClockOf(td, order) ?? misfit('wrong_date_order', { order })
+}
+
+const date: Reader = (cell, s) => {
+  const w = wallClockOfCell(cell, s.reading.dateOrder)
+  if ('kind' in w) return w
+  if (!w.wallClock.endsWith('T00:00:00.000')) return misfit('not_a_date') // Q28: a time would be lost
+  return value(w.wallClock.slice(0, 10))
 }
 
 /** A wall-clock time read in a time zone, as an ISO instant to the millisecond. */
@@ -83,13 +99,77 @@ export function instantIn(wallClock: string, timeZone: string): string {
 }
 
 const datetime: Reader = (cell, s) => {
-  if (cell.kind !== 'date') return misfit('not_a_date')
-  return value(instantIn(cell.wallClock, s.reading.timeZone))
+  const w = wallClockOfCell(cell, s.reading.dateOrder)
+  if ('kind' in w) return w
+  return value(instantIn(w.wallClock, s.reading.timeZone))
+}
+
+const percent: Reader = (cell, s) => {
+  const asFractions = s.reading.percentReading === 'fractions'
+  if (cell.kind === 'number') {
+    const d = fromExcel(cell.value)
+    // an Excel percent cell holds the fraction (0.125 for 12.5%); a plain number is the percentage itself
+    return value(canonical(cell.format.kind === 'percent' || asFractions ? d.times(100) : d))
+  }
+  if (cell.kind !== 'text') return misfit('not_a_percentage')
+  const t = cell.text.trim()
+  const withSign = t.endsWith('%')
+  const parsed = parseNumberText(withSign ? t.slice(0, -1) : t)
+  if (!parsed) return misfit('not_a_percentage')
+  return value(canonical(!withSign && asFractions ? parsed.value.times(100) : parsed.value))
+}
+
+/** Options matched ignoring letter case; the option's own spelling is stored. */
+function matchOption(options: string[], raw: string): string | undefined {
+  const t = raw.trim()
+  return options.find((o) => o === t) ?? options.find((o) => o.toLowerCase() === t.toLowerCase())
+}
+
+const singleChoice: Reader = (cell, s) => {
+  const hit = matchOption(s.settings.options ?? [], shownText(cell))
+  return hit === undefined ? misfit('not_an_option') : value(hit)
+}
+
+const multipleChoice: Reader = (cell, s) => {
+  const parts = shownText(cell).split(',').map((p) => p.trim()).filter(Boolean)
+  const hits = parts.map((p) => matchOption(s.settings.options ?? [], p))
+  if (!parts.length || hits.some((h) => h === undefined)) return misfit('not_an_option')
+  return value([...new Set(hits as string[])])
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const email: Reader = (cell) => {
+  const t = shownText(cell).trim()
+  return EMAIL.test(t) ? value(t) : misfit('not_an_email')
+}
+
+const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}(:\d+)?([/?#]\S*)?$/i
+const url: Reader = (cell, s) => {
+  const t = shownText(cell).trim()
+  if (/^https?:\/\//i.test(t)) {
+    try {
+      const u = new URL(t)
+      return u.hostname.includes('.') ? value(t) : misfit('not_a_web_address')
+    } catch {
+      return misfit('not_a_web_address')
+    }
+  }
+  if (!DOMAIN.test(t)) return misfit('not_a_web_address')
+  return s.reading.keepLinks ? value(t) : value(`https://${t}`, 'https')
+}
+
+const phone: Reader = (cell, s) => {
+  const t = cell.kind === 'number' && Number.isInteger(cell.value) ? String(cell.value) : shownText(cell).trim()
+  if (!looksLikePhone(t)) return misfit('not_a_phone')
+  if (s.reading.keepPhones) return value(t)
+  const tidy = tidyPhone(t, s.reading.phoneCountry)
+  return value(tidy, tidy !== t ? 'phone' : undefined)
 }
 
 const READERS: Partial<Record<ColumnType, Reader>> = {
   text, long_text: longText, whole_number: number('whole_number'), number: number('number'),
-  currency: number('currency'), yes_no: yesNo, date, datetime,
+  currency: number('currency'), yes_no: yesNo, date, datetime, percent,
+  single_choice: singleChoice, multiple_choice: multipleChoice, email, url, phone,
 }
 
 export function readOne(type: ColumnType, cell: SourceCell, s: Settled): Reading {

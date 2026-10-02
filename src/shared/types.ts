@@ -34,3 +34,17 @@ export type Viewer = { timeZone: string; dateOrder: DateOrder; country?: string 
 
 export const RIGHTS = ['view', 'add', 'edit', 'change_columns', 'own'] as const
 export type Right = (typeof RIGHTS)[number]
+
+/** What the review says was done to a column, with the override it offers. */
+export type ColumnNote =
+  | { kind: 'trimmed'; count: number }
+  | { kind: 'decimals'; places: number }
+  | { kind: 'currency'; currency: string }
+  | { kind: 'timeZone'; timeZone: string }
+  | { kind: 'percentReading'; reading: 'percentages' | 'fractions' }
+  | { kind: 'dateOrder'; order: DateOrder }
+  | { kind: 'merged'; spellings: string[]; as: string }
+  | { kind: 'https'; count: number }
+  | { kind: 'phones'; count: number }
+  | { kind: 'phoneCountry'; country: string }
+

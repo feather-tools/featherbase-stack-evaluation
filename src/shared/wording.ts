@@ -1,3 +1,5 @@
+import type { ColumnNote } from './types'
+
 // Every sentence the spec quotes, in one place (design.md §2.8). Server and browser both
 // render text through these functions; problems are stored structured, never as text.
 
@@ -103,12 +105,31 @@ export function timeZoneName(timeZone: string): string {
   return part?.value ?? timeZone
 }
 
-/** The review's note sentences, keyed by note kind. */
-export const NOTES = {
-  trimmed: (count: number) => `${n(count)} values had spaces around them; trimmed`,
-  decimals: (places: number) => `${places} decimal places, as most cells show`,
-  currency: (code: string) => `${currencySymbol(code)}, as most cells show`,
-  timeZone: (tz: string) => `Times read as ${timeZoneName(tz)}`,
+const countryName = (code: string) => new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code
+
+/** What the review says on a column, and the override it offers (policy P: shown, overridable). */
+export function noteView(note: ColumnNote, callingCode?: (country: string) => string): { kind: ColumnNote['kind']; text: string; action?: string } {
+  switch (note.kind) {
+    case 'trimmed': return { kind: note.kind, text: `${n(note.count)} values had spaces around them; trimmed`, action: 'Keep them' }
+    case 'decimals': return { kind: note.kind, text: `${note.places} decimal places, as most cells show` }
+    case 'currency': return { kind: note.kind, text: `${currencySymbol(note.currency)}, as most cells show` }
+    case 'timeZone': return { kind: note.kind, text: `Times read as ${timeZoneName(note.timeZone)}`, action: 'Change' }
+    case 'percentReading': return note.reading === 'percentages'
+      ? { kind: note.kind, text: 'Plain numbers read as percentages (12.5 = 12.5%)', action: 'Read as fractions' }
+      : { kind: note.kind, text: 'Plain numbers read as fractions (0.125 = 12.5%)', action: 'Read as percentages' }
+    case 'dateOrder': return { kind: note.kind, text: `Dates read as ${note.order}`, action: 'Change' }
+    case 'merged': {
+      const all = [...note.spellings, note.as]
+      return { kind: note.kind, text: `${all.slice(0, -1).join(', ')} and ${note.as} merged as ${note.as}`, action: 'Keep them apart' }
+    }
+    case 'https': return { kind: note.kind, text: `https:// added to ${n(note.count)} links`, action: 'Keep as written' }
+    case 'phones': return { kind: note.kind, text: `${n(note.count)} phone numbers tidied`, action: 'Keep as written' }
+    case 'phoneCountry': return {
+      kind: note.kind,
+      text: `Phones without a code read as ${countryName(note.country)}${callingCode ? ` (+${callingCode(note.country)})` : ''}`,
+      action: 'Change',
+    }
+  }
 }
 
 export const FILE_REFUSED = {

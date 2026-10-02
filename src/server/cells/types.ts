@@ -27,20 +27,19 @@ export type ColumnRule = {
   reading: ReadingChoices
 }
 
+/** What reading did to a value, counted by the review's notes. */
+export type Change = 'trimmed' | 'https' | 'phone'
+
 export type Misfit = { code: ReasonCode; params?: Record<string, string | number> }
 
 export type Reading =
   | { kind: 'blank' }
-  | { kind: 'value'; value: Stored; changed?: 'trimmed' }
+  | { kind: 'value'; value: Stored; changed?: Change }
   /** written: the cell as the file shows it (or as typed), for "<column>: “<value>” <reason>" */
   | { kind: 'misfit'; misfit: Misfit; written: string }
 
-/** What the review says was done to a column, with the override it offers. */
-export type ColumnNote =
-  | { kind: 'trimmed'; count: number }
-  | { kind: 'decimals'; places: number }
-  | { kind: 'currency'; currency: string }
-  | { kind: 'timeZone'; timeZone: string }
+export type { ColumnNote } from '../../shared/types'
+import type { ColumnNote } from '../../shared/types'
 
 export type ColumnReading = {
   values: Reading[]

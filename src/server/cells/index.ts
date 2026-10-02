@@ -3,7 +3,9 @@
 import type { ColumnSettings, ColumnType, TimeShownTo } from '../../shared/types'
 import type { FormatInfo } from '../spreadsheet'
 import { isLeadingZeroCode } from './numbers'
+import { hasCountryCode } from './phones'
 import { readOne, shownText, type Settled } from './readers'
+import { inferOrder, parseTextDate } from './textdates'
 import type { ColumnNote, ColumnReading, ColumnRule, ReadContext, ReadingDefaults, SourceCell, Suggestion } from './types'
 
 export type * from './types'
@@ -13,19 +15,43 @@ export { shownText } from './readers'
 export function readColumn(cells: SourceCell[], rule: ColumnRule, ctx: ReadContext): ColumnReading {
   const { settled, notes } = settle(cells, rule, ctx.defaults)
   const values = cells.map((c) => readOne(rule.type, c, settled))
-  if (rule.type === 'text') {
-    const trimmed = values.filter((v) => v.kind === 'value' && v.changed === 'trimmed').length
-    if (trimmed) notes.unshift({ kind: 'trimmed', count: trimmed })
-  }
+  const changed = (k: string) => values.filter((v) => v.kind === 'value' && v.changed === k).length
+  if (rule.type === 'text' && changed('trimmed')) notes.unshift({ kind: 'trimmed', count: changed('trimmed') })
+  if (rule.type === 'url' && changed('https')) notes.push({ kind: 'https', count: changed('https') })
+  if (rule.type === 'phone' && changed('phone')) notes.push({ kind: 'phones', count: changed('phone') })
   return { values, settings: settled.settings, reading: settled.reading, notes }
 }
 
 function settle(cells: SourceCell[], rule: ColumnRule, defaults: ReadingDefaults): { settled: Settled; notes: ColumnNote[] } {
   const settings: ColumnSettings = { ...rule.settings }
-  const reading = { ...rule.reading, timeZone: rule.reading.timeZone ?? defaults.timeZone }
   const notes: ColumnNote[] = []
+  const texts = cells.flatMap((c) => (c.kind === 'text' ? [c.text] : []))
+  const isDate = rule.type === 'date' || rule.type === 'datetime'
+  // a column of dates written as text is read in one order, worked out from its values (D79)
+  const textDates = isDate ? texts.map(parseTextDate).filter((d) => d !== null) : []
+  const reading: Settled['reading'] = {
+    ...rule.reading,
+    timeZone: rule.reading.timeZone ?? defaults.timeZone,
+    dateOrder: rule.reading.dateOrder ?? inferOrder(textDates) ?? defaults.dateOrder,
+    ...(rule.type === 'phone' ? { phoneCountry: rule.reading.phoneCountry ?? defaults.country } : {}),
+    ...(rule.type === 'percent' ? { percentReading: rule.reading.percentReading ?? 'percentages' } : {}),
+  }
+  if (isDate && textDates.length) notes.push({ kind: 'dateOrder', order: reading.dateOrder })
+  if (rule.type === 'phone' && reading.phoneCountry && cells.some((c) => c.kind !== 'blank' && !hasCountryCode(shownText(c))))
+    notes.push({ kind: 'phoneCountry', country: reading.phoneCountry })
+  if (rule.type === 'percent' && cells.some((c) => (c.kind === 'number' && c.format.kind !== 'percent') || (c.kind === 'text' && !c.text.trim().endsWith('%'))))
+    notes.push({ kind: 'percentReading', reading: reading.percentReading! })
+  if ((rule.type === 'single_choice' || rule.type === 'multiple_choice') && rule.isNew && !settings.options) {
+    const parts = cells.flatMap((c) => (c.kind === 'blank' ? [] : rule.type === 'multiple_choice' ? shownText(c).split(',') : [shownText(c)]))
+      .map((p) => p.trim()).filter(Boolean)
+    const { options, merged } = optionsFrom(parts, Boolean(reading.keepSpellingsApart))
+    settings.options = options
+    notes.push(...merged)
+  }
   const formats = cells.flatMap((c) => (c.kind === 'number' || c.kind === 'date' ? [c.format] : []))
 
+  if (rule.type === 'percent' && rule.isNew && settings.decimals === undefined)
+    settings.decimals = mostCommon(formats.flatMap((f) => (f.kind === 'percent' ? [f.decimals] : f.kind === 'general' ? [null] : []))) ?? null
   if (rule.type === 'number' && rule.isNew && settings.decimals === undefined) {
     settings.decimals = mostCommon(formats.map(decimalsOf).filter((d) => d !== undefined)) ?? null
     if (settings.decimals !== null) notes.push({ kind: 'decimals', places: settings.decimals })
@@ -47,6 +73,25 @@ function settle(cells: SourceCell[], rule: ColumnRule, defaults: ReadingDefaults
   }
   if (rule.type === 'whole_number') settings.decimals = 0
   return { settled: { settings, reading }, notes }
+}
+
+/** Options for a new choice column: spellings that differ only in letter case become one, the most common (1j). */
+function optionsFrom(parts: string[], keepApart: boolean): { options: string[]; merged: ColumnNote[] } {
+  const groups = new Map<string, Map<string, number>>()
+  for (const p of parts) {
+    const k = keepApart ? p : p.toLowerCase()
+    const g = groups.get(k) ?? new Map<string, number>()
+    g.set(p, (g.get(p) ?? 0) + 1)
+    groups.set(k, g)
+  }
+  const options: string[] = []
+  const merged: ColumnNote[] = []
+  for (const g of groups.values()) {
+    const spellings = [...g.entries()].sort((a, b) => b[1] - a[1])
+    options.push(spellings[0][0])
+    if (spellings.length > 1) merged.push({ kind: 'merged', spellings: spellings.slice(1).map(([s]) => s), as: spellings[0][0] })
+  }
+  return { options, merged }
 }
 
 function decimalsOf(f: FormatInfo): number | null | undefined {

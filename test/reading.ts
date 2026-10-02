@@ -26,3 +26,18 @@ export function readCase(type: ColumnType, cell: WriteCell, rule: Partial<Column
   if (v.kind === 'blank') return { stored: '' }
   return { stored: v.value, shown: display(v.value, { type, settings: r.settings }, { timeZone: defaults.timeZone, dateOrder: defaults.dateOrder }) }
 }
+
+/** Read a whole column (column-wide settings such as date order and options apply). */
+export function readAll(type: ColumnType, values: WriteCell[], rule: Partial<ColumnRule> = {}, defaults = IST) {
+  const r = readColumn(cellsOf(values), { type, isNew: true, settings: {}, reading: {}, ...rule }, { defaults })
+  return {
+    settings: r.settings,
+    reading: r.reading,
+    notes: r.notes,
+    cases: r.values.map((v): Case => {
+      if (v.kind === 'misfit') return { stored: "doesn't fit", reason: reasonText(v.misfit.code, v.misfit.params) }
+      if (v.kind === 'blank') return { stored: '' }
+      return { stored: v.value, shown: display(v.value, { type, settings: r.settings }, { timeZone: defaults.timeZone, dateOrder: defaults.dateOrder }) }
+    }),
+  }
+}
