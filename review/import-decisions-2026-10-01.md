@@ -55,4 +55,4 @@ R3. Accepted (third review):
 7. The Imports tab is visible to anyone who can view the table; downloading the file needs edit rights; the app-wide Imports page is for admins.
 Plus the plain fixes: task order, override scenarios (time zone, phone country, no key → Add every row), Keep per column, <n> placeholders, owner/admin split, one-column sheet, Excel error cells, the "Import <n> rows" label.
 V1. Rights (owner, 2026-10-02): per-table rights view, add, edit, change columns and own; a per-module right to create tables; an app admin. Viewer, Editor, Owner and Admin are presets of these rights.
-V2. Provisional, for the owner to confirm at checkpoint 1: the builders follow the design reviewers' recommendations on the remaining spec questions, recorded in each docs/spec-questions.md. Links vs undo: ON DELETE RESTRICT; undo is refused, with a warning naming the linking rows.
+V2. Decided by the coordinator under D85: the builders follow the design reviewers' recommendations on the remaining spec questions, recorded in each docs/spec-questions.md. Links vs undo: ON DELETE RESTRICT; undo is refused, with a warning naming the linking rows.

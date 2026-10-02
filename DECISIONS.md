@@ -648,6 +648,15 @@ Never shown to implementation workers.
 
   The shared brief is templates/V2-BUILD-PROMPT.md. Encore is stopped.
 
+- **D85: The coordinator decides v2 spec questions (owner, 2026-10-02).**
+  "If you feel something is the right choice, go ahead … I want to get this
+  completed and not have it stopped for any approval from me." While the v2
+  Import builds run, the coordinator decides every spec question the
+  builders raise and records it in review/import-decisions-2026-10-01.md.
+  The amendments are applied to the v2-rewrite spec, and building continues
+  without waiting for the owner. Verifier checkpoints stay as a quality gate.
+  The provisional answers of V2 are now final.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
