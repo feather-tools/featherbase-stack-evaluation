@@ -14,6 +14,7 @@ import { saveIntoTable, type ImportRowRef } from '../rows-to-fix'
 import type { ImportChoices } from './choices'
 import { deleteStaleUploads } from './files'
 import { PlanRefused, prepare, type Mode, type ResolvedColumn } from './pipeline'
+import { mayRunAgain } from './rules'
 import { FileRefused } from '../spreadsheet'
 import { FILE_REFUSED } from '../../shared/wording'
 import { Forbidden, NotFound, Refused } from '../errors'
@@ -102,7 +103,7 @@ export async function runAgain(deps: JobDeps, importId: number, actor: { id: str
   return deps.db.transaction(async (tx) => {
     const [imp] = await tx.select().from(imports).where(eq(imports.id, importId)).for('update')
     if (!imp) throw new NotFound()
-    if (!actor.isAdmin && imp.createdBy !== actor.id) throw new Forbidden('Only the person who ran this import or an admin can run it again.')
+    if (!mayRunAgain(actor, imp)) throw new Forbidden('Only the person who ran this import or an admin can run it again.')
     if (imp.status !== 'interrupted') throw new Refused('Only an interrupted import can be run again.')
     const attempt = imp.attempt + 1
     await tx.update(imports).set({ status: 'importing', interruptedReason: null, attempt }).where(eq(imports.id, importId))

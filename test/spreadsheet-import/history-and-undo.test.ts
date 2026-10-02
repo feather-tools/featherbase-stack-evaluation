@@ -154,6 +154,7 @@ describe('Undo an import', () => {
   test("The table's owner undoes it", async () => {
     const { owner, table, importId } = await samsImport()
     expect((await linesOf(owner, table.id))[0].canUndo).toBe(true)
+    expect((await undo(owner, table.id, importId)).error).toBeNull()
   })
 
   test('An admin undoes it', async () => {

@@ -139,6 +139,56 @@ describe('[technical] A worker that dies', () => {
     }
   })
 
+  test('F26: a line known to be stopped offers Run again at once, and says it has not settled yet', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const s = await harness()
+    let importId = 0
+    let seen: Awaited<ReturnType<typeof lineOf>> | undefined
+    // the worker's tick goes quiet, as when its process dies, before the sweep records it
+    s.faults.afterBatch = async (done) => {
+      if (done !== 1_000) return
+      await s.db.update(importProgress).set({ updatedAt: new Date(Date.now() - 20_000) }).where(eq(importProgress.importId, importId))
+      seen = await lineOf(siraj, importId)
+      await s.db.update(imports).set({ status: 'interrupted', interruptedReason: 'The server stopped during the import. Nothing was saved.' }).where(eq(imports.id, importId))
+    }
+    try {
+      importId = await startNew(siraj, m.id, 3_000, 'Gone quiet')
+      for (let i = 0; i < 200 && !seen; i++) await Bun.sleep(50)
+      expect([seen!.statusText, seen!.canRunAgain, seen!.settled]).toEqual(['Interrupted', true, false])
+      for (let i = 0; i < 200 && !(await lineOf(siraj, importId)).settled; i++) await Bun.sleep(50)
+      expect(await lineOf(siraj, importId)).toMatchObject({ statusText: 'Interrupted', canRunAgain: true, settled: true })
+    } finally {
+      s.faults.afterBatch = undefined
+    }
+  })
+
+  test('S9: a worker whose attempt was taken over by Run again saves nothing', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const s = await harness()
+    let importId = 0
+    let taken = false
+    // still "importing", but the line now belongs to a later attempt
+    s.faults.afterBatch = async (done) => {
+      if (done !== 1_000) return
+      await s.db.update(imports).set({ attempt: sql`${imports.attempt} + 1` }).where(eq(imports.id, importId))
+      taken = true
+    }
+    try {
+      importId = await startNew(siraj, m.id, 3_000, 'Taken over')
+      for (let i = 0; i < 200 && !taken; i++) await Bun.sleep(50)
+      await Bun.sleep(1_000)
+      const made = await s.db.select().from(tables).where(and(eq(tables.moduleId, m.id), eq(tables.name, 'Taken over')))
+      expect(made).toHaveLength(0)
+      const [imp] = await s.db.select().from(imports).where(eq(imports.id, importId))
+      expect([imp.status, imp.added]).toEqual(['importing', 0])
+    } finally {
+      s.faults.afterBatch = undefined
+      await s.db.update(imports).set({ status: 'interrupted', interruptedReason: 'test over' }).where(eq(imports.id, importId))
+    }
+  })
+
   test('a killed server shows its import as stopped within seconds, and Run again finishes it', async () => {
     const siraj = await person('Siraj')
     const m = await moduleNamed('Purchasing', [siraj])

@@ -16,7 +16,8 @@ export function ImportLinePage() {
   const line = useQuery({
     queryKey: ['import', Number(importId)],
     queryFn: () => unwrap(api.imports({ importId: Number(importId) }).get()),
-    refetchInterval: (q) => (q.state.data?.status === 'importing' ? 500 : false),
+    // until the stored status is final: a line shown as stopped is recorded by the sweep moments later (F26)
+    refetchInterval: (q) => (q.state.data && q.state.data.settled ? false : 500),
     refetchIntervalInBackground: true, // a tab left behind still learns the import is done
   })
   const status = line.data?.status

@@ -1,6 +1,6 @@
 // Import history and undo (See past imports; Undo an import; Each import's share). Every line is
 // kept forever, even after its table is removed; undo removes what the import added.
-import { aliasedTable, and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { aliasedTable, and, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
   leftToFix, n, progressText, summaryCounts, UNDO, whenText,
 } from '../../shared/wording'
@@ -10,6 +10,7 @@ import { addedRecords, columns, importProgress, imports, recordHistory, rowsToFi
 import { findLiveTableByName, getDesign, lockTable, physicalColumn, physicalName, trashTable } from '../designs'
 import { Forbidden, NotFound, Refused } from '../errors'
 import { importableTables } from './destinations'
+import { mayDownload, mayRunAgain, mayUndo } from './rules'
 
 const undoer = aliasedTable(user, 'undoer')
 
@@ -34,7 +35,6 @@ async function lineView(db: Executor, row: LineRow, actor: Actor, timeZone: stri
   // a running import whose worker stopped ticking is shown as stopped at once (the sweep then records it)
   const dead = Boolean(imp.status === 'importing' && progress?.startedAt && Date.now() - progress.updatedAt.getTime() > STALE_MS)
   const status = (dead ? 'interrupted' : imp.status) as 'importing' | 'done' | 'interrupted' | 'undone'
-  const mine = imp.createdBy === actor.id
   const extra = imp.sentToFix - imp.previewedToFix
   return {
     id: imp.id,
@@ -60,9 +60,12 @@ async function lineView(db: Executor, row: LineRow, actor: Actor, timeZone: stri
     interruptedReason: dead ? imp.interruptedReason ?? 'The server stopped during the import. Nothing was saved.' : imp.interruptedReason,
     // Q14: the loser of a same-name race is offered the table the winner made
     offer: status === 'interrupted' && imp.destination === 'new' && imp.moduleId ? await offerFor(db, actor, imp.moduleId, imp.tableName) : null,
-    canDownload: actor.isAdmin || Boolean(rights?.edit), // Q2: edit rights
-    canUndo: imp.status === 'done' && !row.trashedAt && (actor.isAdmin || mine || row.ownerId === actor.id),
-    canRunAgain: imp.status === 'interrupted' && (actor.isAdmin || mine),
+    canDownload: mayDownload(actor, rights),
+    canUndo: imp.status === 'done' && !row.trashedAt && mayUndo(actor, imp, row.ownerId),
+    // offered as soon as the line shows stopped: Run again records a known-dead line as stopped first (F26)
+    canRunAgain: status === 'interrupted' && mayRunAgain(actor, imp),
+    // whether the stored status is final; until then the open line keeps asking (F26)
+    settled: imp.status !== 'importing',
   }
 }
 
@@ -100,9 +103,8 @@ export async function listAll(db: Db, actor: Actor, timeZone: string) {
 export async function originalFile(db: Db, importId: number, actor: Actor, tableId?: number) {
   const [row] = await db.select({ imp: imports, file: storedFiles }).from(imports).innerJoin(storedFiles, eq(storedFiles.id, imports.fileId)).where(eq(imports.id, importId))
   if (!row || (tableId !== undefined && row.imp.tableId !== tableId)) throw new NotFound()
-  if (!actor.isAdmin) {
-    if (row.imp.tableId === null || !(await rightsOn(db, actor, row.imp.tableId)).edit) throw new Forbidden("Only people who can edit this table can download its files.")
-  }
+  const rights = actor.isAdmin || row.imp.tableId === null ? null : await rightsOn(db, actor, row.imp.tableId)
+  if (!mayDownload(actor, rights)) throw new Forbidden('Only people who can edit this table can download its files.')
   return { name: row.file.name, mime: row.file.mime, bytes: row.file.bytes }
 }
 
@@ -112,8 +114,7 @@ async function undoContext(db: Executor, importId: number, tableId: number, acto
   const [row] = await lineQuery(db).where(and(eq(imports.id, importId), eq(imports.tableId, tableId)))
   if (!row) throw new NotFound()
   const { imp } = row
-  // the person who ran it, the table's owner, or an admin (5b)
-  if (!(actor.isAdmin || imp.createdBy === actor.id || row.ownerId === actor.id)) throw new Forbidden('Only the person who ran this import, the table\'s owner or an admin can undo it.')
+  if (!mayUndo(actor, imp, row.ownerId)) throw new Forbidden('Only the person who ran this import, the table\'s owner or an admin can undo it.')
   if (imp.status !== 'done') throw new Refused('Only a finished import can be undone.')
   const design = await getDesign(db, tableId)
   const t = sql.identifier(physicalName(tableId))
