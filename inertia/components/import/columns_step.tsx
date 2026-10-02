@@ -1,6 +1,7 @@
 import type { ColumnOverride, ColumnReview, ImportDraft, Review } from '@shared/review'
 import { COLUMN_TYPE_LABELS, COLUMN_TYPES, type ColumnType } from '@shared/types'
 import { CURRENCIES } from '@shared/currencies'
+import { getCountries } from 'libphonenumber-js/min'
 import { cn } from '~/lib/utils'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -9,21 +10,25 @@ import { Label } from '~/components/ui/label'
 import { NativeSelect } from '~/components/ui/native_select'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
 
-/** The types built so far; the rest arrive with slice 2. */
-const OFFERED: ColumnType[] = COLUMN_TYPES.filter((t) =>
-  [
-    'text',
-    'long_text',
-    'whole_number',
-    'number',
-    'currency',
-    'date',
-    'date_time',
-    'yes_no',
-  ].includes(t)
-)
+/** Every type a new column can have; Link arrives with slice 3 (3.5). */
+const OFFERED: ColumnType[] = COLUMN_TYPES.filter((t) => t !== 'link')
 
-const TIME_ZONES: string[] = (Intl as any).supportedValuesOf?.('timeZone') ?? ['UTC']
+const COUNTRIES: string[] = getCountries()
+const regionName = (code: string) => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+const TIME_ZONES: string[] = (() => {
+  try {
+    return Intl.supportedValuesOf('timeZone')
+  } catch {
+    return ['UTC']
+  }
+})()
 
 type Update = (change: (d: ImportDraft) => ImportDraft, options?: { debounce?: boolean }) => void
 
@@ -136,8 +141,8 @@ function ColumnCard({ column, update }: { column: ColumnReview; update: Update }
       <p className="text-sm" aria-label="First values">
         {column.samples.join(' · ') || <span className="text-muted-foreground">No values</span>}
       </p>
-      {column.notes.map((note) => (
-        <NoteLine key={note.kind} note={note} column={column} update={update} />
+      {column.notes.map((note, i) => (
+        <NoteLine key={`${note.kind}-${i}`} note={note} column={column} update={update} />
       ))}
       <div>
         <Button
@@ -210,6 +215,39 @@ function NoteLine({
           {CURRENCIES.map((c) => (
             <option key={c.code} value={c.code}>
               {c.symbol} {c.code}
+            </option>
+          ))}
+        </NativeSelect>
+      )
+    }
+    if (action.override === 'dateOrder') {
+      return (
+        <NativeSelect
+          aria-label="Date order"
+          className="h-7 w-36"
+          value={column.dateOrder}
+          onChange={(e) =>
+            setOverride(update, column.position, {
+              dateOrder: e.target.value as ColumnReview['dateOrder'],
+            })
+          }
+        >
+          <option value="dmy">day/month</option>
+          <option value="mdy">month/day</option>
+        </NativeSelect>
+      )
+    }
+    if (action.override === 'phoneCountry') {
+      return (
+        <NativeSelect
+          aria-label="Phone country"
+          className="h-7 w-44"
+          value={column.phoneCountry}
+          onChange={(e) => setOverride(update, column.position, { phoneCountry: e.target.value })}
+        >
+          {COUNTRIES.map((c) => (
+            <option key={c} value={c}>
+              {regionName(c)}
             </option>
           ))}
         </NativeSelect>

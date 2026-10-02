@@ -27,7 +27,7 @@ export function parseNumberText(raw: string): Decimal | null {
 
 /** Digits written after the decimal point ("12.50" has 2). */
 export function writtenDecimals(raw: string): number {
-  const m = raw.trim().match(/\.(\d+)(?:[eE]|$)/)
+  const m = raw.trim().match(/\.(\d+)(?!\d)/)
   return m ? m[1].length : 0
 }
 

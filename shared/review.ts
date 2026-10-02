@@ -67,6 +67,8 @@ export type ColumnReview = {
   decimalPlaces: number | null
   currency: string | null
   timeZone: string
+  dateOrder: DateOrder
+  phoneCountry: string
 }
 
 export type PreviewReview = {

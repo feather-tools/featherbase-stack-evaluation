@@ -69,6 +69,8 @@ export type ColumnReading = {
   phoneCountry: string
   percentReading: PercentReading
   keepAsWritten: KeepKind[]
+  /** A new choice column's options, decided from its cells; null to use the column's own. */
+  options: string[] | null
   notes: Note[]
 }
 

@@ -89,6 +89,7 @@ export function planColumns(input: PlanInput): PlannedColumn[] {
         required: base.required || key,
         decimalPlaces: analysis.reading.decimalPlaces,
         currency: analysis.reading.currency,
+        options: analysis.reading.options ?? undefined,
       },
       reading: analysis.reading,
       reads: analysis.reads,
@@ -142,6 +143,8 @@ export function reviewColumn(
     decimalPlaces: planned.reading.decimalPlaces,
     currency: planned.reading.currency,
     timeZone: planned.reading.timeZone,
+    dateOrder: planned.reading.dateOrder,
+    phoneCountry: planned.reading.phoneCountry,
   }
 }
 

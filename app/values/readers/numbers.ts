@@ -75,3 +75,47 @@ export const currency: Reader = {
     return cell.kind === 'number' && parseFormat(cell.format).kind === 'currency'
   },
 }
+
+/** Whether a cell is a plain number (not an Excel percent cell, not text with %). */
+export function isPlainPercentNumber(cell: SourceCell): boolean {
+  if (cell.kind === 'number') {
+    const kind = parseFormat(cell.format).kind
+    return kind === 'general' || kind === 'number'
+  }
+  return cell.kind === 'text' && parseNumberText(cell.text) !== null
+}
+
+/**
+ * Percent: stored as the percentage. An Excel percent cell holding 0.125 is
+ * 12.5; text "12.5%" is 12.5; a plain number is the percentage itself (12.5
+ * is 12.5%), or a fraction (0.125 is 12.5%) when I choose "Read as fractions".
+ */
+export const percent: Reader = {
+  read(cell, _column, reading) {
+    if (cell.kind === 'number') {
+      const kind = parseFormat(cell.format).kind
+      if (kind === 'date' || kind === 'currency') return misfit('not_percentage')
+      const n = fromExcelNumber(cell.value)
+      const asFraction = kind === 'percent' || reading.percentReading === 'fractions'
+      return { fits: true, value: (asFraction ? n.times(100) : n).toString() }
+    }
+    if (cell.kind === 'text') {
+      const text = cell.text.trim()
+      if (text.endsWith('%')) {
+        const n = parseNumberText(text.slice(0, -1))
+        return n === null ? misfit('not_percentage') : { fits: true, value: n.toString() }
+      }
+      const n = parseNumberText(text)
+      if (n === null) return misfit('not_percentage')
+      return {
+        fits: true,
+        value: (reading.percentReading === 'fractions' ? n.times(100) : n).toString(),
+      }
+    }
+    return misfit('not_percentage')
+  },
+  /** The suggestion counts only Excel percent cells ("an Excel percent cell"). */
+  looksLike(cell) {
+    return cell.kind === 'number' && parseFormat(cell.format).kind === 'percent'
+  },
+}
