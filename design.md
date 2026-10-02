@@ -245,7 +245,12 @@ that is a bug, so the transaction aborts rather than storing a wrong row.
 
 ### 2.6 `imports`: the pipeline
 
-The callers never see the steps (parse → map → check → preview → apply).
+The callers never see the steps (parse → map → check → preview → apply). Inside,
+`pipeline.ts` is the small interface (`prepare`, `columnReviews`, `previewOf`,
+`PlanRefused`) over `prepare.ts` (parse, header, rows, intents), `columns.ts` (each
+column's choice, then link indexes from the settled types, then the readings, in one
+function), `mode.ts`, `views.ts` (pure) and the destination choice in
+`destinations.ts`. Who may undo, download or run again is written once in `rules.ts`.
 
 ```ts
 upload(file: File, actor): { fileId }                 // stored as a staged file (§8)
@@ -457,7 +462,7 @@ MVC note, recorded in FRAMEWORK-USAGE.md.
    stall other requests. **Measured in slice 7** (local, 50 000 × 20): a warm plan is
    140–200 ms, a rename 150 ms, a type change 155 ms, so it stays on the main thread.
    Getting there took two changes. First, per-column suggestions and readings are
-   remembered per parsed grid (`remember` in `pipeline.ts`): a column's reading depends
+   remembered per parsed grid (`remember` in `columns.ts`): a column's reading depends
    only on its rule and the defaults, and link columns are read afresh. Second, a cache
    hit checks only the file's owner and name and never re-fetches its bytes. The cold
    path is not under 300 ms: the upload (parse) plus the first plan take about 5 s, of
@@ -749,8 +754,10 @@ client is the move if files grow or the app runs on several machines.
   scenario names exactly: `describe('<Requirement>')` and `test('<Scenario>')`.
   Table-driven scenarios ("Each Percent case") get one test per row inside a describe
   of the same name.
-- **API and module tests** call the Elysia app in-process through Eden Treaty
-  (`treaty(app)`), signed in as seeded users. A preload creates one throwaway database
+- **API and module tests** call the Elysia app over HTTP through Eden Treaty: the test
+  server listens on a free local port (`treaty(<its address>)`), signed in as users the
+  tests create. It used to be in-process (`treaty(app)`), but Elysia's in-process
+  `app.handle` takes another path than a listening server, and a 500 hid there (F23). A preload creates one throwaway database
   per run (`fb2_elysia_t_<run>`), migrates it, and drops it when the run ends. Tests
   create their own modules and tables, so they don't depend on each other.
 - **Background jobs run for real** against the test database. A helper waits for an
@@ -900,3 +907,35 @@ Things no scenario describes, built because the foundation or a scenario needs t
   to fix carry their import. Coerced path and query values get named, friendly
   validation messages. Fill all offers the column's default. The plan names the
   column choices an existing table ignored.
+
+## 18. After the final checkpoint (verifier: NOT YET at f525ed4, F22–F31)
+
+Each with a test that failed first (`test/technical/checkpoint-3.test.ts` unless named):
+- **F22:** a file column mapped by name onto an existing link column is read as a link.
+  The cause was two halves of `pipeline.ts` disagreeing: link indexes came from the
+  request's choices, mapped columns took their type from the table. Now `columns.ts`
+  settles every column first and builds link indexes from the settled types. A new
+  "Link to…" column needs the right to view the linked table; a mapped one links where
+  its table already links.
+- **F23:** a non-numeric path id is a 422 with a sentence. On a listening server
+  Elysia's validation error carries a value whose conversion to text throws, and the
+  throw escaped `onError`. The message now compares only plain values, and `onError`
+  can't throw (it falls back to a plain 422 or the generic 500). Tests now run over
+  HTTP. A test walks every id route with `abc` and `1.5`.
+- **F24:** a table in the trash that links to an import's added rows refuses the undo,
+  and is named "(in the trash)".
+- **F25 (Q33):** an update keeps the stored spelling of its match column; such rows are
+  unchanged; an unmatched update row resolves as an update.
+- **F26:** a line shown as stopped offers Run again at once, and `settled` keeps the
+  open line page polling until the stored status is final.
+- **F27:** counts of one say "row".
+- **F28:** a fix's `code` must be a known reason.
+- **F29:** sabotages S2 (case-sensitive keys), S5 (undo despite links), S9 (no attempt
+  guard) and S14 (no owner in the undo rule) each fail a test now; checked by breaking
+  the code and restoring it.
+- **F30:** the run's database is dropped without force, after closing our pools and
+  ending only our own backends. A still-busy database is left for the next run's
+  clean-up, with a warning, so a passing run exits 0.
+- **F31:** the undo, download and run-again rules are in `rules.ts`, and the rule codes
+  and problem order (Q31) in `shared/wording.ts`, each once.
+- **The pipeline split** (see §2.6), keeping the same interface.

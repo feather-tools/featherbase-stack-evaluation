@@ -16,6 +16,7 @@ says which slice first needs the answer.
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
 | Q25–Q29 | **Decided (2026-10-02):** as proposed. Q25 refined in slice 7 (a changed design no longer refuses the start; see Q25), for confirmation |
 | Q30–Q32 | **Decided (2026-10-02):** as proposed |
+| Q33 | **Decided (2026-10-02, coordinator, D85):** see Q33 |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
@@ -265,3 +266,12 @@ there is always an option, and this fix can't arise in a new-table import. It ap
 when the column already exists with fixed options.
 **Proposed:** no change: it's offered whenever the problem exists. Its browser check
 comes with slice 5 (imports into an existing table); the API test covers it now.
+
+## Q33. The match column's spelling in an update (final checkpoint, F25)
+Matching ignores letter case and spaces, so `p-101` in the file matches `P-101` in the
+table. Should the update then store the file's spelling?
+**Decided (coordinator, D85):** no. An update never rewrites the match column when it
+differs only in letter case or spaces; the stored spelling stays. A row whose only
+difference is that spelling counts as unchanged. In Update matching rows, a row that
+matches nothing says "matches no row in <table>", never "to be added".
+Built: records.check (d6a7f1c).
