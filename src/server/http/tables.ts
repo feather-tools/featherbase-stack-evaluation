@@ -3,6 +3,8 @@ import { Elysia, t } from 'elysia'
 import { accessPlugin, canCreateTablesIn, readingDefaults } from '../access'
 import { modules, tableGrants, tables } from '../db/schema'
 import { listRecords } from '../records'
+import { openCount } from '../rows-to-fix'
+import { rowsToFixTab } from '../../shared/wording'
 import { hintsOf, type AppDeps } from './context'
 
 export const tableRoutes = (deps: AppDeps) =>
@@ -40,7 +42,7 @@ export const tableRoutes = (deps: AppDeps) =>
       }
       return out
     }, { signedIn: true, detail: { summary: 'Modules I can see, with the tables I can view in each' } })
-    .get('/api/tables/:tableId', ({ table, rights }) => ({ ...table, rights }), {
+    .get('/api/tables/:tableId', async ({ table, rights }) => ({ ...table, rights, rowsToFixTab: rowsToFixTab(await openCount(deps.db, table.id)) }), {
       table: 'view',
       detail: { summary: "A table's design and my rights on it" },
     })

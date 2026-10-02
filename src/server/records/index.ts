@@ -20,10 +20,14 @@ export type RowIntent<R = unknown> = {
   action: 'add' | 'update' | 'add-or-update'
   matchColumn?: string
   values: Record<string, Reading>
+  /** a note for this row's history, such as "Quantity rounded from 3.5" */
+  note?: string
 }
 
 export type RowOutcome<R = unknown> = {
   ref: R
+  /** the intent's position in the set */
+  index: number
   rowNumber: number
   kind: 'add' | 'update' | 'unchanged' | 'fix'
   resolvedAction: 'add' | 'update'
@@ -69,7 +73,7 @@ export async function saveRows<R>(
       adds.forEach((o, i) => (o.recordId = ids[i].id as number))
       await tx.insert(recordHistory).values(adds.map((o) => ({
         tableId: design.id, recordId: o.recordId!, version: 1, kind: 'added', changes: o.values,
-        note: meta.note ?? null, importId: meta.importId ?? null, by: actorId,
+        note: intents[o.index]?.note ?? meta.note ?? null, importId: meta.importId ?? null, by: actorId,
       })))
     }
     if (meta.onBatch) await meta.onBatch(Math.min(start + BATCH, outcomes.length))
@@ -107,7 +111,7 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
   const seen = new Map<string, Map<string, number>>() // column key -> normalised value -> first row number
   for (const c of target.columns) if (c.unique) seen.set(c.key, new Map())
 
-  return intents.map((intent) => {
+  return intents.map((intent, index) => {
     // a row's value problems first, then the table's rules (Reasons: "A row with two bad cells")
     const problems: Problem[] = []
     const ruleProblems: Problem[] = []
@@ -141,7 +145,7 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
     }
     problems.push(...ruleProblems)
     return {
-      ref: intent.ref, rowNumber: intent.rowNumber, problems, values,
+      ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values,
       kind: problems.length ? 'fix' : 'add', resolvedAction: 'add',
     }
   })

@@ -116,6 +116,9 @@ export function leftOutText(aboveHeader: number, emptyRows: number): string | nu
   return `${parts.join(' and ')} ${single ? 'is' : 'are'} not imported`
 }
 
+/** The table's tab: "Rows to fix (23)" */
+export const rowsToFixTab = (open: number) => `Rows to fix (${n(open)})`
+
 export const progressText = (done: number, total: number) => `${n(done)} of ${n(total)} imported`
 
 export const CURRENCY_SYMBOL: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', LKR: 'Rs' }

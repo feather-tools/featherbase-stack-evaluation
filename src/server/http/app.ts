@@ -6,6 +6,7 @@ import { Conflict, Forbidden, NotFound, Refused } from '../errors'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
+import { rowsToFixRoutes } from './rows-to-fix'
 import { tableRoutes } from './tables'
 
 export function createApp(deps: AppDeps) {
@@ -28,6 +29,7 @@ export function createApp(deps: AppDeps) {
     .post('/api/auth/*', ({ request, server }) => deps.auth.handler(withClientIp(request, server)), { detail: { hide: true } })
     .use(tableRoutes(deps))
     .use(importRoutes(deps))
+    .use(rowsToFixRoutes(deps))
 }
 
 /** Better Auth rate-limits per client IP; give it the socket's address in a header only we set. */

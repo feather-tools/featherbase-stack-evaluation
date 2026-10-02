@@ -30,6 +30,17 @@ describe('Import the rows', () => {
   })
 })
 
+describe('Import the rows', () => {
+  test("Rows that don't fit wait", async () => {
+    const { importSuppliers } = await import('../rows-to-fix/helpers')
+    const { supplierRows } = await import('../rows-to-fix/helpers')
+    const { line, tableId, importId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a'; r[30][2] = 'n/a' }))
+    expect(line.counts).toMatchObject({ added: 38, sentToFix: 2 })
+    expect(line.summary).toBe('38 added · 2 sent to Rows to fix')
+    expect(line.rowsToFix).toEqual({ tableId, importId, text: '2 sent to Rows to fix' })
+  })
+})
+
 describe('[technical] Import progress', () => {
   test('progress is visible mid-way through a 3-batch import', async () => {
     const siraj = await person('Siraj')

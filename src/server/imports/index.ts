@@ -2,7 +2,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { fromDrizzle } from 'pg-boss'
 import type { Viewer } from '../../shared/types'
-import { FILE_REFUSED, progressText, summaryCounts } from '../../shared/wording'
+import { FILE_REFUSED, n, progressText, summaryCounts } from '../../shared/wording'
 import { canCreateTablesIn, rightsOn, type Actor } from '../access'
 import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
@@ -144,6 +144,7 @@ export async function get(db: Db, importId: number, actor: Actor) {
     at: imp.createdAt.toISOString(),
     counts: { added: imp.added, updated: imp.updated, unchanged: imp.unchanged, sentToFix: imp.sentToFix },
     summary: imp.status === 'done' ? summaryCounts(imp) : null,
+    rowsToFix: imp.status === 'done' && imp.sentToFix && imp.tableId ? { tableId: imp.tableId, importId: imp.id, text: `${n(imp.sentToFix)} sent to Rows to fix` } : null,
     progress: progress ? { done: progress.done, total: progress.total, text: progressText(progress.done, progress.total) } : null,
     interruptedReason: imp.interruptedReason,
   }

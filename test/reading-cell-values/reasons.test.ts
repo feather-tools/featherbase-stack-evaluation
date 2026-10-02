@@ -46,3 +46,13 @@ describe('Reasons a value doesn\'t fit', () => {
     })
   })
 })
+
+describe("Reasons a value doesn't fit", () => {
+  test('A row with two bad cells', async () => {
+    const { importSuppliers, supplierRows, waitingRow } = await import('../rows-to-fix/helpers')
+    const { siraj, tableId, line } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a'; r[16][0] = null }), { columns: { '1': { required: true } } })
+    expect(line.counts.sentToFix).toBe(1) // counts once
+    const { row } = await waitingRow(siraj, tableId, 17)
+    expect(row.problemText).toBe("Rating: “n/a” isn't a whole number; Supplier name: is blank")
+  })
+})

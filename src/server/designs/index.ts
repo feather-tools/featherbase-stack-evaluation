@@ -127,6 +127,22 @@ async function uniqueIndex(tx: Tx, tableId: number, columnId: number) {
     on ${sql.identifier(physicalName(tableId))} (fb_norm(${sql.identifier(physicalColumn(columnId))}::text))`)
 }
 
+/** A column change a group fix makes: add an option, or make a Text column Long text. The caller holds the table lock. */
+export async function changeColumn(tx: Tx, tableId: number, columnId: number, change: { addOption: string } | { type: 'long_text' }) {
+  const [col] = await tx.select().from(columns).where(and(eq(columns.id, columnId), eq(columns.tableId, tableId)))
+  if (!col) throw new NotFound()
+  if ('addOption' in change) {
+    const settings = col.settings as ColumnSettings
+    const options = settings.options ?? []
+    if (!options.some((o) => o.toLowerCase() === change.addOption.toLowerCase()))
+      await tx.update(columns).set({ settings: { ...settings, options: [...options, change.addOption] } }).where(eq(columns.id, columnId))
+  } else {
+    if (col.type !== 'text') throw new Error('Only a Text column can become Long text')
+    await tx.update(columns).set({ type: 'long_text' }).where(eq(columns.id, columnId)) // same SQL type: metadata only
+  }
+  await tx.update(tables).set({ designVersion: sql`${tables.designVersion} + 1` }).where(eq(tables.id, tableId))
+}
+
 export async function columnsByIds(db: Executor, ids: number[]) {
   if (!ids.length) return []
   return db.select().from(columns).where(inArray(columns.id, ids))

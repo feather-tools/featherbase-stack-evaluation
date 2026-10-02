@@ -27,7 +27,7 @@ export async function closeHarness() {
   server = undefined
 }
 
-export type Person = { id: string; name: string; email: string; api: ReturnType<typeof treaty<App>> }
+export type Person = { id: string; name: string; email: string; cookie: string; api: ReturnType<typeof treaty<App>> }
 
 /** A signed-in person, with optional profile settings, and an Eden client carrying their cookie. */
 export async function person(name: string, opts: { admin?: boolean; timeZone?: string; dateOrder?: string; country?: string } = {}): Promise<Person> {
@@ -42,7 +42,13 @@ export async function person(name: string, opts: { admin?: boolean; timeZone?: s
   }).where(eq(user.id, id))
   // parseDate off: Eden would otherwise turn date-looking text ("14/06/2024") into Date objects
   const api = treaty<App>(s.app, { headers: { cookie }, parseDate: false })
-  return { id, name, email, api }
+  return { id, name, email, cookie, api }
+}
+
+/** A raw request through the app, for downloads Eden doesn't model. */
+export async function fetchAs(p: Person, path: string) {
+  const s = await harness()
+  return s.app.handle(new Request(`http://localhost${path}`, { headers: { cookie: p.cookie } }))
 }
 
 export async function moduleNamed(name: string, creators: Person[] = []) {
