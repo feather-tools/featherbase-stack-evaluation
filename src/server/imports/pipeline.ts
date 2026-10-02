@@ -4,7 +4,7 @@ import { asc, eq, inArray } from 'drizzle-orm'
 import { display } from '../../shared/display'
 import { normalise } from '../../shared/normalise'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
-import { fitCount, groupedReasonText, importButton, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
+import { fitCount, groupedReasonText, importButton, leftOutText, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
 import { callingCode } from '../cells/phones'
 import { canCreateTablesIn, rightsOn, type Actor } from '../access'
 import { readColumn, suggestColumn, type ColumnReading, type LinkIndex, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
@@ -319,9 +319,12 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
   })
 }
 
+const RULE_CODES = new Set<string>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
+
 export type PreviewView = {
   counts: { added: number; updated: number; unchanged: number; toFix: number }
   countsText: string
+  leftOut: string | null
   grouped: string[]
   button: string
   canImport: boolean
@@ -344,9 +347,12 @@ export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
   }
   return {
     counts,
-    countsText: previewCounts(counts),
-    grouped: [...groups.values()].map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
-    button: importButton(counts, true),
+    countsText: previewCounts(counts, p.destination.kind === 'new'),
+    leftOut: leftOutText(p.headerRow ? p.headerRow - 1 : 0, p.emptyRows),
+    // value problems before the table's rules, as on each row
+    grouped: [...groups.values()].sort((a, b) => Number(RULE_CODES.has(a.p.code)) - Number(RULE_CODES.has(b.p.code)))
+      .map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
+    button: importButton(counts, p.destination.kind === 'new'),
     canImport: !p.problem && !p.destination.problem && p.dataRows.length > 0,
     designVersion: null,
   }

@@ -67,7 +67,9 @@ export function fitCount(dontFit: number, total: number): string {
   return dontFit === 0 ? `all ${n(total)} fit` : `${n(dontFit)} of ${n(total)} don't fit`
 }
 
-export function previewCounts(c: { added: number; updated: number; unchanged: number; toFix: number }): string {
+export function previewCounts(c: { added: number; updated: number; unchanged: number; toFix: number }, newTable = true): string {
+  if (c.toFix && !c.added && !c.updated && !c.unchanged)
+    return newTable ? `No rows would be added; all ${n(c.toFix)} would go to Rows to fix.` : `No rows would be added or updated; all ${n(c.toFix)} would go to Rows to fix.`
   const parts: string[] = []
   if (c.added) parts.push(`${n(c.added)} will be added`)
   if (c.updated) parts.push(`${n(c.updated)} will be updated`)
@@ -101,6 +103,17 @@ export const RULE_NOTES = {
   blankRequired: (count: number) => `${n(count)} blank in a required column`,
   repeatedKey: (count: number) => plural(count, 'repeated key', 'repeated keys'),
   repeatedValue: (count: number) => plural(count, 'repeated value', 'repeated values'),
+}
+
+/** "Rows 1–2 above the header and 3 empty rows are not imported" */
+export function leftOutText(aboveHeader: number, emptyRows: number): string | null {
+  const parts: string[] = []
+  if (aboveHeader === 1) parts.push('Row 1 above the header')
+  else if (aboveHeader > 1) parts.push(`Rows 1–${aboveHeader} above the header`)
+  if (emptyRows) parts.push(plural(emptyRows, 'empty row', 'empty rows'))
+  if (!parts.length) return null
+  const single = parts.length === 1 && (aboveHeader === 1 || (!aboveHeader && emptyRows === 1))
+  return `${parts.join(' and ')} ${single ? 'is' : 'are'} not imported`
 }
 
 export const progressText = (done: number, total: number) => `${n(done)} of ${n(total)} imported`

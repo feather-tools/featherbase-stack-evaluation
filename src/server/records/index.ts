@@ -108,12 +108,14 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
   for (const c of target.columns) if (c.unique) seen.set(c.key, new Map())
 
   return intents.map((intent) => {
+    // a row's value problems first, then the table's rules (Reasons: "A row with two bad cells")
     const problems: Problem[] = []
+    const ruleProblems: Problem[] = []
     const values: Record<string, Stored> = {}
     for (const col of target.columns) {
       const r = intent.values[col.key]
       if (!r || r.kind === 'blank') {
-        if (col.required) problems.push({ columnId: col.key, column: col.name, code: 'blank' })
+        if (col.required) ruleProblems.push({ columnId: col.key, column: col.name, code: 'blank' })
         continue
       }
       if (r.kind === 'misfit') {
@@ -125,8 +127,8 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
         const k = keyText(r.value)
         const shown = Array.isArray(r.value) ? r.value.join(', ') : String(r.value)
         const firstRow = seen.get(col.key)!.get(k)
-        if (firstRow !== undefined) problems.push({ columnId: col.key, column: col.name, value: shown, code: 'repeated_in_file', params: { row: firstRow } })
-        else if (existing.get(col.key)?.has(k)) problems.push({ columnId: col.key, column: col.name, value: shown, code: 'already_exists' })
+        if (firstRow !== undefined) ruleProblems.push({ columnId: col.key, column: col.name, value: shown, code: 'repeated_in_file', params: { row: firstRow } })
+        else if (existing.get(col.key)?.has(k)) ruleProblems.push({ columnId: col.key, column: col.name, value: shown, code: 'already_exists' })
       }
     }
     // a row's key values count as seen once it has been checked, so later rows repeat it
@@ -137,6 +139,7 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
         if (!seen.get(col.key)!.has(k)) seen.get(col.key)!.set(k, intent.rowNumber)
       }
     }
+    problems.push(...ruleProblems)
     return {
       ref: intent.ref, rowNumber: intent.rowNumber, problems, values,
       kind: problems.length ? 'fix' : 'add', resolvedAction: 'add',
