@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { client } from '~/client'
 import { browserSettings } from '~/lib/viewer'
+import { latestReplies } from '@shared/latest_reply'
 import type { ImportDraft, Review, ReviewStep } from '@shared/review'
 
 /**
@@ -12,7 +13,7 @@ import type { ImportDraft, Review, ReviewStep } from '@shared/review'
 export function useImportReview(moduleId: number) {
   const draftRef = useRef<ImportDraft | null>(null)
   const stepRef = useRef<ReviewStep>('file')
-  const revision = useRef(0)
+  const revisions = useRef(latestReplies())
   const inFlight = useRef<AbortController | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [draft, setDraft] = useState<ImportDraft | null>(null)
@@ -24,7 +25,7 @@ export function useImportReview(moduleId: number) {
   const send = useCallback(async () => {
     const current = draftRef.current
     if (!current) return
-    const sent = ++revision.current
+    const sent = revisions.current.next()
     inFlight.current?.abort()
     const controller = new AbortController()
     inFlight.current = controller
@@ -34,12 +35,12 @@ export function useImportReview(moduleId: number) {
         body: { step: stepRef.current, draft: { ...current, revision: sent } },
         signal: controller.signal,
       } as any)) as unknown as Review
-      if (next.revision !== revision.current) return
+      if (!revisions.current.isLatest(next.revision)) return
       setReview(next)
       setError(null)
       setLoading(false)
     } catch (e: any) {
-      if (controller.signal.aborted || sent !== revision.current) return
+      if (controller.signal.aborted || !revisions.current.isLatest(sent)) return
       setError((await messageOf(e)) ?? 'The review could not be loaded. Try again.')
       setLoading(false)
     }

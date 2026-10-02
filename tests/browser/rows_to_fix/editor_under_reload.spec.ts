@@ -30,7 +30,9 @@ test.group('Rows to fix: the editor under a reload', (group) => {
     const purchasing = await makeModule('Purchasing')
     await letCreateTables(siraj, purchasing)
     const rows: ExcelCell[][] = [['Supplier name', 'Rating']]
-    for (let row = 2; row <= 21; row++) rows.push([`Supplier ${row}`, row === 17 ? 'n/a' : 4])
+    for (let row = 2; row <= 21; row++) {
+      rows.push([`Supplier ${row}`, row === 17 ? 'n/a' : row === 18 ? 2.5 : 4])
+    }
     const imp = await importSheet(
       client,
       siraj,
@@ -59,8 +61,14 @@ test.group('Rows to fix: the editor under a reload', (group) => {
     const [waiting] = await db.from('rows_to_fix').where('import_id', imp.id)
     await RowsToFix.edit(actorFor(asha), waiting.id, { [rating.id]: 'still bad' }, waiting.version)
 
-    // Enter sends the version my editor started from: nothing is saved, the
-    // list reloads under the editor, and the editor keeps what I typed.
+    // The list reloads under my editor (G4: a group fix on another row), so
+    // its props now carry Asha's version of row 17.
+    await page.getByRole('button', { name: 'Round all 1' }).click()
+    await page.getByRole('tab', { name: 'Rows to fix (1)' }).waitFor()
+    assert.equal(await editor.inputValue(), '5')
+
+    // Enter sends the version my editor started from: nothing is saved, and
+    // the editor keeps what I typed.
     await editor.press('Enter')
     await page
       .getByRole('alert')
