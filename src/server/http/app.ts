@@ -3,7 +3,7 @@
 import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
 import { Conflict, Forbidden, NotFound, Refused } from '../errors'
-import { INTERNAL, validationMessage } from './errors'
+import { CHECK_THE_REQUEST, INTERNAL, validationMessage } from './errors'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
@@ -14,19 +14,25 @@ import { tableRoutes } from './tables'
 export function createApp(deps: AppDeps) {
   return new Elysia()
     .error({ Refused, NotFound, Forbidden, Conflict })
+    // the one mapping from errors to answers; it must never throw itself, or Elysia answers a bare 500
     .onError(({ code, error, status, params, query }) => {
-      switch (code) {
-        case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict':
-          return status(error.status, { message: error.message })
-        case 'VALIDATION':
-          return status(422, { message: validationMessage(error, { params: params as Record<string, string>, query: query as Record<string, string> }) })
-        case 'NOT_FOUND':
-          return status(404, { message: 'Not found.' })
-        case 'PARSE':
-          return status(400, { message: "Check the request: it isn't valid JSON or form data." })
-        default:
-          console.error('[featherbase]', error)
-          return status(500, { message: INTERNAL })
+      try {
+        switch (code) {
+          case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict':
+            return status(error.status, { message: error.message })
+          case 'VALIDATION':
+            return status(422, { message: validationMessage(error, { params: params as Record<string, string>, query: query as Record<string, string> }) })
+          case 'NOT_FOUND':
+            return status(404, { message: 'Not found.' })
+          case 'PARSE':
+            return status(400, { message: "Check the request: it isn't valid JSON or form data." })
+          default:
+            console.error('[featherbase]', error)
+            return status(500, { message: INTERNAL })
+        }
+      } catch (e) {
+        console.error('[featherbase] while answering an error', e)
+        return code === 'VALIDATION' ? status(422, { message: CHECK_THE_REQUEST }) : status(500, { message: INTERNAL })
       }
     })
     .use(openapi({

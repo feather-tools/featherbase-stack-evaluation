@@ -34,11 +34,39 @@ function expected(schema?: Schema): string | undefined {
 
 type Where = { params?: Record<string, string | undefined>; query?: Record<string, string | undefined> }
 
-export function validationMessage(error: { valueError?: { path: string; message: string; schema?: unknown }; value?: unknown }, where: Where = {}): string {
-  const first = error.valueError
-  if (!first) return 'Check the request.'
-  // a path or query value Elysia coerced is reported without its name: find it by the value that failed
-  const named = Object.entries({ ...where.params, ...where.query }).filter(([, v]) => v !== undefined && v === String(error.value)).map(([k]) => k)
+/** Read a property of Elysia's error that may be a getter that throws (its `value` does, on a listening server). */
+function safely<T>(read: () => T): T | undefined {
+  try {
+    return read()
+  } catch {
+    return undefined
+  }
+}
+
+/** A readable sentence for a validation error. Never throws: anything unexpected gives the plain sentence. */
+export function validationMessage(error: { valueError?: ValueError; value?: unknown }, where: Where = {}): string {
+  try {
+    return describe(error, where)
+  } catch {
+    return CHECK_THE_REQUEST
+  }
+}
+
+export const CHECK_THE_REQUEST = 'Check the request.'
+
+type ValueError = { path: string; message: string; schema?: unknown; value?: unknown }
+
+function describe(error: { valueError?: ValueError; value?: unknown }, where: Where): string {
+  const first = safely(() => error.valueError)
+  if (!first?.message) return CHECK_THE_REQUEST
+  // a path or query value Elysia coerced may be reported without its name: find it by the value that
+  // failed, or by the one value that isn't a whole number. Only plain values are compared: the error's
+  // own `value` can be an object whose conversion to text throws
+  const raw = first.value !== undefined ? first.value : safely(() => error.value)
+  const value = typeof raw === 'string' || typeof raw === 'number' ? String(raw) : undefined
+  const given = Object.entries({ ...where.params, ...where.query }).filter(([, v]) => v !== undefined)
+  let named = value === undefined ? [] : given.filter(([, v]) => v === value).map(([k]) => k)
+  if (!named.length && /^Expected (integer|number|union value)/i.test(first.message)) named = given.filter(([, v]) => !/^-?\d+$/.test(v!)).map(([k]) => k)
   const path = first.path.replace(/^\//, '').replace(/\//g, '.') || (named.length === 1 ? named[0] : named.length ? `one of ${named.join(', ')}` : 'the request')
   const friendly = FRIENDLY.map(([re, say]) => [first.message.match(re), say] as const).find(([m]) => m)
   const said = (/^Expected union value/i.test(first.message) ? expected(first.schema as Schema) : undefined)

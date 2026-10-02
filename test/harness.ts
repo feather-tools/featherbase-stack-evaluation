@@ -1,5 +1,6 @@
-// One server per test run, against the throwaway database preload.ts created. Tests reach the
-// app in-process through Eden Treaty (no port), signed in as users they create.
+// One server per test run, against the throwaway database preload.ts created, listening on a free
+// local port: tests reach it over HTTP through Eden Treaty, as the browser does, signed in as users
+// they create. (In-process app.handle takes another path through Elysia; F23 hid there.)
 import { treaty } from '@elysiajs/eden'
 import { eq } from 'drizzle-orm'
 import { moduleGrants, modules, tableGrants, user } from '../src/server/db/schema'
@@ -8,6 +9,7 @@ import { createServer, type Server } from '../src/server/server'
 import type { Right } from '../src/shared/types'
 
 let server: Server | undefined
+let base = ''
 let seq = 0
 
 export async function harness(): Promise<Server> {
@@ -18,12 +20,23 @@ export async function harness(): Promise<Server> {
       baseURL: 'http://localhost',
       faults: {},
     })
+    server.app.listen({ hostname: '127.0.0.1', port: 0 })
+    base = `http://127.0.0.1:${server.app.server!.port}`
   }
   return server
 }
 
+/** The test server's address, for raw requests. */
+export async function baseUrl() {
+  await harness()
+  return base
+}
+
 export async function closeHarness() {
-  if (server) await server.stop(true, 5_000)
+  if (server) {
+    await server.app.stop(true)
+    await server.stop(true, 5_000)
+  }
   server = undefined
 }
 
@@ -41,14 +54,13 @@ export async function person(name: string, opts: { admin?: boolean; timeZone?: s
     dateOrder: opts.dateOrder ?? 'day/month', country: opts.country ?? 'IN',
   }).where(eq(user.id, id))
   // parseDate off: Eden would otherwise turn date-looking text ("14/06/2024") into Date objects
-  const api = treaty<App>(s.app, { headers: { cookie }, parseDate: false })
+  const api = treaty<App>(base, { headers: { cookie }, parseDate: false })
   return { id, name, email, cookie, api }
 }
 
 /** A raw request through the app, for downloads Eden doesn't model. */
 export async function fetchAs(p: Person, path: string) {
-  const s = await harness()
-  return s.app.handle(new Request(`http://localhost${path}`, { headers: { cookie: p.cookie } }))
+  return fetch(`${await baseUrl()}${path}`, { headers: { cookie: p.cookie } })
 }
 
 export async function moduleNamed(name: string, creators: Person[] = []) {

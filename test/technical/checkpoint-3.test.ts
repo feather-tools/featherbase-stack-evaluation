@@ -1,8 +1,9 @@
 // Technical checks from the final checkpoint (F22-F31), no scenario.
 import { describe, expect, test } from 'bun:test'
-import { grant, moduleNamed, person, tableNamed } from '../harness'
+import { baseUrl, grant, harness, moduleNamed, person, tableNamed } from '../harness'
 import { recordsByName } from '../imports'
 import { importInto, planInto } from '../spreadsheet-import/existing-table'
+import { BODIES, OPEN, QUERIES } from './routes'
 
 const message = (e: { value: unknown } | null) => (e?.value as { message?: string } | undefined)?.message
 
@@ -29,5 +30,29 @@ describe('[technical] Final checkpoint', () => {
     expect(line.summary).toBe('2 added · 1 sent to Rows to fix')
     const { rows } = await recordsByName(siraj, orders.id)
     expect(rows.map((r) => r.Supplier)).toEqual([suppliers.recordIds[1], suppliers.recordIds[0]])
+  })
+})
+
+describe('[technical] Bad ids in a path', () => {
+  test('F23: every route with an id in its path answers a 4xx with a sentence to "abc" and "1.5"', async () => {
+    const { app } = await harness()
+    const siraj = await person('Siraj')
+    const routes = app.routes.filter((r) => r.path.startsWith('/api/') && r.path.includes('/:') && !OPEN.some((re) => re.test(r.path)))
+    expect(routes.length).toBeGreaterThan(10)
+    const wrong: string[] = []
+    for (const r of routes) for (const param of r.path.match(/:\w+/g)!) for (const bad of ['abc', '1.5']) {
+      const key = `${r.method} ${r.path}`
+      const path = r.path.replace(/:\w+/g, (p) => (p === param ? bad : '1')) + (QUERIES[key] ?? '')
+      const body = BODIES[key]?.()
+      const res = await fetch(`${await baseUrl()}${path}`, {
+        method: r.method, ...(body ? { body } : {}),
+        headers: { cookie: siraj.cookie, ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}) },
+      })
+      const said = res.headers.get('content-type')?.includes('json') ? ((await res.json()) as { message?: string }).message : await res.text()
+      if (res.status >= 500 || !said?.endsWith('.')) wrong.push(`${r.method} ${path} -> ${res.status} ${said}`)
+    }
+    expect(wrong).toEqual([])
+    const res = await fetch(`${await baseUrl()}/api/imports/abc`, { headers: { cookie: siraj.cookie } })
+    expect([res.status, ((await res.json()) as { message: string }).message]).toEqual([422, 'Check the request: importId must be a whole number.'])
   })
 })
