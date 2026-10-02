@@ -1,10 +1,16 @@
 # Design: Import from Excel or CSV, on AdonisJS 7
 
-Phase 1 design, written before any product code. The spec in
-`openspec/changes/import-excel-or-csv/` is the authority on behaviour; this file
-says how it is built. Framework choices, with alternatives and anything
-hand-rolled, are in `FRAMEWORK-USAGE.md`. Open questions are in
+The spec in `openspec/changes/import-excel-or-csv/` is the authority on
+behaviour; this file says how it is built. Framework choices, with alternatives
+and anything hand-rolled, are in `FRAMEWORK-USAGE.md`. Open questions are in
 `docs/spec-questions.md`.
+
+**History:**
+- Phase 1 design: commit 9dd81dc.
+- Revised after the design review
+  (`runs/v2/adonis/DESIGN-REVIEW.md`, APPROVE WITH CHANGES): all 12 required
+  changes are folded in, marked **[R1]**–**[R12]** where they land, plus the
+  optional ones taken, marked **[O1]**–**[O8]**.
 
 ## 1. Shape of the app
 
@@ -31,7 +37,7 @@ rules and SQL stay inside. Arrows show who calls whom.
    │
    ├── Importer ──────────────┬── Workbook          (parse a file into sheets of cells)
    │     (upload, review,     ├── Values            (suggest a type, decide a column's reading, read a cell)
-   │      start, run)         ├── RecordStore       (the one row-save path: check and save rows)
+   │      start, run)         ├── RecordStore       (the one row-write path: check, save, remove)
    │                          ├── TableCatalog      (create tables and columns at runtime)
    │                          └── RowsToFix.hold    (put rows that don't fit into the table's Rows to fix)
    ├── ImportHistory  (list, undo warning, undo, download, run again)
@@ -39,8 +45,11 @@ rules and SQL stay inside. Arrows show who calls whom.
    │                          └── RecordStore, Values, TableCatalog
    ├── TableCatalog   (modules, tables, columns, trash; also used by the table view)
    └── Access         (Bouncer policies: the only place rights are decided)
- Worker:  ImportJob ──► Importer.run(importId)
- Shared with the browser: shared/display.ts (how a stored value is shown), shared/messages.ts (exact wording)
+ Worker:  ImportJob ──► Importer.run(importId);  SweepStalledImports (scheduled)
+ Shared with the browser:
+   shared/display.ts    how a stored value is shown
+   shared/messages.ts   exact wording
+   shared/keys.ts       normalizeKey()
 ```
 
 ### 2.1 Values: reading cell values (`app/values/`)
@@ -51,7 +60,7 @@ serial dates to the millisecond, percent and currency formats, text dates, phone
 tidying, link matching, choice spellings, trimming, and the wording of every
 reason.
 
-**Interface (three functions and the cell shape):**
+**Interface:**
 
 ```ts
 /** A cell as a file or a person gave it. Excel dates are numbers with a date format. */
@@ -64,15 +73,15 @@ type SourceCell =
   | { kind: 'no-saved-value' }                     // a formula saved without a value
 
 /** For a new column: which type to suggest, and why ("6 different values"). */
-suggestType(cells: SourceCell[]): { type: ColumnType; why: string; longText: boolean }
+suggestType(cells: SourceCell[]): { type: ColumnType; why: string }
 
 /** How one column reads its cells: the defaults chosen for me, each shown and overridable. */
 decideReading(cells: SourceCell[], column: ColumnShape, me: PersonSettings,
               overrides: ReadingOverrides): ColumnReading
 //   ColumnReading = { decimalPlaces, currency, dateOrder, timeZone, phoneCountry,
 //                     percentReading, keepAsWritten, mergedSpellings, notes: Note[] }
-//   Notes are what the review prints: "2 decimal places, as most cells show",
-//   "Times read as India Standard Time", "https:// added to 14 links", each with its override.
+//   Notes are what the review prints ("2 decimal places, as most cells show",
+//   "Times read as India Standard Time", "https:// added to 14 links"), each with its override.
 
 /** Read one cell into one column. Pure, except links, which use a prepared index. */
 readCell(cell: SourceCell, column: ColumnShape, reading: ColumnReading, links?: LinkIndex): CellRead
@@ -85,12 +94,27 @@ reason into the exact text, `Rating: “n/a” isn't a whole number`, or
 `Supplier name: is blank` when the cell is blank. Every message in the spec is
 written once, there.
 
-Inside, one reader per type sits behind `readCell` (the internal seam its unit
-tests use): `text`, `long_text`, `whole_number`, `number`, `currency`, `percent`,
-`date`, `date_time`, `yes_no`, `single_choice`, `multiple_choice`, `email`, `url`,
-`phone`, `link`. Each reader exports `read` and `fits` (the fit test used by
-`suggestType`), so the suggestion and the import can never disagree on what
-fits.
+**One reader per type, behind `readCell`.** This is the internal seam its unit
+tests use. The readers are `text`, `long_text`, `whole_number`, `number`,
+`currency`, `percent`, `date`, `date_time`, `yes_no`, `single_choice`,
+`multiple_choice`, `email`, `url`, `phone` and `link`.
+
+**[R7] Two rules per reader where suggestion and reading differ.** Each reader
+has `read` (does the value fit this column, and as what). Where the suggestion
+table's "a value fits when it is" differs from reading, it also has
+`looksLike` (does the value suggest this type). `suggestType` uses `looksLike`
+where it exists, and `read` otherwise:
+
+| Type | `looksLike` (suggestion) | `read` (import into an existing or chosen column) |
+|---|---|---|
+| Percent | an Excel number cell whose format is a percent | also a plain number (12.5 is 12.5%), a text number, or text "12.5%" |
+| Currency | an Excel number cell whose format has a currency | also a plain number or a text number (the column's currency is used); a cell in another currency doesn't fit |
+| Phone | text matching the phone rule, never with a leading 0 plus digits only (00042); a number cell of 10–15 digits | the same rule, applied to text and number cells: 7–15 digits with a +, space, dash, dot or bracket, or 10–15 digits alone. So "12" doesn't fit and "044-2345 6789" fits |
+| Yes/No | Yes/No/Y/N/1/0/true/false or a TRUE/FALSE cell | the same |
+| Others | the same as `read` | |
+
+Without the split, every number column would be suggested as Percent, because
+Percent comes 2nd in the list and Whole number 5th.
 
 **Number rules (the traps of the earlier builds):**
 - A stored number is an exact decimal string, never a JavaScript float:
@@ -112,6 +136,31 @@ fits.
   time zone with Luxon.
 - SheetJS's own date parser rounds to the second, so it is not used for this.
 
+**[R11] Keys and links:**
+- `normalizeKey(value)`, in `shared/keys.ts`, is lower case with every
+  whitespace character removed, for text-like key and unique columns, and the
+  canonical decimal string for numbers. There is one function, used in three
+  places:
+  - RecordStore's in-file comparison ("is also in row n");
+  - RecordStore's comparison against the table ("already exists",
+    "matches no row");
+  - TableCatalog's unique-index expression, which is SQL generated from the
+    same definition (`lower(regexp_replace(c, '\s', '', 'g'))`). A unit test
+    checks that the SQL and the TypeScript agree on a list of values, including
+    Unicode spaces.
+- **Links** match the key column, then the display column, ignoring letter case
+  only (`lower(x) = lower(y)`), never spaces, and never the record id.
+
+**[O3] Phone tidying:**
+1. Try libphonenumber-js first: `parsePhoneNumber(text, country)`, and when the
+   number is valid for that country, use `formatInternational()`. This gives
+   "+91 98000 40001" for 9800040001, and "+91 44 2345 6789" for
+   "044-2345 6789".
+2. When it is not valid, use the fallback rule: drop the trunk 0, separators
+   become spaces, prefix "+<code> ". That gives "+94 44 2345 6789" for Sri
+   Lanka.
+3. A number already starting with + is kept as written (Q10, provisional).
+
 ### 2.2 Workbook: parsing a file (`app/imports/workbook.ts`)
 
 **What it hides:** SheetJS options, format sniffing, sheet visibility, the BOM,
@@ -123,7 +172,7 @@ openWorkbook(bytes: Buffer, fileName: string): Workbook
 Workbook = {
   format: 'xlsx' | 'xls' | 'csv'
   sheets: { name: string; hidden: boolean; dataRows: number }[]
-  defaultSheet: string                 // first visible sheet with data under a header
+  defaultSheet: string                 // Q4: the first visible sheet with a header of ≥2 filled cells and a row below it
   rows(sheet: string): SheetRow[]      // SheetRow = { rowNumber: number; cells: SourceCell[] }, empty rows included
 }
 ```
@@ -158,7 +207,7 @@ Parsing:
 The workbook is parsed in memory: a 50,000 × 8 sheet takes about 0.7 s and
 190 MB (measured in the probe).
 
-### 2.3 Importer: the import pipeline (`app/imports/importer.ts`)
+### 2.3 Importer: the import pipeline (`app/imports/`)
 
 **What it hides:** parse, then header, then destination, then map, then check,
 then preview, then apply. Callers never see these steps. The review screen and
@@ -167,11 +216,12 @@ that same computation followed by saving.
 
 ```ts
 class Importer {
-  /** Keep the uploaded file in Drive under pending/<user>/<uuid>; nothing in the database. */
+  /** Keep the uploaded file in Drive under a key the server builds (pending/<user id>/<uuid>) [R12]. */
   upload(me: Actor, file: MultipartFile): Promise<{ uploadId: string; fileName: string }>
 
-  /** Everything every wizard step shows, computed from the file and my choices so far. */
-  review(me: Actor, draft: ImportDraft): Promise<Review>
+  /** What the wizard shows up to `step`, from the file and my choices so far.
+   *  Lazy per step [R10]: the preview's row check runs only for step 'preview'. */
+  review(me: Actor, draft: ImportDraft, step: ReviewStep): Promise<Review>
 
   /** Re-review; refuse if anything blocks; create the Import and Import columns,
    *  move the file to imports/<id>/, dispatch the job. Returns at once. */
@@ -182,96 +232,138 @@ class Importer {
 }
 ```
 
-- **`ImportDraft` holds only what I chose:** the upload id, the sheet, the
-  header row or "no header", the destination, per-file-column overrides
-  (action, name, type, required, unique, key, link, decimal places, currency,
-  date order, time zone, phone country, percent reading, kept-as-written), the
-  mode, the match column, the module I started from, and my browser's time zone
-  and locale.
+- **[O2] No god file.** Inside, the module is split into files behind these
+  four methods: `header_finder`, `destination_ranker`, `column_planner`,
+  `row_checker` and `runner`. Only `importer.ts` is imported by callers.
+- **`ImportDraft` holds only what I chose:** the upload id (never a Drive key),
+  the sheet, the header row or "no header", the destination, per-file-column
+  overrides (action, name, type, required, unique, key, link, decimal places,
+  currency, date order, time zone, phone country, percent reading,
+  kept-as-written), the mode, the match column, the module I started from, and
+  my browser's time zone and locale.
 - **Defaults are filled in by `review`, not stored**, so each one is shown with
-  its reason and dropping an override brings the default back. The rule "every
-  default shown and overridable" lives in one place.
-- **`Review`** is one object, and each wizard step renders a slice of it:
-  - sheets (with "hidden"), the first 10 rows, the header guess;
-  - the destination choice and ranked candidates, and the name check
-    ("Purchasing already has a table called Suppliers.");
-  - per column: type and why, samples, "all 40 fit" / "2 of 40 don't fit" with
-    the rows, notes with their override actions, and "2 blank in a required
-    column";
-  - the modes offered (after permissions) and the match column;
-  - the preview: counts, grouped reasons, rows left out, the undo warning, the
-    button label;
-  - `blockers` (for example, the 50,001-row limit).
-- **Review requests are stateless.** The browser sends the whole draft each
-  time, cancels the previous request (Inertia `useHttp().cancel()`), and renders
-  only the latest response. That removes the lost-first-click race the earlier
-  Adonis build had.
-- **Parsing cost:** the parsed workbook of an upload is cached in the web process
-  (`@adonisjs/cache`, memory store), so a changed choice doesn't re-parse the
-  file. The cache is only an optimization: a miss re-parses.
+  its reason and dropping an override brings the default back.
+- **`Review`** is one object; each wizard step renders a slice of it. It carries
+  sheets, the first 10 rows, the header, the destination and its candidates,
+  the columns with samples and counts, the modes, the preview, and `blockers`.
+  "See which values don't fit" is capped at the first 100 rows per column, with
+  "and <n> more" **[O7]**.
+- **[R6] Late replies are discarded.**
+  - The page keeps a monotonic `draftRevision`, sends it with every review
+    request, and the server echoes it in `Review`.
+  - The page renders a response only if its revision is the latest it sent, and
+    cancels the previous request with `useHttp().cancel()`. That function exists
+    in the shipped `@inertiajs/react` 3.7 (`UseHttpProps.cancel` in its types,
+    *checked*).
+  - Inputs debounce at 250 ms; clicks send at once.
+  - Cancelling alone could still render a reply that was already on the wire;
+    the revision closes that gap.
+- **[R10] Bounding the web process:**
+  - **Parsed workbooks:** cached in `@adonisjs/cache`'s memory store, with at most
+    3 entries and a 15-minute TTL. A miss re-parses.
+  - **Column analysis:** samples, suggestion, reading and fit counts per (upload,
+    sheet, header row) are memoised in the same entry, so changing a column's
+    type re-reads one column, not the sheet.
+  - **The preview's row check** runs only on the preview step.
+  - **Measurement:** slice 1 measures a 50,000-row review per step and records
+    the times in `docs/progress.md`. If any step blocks the event loop for more
+    than about 1 s, the analysis moves to a `worker_threads` worker behind the
+    same interface.
 
-Inside `run` (internal steps):
-1. Mark the run as started, and take the table's import lock (§5).
-2. Load the file from Drive, and rebuild the plan from the stored Import
-   columns.
-3. Create the table and columns, or add columns, via `TableCatalog`.
-4. Read the cells with `Values`.
-5. Save the rows with `RecordStore.save`, in batches of 1,000.
-6. Hold the rows that don't fit with `RowsToFix.hold`.
-7. Write the counts and status `done`.
-8. Commit.
+**[R2] Inside `run`:** the order of steps, and the lock order (written once
+here, used everywhere):
 
-### 2.4 RecordStore: the one row-save path (`app/records/record_store.ts`)
+1. **Claim the run.** This is an autocommit statement, outside any transaction:
+   `UPDATE imports SET started_at = now() WHERE id = ? AND status = 'importing' AND started_at IS NULL RETURNING id`.
+   If no row comes back, this is a second delivery: run
+   `UPDATE imports SET status = 'interrupted', stop_reason = … WHERE id = ? AND status = 'importing'`
+   (autocommit) and return **[R1b]**.
+2. **Open the transaction**, and take the per-table advisory lock
+   (`pg_advisory_xact_lock(<imports key>, table id)`), the blocking form
+   **[O1]**. Before blocking, an autocommit progress write sets "Waiting for
+   another import into Products to finish". A new table locks its module id
+   plus the lowercased name instead.
+3. **Take the metadata row `FOR SHARE`** (`data_tables`), and load the table's
+   current columns and `schema_version`.
+4. **Load the file** from Drive. Rebuild the plan from the stored Import
+   columns. If a mapped column was removed or retyped since the preview, stop
+   as Interrupted with a reason **[R3]**.
+5. **Read every cell, resolve links, and run `RecordStore.check`** for every
+   row. No writes yet; the table is only read.
+6. **DDL:** `CREATE TABLE` (new table) or `ALTER TABLE … ADD COLUMN` (added
+   columns), and their metadata rows.
+   - The ACCESS EXCLUSIVE lock this takes is now held only for the write phase
+     (seconds), not the whole import. That answers Q15.
+   - Import DDL has no `lock_timeout`; readers' queries are short **[R2]**.
+7. **Write** the batches with `RecordStore.save` (1,000 rows each), and hold the
+   rows that don't fit with `RowsToFix.hold`. After each batch, an autocommit
+   progress write.
+8. **Final statement in the transaction:** `UPDATE imports SET status='done',
+   counts…`. This is the only time the transaction touches the `imports` row
+   **[R1]**.
+9. **Commit.**
+
+**Lock order for every path:** advisory lock, then `imports` row, then
+`data_tables` metadata row, then DDL, then `rows_to_fix` rows, then records.
+
+| Path | Locks it takes, in that order |
+|---|---|
+| Run | advisory lock; metadata row `FOR SHARE`; DDL; rows. The `imports` row only in the final statement |
+| Undo | `imports` row `FOR UPDATE`, refused while `importing` **[R8]**; rows to fix `FOR UPDATE`; records |
+| Fix | `imports` row `FOR KEY SHARE`, with a status check, refused if `undone`; the row to fix `FOR UPDATE`; the record **[R8]** |
+| Column change (group fix "Add as an option", "Make Long text") | metadata row `FOR UPDATE` *before* any DDL **[R2]** |
+
+### 2.4 RecordStore: the one row-write path (`app/records/record_store.ts`)
 
 **What it hides:** the table's own rules and how a row is written:
 - required;
-- unique and key: within the batch ("is also in row 3") and against the table
-  ("already exists"), compared ignoring letter case and spaces;
-- matching for updates ("matches no row in Products", "Code: is blank");
+- unique and key, within the batch and against the table, both through
+  `normalizeKey`;
+- matching for updates;
 - in an update, a blank cell keeps the stored value;
 - "unchanged" detection;
 - version numbers, history rows, Added record rows;
 - batching;
 - turning a unique-index violation into "already exists".
 
-Import (50,000 rows) and Rows to fix (one row, or a group) call the same two
-methods.
-
 ```ts
 class RecordStore {
-  /** A table that exists, or a planned new table (no rows yet), inside a transaction. */
-  static for(table: TableShape, trx: TransactionClientContract): RecordStore
+  /** A table that exists, or a planned new table (no rows yet). Without trx, each call opens its own [O2]. */
+  static for(table: TableShape, trx?: TransactionClientContract): RecordStore
 
-  /** Decide each row's outcome without writing anything. Used by the preview. */
+  /** Decide each row's outcome without writing anything. Used by the preview and by run step 5. */
   check(rows: RowWrite[]): Promise<RowOutcome[]>
 
-  /** Same decision, then write the rows that fit. */
+  /** Write the rows that check() said fit (checks again first: the same decision). */
   save(rows: RowWrite[], by: User, context: { importId?: number; note?: string }): Promise<RowOutcome[]>
+
+  /** Delete records with a history row each; refused with the linking rows when any link to them [R9]. */
+  remove(recordIds: number[], by: User, note: string): Promise<{ removed: number } | { linkedFrom: LinkUse[] }>
 }
 RowWrite   = { ref: number; action: 'add' | 'update' | 'add-or-update'; matchOn?: ColumnId;
-               cells: Map<ColumnId, CellRead> }          // already read by Values
+               cells: Map<ColumnId, CellRead> }
 RowOutcome = { ref; result: 'added' | 'updated' | 'unchanged'; recordId }
            | { ref; result: 'problems'; problems: Problem[]; action: 'add' | 'update'; matchedRecordId?: number }
 ```
 
-- A row's problems are its cell problems (from `Values`) plus its rule
-  problems, in table column order. That is how "A row with two bad cells"
-  counts once, with "Rating: “n/a” isn't a whole number; Supplier name: is
-  blank".
+- A row's problems are its cell problems plus its rule problems, in table column
+  order. That is how "A row with two bad cells" counts once.
 - `check` only reads, so the preview never touches a sequence. That keeps the
-  "I cancel" promise: the table's next record id is the one it would have had
-  without the preview.
+  "I cancel" promise.
+- **Writes:** multi-row `INSERT … RETURNING id` and `UPDATE … FROM (VALUES …)`.
+  Each batch runs in a savepoint. When a unique index rejects a batch, the
+  batch is retried row by row in per-row savepoints, and the offending rows come
+  back as problems with "already exists".
+- **Every batch awaits database I/O**, so the queue's heartbeat timer keeps
+  running **[R1c]**.
 
 ### 2.5 TableCatalog: modules, tables, columns, trash (`app/tables/`)
-
-**What it hides:** metadata rows, physical names, DDL, index choices and schema
-versions.
 
 ```ts
 TableCatalog.createTable(trx, { module, name, columns: ColumnSpec[], owner }): Promise<DataTable>
 TableCatalog.addColumn(trx, table, spec: ColumnSpec): Promise<DataColumn>
-TableCatalog.changeColumn(trx, table, column, change: { addOption: string } | { type: 'long_text' })
-TableCatalog.holdForImport(trx, table): Promise<TableShape>  // share lock + current columns
+TableCatalog.changeColumn(table, column, change: { addOption: string } | { type: 'long_text' }, by)
+TableCatalog.holdForImport(trx, table): Promise<TableShape>  // metadata row FOR SHARE + current columns
 TableCatalog.trash(table, by) / restore(table, by)
 TableCatalog.shape(table): Promise<TableShape>                // columns, key, display, physical names
 ```
@@ -287,38 +379,69 @@ RowsToFix.discard(me, rowIds, reason) / assign(me, rowIds, assignee) / comment(m
 RowsToFix.export(me, table, filters): Promise<Buffer>   // .xlsx, column layout per the spec
 ```
 
-- **Saving a fixed row:** a waiting row keeps `SourceCell`s:
-  - original cells by file column;
-  - current cells by table column.
+- **Cells kept on a waiting row:** original cells by file column, and current
+  cells by table column. An edit replaces a current cell with
+  `{ kind: 'text' }` and rechecks the row through `Values.readCell` and
+  `RecordStore`, in one transaction for that row.
+- **How typed text is read:** with the import column's choices; a column with
+  no import column (added later) uses the fixer's profile settings (Q6).
+- **When it fits:** the row is saved as the action it remembers. An update is
+  matched again on the import's match column.
+- **Group fixes:** a loop of independent one-row saves, each in its own
+  transaction. A fix that changes a column ("Add Pune as an option", "Make
+  Notes Long text") first changes the column through
+  `TableCatalog.changeColumn`.
+- **[R4] Rechecked problems are persisted; one rule.** `list` rechecks the rows
+  it is about to show. When a result changed, it writes `problems` and
+  `matched_record` back (an idempotent `UPDATE … WHERE id = ? AND version = ?`;
+  two people listing at once race benignly). The following read the persisted
+  values, never their own recheck:
+  - Filter by problem;
+  - "Fix a group at once" with "all";
+  - the group-fix counts ("Round all 3");
+  - "4 of 18 left to fix";
+  - the export.
   
-  An edit replaces a current cell with `{ kind: 'text' }` and rechecks the row
-  through `Values.readCell` and `RecordStore`, in one transaction for that row.
-  Typed text is read with the import column's reading (see spec question Q6).
-  When the row fits, it is saved as the action it remembers.
-- **Updates are matched again:** for an update, the match is redone on the
-  import's match column at save time.
-- **A group fix** is a loop of independent one-row saves, each in its own
-  transaction. So a group can't deadlock against an import, and a row is never
-  half-saved.
-- **Fixes that change a column:** "Add Pune as an option" and "Make Notes Long
-  text" first change the column through `TableCatalog.changeColumn`.
-- **Rechecks:** `list` rechecks the rows it is about to show, so a stale
-  problem is never displayed. For example, row 9's "is also in row 3" becomes
-  "already exists" once row 3 has been added.
-- **Each import's share** ("4 of 18 left to fix") is counted from the rows'
-  statuses.
+  The rows a group fix acts on are each rechecked inside their own save anyway.
+- **[R5] The cell editor survives a reload under it.** This is FAIL O/P/Q/R of
+  the earlier build.
+  - The editor captures the row's `version` and the cell's value when editing
+    starts, and always sends that version, never the latest prop.
+  - A refresh of the list (after a fix, a group fix, another person's save, or
+    a poll) never replaces the row under an open editor, nor its captured
+    version. The editor renders from its own state, keyed by row id, not by
+    position.
+  - When the server answers `StaleRowToFix` (409), the editor closes. The row
+    is shown as it is now, with the notice "Asha changed this row while you
+    were editing it. Your change wasn't saved; here is the row as it is now."
+    The typed value stays in the editor, so it can be sent again.
+  - Slice 4 adds a browser test: an edit is open, another session saves the
+    row, then Enter.
+- **[R12] Rights per row action.** `RowToFixPolicy.fix(user, row)` needs
+  addRecords for an `add` row and editRecords for an `update` row. Discard and
+  assign need add or edit. Comment needs view.
 
 ### 2.7 ImportHistory (`app/imports/import_history.ts`)
 
 ```ts
 ImportHistory.lines(me, scope: { tableId } | 'all'): Promise<ImportLine[]>
-  // file, who, when, counts, status, progress, "Undone by Siraj, 1 Oct 10:42", table name,
-  // "table removed", "4 of 18 left to fix", "automations off", and what I may do: download, undo, run again
-ImportHistory.undoWarning(me, importId): Promise<string[]>   // "This removes Suppliers and its 40 rows." "Sam changed 3 rows since."
+ImportHistory.undoWarning(me, importId): Promise<UndoWarning>   // texts, plus blocked: linking rows [R9]
 ImportHistory.undo(me, importId): Promise<void>
 ImportHistory.runAgain(me, importId): Promise<void>
 ImportHistory.download(me, importId): Promise<{ stream; fileName; contentType }>
 ```
+
+- **[R8] Undo:**
+  1. Take the `imports` row `FOR UPDATE`; refuse while it is `importing`.
+  2. For an import that created a table: trash the table.
+  3. Otherwise: `RecordStore.remove(added record ids, me, 'import undone')`,
+     which is blocked if other rows link to them **[R9]**. Then discard the
+     open rows to fix with "import undone", and set `undone`. All in one
+     transaction.
+- **[R1a] Run again:**
+  `UPDATE imports SET status = 'importing', started_at = NULL, stop_reason = NULL, processed_rows = 0 WHERE id = ? AND status = 'interrupted' RETURNING id`,
+  in autocommit. It dispatches a job only when a row came back, so a double
+  click can't start two runs.
 
 ### 2.8 Access: permissions (`app/policies/`, `app/access/`)
 
@@ -326,7 +449,7 @@ Bouncer policies are the only place a right is decided:
 - `TablePolicy`: view, addRecords, editRecords, changeColumns, own;
 - `ModulePolicy`: createTables;
 - `ImportPolicy`: viewAll, undo, download, runAgain;
-- `RowToFixPolicy`: fix, discard, assign, comment, beAssigned.
+- `RowToFixPolicy`: fix(row), discard, assign, comment, beAssigned.
 
 Each policy reads one cached `Rights` value per user and table (§8).
 
@@ -334,7 +457,7 @@ Each policy reads one cached `Rights` value per user and table (§8).
 
 - **Import wizard:** `pages/imports/new.tsx`. One page with steps (File, Header
   row, Destination, Columns or Map and mode, Preview), driven by the server's
-  `Review`. The page holds only the draft.
+  `Review`. The page holds only the draft and `draftRevision`.
 - **Import progress and summary:** `pages/imports/show.tsx`, kept current with
   `usePoll` (a partial reload of the `import` prop every second while it runs).
 - **Table view:** `pages/tables/show.tsx`, read-only, with the tabs Records,
@@ -343,18 +466,19 @@ Each policy reads one cached `Rights` value per user and table (§8).
   group fixes, assign, comments, discard and export.
 - **Other pages:** sign-in, profile settings, modules and tables, trash,
   members, and the admin's Imports page.
-- **Shared with the server:** `shared/display.ts` formats a stored value for
-  display, from decimal places, currency, percent, date order and time zone.
-  The review samples, the table view and the export headers use it, so "Shown"
-  is computed in one place.
+- **Shared with the server:** `shared/display.ts`, `shared/messages.ts` and
+  `shared/keys.ts`.
 
 ## 3. How files are parsed
 
-SheetJS 0.20.3 (official CDN tarball; the npm `xlsx` 0.18.5 is stale and has
-known advisories). It is the only maintained JavaScript reader that handles
-.xls as well as .xlsx and CSV. It exposes each cell's held value, number format,
-shown text and formula, and it detects encrypted workbooks. Details are in
-§2.2.
+SheetJS 0.20.3, from the official CDN tarball. It is the only maintained
+JavaScript reader that handles .xls as well as .xlsx and CSV. It exposes each
+cell's held value, number format, shown text and formula, and it detects
+encrypted workbooks.
+
+**[O5]** The tarball is vendored under `vendor/xlsx-0.20.3.tgz` and referenced
+as `file:vendor/…`, so a fresh clone installs without reaching
+cdn.sheetjs.com.
 
 Checked with a throwaway probe. The workbook was written by **openpyxl**, an
 independent writer like the verifier's. The probe confirmed:
@@ -377,207 +501,200 @@ independent writer like the verifier's. The probe confirmed:
 | CSV with a BOM | first header broken unless decoded first | decode with TextDecoder, then raw text |
 | an encrypted workbook | throws "File is password-protected" | the spec's message |
 
-A NUL character can only arrive through CSV (Excel and openpyxl refuse it in
-.xlsx). Postgres text can't hold it; see spec question Q3.
+A NUL character can only arrive through CSV; Postgres text can't hold it (Q3).
 
 ## 4. How a 50,000-row import runs, and how progress is reported
 
 - **Background job.** Pressing Import calls `Importer.start`, which:
-  1. re-runs the review and refuses if anything blocks it;
-  2. checks the typed confirmation when more than 1,000 rows will be updated
-     (on the server, not only in the browser);
-  3. inserts the Import (status `importing`, total rows, the preview's counts)
-     and its Import columns;
+  1. re-runs the review including the preview;
+  2. checks the typed confirmation against the update count it computes now,
+     and refuses with "The table changed; preview again" when the two differ
+     **[O6]**;
+  3. inserts the Import (status `importing`, total rows, the preview's counts,
+     and the preview's failing row numbers **[R3]**) and its Import columns;
   4. moves the file to `imports/<id>/`;
-  5. dispatches `ImportJob` through `@adonisjs/queue` (database adapter, the
-     `queue_jobs` table in the same Postgres).
+  5. dispatches `ImportJob` through `@adonisjs/queue`.
   
   The request returns at once. The browser goes to the import's page.
 - **Worker.** `node ace queue:work` runs the job, which calls
   `Importer.run(importId)`. Closing the browser changes nothing, because the
-  work never lived in a request. The summary is in the history when it
-  finishes ("Closing the browser").
-- **Progress.**
-  - After each batch of 1,000 rows, the runner writes `processed_rows` and
-    `progress_note` on the Import row, using a separate autocommit connection
-    outside the import's transaction, so the progress is visible while the
-    transaction is still open.
-  - That update changes no key column, so Postgres takes only a `FOR NO KEY
-    UPDATE` row lock. It doesn't conflict with the `KEY SHARE` locks the import
-    transaction's foreign keys take on the same row.
+  work never lived in a request ("Closing the browser").
+- **Queue settings [R1c]:**
+  - `worker.stalledThreshold: '30s'` and `stalledInterval: '15s'` are set
+    explicitly. The heartbeat runs at half the threshold.
+  - `maxStalledCount: 1`.
+  - `ImportJob`: `maxRetries: 0`, `failed()` marks Interrupted.
+  - **[O4]** The migration runs `QueueSchemaService.createJobsTable()`,
+    `createSchedulesTable()` and `addDedupColumns()`. `@boringnode/queue` is
+    pinned to an exact version alongside `@adonisjs/queue`.
+- **Progress:**
+  - After each batch, the runner writes `processed_rows`, `progress_note` and
+    `progress_at` on the Import, as an autocommit statement on a separate
+    connection.
+  - The import transaction holds no lock on that row until its final statement
+    **[R1]**, so these writes never wait.
   - The import page polls every second (`usePoll`) and shows "<n> of 50,000
     imported".
   - Transmit (server-sent events) was rejected: the worker is a separate
     process, and Transmit needs Redis or MQTT to broadcast across processes.
-- **Speed.**
-  - Rows are read in memory; there are about 0.7 s of parsing for 50,000 rows.
-  - Existing keys and unique values are loaded once into sets.
-  - Links are resolved with one query per batch.
-  - Writes are multi-row `INSERT … RETURNING id` and `UPDATE … FROM (VALUES …)`,
-    1,000 rows each, with history and Added record rows in the same batch.
+- **Speed.** About 0.7 s parsing 50,000 rows. Existing keys are loaded once into
+  sets. Links are resolved with one query per batch. Writes are batched, 1,000
+  rows each.
 - **Limit.** A sheet with 50,001 data rows is refused at review time, with "This
   sheet has 50,001 rows; the limit is 50,000 per import.", and Import is
-  disabled. Rows are never cut silently.
+  disabled.
 
 ## 5. Transactions: why nothing is half-done
 
 - **One import, one transaction.** Everything happens in one Lucid
-  `db.transaction`:
-  - creating the table (`CREATE TABLE`), adding columns (`ALTER TABLE … ADD
-    COLUMN`) and their metadata rows;
+  `db.transaction`, in the order of §2.3:
+  - the table's creation or added columns, and their metadata;
   - every insert and update, with its history rows and Added record rows;
   - every Row to fix;
-  - the final counts and the status `done`.
+  - the final status `done`.
   
   Postgres DDL is transactional, so if anything throws, or the process dies,
-  Postgres rolls all of it back. No table, column, record or row to fix
-  survives ("An interrupted import"). The probe confirmed that both a thrown
-  error and a `SIGKILL`ed worker leave nothing inside the transaction.
-- **Marking it Interrupted** happens outside that transaction, on two paths:
-  - *A thrown error* (including the test's forced failure): the job has
-    `maxRetries: 0`, and its `failed()` hook sets status `interrupted`. The
-    probe confirmed `failed()` runs.
-  - *A crashed or killed worker*: the probe showed the queue gives `failed()`
-    no chance. Its stall recovery re-queues the job once (`maxStalledCount: 1`).
-    Each run first does `UPDATE imports SET started_at = now() WHERE id = ? AND
-    started_at IS NULL`. If no row comes back, this is a second delivery of a
-    run that already started, so the runner marks the import `interrupted` and
-    stops. An import is never re-run behind anyone's back.
-- **Run again** clears `started_at`, sets `importing`, and dispatches a new job
-  with the same stored file and Import columns.
-- **The forced failure in tests** is an internal seam: `ImportCheckpoints`, a
-  class the runner gets from the IoC container and calls after each batch. The
-  test swaps it with `app.container.swap` for one that throws after row 5,000.
-  Production binds a no-op.
+  all of it is rolled back. The probe confirmed both a thrown error and a
+  SIGKILLed worker leave nothing.
+- **[R1] Run markers live outside the transaction.** Three kinds of write to
+  the `imports` row are autocommit statements, never inside the import's
+  transaction:
+  - the run claim (`started_at`);
+  - progress;
+  - the Interrupted mark.
+  
+  The transaction writes the row only in its final statement. So:
+  - a killed worker can't roll back the claim, and a redelivery always sees
+    that the run had started;
+  - progress writes never wait on the transaction.
+- **Marking an import Interrupted:**
+  - *A thrown error* (including the test's forced failure): `failed()` runs
+    `UPDATE … SET status='interrupted' WHERE id=? AND status='importing'`.
+  - *A crashed or killed worker:* stall recovery re-queues the job once. The
+    redelivered run finds `started_at` already set and marks the import
+    Interrupted (§2.3 step 1). It is never re-run behind anyone's back.
+  - *A job deleted silently:* this happens when a job stalls a second time, and
+    an import whose worker never comes back is never recovered either **[R1d]**.
+    The scheduled job `SweepStalledImports` runs every minute (the
+    `@adonisjs/queue` scheduler). It marks as Interrupted every import that is
+    `importing`, has a `started_at`, has no progress write for 2 minutes, and
+    has no `pending` or `active` job in `queue_jobs` for it. The reason is "The
+    import stopped: no progress since <time>."
+  - Until a worker runs the sweep, the history line itself shows "no progress
+    since <time>" once `progress_at` is older than 2 minutes, so a line never
+    claims a dead import is running.
+- **The forced failure in tests:** an internal seam, `ImportCheckpoints`, a
+  container binding the runner calls after each batch. Tests swap it with
+  `app.container.swap` for one that throws after row 5,000. Production binds a
+  no-op.
 - **A row is never half-saved:**
   - a record's write, its version bump, its history row and its Added record
     row are written together;
   - a fixed row's save and its status change share one transaction;
-  - inside an import, each batch runs in a savepoint. If a unique index rejects
-    the batch (someone saved a duplicate between the check and the write), the
-    batch is retried row by row in per-row savepoints, and the offending rows go
-    to Rows to fix with "already exists";
-  - there is no savepoint per row in the normal path, which keeps Postgres
-    sub-transactions few.
-- **Undo** is one transaction:
-  - for a new table: trash the table;
-  - for an existing table: delete the added records (from Added record),
-    discard the open rows to fix with "import undone", and set `undone`.
+  - each batch runs in a savepoint, with a row-by-row fallback.
+- **Undo** is one transaction (§2.7).
 
 ## 6. Versions and concurrency
 
 - **Record versions.** Every runtime row has `version` (starts at 1), plus
   `created_by/at` and `updated_by/at`. Each save adds 1 and writes a
   `record_history` row (changes, user, time, note such as "rounded"). An
-  unchanged row isn't written and keeps its version. "Sam changed 3 rows since"
-  comes from history rows by people other than the importer after the import.
-- **A table changed after the preview:**
-  - `start` stores the preview's counts on the Import.
-  - `run` never trusts the preview. Under the import lock it reloads the table's
-    current columns and rows and checks every row again.
-  - Rows that fit at preview but not now go to Rows to fix, and the summary
-    says "2 more rows went to Rows to fix because the table changed after the
-    preview" (the number is the difference, shown only when positive).
-  - The same reload catches a record added or changed since the preview.
-- **Column changes during an import.** The import transaction holds a `FOR SHARE`
-  lock on the table's metadata row, and every column change takes `FOR UPDATE`
-  on it. So no column changes while an import runs; a column change waits for
-  the import to finish, and the import sees one schema from start to end.
-- **Two people importing into the same table:**
-  - The runner takes a per-table transaction lock: `pg_try_advisory_xact_lock(<imports>, table id)`.
-    It is released automatically on commit, rollback or crash.
-  - Until the runner gets the lock, it retries every second, and the progress
-    note says "Waiting for another import into Products to finish".
-  - Imports into one table therefore run one after another. That makes "already
-    exists" and "is also in row n" deterministic, and rules out deadlocks
-    between two large imports updating overlapping records.
-  - Imports into different tables run in parallel (worker concurrency 2).
+  unchanged row isn't written. "Sam changed 3 rows since" comes from history
+  rows by people other than the importer after the import.
+- **[R3] A table changed after the preview:**
+  - `start` stores the preview's failing row numbers on the Import (jsonb array,
+    at most 50,000 integers).
+  - `run` reloads the table under the locks and checks every row again.
+  - <n> in "<n> more rows went to Rows to fix because the table changed after
+    the preview" is the number of rows that fail now and were *not* in the
+    stored set. It is exact even when a change fixes some rows and breaks
+    others, and shown only when it is above 0.
+  - A mapped column removed or retyped since the preview stops the import as
+    Interrupted with the reason (Q12).
+- **Column changes during an import.** The run holds the metadata row
+  `FOR SHARE`; a column change takes it `FOR UPDATE` before any DDL, so it
+  waits for the import to finish. The import sees one schema from start to end.
+- **Two people importing into the same table** queue on the per-table advisory
+  lock (§2.3 step 2), with the waiting note shown. This keeps "already exists"
+  and "is also in row n" deterministic, and rules out deadlocks between two
+  large imports. Imports into different tables run in parallel (worker
+  concurrency 2).
 - **Importing while someone fixes rows:**
-  - A fix doesn't take the import lock; it is a one-row transaction.
-  - If a fix inserts a key the import is about to insert, the unique index
-    decides: the import's batch falls back to per-row savepoints, and that row
-    goes to Rows to fix with "already exists".
-  - Locks are always taken in the order Import, then Row to fix, then record.
-    Undo, fix and run all follow it, so they can't deadlock each other.
-- **Two people fixing the same row:**
-  - Each row to fix has a `version`. An edit sends the version it was made
-    from, and the save takes the row `FOR UPDATE` and compares.
-  - On a mismatch nothing is saved, and the person sees the row as it now is,
-    with a notice. The notice's wording is not in the spec; it is proposed in
-    Q14.
-  - Fixing a row of an import that has just been undone is refused, because
-    the row is already discarded.
-- **Two people starting the same import twice** (a double click): `start`
-  dispatches with the queue's `.dedup({ id: 'import:<id>' })`, and the
-  `started_at` guard above stops a second run.
-- **Record ids:**
-  - The preview never inserts, so it never uses ids.
-  - An interrupted import does use sequence values (Postgres sequences aren't
-    transactional), so ids skip after one. The spec only promises
-    the no-gap rule for a cancelled preview.
+  - A fix doesn't take the advisory lock; it is a one-row transaction.
+  - A clash on a key is decided by the unique index: the import's batch falls
+    back to row by row, and the row goes to Rows to fix with "already exists".
+  - The lock modes in §2.3 make undo, fix and run safe against each other:
+    - undo's `FOR UPDATE` on the `imports` row conflicts with a fix's
+      `FOR KEY SHARE`;
+    - so a fix can't add a record from an import that undo is removing;
+    - and a fix of an undone import's row is refused **[R8]**.
+- **Two people fixing the same row:** the row's `version` and the editor rules
+  in §2.6 **[R5]**.
+- **A double press of Import or Run again:**
+  - `start` creates one Import per request and dispatches with
+    `.dedup({ id: 'import:<id>' })`;
+  - Run again is the conditional UPDATE in §2.7 **[R1a]**;
+  - the run claim stops any second run.
+- **Record ids.** The preview never inserts, so it never uses ids. An
+  interrupted import does use sequence values (Postgres sequences aren't
+  transactional); the spec promises no gap only for a cancelled preview.
 
 ## 7. Where original files are stored
 
 - **Drive**, `fs` disk at `storage/` (gitignored), with `serveFiles: false`.
-  Files are only served through a controller, after the policy check.
-  `DRIVE_DISK` can switch to S3 or R2 in production.
-- **Keys:**
-  - `pending/<user id>/<uuid>`: from upload until Import is pressed;
+  Files are served only through a controller, after the policy check.
+  `DRIVE_DISK` can switch to S3 or R2.
+- **[R12] Keys are built by the server, never taken from a request:**
+  - `pending/<user id>/<uuid>`: from upload until Import is pressed. The client
+    only ever holds the uuid, and the server rebuilds the key from the
+    signed-in user and the uuid, so someone else's upload can't be named.
   - `imports/<import id>/original`: moved there by `start`, kept forever, with
     the file name and content type on the Import row.
   
   "Download file" streams the bytes exactly as uploaded.
-- **Cleanup:** a scheduled job (`start/scheduler.ts`, `@adonisjs/queue`
-  scheduler) deletes `pending/` files older than a day.
-- **Tests** use `drive.fake()`, except the worker-crash test, which needs a real
-  disk shared by the two processes.
+- **Cleanup:** a scheduled job deletes `pending/` files older than a day.
+- **Tests** use `drive.fake()`, except tests with a separate worker process,
+  which need a real disk.
 
 ## 8. How permissions are enforced at every entry point
 
-- **Rights model** (see spec question Q1). Each table grant is a set of rights
-  for one user: view, add records, edit records, change columns, own. The four
-  roles are presets:
-  - viewer: view;
-  - editor: view, add, edit;
-  - column-changer: editor plus change columns;
-  - owner: everything.
-  
-  "Edit but not add" is a grant with only edit. A module grant gives "create
-  tables" in that module. The app admin (`users.is_admin`) has every right.
-  Whoever creates a table, by hand or by import, becomes its owner.
+- **Rights model (Q1, decided by the owner):**
+  - A table grant is a set of rights for one user: view, add records, edit
+    records, change columns, own.
+  - Viewer, Editor and Owner are presets: viewer is view; editor is view, add
+    and edit; owner is everything. Column-changer is editor plus change
+    columns.
+  - "Edit but not add" is a grant with only edit.
+  - A module grant gives "create tables" in that module.
+  - The app admin (`users.is_admin`) has every right.
+  - Whoever creates a table, by hand or by import, becomes its owner.
 - **One source.** Bouncer policies (§2.8) decide every right. `Rights` is
-  loaded once per request, per user and table (a request-scoped binding in the
-  container).
+  loaded once per request, per user and table.
 - **Entry points:**
   - **Routes:** everything but sign-in sits behind the `auth` middleware.
   - **Controllers:** every action calls `bouncer.with(Policy).authorize(…)`
-    before calling a module; a denial is a 403 page, or JSON from the exception
-    handler.
+    before calling a module.
   - **What the importer offers:** the destinations, "A new table" per module,
     the modes, "Add as a new column", and the group fixes that change a column
-    are filtered with the same policies, through the `Actor` (user plus Bouncer)
-    passed to `Importer.review` and `RowsToFix.list`. So "View only", "Edit but
-    not add" and "Can't change columns" are decided by the same code that
-    refuses the request.
-  - **`start`:** re-checks every right the draft needs, because a crafted
-    request isn't limited to what the UI offered.
-  - **The worker** has no HTTP context. It builds a Bouncer for the importing
-    user (`new Bouncer(user, abilities, policies)`) and checks again before
-    writing. If a right was removed since the preview, the import stops as
+    are filtered with the same policies, through the `Actor` (user plus
+    Bouncer).
+  - **`start`:** re-checks every right the draft needs.
+  - **The worker** builds a Bouncer for the importing user and checks again
+    before writing. If a right has been removed, the import stops as
     Interrupted with the reason (Q12).
+  - **Rows to fix:** checked per row action **[R12]**.
   - **Downloads:** "Download file" needs edit rights on the table; the app's
     Imports page needs admin; the assignee list holds only people who can fix.
-  - **Inertia props:** shared data carries the computed rights so the UI hides
-    what isn't allowed. The server enforces them whether or not the UI hides
-    anything.
+  - **Inertia props:** shared data carries the computed rights for the UI. The
+    server enforces them regardless.
 
 ## 9. How runtime tables and columns are created safely
 
 - **Names never come from people:**
   - Physical names are `data.t_<id>` and `c_<id>`, from metadata ids.
-  - People's names live only in `data_tables.name` and `data_columns.name`,
-    validated by VineJS (length 1–100; no control characters; unique per module
-    or per table, ignoring letter case).
+  - People's names live only in metadata, validated by VineJS (length 1–100;
+    no control characters; unique per module or per table, ignoring letter
+    case).
 - **Types come from a closed map**, from column type to Postgres type:
 
   | Column type | Postgres type |
@@ -585,35 +702,29 @@ A NUL character can only arrive through CSV (Excel and openpyxl refuse it in
   | Text, Long text, Email, URL, Phone, Single choice | `text` |
   | Whole number, Number, Currency, Percent | `numeric` |
   | Date | `date` |
-  | Date & time | `timestamptz` (ms kept) |
+  | Date & time | `timestamptz` |
   | Yes/No | `boolean` |
   | Multiple choice | `text[]` |
-  | Link | `bigint`, with a foreign key to the linked table's id |
+  | Link | `bigint` |
 
-  Changing Text to Long text or adding an option changes metadata only, never
-  DDL.
+  Changing Text to Long text or adding an option changes metadata only.
+- **[R9] Links** get a foreign key `ON DELETE RESTRICT`, so a link is never
+  blanked by a delete. Undo is blocked with "<n> rows in <table> link to these
+  rows", provisional, for the owner to confirm (Q18).
 - **DDL goes through Lucid's schema builder bound to the transaction**
-  (`trx.schema.withSchema('data').createTable(…)` and `.alterTable(…)`), so
-  identifiers are always quoted by Knex. Data queries use the query builder,
-  with bound identifiers and values; no SQL is built from strings.
-- **The same transaction** holds the DDL and its metadata rows, and the
-  `schema_version` bump. Either both exist or neither does.
-- **Unique and key columns** get a real unique index:
-  - Text-like columns index `lower(regexp_replace(c, '\s', '', 'g'))`, so the
-    database enforces the same "ignoring letter case and spaces" rule the app
-    checks (Q2).
-  - Other types get a plain unique index.
-  - The index is what makes concurrent saves safe.
-- **Lock timeout on existing tables:** DDL on an existing table runs with `SET
-  LOCAL lock_timeout = '5s'`, so it fails with a message instead of queueing
-  behind long reads.
-- **Readers during an import that adds a column.** That import holds an
-  exclusive lock on the table until it commits. The table view reads with a
-  short `lock_timeout` and shows that the table is busy with an import. This is
-  a trade-off of all-or-nothing imports (Q15).
+  (`trx.schema.withSchema('data')`), so identifiers are always quoted by Knex.
+  Data queries use the query builder, with bound identifiers and values.
+- **The same transaction** holds the DDL, its metadata rows, and the
+  `schema_version` bump.
+- **[R11] Unique and key columns** get a real unique index on the
+  `normalizeKey` expression for text-like columns, and a plain one otherwise.
+  The index is what makes concurrent saves safe.
+- **[R2] Lock timeouts.** Import DDL runs at the end of the run (§2.3 step 6)
+  with no `lock_timeout`. A column change made by a person (a group fix) runs
+  with `SET LOCAL lock_timeout = '5s'` and reports "Products is being changed
+  by an import. Try again when it finishes." if it can't get the lock.
 - **A separate Postgres schema, `data`,** keeps runtime tables out of Lucid's
-  generated schema classes. The probe confirmed the generator only scans
-  `public`. Test resets drop and recreate `data`.
+  generated schema classes (*checked*). Test resets drop and recreate it.
 
 ## 10. The app's own tables (migrations)
 
@@ -626,10 +737,10 @@ A NUL character can only arrive through CSV (Excel and openpyxl refuse it in
 | `table_grants` | user, table, can_view, can_add, can_edit, can_change_columns, is_owner |
 | `record_history` | table, record, version, user, time, changes (jsonb), note |
 | `comments` | table, and either record or row to fix, user, body, time |
-| `imports` | everything in data-model.md, plus `started_at`, `total_rows`, `processed_rows`, `progress_note`, `preview_counts` (jsonb), `stop_reason`, `original_file_key`, `content_type` |
+| `imports` | everything in data-model.md, plus `started_at`, `total_rows`, `processed_rows`, `progress_note`, `progress_at`, `preview_counts` and `preview_failing_rows` (jsonb), `stop_reason`, `original_file_key`, `content_type` |
 | `import_columns`, `import_added_records` | as data-model.md |
 | `rows_to_fix` | as data-model.md, plus `version`; cells as jsonb `SourceCell`s |
-| `queue_jobs`, `queue_schedules` | from `@adonisjs/queue` |
+| `queue_jobs`, `queue_schedules` | from `@adonisjs/queue` (with the dedup columns) |
 
 ## 11. UI kit
 
@@ -638,37 +749,34 @@ A NUL character can only arrive through CSV (Excel and openpyxl refuse it in
 - The starter kit's plain-CSS theme is replaced by shadcn's tokens, light and
   dark.
 - Kept from the kit: `lucide-react` icons and `sonner` toasts.
-- Components:
-  - Button, Input, Select, Checkbox, Switch, RadioGroup;
-  - Tabs, Table, Dialog, AlertDialog, Popover, Tooltip (the original value on
-    hover), Command (table search), Badge, Progress.
-- Contrast is checked in both themes with axe in the browser tests. The earlier
-  builds failed on shadcn's default destructive colours in dark mode.
+- Contrast is checked in both themes with axe in the browser tests.
 
 ## 12. Testing
 
 - **Japa suites:**
-  - **unit:** Values, Workbook, the type suggestion. Each case table is one test
-    named after its scenario, with a dataset row per case.
+  - **unit:** Values, Workbook, the type suggestion, `normalizeKey` (SQL
+    against TypeScript). Each case table is one test named after its scenario,
+    with a dataset row per case.
   - **functional:** HTTP and database. The importer runs end to end, with a
-    real worker started in-process on the database adapter.
-  - **browser:** `@japa/browser-client`, Playwright Chromium, already wired in
-    the kit. Every "Try it" is checked through the UI here.
-- **Test names** are exactly the scenario names. A small script checks both
-  directions (each scenario has a test; each test names a scenario).
+    real worker in-process on the database adapter.
+  - **browser:** `@japa/browser-client`, Playwright Chromium. Every "Try it" is
+    checked through the UI.
+- **Test names** are exactly the scenario names. A script checks both
+  directions.
 - **Test files are generated in code**, by a `WorkbookBuilder` helper on
-  SheetJS: cells with explicit type, held value, number format and formula, and
-  .xlsx, .xls and .csv output. A password-protected workbook is built as a
-  compound file holding `EncryptionInfo` and `EncryptedPackage` (the structure
-  Excel writes). The risk is the same library writing and reading; the read side
-  was checked against openpyxl files above, and the verifier uses openpyxl.
-- **Database:** each run creates `fb2_adonis_t_<random>`, migrates, and drops it
-  at the end. Between tests, the public tables are truncated and the `data`
-  schema is dropped and recreated.
+  SheetJS (explicit cell type, value, format and formula; .xlsx, .xls and .csv;
+  an encrypted compound file).
+- **Database:** each run creates `fb2_adonis_t_<random>` and drops it at the
+  end. Between tests, the public tables are truncated and the `data` schema is
+  recreated.
 - **Ports:** chosen by the OS.
-- **The hard parts get their own tests from the slice that introduces them:**
+- **The hard parts get tests from the slice that introduces them:**
   - two people importing or fixing at once;
-  - a table changed after the preview;
+  - a table changed after the preview, including one change that fixes rows
+    while another breaks them **[R3]**;
   - a forced failure mid-import, and a worker killed mid-import;
   - real Excel cells;
-  - the browser closed mid-import.
+  - the browser closed mid-import;
+  - the editor under a reload (slice 4) **[R5]**;
+  - late review replies **[R6]**;
+  - the undo and restore round trip **[O8]**.

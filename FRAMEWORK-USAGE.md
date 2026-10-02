@@ -1,4 +1,4 @@
-# Framework usage (planned, phase 1)
+# Framework usage
 
 What each need uses, whether it is AdonisJS's own facility, its ecosystem, or
 hand-rolled, and why. Sources: docs.adonisjs.com and its llms.txt, read on
@@ -17,15 +17,15 @@ changes is recorded with the reason.
 | Validation | **VineJS 4** validators for every request: upload (file presence and size), the review draft, start, row edits, group fixes, settings, names | The file's *format* is not validated with `extnames`; see "Hand-rolled" |
 | Authentication | **`@adonisjs/auth`** session guard and the kit's login flow; `users` with `hash` (scrypt, the kit default) | Sign-up is closed; users are seeded or made by an admin |
 | Authorization | **`@adonisjs/bouncer`**: `TablePolicy`, `ModulePolicy`, `ImportPolicy`, `RowToFixPolicy`, a `before` hook for admins; `new Bouncer(user, …)` in the worker; rights passed to Inertia as shared data | The only place a right is decided |
-| Background imports | **`@adonisjs/queue` 0.6 (pinned), database adapter on the same Postgres**; `ImportJob` with `maxRetries: 0`, `failed()` hook, `.dedup()`; worker via `node ace queue:work`; `QueueManager.fake()` in tests that only check dispatch | Justified below. *Checked*: a thrown error calls `failed()` and rolls back the job's transaction; a SIGKILLed worker rolls back too, and the job is recovered by stall detection, not `failed()` |
-| Scheduled cleanup | `@adonisjs/queue` scheduler (`start/scheduler.ts`), to delete stale `pending/` uploads daily | |
+| Background imports | **`@adonisjs/queue` 0.6 and `@boringnode/queue` (both pinned exactly), database adapter on the same Postgres**; migration with `createJobsTable`, `createSchedulesTable`, `addDedupColumns`; `ImportJob` with `maxRetries: 0`, `failed()` hook, `.dedup()`; `stalledThreshold` 30 s set explicitly; worker via `node ace queue:work`; `QueueManager.fake()` in tests that only check dispatch | Justified below. *Checked*: a thrown error calls `failed()` and rolls back the job's transaction; a SIGKILLed worker rolls back too, and the job is recovered by stall detection, not `failed()` |
+| Scheduled jobs | `@adonisjs/queue` scheduler (`start/scheduler.ts`): `SweepStalledImports` every minute (marks dead imports Interrupted, since a twice-stalled job is deleted without `failed()`), and a daily cleanup of stale `pending/` uploads | |
 | File storage | **`@adonisjs/drive`** `fs` disk at `storage/`, `serveFiles: false`; `moveToDisk` on upload; `drive.use().move` on start; `getStream` for download; `drive.fake()` in tests | `DRIVE_DISK` switches to S3 or R2 |
 | Upload parsing | Body parser multipart (kit config), size limit in `config/bodyparser.ts` and VineJS | |
-| Frontend pages | **`@adonisjs/inertia` 5**: typed `inertia.render`, shared data in `inertia_middleware`, partial reloads, `usePoll` for progress, `useHttp` (with `cancel()`) for review requests | |
+| Frontend pages | **`@adonisjs/inertia` 5**: typed `inertia.render`, shared data in `inertia_middleware`, partial reloads, `usePoll` for progress, `useHttp` (with `cancel()`, present in the shipped `@inertiajs/react` 3.7, *checked*) for review requests, plus a `draftRevision` so late replies are dropped | |
 | Serialization | **Transformers** (`#transformers/*`) for Import lines, rows to fix, tables and columns; permissions computed in transformers, as the docs recommend | |
 | Errors | The kit's exception handler. Custom exceptions (`NotASpreadsheet`, `PasswordProtected`, `ImportBlocked`, `StaleRowToFix`) each carry the exact message and status and render themselves for Inertia and JSON | |
 | Events | `emitter` for `import:finished` and `record:saved`, so automations (7.3, later) can hook in without touching the importer | |
-| Caching parsed uploads | `@adonisjs/cache` memory store, keyed by upload id | Optimization only; a miss re-parses. Verified in slice 1, or dropped if the memory store can't hold objects without serializing |
+| Caching parsed uploads | `@adonisjs/cache` memory store, keyed by upload id, at most 3 entries and a 15-minute TTL, also holding the memoised column analysis | Optimization only; a miss re-parses. Measured in slice 1 with 50,000 rows |
 | Logging | Pino logger from the kit | |
 | Security | `@adonisjs/shield` (CSRF, from the kit) | |
 | Tests | **Japa 5**, `@japa/plugin-adonisjs`, the API client, `dbAssertions`, **`@japa/browser-client`** (Playwright Chromium), `authBrowserClient` and `sessionBrowserClient` (all from the kit); `testUtils.httpServer()`; container swaps for the forced-failure seam | |
@@ -58,9 +58,9 @@ changes is recorded with the reason.
 
 | Need | Library | Why, and what was rejected |
 |---|---|---|
-| Reading .xlsx, .xls, .csv; writing the .xlsx export; building test workbooks | **SheetJS 0.20.3**, from the official CDN tarball | The only maintained JavaScript library that reads .xls (BIFF) as well as .xlsx. It exposes the held value, format, shown text and formula, and detects encrypted files (*checked*). Rejected: ExcelJS (no .xls; last release 2024); the npm `xlsx` 0.18.5 (stale, with advisories); `read-excel-file` (.xlsx only, no formats) |
+| Reading .xlsx, .xls, .csv; writing the .xlsx export; building test workbooks | **SheetJS 0.20.3**, the official CDN tarball vendored as `vendor/xlsx-0.20.3.tgz` so a fresh clone installs offline | The only maintained JavaScript library that reads .xls (BIFF) as well as .xlsx. It exposes the held value, format, shown text and formula, and detects encrypted files (*checked*). Rejected: ExcelJS (no .xls; last release 2024); the npm `xlsx` 0.18.5 (stale, with advisories); `read-excel-file` (.xlsx only, no formats) |
 | Exact decimal arithmetic | **decimal.js** | Decimal places, "has decimals", rounding half away from zero; values never pass through floats |
-| Country calling codes | **libphonenumber-js** (`getCountryCallingCode`) | Only for the code per country. Its own formatting regroups digits and would not give the spec's "+94 44 2345 6789"; see "Hand-rolled" |
+| Phone numbers | **libphonenumber-js**: `parsePhoneNumber(text, country).formatInternational()` when valid; `getCountryCallingCode` for the fallback | Valid numbers get its international layout ("+91 98000 40001"); invalid-for-country numbers use the small fallback rule (Q10) |
 | Country and time-zone names | `Intl.DisplayNames`, `Intl.supportedValuesOf('timeZone')` | Built into Node and browsers |
 | Email and URL checks | VineJS `vine.helpers.isEmail` and `vine.helpers.isURL` | Same rules as the app's own validators. *Checked*: `a@acme.in` passes and `kovai@` fails; `acme.in` and `https://kovai.in` pass and `12` fails |
 | Name closeness for the destination ranking | **fastest-levenshtein** | Deterministic edit distance, as research.md asks |
@@ -75,8 +75,9 @@ changes is recorded with the reason.
 | **Readers per column type** (`app/values/`) | This is the product's own rule set (`tables/reading-cell-values`); no library defines "fits" this way. |
 | **Number format parsing** (decimal places, percent, currency symbol from `z`) | SheetJS gives the format string but not its parts. A small parser for `0.00%`, `"₹"#,##0.00`, `[$₹-4009]`, `[$$-409]`. |
 | **Text date order per column** | The spec's rule (one order per column, decided from unambiguous values, the majority on conflict, my own order when every value could be either) is not a library behaviour. Luxon validates each date. |
-| **Phone tidying** | The spec's examples keep the number's own grouping ("044-2345 6789" becomes "+91 44 2345 6789", and "+94 44 2345 6789" for Sri Lanka). The rule is: drop the trunk 0, separators become spaces, prefix +code. See spec question Q10. |
+| **Phone tidying fallback** | For a number libphonenumber doesn't consider valid for the country (the spec's Sri Lanka example), keep the grouping, drop the trunk 0, separators become spaces, prefix +code (Q10). |
 | **Type suggestion** | The spec's ordered 90% table. |
-| **Per-table import serialization** | One Postgres call, `pg_try_advisory_xact_lock`, inside the import's transaction. `@adonisjs/lock`'s database store keeps lock rows outside the transaction, so a crashed worker would leave the lock held until its TTL. The transaction-scoped advisory lock is released by Postgres on commit, rollback or crash. |
+| **Per-table import serialization** | One Postgres call, the blocking `pg_advisory_xact_lock`, inside the import's transaction, after an autocommit "Waiting for another import…" progress note. `@adonisjs/lock`'s database store keeps lock rows outside the transaction, so a crashed worker would leave the lock held until its TTL. The transaction-scoped advisory lock is released by Postgres on commit, rollback or crash. |
 | **Batch writes with a unique-violation fallback** | Lucid's `createMany` saves one model at a time, and runtime tables have no models. The batch insert uses the query builder; the fallback retries a failed batch row by row in savepoints. |
+| **`normalizeKey()` and its SQL twin** | The unique index needs the same normalization the app applies; one TypeScript definition plus the generated SQL expression, cross-checked by a unit test. |
 | **Traceability check** (scenarios against test names) | A short script over the spec files and `node ace test --list`-style output; no framework tool exists. |
