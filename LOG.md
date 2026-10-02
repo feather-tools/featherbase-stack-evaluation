@@ -114,3 +114,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
   - Passed: Try it, 50k progress, SIGKILL clean, a race with the right wording.
   - The verifier accidentally ran an idempotent seed against fb2_adonis and printed its password in its own transcript; rotate the password after the build (local throwaway).
   - Sent to the builder.
+- 13:52 IST: Elysia v2 slices 2–4 done at 662755a; 195 tests, 7 e2e, 91/153 traced; checkpoint-1 findings fixed. Checkpoint 2 verification launched.
