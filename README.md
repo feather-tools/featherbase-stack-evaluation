@@ -29,6 +29,8 @@ person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam
 | `bun run dev` | API on :8104 (with `--watch`) and Vite on :5204 (proxies `/api`). Open http://localhost:5204 |
 | `bun run build && bun run start` | Production: one Bun process serves the API and the built app on :8104 |
 | `FB_FAIL_IMPORT_AFTER_ROW=5000 bun run dev` | Every import fails after row 5,000 (to try "An interrupted import") |
+| `FB_FAIL_IMPORT_ONCE_AFTER_ROW=5000 bun run dev` | Only the first import to reach row 5,000 fails, so **Run again** then finishes it |
+| `FB_MEASURE=1 bun test test/technical/plan-speed.test.ts` | Times upload and plan on 50,000 × 20 cells (skipped otherwise) |
 | `bun test` | API and module tests; one throwaway `fb2_elysia_t_…` database per run, dropped afterwards |
 | `bun run test:e2e` | Playwright against the production build, on a free port with its own database; each person signs in once (sign-in is rate-limited) |
 | `bun run trace` | Scenario ↔ test traceability (`--verbose` lists scenarios still without a test) |
@@ -101,7 +103,25 @@ Asha can edit it, Sam can only view it).
 5. Undoing an import into Products removes only the rows it added; its updates stay, and the warning
    says so.
 
-Later slices are added here as they land.
+### Slice 7: rights, people and large imports
+1. **Who can import.** Sign in as Sam (he can only view Products) and import `try-files/price-list.xlsx`:
+   Products isn't offered, and he's told "You can't create tables in any module, and no table you can
+   import into matches this file." Sign in as Asha (she can add and edit Products, not change its
+   columns) and import `new-products.xlsx` into Products: all three modes are offered, but "Add as a new
+   column" isn't. There is no access screen yet; other rights are tried in `test/spreadsheet-import/who-can-import.test.ts`.
+2. **Assign and discuss.** Import `suppliers-to-fix.xlsx` as in slice 4. In Rows to fix, tick rows and
+   **Assign** them to Asha (Sam isn't offered: he can't fix). Filter by person. Sign in as Asha: **Assigned
+   to me** lists them under the table. Sign in as Sam: he can comment on a row but not edit it.
+3. **A large import.** Import `try-files/fifty-thousand.xlsx` into a new table: the line shows
+   "Queued", then "<n> of 50,000 imported", then "50,000 added". Close the tab while it runs: the
+   table's Imports tab has the summary afterwards.
+4. **Interrupted, then Run again.** Start `FB_FAIL_IMPORT_ONCE_AFTER_ROW=5000 bun run dev` and import
+   `try-files/ten-thousand.xlsx`: "Interrupted: The import stopped before it finished. Nothing was
+   saved." and no table is made. **Run again** finishes it ("10,000 added") and is no longer offered.
+   Or stop the server (Ctrl-C twice) during the 50,000-row import and start it again: the line says
+   "The server stopped during the import. Nothing was saved." within about 15 seconds.
+
+Automations (7.3) wait for the coordinator.
 
 ## Layout
 
