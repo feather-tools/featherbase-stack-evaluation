@@ -10,7 +10,7 @@ import { DestinationStep } from '~/components/import/destination_step'
 import { ColumnsStep } from '~/components/import/columns_step'
 import { PreviewStep } from '~/components/import/preview_step'
 import { messageOf, useImportReview } from '~/components/import/use_import_review'
-import type { ReviewStep } from '@shared/review'
+import type { Review, ReviewStep } from '@shared/review'
 
 const TITLES: Record<ReviewStep, string> = {
   file: 'File',
@@ -20,6 +20,15 @@ const TITLES: Record<ReviewStep, string> = {
   preview: 'Preview',
 }
 const ORDER: ReviewStep[] = ['file', 'header', 'destination', 'columns', 'preview']
+
+/** A blocker a step already shows beside its field isn't repeated below it. */
+function shownByStep(review: Review, step: ReviewStep, blocker: string) {
+  return (
+    step === 'destination' &&
+    Boolean(review.nameTakenBy) &&
+    blocker.includes('already has a table called')
+  )
+}
 
 /** The import wizard, started from a module. */
 export default function ImportNew({ module }: { module: { id: number; name: string } }) {
@@ -82,14 +91,18 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
           {shown && step === 'destination' && (
             <DestinationStep review={shown} update={wizard.update} />
           )}
-          {shown && step === 'columns' && <ColumnsStep review={shown} update={wizard.update} />}
+          {shown && step === 'columns' && (
+            <ColumnsStep review={shown} update={wizard.update} draft={wizard.draft} />
+          )}
           {shown && step === 'preview' && <PreviewStep review={shown} />}
 
-          {shown?.blockers.map((b) => (
-            <p key={b} role="alert" className="text-sm text-destructive">
-              {b}
-            </p>
-          ))}
+          {shown?.blockers
+            .filter((b) => !shownByStep(shown, step, b))
+            .map((b) => (
+              <p key={b} role="alert" className="text-sm text-destructive">
+                {b}
+              </p>
+            ))}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

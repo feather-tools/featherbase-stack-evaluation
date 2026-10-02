@@ -41,7 +41,7 @@ export function HeaderStep({
                   <span className="font-medium">{sheet.name}</span>
                   {sheet.hidden && <Badge variant="secondary">hidden</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">
-                    {sheet.dataRows.toLocaleString('en-US')} rows
+                    {sheet.dataRows.toLocaleString('en-US')} {sheet.dataRows === 1 ? 'row' : 'rows'}
                   </span>
                 </Label>
               )

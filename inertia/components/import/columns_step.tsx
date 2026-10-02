@@ -32,7 +32,15 @@ function setOverride(
 }
 
 /** Review the columns of a new table: type and why, samples, how many fit, and every default. */
-export function ColumnsStep({ review, update }: { review: Review; update: Update }) {
+export function ColumnsStep({
+  review,
+  update,
+  draft,
+}: {
+  review: Review
+  update: Update
+  draft: ImportDraft | null
+}) {
   return (
     <section className="grid gap-4">
       <div>
@@ -51,6 +59,7 @@ export function ColumnsStep({ review, update }: { review: Review; update: Update
             column={column}
             update={update}
             linkTargets={review.linkTargets}
+            chosen={draft?.columns?.[String(column.position)] ?? {}}
           />
         ))}
       </div>
@@ -62,18 +71,25 @@ function ColumnCard({
   column,
   update,
   linkTargets,
+  chosen,
 }: {
   column: ColumnReview
   update: Update
   linkTargets: Review['linkTargets']
+  /** What I chose for this column, shown at once while the review catches up. */
+  chosen: ColumnOverride
 }) {
   const id = `column-${column.position}`
   // Option values are what people read ("Whole number", "Link to Suppliers").
   const linkLabel = (t: { name: string }) => `Link to ${t.name}`
+  const type = chosen.type ?? column.type
+  const linkTableId = chosen.linkTableId ?? column.linkTableId
   const current =
-    column.type === 'link'
-      ? linkLabel(linkTargets.find((t) => t.id === column.linkTableId) ?? { name: '…' })
-      : COLUMN_TYPE_LABELS[column.type]
+    type === 'link'
+      ? linkLabel(linkTargets.find((t) => t.id === linkTableId) ?? { name: '…' })
+      : COLUMN_TYPE_LABELS[type]
+  const rule = (name: 'required' | 'unique' | 'key') => chosen[name] ?? column[name]
+  const isKey = rule('key')
   return (
     <div
       role="group"
@@ -167,16 +183,16 @@ function ColumnCard({
         </p>
       ))}
       <div className="flex flex-wrap gap-3 text-sm">
-        {(['required', 'unique', 'key'] as const).map((rule) => (
-          <Label key={rule} className="flex items-center gap-1.5 font-normal">
+        {(['required', 'unique', 'key'] as const).map((name) => (
+          <Label key={name} className="flex items-center gap-1.5 font-normal">
             <Checkbox
-              checked={column[rule] || (rule !== 'key' && column.key)}
-              disabled={rule !== 'key' && column.key}
+              checked={rule(name) || (name !== 'key' && isKey)}
+              disabled={name !== 'key' && isKey}
               onCheckedChange={(checked) =>
-                setOverride(update, column.position, { [rule]: checked === true })
+                setOverride(update, column.position, { [name]: checked === true })
               }
             />
-            {rule === 'key' ? 'Key' : rule === 'required' ? 'Required' : 'Unique'}
+            {name === 'key' ? 'Key' : name === 'required' ? 'Required' : 'Unique'}
           </Label>
         ))}
       </div>
