@@ -151,7 +151,7 @@ export const importProgress = pgTable('import_progress', {
   done: integer('done').notNull().default(0),
   total: integer('total').notNull(),
   startedAt: timestamp('started_at', { withTimezone: true, precision: 3 }),
-  updatedAt: createdAt(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
 })
 
 export const addedRecords = pgTable('added_records', {

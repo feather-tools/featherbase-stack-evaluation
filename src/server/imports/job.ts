@@ -24,15 +24,19 @@ export type JobDeps = { db: Db; boss: PgBoss; faults: ImportFaults }
 /** A reason the import can't go on, shown on its history line. */
 export class Interrupt extends Error {}
 
+const RUN_OPTIONS = {
+  retryLimit: 0, // Interrupted is shown to the person and run again by them, never retried silently
+  deadLetter: INTERRUPTED_QUEUE,
+  heartbeatSeconds: 15,
+  expireInSeconds: 3600,
+  notify: true, // wake the worker the moment an import is queued (LISTEN/NOTIFY), rather than on its next poll
+}
+
 export async function setUpQueues(boss: PgBoss) {
-  if (!(await boss.getQueue(INTERRUPTED_QUEUE))) await boss.createQueue(INTERRUPTED_QUEUE)
-  if (!(await boss.getQueue(RUN_QUEUE)))
-    await boss.createQueue(RUN_QUEUE, {
-      retryLimit: 0, // Interrupted is shown to the person and run again by them, never retried silently
-      deadLetter: INTERRUPTED_QUEUE,
-      heartbeatSeconds: 15,
-      expireInSeconds: 3600,
-    })
+  if (!(await boss.getQueue(INTERRUPTED_QUEUE))) await boss.createQueue(INTERRUPTED_QUEUE, { notify: true })
+  else await boss.updateQueue(INTERRUPTED_QUEUE, { notify: true })
+  if (!(await boss.getQueue(RUN_QUEUE))) await boss.createQueue(RUN_QUEUE, RUN_OPTIONS)
+  else await boss.updateQueue(RUN_QUEUE, RUN_OPTIONS)
 }
 
 export async function startWorkers(deps: JobDeps) {

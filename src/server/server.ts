@@ -16,7 +16,7 @@ export type ServerOptions = {
 export async function createServer(opts: ServerOptions) {
   const { db, pool } = createDb(opts.databaseUrl)
   const auth = createAuth(db, { secret: opts.authSecret, baseURL: opts.baseURL, trustedOrigins: opts.trustedOrigins })
-  const boss = new PgBoss({ connectionString: opts.databaseUrl, monitorIntervalSeconds: 15 })
+  const boss = new PgBoss({ connectionString: opts.databaseUrl, monitorIntervalSeconds: 15, useListenNotify: true })
   boss.on('error', (e) => console.error('[pg-boss]', e.message))
   await boss.start()
   await setUpQueues(boss)
