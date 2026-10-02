@@ -4,6 +4,7 @@ import { Forbidden } from '../errors'
 import * as RowsToFix from '../rows-to-fix'
 import { hintsOf, type AppDeps } from './context'
 import { Id } from './schemas'
+import { REASONS, type ReasonCode } from '../../shared/wording'
 
 const Filter = t.Object({
   importId: t.Optional(Id),
@@ -15,7 +16,8 @@ const Filter = t.Object({
 const Fix = t.Object({
   kind: t.Union([t.Literal('round'), t.Literal('add-option'), t.Literal('fill'), t.Literal('long-text')]),
   columnId: Id,
-  code: t.String(),
+  // the problem the fix is for: one of the reasons a value can have (F28)
+  code: t.UnionEnum(Object.keys(REASONS) as [ReasonCode, ...ReasonCode[]]),
   value: t.Optional(t.String({ maxLength: 10_000 })),
   useDefault: t.Optional(t.Boolean()),
 })

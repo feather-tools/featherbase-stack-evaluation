@@ -127,3 +127,11 @@ describe('[technical] One row', () => {
     expect(one.plan.preview.button).toBe('Import 1 row')
   })
 })
+
+describe('[technical] Unknown fixes', () => {
+  test('F28: a fix for a problem code that doesn\'t exist is refused', async () => {
+    const { siraj, table } = await products()
+    const res = await siraj.api.api.tables({ tableId: table.id })['rows-to-fix'].fixes.post({ fix: { kind: 'fill', columnId: table.columns[1].id, code: 'nonsense', value: 'x' } } as never)
+    expect([res.error?.status, message(res.error)]).toEqual([422, "Check the request: fix.code isn't one of the allowed values."])
+  })
+})
