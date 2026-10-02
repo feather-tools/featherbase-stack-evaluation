@@ -7,7 +7,8 @@ import type { SourceCell } from '#shared/types'
 import { NotASpreadsheet, PasswordProtected } from './exceptions.js'
 
 export type SheetRow = { rowNumber: number; cells: SourceCell[] }
-export type SheetInfo = { name: string; hidden: boolean; dataRows: number }
+/** A sheet as the chooser shows it; `summary` is "6 rows", "no header row" or "empty". */
+export type SheetInfo = { name: string; hidden: boolean; dataRows: number; summary: string }
 
 export type Workbook = {
   format: 'xlsx' | 'xls' | 'csv'
@@ -126,7 +127,13 @@ export function openWorkbook(bytes: Buffer, fileName: string): Workbook {
     const header = all.findIndex((row) => filledCount(row) >= 2)
     const dataRows =
       header === -1 ? 0 : all.slice(header + 1).filter((r) => filledCount(r) > 0).length
-    return { name, hidden: Boolean(visibility[i]?.Hidden), dataRows }
+    const summary =
+      dataRows > 0
+        ? `${dataRows.toLocaleString('en-US')} ${dataRows === 1 ? 'row' : 'rows'}`
+        : all.some((r) => filledCount(r) > 0)
+          ? 'no header row'
+          : 'empty'
+    return { name, hidden: Boolean(visibility[i]?.Hidden), dataRows, summary }
   })
   const visible = sheets.filter((s) => !s.hidden)
   const withTable = visible.find((s) => s.dataRows > 0)

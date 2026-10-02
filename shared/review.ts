@@ -116,7 +116,8 @@ export type Review = {
   revision: number
   step: ReviewStep
   file: { uploadId: string; fileName: string; format: 'xlsx' | 'xls' | 'csv' }
-  sheets: { name: string; hidden: boolean; dataRows: number }[]
+  /** `summary` is "6 rows", "no header row" or "empty". */
+  sheets: { name: string; hidden: boolean; dataRows: number; summary: string }[]
   sheet: string
   /** Show the sheet step only when there is a choice. */
   askSheet: boolean

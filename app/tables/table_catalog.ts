@@ -13,6 +13,7 @@ import { ROLE_PRESETS } from '#models/table_grant'
 import { DATA_SCHEMA, addPhysicalColumn } from './physical.js'
 import type { ColumnSpec, ShapeColumn, TableShape } from './types.js'
 import { uniqueIndexExpression } from '#shared/keys'
+import { TableBusy } from './exceptions.js'
 
 export class TableNameTaken extends Error {
   constructor(
@@ -103,6 +104,20 @@ export class TableCatalog {
    * for an import holding it FOR SHARE, and schema_version moves on.
    */
   static async changeColumn(
+    table: DataTable,
+    columnId: number,
+    change: { addOption: string } | { type: 'long_text' }
+  ) {
+    try {
+      await TableCatalog.changeColumnNow(table, columnId, change)
+    } catch (error: any) {
+      // lock_not_available: an import holds the table for longer than the lock timeout.
+      if (error?.code === '55P03') throw new TableBusy(table.name)
+      throw error
+    }
+  }
+
+  private static async changeColumnNow(
     table: DataTable,
     columnId: number,
     change: { addOption: string } | { type: 'long_text' }

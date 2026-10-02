@@ -31,7 +31,7 @@ export function HeaderStep({
             className="grid gap-2 sm:grid-cols-3"
           >
             {review.sheets.map((sheet) => {
-              const label = `${sheet.name}${sheet.hidden ? ', hidden' : ''}, ${sheet.dataRows.toLocaleString('en-US')} rows`
+              const label = `${sheet.name}${sheet.hidden ? ', hidden' : ''}, ${sheet.summary}`
               return (
                 <Label
                   key={sheet.name}
@@ -40,9 +40,7 @@ export function HeaderStep({
                   <RadioGroupItem value={sheet.name} aria-label={label} />
                   <span className="font-medium">{sheet.name}</span>
                   {sheet.hidden && <Badge variant="secondary">hidden</Badge>}
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {sheet.dataRows.toLocaleString('en-US')} {sheet.dataRows === 1 ? 'row' : 'rows'}
-                  </span>
+                  <span className="ml-auto text-xs text-muted-foreground">{sheet.summary}</span>
                 </Label>
               )
             })}

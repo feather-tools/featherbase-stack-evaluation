@@ -84,6 +84,9 @@ export function leftOutText(aboveHeader: number, emptyRows: number): string | un
   return `${parts} ${many ? 'are' : 'is'} not imported`
 }
 
+/** Reasons that come from the table's rules rather than from reading a value. */
+const RULE_REASONS = new Set(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
+
 /** The preview's counts, grouped reasons and button, as the spec words them. */
 function previewText(
   outcomes: RowOutcome[],
@@ -94,14 +97,18 @@ function previewText(
   const updated = count('updated')
   const unchanged = count('unchanged')
   const toFix = count('problems')
-  const groups = new Map<string, number>()
+  // Value problems first, then the table's rules, each in order of first appearance (G6, V5).
+  const groups = new Map<string, { count: number; rule: boolean }>()
   for (const outcome of outcomes) {
     if (outcome.result !== 'problems') continue
     for (const problem of outcome.problems) {
       const group = problemGroup(problem)
-      groups.set(group, (groups.get(group) ?? 0) + 1)
+      const seen = groups.get(group)
+      if (seen) seen.count++
+      else groups.set(group, { count: 1, rule: RULE_REASONS.has(problem.reason.code) })
     }
   }
+  const ordered = [...groups].sort(([, a], [, b]) => Number(a.rule) - Number(b.rule))
   const fitting = added + updated + unchanged
   const noneFit = fitting === 0 && toFix > 0
   const parts = [
@@ -120,7 +127,7 @@ function previewText(
       : context.existing
         ? `No rows would be added or updated; all ${n(toFix)} would go to Rows to fix.`
         : `No rows would be added; all ${n(toFix)} would go to Rows to fix.`,
-    groups: [...groups].map(([group, total]) => `${group} (${n(total)})`),
+    groups: ordered.map(([group, { count: times }]) => `${group} (${n(times)})`),
     leftOut: leftOutText(context.aboveHeader, context.emptyRows),
     ...(updated > LARGE_UPDATE ? { confirmUpdates: updated } : {}),
     ...(updated
