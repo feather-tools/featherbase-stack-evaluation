@@ -291,8 +291,9 @@ here, used everywhere):
 4. **Load the file** from Drive. Rebuild the plan from the stored Import
    columns. If a mapped column was removed or retyped since the preview, stop
    as Interrupted with a reason **[R3]**.
-5. **Read every cell, resolve links, and run `RecordStore.check`** for every
-   row. No writes yet; the table is only read.
+5. **Read every cell and resolve links.** No writes yet; the table is only
+   read. The table's rules are decided per batch by `RecordStore.save`
+   (in memory, plus key lookups), so there is no separate check pass.
 6. **DDL:** `CREATE TABLE` (new table) or `ALTER TABLE … ADD COLUMN` (added
    columns), and their metadata rows.
    - The ACCESS EXCLUSIVE lock this takes is now held only for the write phase

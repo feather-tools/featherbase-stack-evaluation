@@ -71,13 +71,30 @@ export default function ImportShow({ line }: { line: Line }) {
               <strong>{n(line.added)} added</strong> to “{line.tableName}”
             </p>
             {line.tableId && (
-              <div>
+              <div className="flex flex-wrap items-center gap-3">
                 <Button asChild>
                   <Link route="tables.show" routeParams={{ id: line.tableId }}>
                     Open table
                   </Link>
                 </Button>
+                {line.sentToFix > 0 && (
+                  <Button asChild variant="outline">
+                    <Link
+                      route="tables.show"
+                      routeParams={{ id: line.tableId }}
+                      qs={{ tab: 'rows-to-fix', import: line.id }}
+                    >
+                      {n(line.sentToFix)} sent to Rows to fix
+                    </Link>
+                  </Button>
+                )}
               </div>
+            )}
+            {line.moreToFix > 0 && (
+              <p className="text-sm">
+                {n(line.moreToFix)} more {line.moreToFix === 1 ? 'row' : 'rows'} went to Rows to fix
+                because the table changed after the preview
+              </p>
             )}
           </>
         )}

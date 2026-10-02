@@ -309,6 +309,43 @@ export class RecordHistorySchema extends BaseModel {
   declare version: number
 }
 
+export class RowsToFixSchema extends BaseModel {
+  static $columns = ['action', 'assignedTo', 'createdAt', 'currentCells', 'discardedReason', 'id', 'importId', 'matchedRecord', 'originalCells', 'problems', 'recordId', 'rowNumber', 'status', 'tableId', 'updatedAt', 'version'] as const
+  $columns = RowsToFixSchema.$columns
+  @column()
+  declare action: string
+  @column()
+  declare assignedTo: number | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare currentCells: any
+  @column()
+  declare discardedReason: string | null
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare importId: number
+  @column()
+  declare matchedRecord: bigint | number | null
+  @column()
+  declare originalCells: any
+  @column()
+  declare problems: any
+  @column()
+  declare recordId: bigint | number | null
+  @column()
+  declare rowNumber: number
+  @column()
+  declare status: string
+  @column()
+  declare tableId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare version: number
+}
+
 export class TableGrantSchema extends BaseModel {
   static $columns = ['canAdd', 'canChangeColumns', 'canEdit', 'canView', 'id', 'isOwner', 'tableId', 'userId'] as const
   $columns = TableGrantSchema.$columns

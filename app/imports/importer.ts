@@ -399,12 +399,6 @@ export class Importer {
     plan.outcomes = outcomes
     const toFix = outcomes.filter((o) => o.result === 'problems').length
     const added = outcomes.length - toFix
-    if (toFix > 0) {
-      // Rows to fix arrive in slice 4; until then nothing that doesn't fit may be lost.
-      blockers.push(
-        `${plural(toFix, 'row doesn’t', 'rows don’t')} fit yet; fix them in the file first.`
-      )
-    }
     review.preview = previewText(outcomes, { added, toFix, aboveHeader, emptyRows })
     return plan
   }

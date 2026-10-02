@@ -45,7 +45,8 @@
     "#records/*": "./app/records/*.js",
     "#tables/*": "./app/tables/*.js",
     "#access/*": "./app/access/*.js",
-    "#shared/*": "./shared/*.js"
+    "#shared/*": "./shared/*.js",
+    "#rows_to_fix/*": "./app/rows_to_fix/*.js"
   },
   "devDependencies": {
     "@adonisjs/assembler": "^8.5.2",

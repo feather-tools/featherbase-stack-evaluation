@@ -90,8 +90,11 @@ export type ReasonCode =
 
 export type Reason = { code: ReasonCode; params?: Record<string, string | number> }
 
-/** One problem cell of a row: the column, the value as written (null when blank) and why. */
-export type Problem = { column: string; value: string | null; reason: Reason }
+/**
+ * One problem cell of a row: the column (its name, and its id once the
+ * column exists), the value as written (null when blank) and why.
+ */
+export type Problem = { column: string; columnId?: number; value: string | null; reason: Reason }
 
 /** How a person reads dates, times and phone numbers: their profile, else their browser. */
 export type PersonSettings = { timeZone: string; dateOrder: DateOrder; country: string }

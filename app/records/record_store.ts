@@ -88,19 +88,26 @@ export class RecordStore {
     seen = new Map<string, Map<string, number>>()
   ): Promise<Decision[]> {
     return rows.map((row) => {
-      const problems: Problem[] = []
+      // A row's own cell problems come first, then the table's rules, each in
+      // column order ("Rating: “n/a” isn't a whole number; Supplier name: is blank").
+      const cellProblems: Problem[] = []
+      const ruleProblems: Problem[] = []
       const values = new Map<string, StoredValue>()
+      const named = (column: ShapeColumn) =>
+        column.id === undefined
+          ? { column: column.name }
+          : { column: column.name, columnId: column.id }
       for (const column of this.table.columns) {
         const read = row.cells.get(column.ref)
         if (!read) continue
         if (!read.fits) {
-          problems.push({ column: column.name, value: read.written ?? null, reason: read.reason })
+          cellProblems.push({ ...named(column), value: read.written ?? null, reason: read.reason })
           continue
         }
         values.set(column.ref, read.value)
         if (read.value === null) {
           if (column.required)
-            problems.push({ column: column.name, value: null, reason: { code: 'blank' } })
+            ruleProblems.push({ ...named(column), value: null, reason: { code: 'blank' } })
           continue
         }
         if (column.unique || column.ref === this.table.keyRef) {
@@ -110,8 +117,8 @@ export class RecordStore {
           seen.set(column.ref, earlier)
           const first = earlier.get(key)
           if (first !== undefined) {
-            problems.push({
-              column: column.name,
+            ruleProblems.push({
+              ...named(column),
               value: String(read.value),
               reason: { code: 'repeated_in_file', params: { row: first } },
             })
@@ -120,6 +127,7 @@ export class RecordStore {
           }
         }
       }
+      const problems = [...cellProblems, ...ruleProblems]
       if (problems.length) return { ref: row.ref, result: 'problems', problems, action: 'add' }
       return { ref: row.ref, fits: true, action: 'add', values }
     })

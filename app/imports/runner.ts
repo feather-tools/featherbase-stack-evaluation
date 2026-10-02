@@ -4,7 +4,7 @@
  *  2. one transaction; the per-table advisory lock;
  *  3. (existing tables: metadata FOR SHARE, slice 5);
  *  4. load the file and rebuild the plan from the stored choices;
- *  5. read every cell and check every row (no writes);
+ *  5. read every cell (no writes); the rules are decided per batch by save;
  *  6. DDL: create the table;
  *  7. write in batches, reporting progress (autocommit) after each;
  *  8. the final statement sets the Import's status and counts;
@@ -20,12 +20,13 @@ import Module from '#models/module'
 import ModulePolicy from '#policies/module_policy'
 import { actorById } from '#access/actor'
 import { RecordStore } from '#records/record_store'
+import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog, TableNameTaken } from '#tables/table_catalog'
 import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
-import { planColumns, plannedTable, rowWrites } from './column_planner.js'
+import { planColumns, rowWrites } from './column_planner.js'
 import { ImportCheckpoints } from './checkpoints.js'
 import { ImportStopped } from './exceptions.js'
 import { claimRun, markInterrupted, reportProgress, SECOND_DELIVERY } from './status.js'
@@ -101,11 +102,6 @@ export class ImportRunner {
         throw new ImportStopped(`Stopped: you can no longer create tables in ${module.name}.`)
       }
 
-      const outcomes = await RecordStore.for(
-        plannedTable(imp.tableName, module.id, columns),
-        trx
-      ).check(writes)
-
       let shape
       try {
         shape = await TableCatalog.createTable(trx, {
@@ -122,18 +118,30 @@ export class ImportRunner {
       }
 
       const store = RecordStore.for(shape, trx)
+      const rowsByNumber = new Map(data.map((r) => [r.rowNumber, r]))
+      // A planned column's ref is "p<file position>".
+      const columnIds = new Map(shape.columns.map((c) => [Number(c.ref.slice(1)), c.id!]))
       let processed = 0
       let added = 0
+      const failing: number[] = []
       for (let i = 0; i < writes.length; i += BATCH_SIZE) {
         const batch = writes.slice(i, i + BATCH_SIZE)
         const results = await store.save(batch, actor.user, { importId })
         added += results.filter((r) => r.result === 'added').length
+        const waiting = results.filter((r) => r.result === 'problems')
+        failing.push(...waiting.map((r) => r.ref))
+        await RowsToFix.hold(trx, {
+          tableId: shape.id!,
+          importId,
+          outcomes: waiting,
+          rows: rowsByNumber,
+          columnIds,
+        })
         processed += batch.length
         await reportProgress(importId, processed)
         await this.checkpoints.afterBatch(importId, processed)
       }
 
-      const failing = outcomes.filter((o) => o.result === 'problems').map((o) => o.ref)
       const previewFailing = new Set(imp.previewFailingRows)
       const moreToFix = failing.filter((row) => !previewFailing.has(row)).length
 

@@ -1,5 +1,7 @@
 import AppLayout from '~/layouts/app'
 import { Link } from '@adonisjs/inertia/react'
+import { router } from '@inertiajs/react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { formatValue } from '@shared/display'
 import type { ColumnType, StoredValue } from '@shared/types'
 import { useViewer } from '~/lib/viewer'
@@ -13,6 +15,8 @@ import {
 } from '~/components/ui/table'
 
 type Props = {
+  tab: 'records' | 'rows-to-fix'
+  rowsToFixCount: number
   table: { id: number; name: string; moduleId: number }
   columns: {
     ref: string
@@ -34,17 +38,43 @@ type Props = {
 
 const NUMERIC: ColumnType[] = ['whole_number', 'number', 'currency', 'percent']
 
-export default function TableShow({ table, columns, records, total, page, perPage }: Props) {
+export default function TableShow(props: Props) {
+  const { table, tab, rowsToFixCount } = props
+  const go = (next: string) =>
+    router.visit(`/tables/${table.id}${next === 'rows-to-fix' ? '?tab=rows-to-fix' : ''}`, {
+      preserveScroll: true,
+    })
+  return (
+    <div className="grid gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{table.name}</h1>
+      <Tabs value={tab} onValueChange={go}>
+        <TabsList>
+          <TabsTrigger value="records">Records</TabsTrigger>
+          <TabsTrigger value="rows-to-fix">
+            Rows to fix ({rowsToFixCount.toLocaleString('en-US')})
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="records">
+          <RecordsTab {...props} />
+        </TabsContent>
+        <TabsContent value="rows-to-fix">
+          <p className="text-sm text-muted-foreground">
+            {rowsToFixCount === 0 ? 'No rows are waiting.' : `${rowsToFixCount} rows are waiting.`}
+          </p>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
+
+function RecordsTab({ table, columns, records, total, page, perPage }: Props) {
   const viewer = useViewer()
   const pages = Math.max(1, Math.ceil(total / perPage))
   return (
     <div className="grid gap-4">
-      <div className="flex items-baseline justify-between gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight">{table.name}</h1>
-        <p className="text-sm text-muted-foreground">
-          {total.toLocaleString('en-US')} {total === 1 ? 'record' : 'records'}
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        {total.toLocaleString('en-US')} {total === 1 ? 'record' : 'records'}
+      </p>
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
