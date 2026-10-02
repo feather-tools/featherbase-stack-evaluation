@@ -62,3 +62,7 @@ V3. Coordinator, under D85 (from Elysia's Q25–Q29):
 - Wording: "An import into <table> is running; try again in a moment." and "<n> rows of <table> link to rows this import added."
 - A date-and-time cell going into a Date column doesn't fit ("isn't a date") unless its time is midnight.
 - When a sheet is chosen automatically, it qualifies only if its header row has at least two filled cells, so a one-column notes sheet is skipped.
+V4. Coordinator, under D85 (from AdonisJS):
+- Q18: links use ON DELETE RESTRICT; undo is blocked, with a warning naming the linking rows (same as V2).
+- The builder's wording for type reasons and format notes is accepted ("Only yes and no values", "Whole numbers", "Numbers", "Dates", "Dates with times", "Currency cells").
+- Numbers are displayed with thousands separators.
