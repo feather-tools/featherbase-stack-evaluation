@@ -3,7 +3,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { PgBoss } from 'pg-boss'
 import { normalise } from '../../shared/normalise'
-import { canCreateTablesIn, readingDefaults, rightsOn } from '../access'
+import { canCreateTablesIn, readingDefaults, rightsOn, storedDefaults } from '../access'
 import type { ReadingDefaults } from '../cells'
 import { toActor } from '../access/plugin'
 import type { Db } from '../db/client'
@@ -129,7 +129,7 @@ export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
     columns: Object.fromEntries(cols.map((c) => [String(c.position), c.rule as ResolvedColumn])),
     ...(intoExisting ? { mode: imp.mode as Mode, ...(imp.matchColumnId ? { matchColumnId: imp.matchColumnId } : {}) } : {}),
   }
-  const defaults = (imp.readingDefaults as ReadingDefaults | null) ?? readingDefaults(actor, {})
+  const defaults = imp.readingDefaults ? storedDefaults(imp.readingDefaults) : readingDefaults(actor, {})
   const replan = (executor: Executor) => prepare(executor, choices, actor, defaults, { uploadedBy: imp.createdBy, fresh: true })
 
   // the liveness tick, outside the transaction: a silence of DEAD_AFTER_MS means this worker died

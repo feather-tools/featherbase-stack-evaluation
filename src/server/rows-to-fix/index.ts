@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
 import type { Right } from '../../shared/types'
 import { problemsText, problemText, reasonText, whenText, type Problem, type ReasonCode } from '../../shared/wording'
-import { rightsOn, type Actor, type Rights } from '../access'
+import { rightsOn, storedDefaults, type Actor, type Rights } from '../access'
 import { toActor } from '../access/plugin'
 import { readColumn, shownText, type LinkIndex, type ReadingChoices, type ReadingDefaults, type SourceCell } from '../cells'
 import { Decimal, fromExcel, parseNumberText } from '../cells/numbers'
@@ -68,7 +68,8 @@ export async function saveIntoTable(
 async function saveWaiting(tx: Tx, design: TableDesign, rows: WaitingRow[], actorId: string, edits: Map<number, { cells?: Record<string, SourceCell>; note?: string }>) {
   const fresh = rows.map((r) => ({ ...r, currentCells: { ...(r.currentCells as Record<string, SourceCell>), ...(edits.get(r.id)?.cells ?? {}) } }))
   const intents = await intentsFor(tx, design, fresh)
-  intents.forEach((it) => (it.note = edits.get(it.ref.rowToFixId)?.note))
+  // the same save as an import's, row by row: each waiting row carries its import into its history
+  intents.forEach((it) => { it.note = edits.get(it.ref.rowToFixId)?.note; it.importId = it.ref.importId })
   const outcomes = await saveRows(tx, design, intents, actorId, {})
   for (const o of outcomes) {
     const row = fresh[o.index]
@@ -127,7 +128,7 @@ async function intentsFor(db: Executor, design: TableDesign, rows: (WaitingRow &
   for (const [importId, group] of byImport) {
     const rules = await readingRules(db, importId)
     const [imp] = await db.select({ defaults: imports.readingDefaults, matchColumnId: imports.matchColumnId }).from(imports).where(eq(imports.id, importId))
-    const defaults = (imp?.defaults as ReadingDefaults | null) ?? { timeZone: 'UTC', dateOrder: 'day/month' as const }
+    const defaults: ReadingDefaults = storedDefaults(imp?.defaults)
     const values = group.map(() => ({}) as RowIntent['values'])
     for (const col of design.columns) {
       const cells = group.map((r) => (r.currentCells as Record<string, SourceCell>)[String(col.id)] ?? BLANK)
@@ -240,7 +241,7 @@ async function filePositions(db: Executor, importIds: number[]) {
 
 // ---- group fixes ----
 
-export type Fix = { kind: 'round' | 'add-option' | 'fill' | 'long-text'; columnId: number; code: ReasonCode; value?: string }
+export type Fix = { kind: 'round' | 'add-option' | 'fill' | 'long-text'; columnId: number; code: ReasonCode; value?: string; useDefault?: boolean }
 
 const FIX_FOR: Partial<Record<ReasonCode, Fix['kind']>> = {
   has_decimals: 'round', too_many_decimals: 'round', not_an_option: 'add-option', blank: 'fill', too_long: 'long-text',
@@ -262,11 +263,14 @@ function fixesFor(design: TableDesign, rows: WaitingRow[], rights: Rights) {
     f.count++
     out.set(key, f)
   }
-  return [...out.values()].map((f) => ({
-    ...f,
-    label: f.kind === 'round' ? `Round all ${f.count}` : f.kind === 'add-option' ? `Add ${f.value} as an option`
-      : f.kind === 'fill' ? 'Fill all with…' : `Make ${f.column} Long text`,
-  }))
+  return [...out.values()].flatMap((f) => {
+    const label = f.kind === 'round' ? `Round all ${f.count}` : f.kind === 'add-option' ? `Add ${f.value} as an option`
+      : f.kind === 'fill' ? 'Fill all with…' : `Make ${f.column} Long text`
+    const col = design.columns.find((c) => c.id === f.columnId)
+    const fallback = f.kind === 'fill' && col?.defaultValue !== null && col?.defaultValue !== undefined ? String(col.defaultValue) : undefined
+    // "Fill all with…" the column's default or a value I type
+    return [{ ...f, label }, ...(fallback !== undefined ? [{ ...f, useDefault: true, label: `Fill all with the default (${fallback})` }] : [])]
+  })
 }
 
 export async function applyFix(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, fix: Fix, rowIds: number[] | undefined, actorId: string) {
@@ -283,8 +287,9 @@ export async function applyFix(db: Executor & { transaction: Tx['transaction'] }
     if (fix.kind === 'add-option') await changeColumn(tx, tableId, col.id, { addOption: fix.value! })
     if (fix.kind === 'long-text') await changeColumn(tx, tableId, col.id, { type: 'long_text' })
     if (fix.kind === 'fill') {
-      if (!fix.value?.trim()) throw new Refused('Type the value to fill in.')
-      for (const r of targets) edits.set(r.id, { cells: { [col.id]: { kind: 'text', text: fix.value } } })
+      const value = fix.useDefault ? (col.defaultValue === null || col.defaultValue === undefined ? undefined : String(col.defaultValue)) : fix.value
+      if (!value?.trim()) throw new Refused(fix.useDefault ? `${col.name} has no default.` : 'Type the value to fill in.')
+      for (const r of targets) edits.set(r.id, { cells: { [col.id]: { kind: 'text', text: value } } })
     }
     if (fix.kind === 'round') {
       const places = col.type === 'whole_number' ? 0 : col.settings.decimals ?? 2

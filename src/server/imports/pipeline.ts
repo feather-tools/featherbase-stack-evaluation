@@ -47,6 +47,8 @@ export type PreparedColumn = {
 
 export type Prepared = {
   fileName: string
+  /** choices an existing table sets aside, said in the plan */
+  ignored: string[]
   mode: ModeView
   /** a problem with the columns' names that stops the import */
   columnsProblem?: string
@@ -173,7 +175,13 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   }
   const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
   const columnsProblem = existing ? mappingProblem(kept, existing) : namesProblem(kept.map((c) => c.choice.name))
-  return { mode, links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  // an existing table keeps its own columns: say which choices that set aside (F21)
+  const ignored = existing ? columns.filter((c) => c.choice.action === 'map').flatMap((c) => {
+    const g = choices.columns?.[String(c.position)]
+    return g && (g.name !== undefined || g.type !== undefined || g.required !== undefined || g.unique !== undefined || g.key !== undefined || g.settings !== undefined)
+      ? [`${c.header} keeps the name and type it has in ${existing.name}.`] : []
+  }) : []
+  return { ignored, mode, links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
 /**

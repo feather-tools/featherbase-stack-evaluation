@@ -37,7 +37,8 @@ export function openWorkbook(file: { name: string; bytes: Uint8Array }): Workboo
   if (kind === 'csv') return openCsv(file.bytes)
   let wb: XLSX.WorkBook
   try {
-    wb = XLSX.read(file.bytes, { type: 'array', cellNF: true, cellText: true, cellFormula: true, cellDates: false, dense: true })
+    // sheetStubs: a formula saved without its value (<f>…</f><v/>, as openpyxl writes it) is kept as a stub with its formula
+    wb = XLSX.read(file.bytes, { type: 'array', cellNF: true, cellText: true, cellFormula: true, cellDates: false, dense: true, sheetStubs: true })
   } catch (e) {
     if (/password/i.test((e as Error).message)) throw new FileRefused('password-protected')
     throw new FileRefused('not-a-spreadsheet')
@@ -135,7 +136,8 @@ function trimTrailingEmpty(rows: SourceCell[][]) {
 
 function toSourceCell(cell: XLSX.CellObject | undefined, date1904: boolean): SourceCell {
   if (!cell) return BLANK
-  if (cell.f !== undefined && cell.v === undefined) return { kind: 'no-saved-value' }
+  // a formula with no saved value: SheetJS's own writer gives no v; openpyxl's <v/> arrives as a stub (t 'z')
+  if (cell.f !== undefined && (cell.v === undefined || cell.t === 'z')) return { kind: 'no-saved-value' }
   switch (cell.t) {
     case 'z':
       return BLANK

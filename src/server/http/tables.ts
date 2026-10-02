@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
-import { accessPlugin, canCreateTablesIn, readingDefaults } from '../access'
+import { accessPlugin, canCreateTablesIn, isTimeZone, readingDefaults, validCountry } from '../access'
+import { Refused } from '../errors'
 import { modules, tableGrants, tables } from '../db/schema'
 import { listRecords } from '../records'
 import { openCount } from '../rows-to-fix'
@@ -15,6 +16,8 @@ export const tableRoutes = (deps: AppDeps) =>
       detail: { summary: 'Who I am, and how values are read and shown for me' },
     })
     .patch('/api/me/settings', async ({ body, request }) => {
+      if (body.timeZone && !isTimeZone(body.timeZone)) throw new Refused(`"${body.timeZone}" isn't a time zone.`)
+      if (body.country && !validCountry(body.country)) throw new Refused(`"${body.country}" isn't a country.`)
       await deps.auth.api.updateUser({ headers: request.headers, body })
       return { ok: true }
     }, {

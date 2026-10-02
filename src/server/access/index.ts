@@ -1,5 +1,6 @@
 // Who may do what (design.md §2.4, §7). One rights function feeds what is offered and what is enforced.
 import { and, eq } from 'drizzle-orm'
+import { isSupportedCountry } from 'libphonenumber-js/max'
 import type { DateOrder, Right } from '../../shared/types'
 import type { ReadingDefaults } from '../cells'
 import type { Executor } from '../db/client'
@@ -51,11 +52,25 @@ export async function canCreateTablesIn(db: Executor, actor: Actor, moduleId: nu
 /** Profile settings, else the browser's (time zone header, language), else sensible fallbacks. */
 export function readingDefaults(actor: Actor, hints: { timeZone?: string | null; locale?: string | null }): ReadingDefaults {
   const locale = hints.locale?.split(',')[0]?.trim() || 'en-IN'
-  const timeZone = actor.timeZone || validZone(hints.timeZone) || 'UTC'
-  const dateOrder = (actor.dateOrder as DateOrder) || orderOf(locale)
-  const country = actor.country || regionOf(locale)
+  // a stored setting the app can't read falls back to the browser's, never to an error (F15)
+  const timeZone = validZone(actor.timeZone) || validZone(hints.timeZone) || 'UTC'
+  const dateOrder = actor.dateOrder === 'day/month' || actor.dateOrder === 'month/day' ? actor.dateOrder : orderOf(locale)
+  const country = validCountry(actor.country) ?? validCountry(regionOf(locale))
   return { timeZone, dateOrder, country }
 }
+
+/** Defaults stored with an import, checked the same way before they are used. */
+export function storedDefaults(stored: unknown): ReadingDefaults {
+  const s = (stored ?? {}) as Partial<ReadingDefaults>
+  return {
+    timeZone: validZone(s.timeZone) || 'UTC',
+    dateOrder: s.dateOrder === 'month/day' ? 'month/day' : 'day/month',
+    country: validCountry(s.country),
+  }
+}
+
+export const validCountry = (c?: string | null) => (c && isSupportedCountry(c) ? c : undefined)
+export const isTimeZone = (tz: string) => validZone(tz) === tz
 
 function validZone(tz?: string | null): string | undefined {
   if (!tz) return undefined

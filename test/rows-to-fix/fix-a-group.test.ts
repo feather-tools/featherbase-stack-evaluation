@@ -80,3 +80,20 @@ describe('Fix a group at once', () => {
     expect(error?.status).toBe(403)
   })
 })
+
+describe('Fix a group at once', () => {
+  test("Fill all with a value: the column's default is offered too (checkpoint 2, F20)", async () => {
+    const { columns } = await import('../../src/server/db/schema')
+    const { and, eq } = await import('drizzle-orm')
+    const { siraj, tableId } = await importSuppliers(sheet((r) => { r[2][0] = null; r[4][0] = null }), { columns: { ...types.columns, '1': { required: true } } })
+    const { db } = await harness()
+    await db.update(columns).set({ defaultValue: 'Unknown supplier' }).where(and(eq(columns.tableId, tableId), eq(columns.name, 'Supplier name')))
+    const fixes = (await rowsToFix(siraj, tableId)).fixes.filter((f) => f.kind === 'fill')
+    expect(fixes.map((f) => f.label)).toEqual(['Fill all with…', 'Fill all with the default (Unknown supplier)'])
+    const byDefault = fixes[1]
+    const { data } = await siraj.api.api.tables({ tableId })['rows-to-fix'].fixes.post({ fix: { kind: 'fill', columnId: byDefault.columnId, code: byDefault.code, useDefault: true } })
+    expect(data).toEqual({ saved: 2, stillOpen: 0 })
+    const { rows } = await recordsByName(siraj, tableId)
+    expect(rows.filter((r) => r['Supplier name'] === 'Unknown supplier')).toHaveLength(2)
+  })
+})

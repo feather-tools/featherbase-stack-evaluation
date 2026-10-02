@@ -14,12 +14,12 @@ import { tableRoutes } from './tables'
 export function createApp(deps: AppDeps) {
   return new Elysia()
     .error({ Refused, NotFound, Forbidden, Conflict })
-    .onError(({ code, error, status }) => {
+    .onError(({ code, error, status, params, query }) => {
       switch (code) {
         case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict':
           return status(error.status, { message: error.message })
         case 'VALIDATION':
-          return status(422, { message: validationMessage(error) })
+          return status(422, { message: validationMessage(error, { params: params as Record<string, string>, query: query as Record<string, string> }) })
         case 'NOT_FOUND':
           return status(404, { message: 'Not found.' })
         case 'PARSE':

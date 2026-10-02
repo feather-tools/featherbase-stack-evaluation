@@ -55,6 +55,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
     },
     destination: viewOfDestination(p.destination),
     mode: p.mode,
+    ignored: p.ignored,
     tableColumns: p.destination.kind === 'existing' ? p.destination.design.columns.map((c) => ({ id: c.id, name: c.name, type: c.type })) : [],
     canAddColumns: p.destination.kind === 'existing' ? p.destination.rights.change_columns : true,
     columns: columnReviews(p, viewer, outcomes, p.links),

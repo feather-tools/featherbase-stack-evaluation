@@ -16,6 +16,8 @@ export type ColumnDesign = {
   required: boolean
   unique: boolean
   settings: ColumnSettings
+  /** the column's default value, used by "Fill all with the default" */
+  defaultValue: unknown
 }
 
 export type TableDesign = {
@@ -53,7 +55,7 @@ export async function getDesign(db: Executor, tableId: number): Promise<TableDes
     designVersion: t.designVersion, ownerId: t.ownerId, trashedAt: t.trashedAt,
     columns: cols.map((c) => ({
       id: c.id, name: c.name, position: c.position, type: c.type as ColumnType,
-      required: c.required, unique: c.unique, settings: c.settings as ColumnSettings,
+      required: c.required, unique: c.unique, settings: c.settings as ColumnSettings, defaultValue: c.defaultValue,
     })),
   }
 }

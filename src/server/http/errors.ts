@@ -4,7 +4,12 @@
 
 export const INTERNAL = 'Something went wrong on our side. Nothing was changed; try again.'
 
-const FRIENDLY: [RegExp, string][] = [
+const FRIENDLY: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
+  [/^Expected (?:integer|number) to be greater or equal to (-?[\d.]+)/i, (m) => `must be at least ${m[1]}`],
+  [/^Expected (?:integer|number) to be less or equal to (-?[\d.]+)/i, (m) => `must be at most ${m[1]}`],
+  [/^Expected kind 'UnionEnum'/i, "isn't one of the allowed values"],
+  [/^Expected string length less or equal to/i, 'is too long'],
+  [/^Expected string length greater or equal to/i, 'is too short'],
   [/^Expected integer/i, 'must be a whole number'],
   [/^Expected number/i, 'must be a number'],
   [/^Expected string/i, 'must be text'],
@@ -13,8 +18,6 @@ const FRIENDLY: [RegExp, string][] = [
   [/^Expected required property/i, 'is missing'],
   [/^Expected (integer|number) to be less or equal to/i, 'is too large'],
   [/^Expected (integer|number) to be greater or equal to/i, 'is too small'],
-  [/^Expected string length less or equal to/i, 'is too long'],
-  [/^Expected string length greater or equal to/i, 'is too short'],
   [/^Expected kind 'File'/i, 'must be a file'],
 ]
 
@@ -29,11 +32,17 @@ function expected(schema?: Schema): string | undefined {
   if (types.has('boolean')) return 'must be true or false'
 }
 
-export function validationMessage(error: { valueError?: { path: string; message: string; schema?: unknown } }): string {
+type Where = { params?: Record<string, string | undefined>; query?: Record<string, string | undefined> }
+
+export function validationMessage(error: { valueError?: { path: string; message: string; schema?: unknown }; value?: unknown }, where: Where = {}): string {
   const first = error.valueError
   if (!first) return 'Check the request.'
-  const path = first.path.replace(/^\//, '').replace(/\//g, '.') || 'the request'
+  // a path or query value Elysia coerced is reported without its name: find it by the value that failed
+  const named = Object.entries({ ...where.params, ...where.query }).filter(([, v]) => v !== undefined && v === String(error.value)).map(([k]) => k)
+  const path = first.path.replace(/^\//, '').replace(/\//g, '.') || (named.length === 1 ? named[0] : named.length ? `one of ${named.join(', ')}` : 'the request')
+  const friendly = FRIENDLY.map(([re, say]) => [first.message.match(re), say] as const).find(([m]) => m)
   const said = (/^Expected union value/i.test(first.message) ? expected(first.schema as Schema) : undefined)
-    ?? FRIENDLY.find(([re]) => re.test(first.message))?.[1] ?? first.message.charAt(0).toLowerCase() + first.message.slice(1)
+    ?? (friendly ? (typeof friendly[1] === 'function' ? friendly[1](friendly[0]!) : friendly[1]) : undefined)
+    ?? first.message.charAt(0).toLowerCase() + first.message.slice(1)
   return `Check the request: ${path} ${said}.`
 }

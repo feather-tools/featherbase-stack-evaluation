@@ -23,6 +23,8 @@ export type RowIntent<R = unknown> = {
   values: Record<string, Reading>
   /** a note for this row's history, such as "Quantity rounded from 3.5" */
   note?: string
+  /** the import this row belongs to, for its history (a waiting row keeps its import's) */
+  importId?: number
 }
 
 export type RowOutcome<R = unknown> = {
@@ -78,7 +80,7 @@ export async function saveRows<R>(
       adds.forEach((o, i) => (o.recordId = ids[i].id as number))
       await tx.insert(recordHistory).values(adds.map((o) => ({
         tableId: design.id, recordId: o.recordId!, version: 1, kind: 'added', changes: o.values,
-        note: intents[o.index]?.note ?? meta.note ?? null, importId: meta.importId ?? null, by: actorId,
+        note: intents[o.index]?.note ?? meta.note ?? null, importId: intents[o.index]?.importId ?? meta.importId ?? null, by: actorId,
       })))
     }
     for (const o of batch.filter((o) => o.kind === 'update')) {
@@ -90,7 +92,7 @@ export async function saveRows<R>(
       await tx.insert(recordHistory).values({
         tableId: design.id, recordId: o.matchedRecordId!, version: row.version as number, kind: 'updated',
         changes: Object.fromEntries(Object.keys(o.values).map((k) => [k, { from: o.previous?.[k] ?? null, to: o.values[k] }])),
-        note: intents[o.index]?.note ?? meta.note ?? null, importId: meta.importId ?? null, by: actorId,
+        note: intents[o.index]?.note ?? meta.note ?? null, importId: intents[o.index]?.importId ?? meta.importId ?? null, by: actorId,
       })
     }
     if (meta.onBatch) await meta.onBatch(Math.min(start + BATCH, outcomes.length))

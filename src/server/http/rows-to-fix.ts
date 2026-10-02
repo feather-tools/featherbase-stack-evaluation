@@ -17,6 +17,7 @@ const Fix = t.Object({
   columnId: Id,
   code: t.String(),
   value: t.Optional(t.String({ maxLength: 10_000 })),
+  useDefault: t.Optional(t.Boolean()),
 })
 
 /** Everything here is nested under the table, so the table macro guards it (design.md §7). */
