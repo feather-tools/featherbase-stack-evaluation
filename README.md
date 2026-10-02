@@ -157,5 +157,23 @@ HOST=localhost npm run try-it
    Discard a row with a reason.
 
 "Add <value> as an option" and "Make <column> Long text" appear when values
-don't fit an existing column's options or length, which happens once
-importing into an existing table arrives (slice 5).
+don't fit an existing column's options or length: import a file whose City
+has a value the table's City options lack into that table (slice 5).
+
+### Slice 5: into an existing table
+1. Import `tmp/try-it/products.xlsx` into Purchasing as a new table
+   "Products". On Columns, tick **Key** on Code. Import the 10 rows.
+2. Import `tmp/try-it/price-list.xlsx` (Code, Price, Discount). The
+   destination is Products, because all of the file's columns match it.
+3. **Next**: each file column goes into the Products column of the same name,
+   with its first values and how many fit. Under "Add or update rows",
+   **Update matching rows** is chosen, matching on Code. "Not in the file:
+   Name" says added rows leave it blank and updated rows keep their value.
+   Try "Add as a new column" or "Skip" on a column, then put it back.
+4. **Preview import**: "Into Products · Update matching rows on Code",
+   "7 will be updated · 3 unchanged", and "7 rows will be updated. Undo can't
+   restore their old values."
+5. Import: "7 updated · 3 unchanged". Open the table: only Price changed, and
+   P-104, whose Discount was blank in the file, keeps its 5%.
+6. More than 1,000 updates ask you to type their number before the import
+   starts.

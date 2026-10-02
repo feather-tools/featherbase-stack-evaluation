@@ -8,7 +8,7 @@ import { NativeSelect } from '~/components/ui/native_select'
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio_group'
 import { FitBadge, NoteLine, setOverride, TypeSelect, type Update } from './columns_step'
 
-const MODE_LABELS: Record<ImportMode, string> = {
+export const MODE_LABELS: Record<ImportMode, string> = {
   add: 'Add every row',
   update: 'Update matching rows',
   update_and_add: 'Update matching rows and add the rest',
@@ -54,8 +54,10 @@ export function MapStep({
       <ModeChoice review={review} update={update} draft={draft} />
       {table.missing.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Not in the file: {table.missing.join(', ')}. Added rows leave them blank; updated rows
-          keep their values.
+          Not in the file: {table.missing.join(', ')}.{' '}
+          {table.missing.length === 1
+            ? 'Added rows leave it blank; updated rows keep their value.'
+            : 'Added rows leave them blank; updated rows keep their values.'}
         </p>
       )}
     </section>
@@ -138,7 +140,10 @@ function MapCard({
               />
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">{COLUMN_TYPE_LABELS[column.type]}</p>
+            <p className="text-xs text-muted-foreground">
+              {COLUMN_TYPE_LABELS[column.type]}
+              {column.key && ' · the table’s key'}
+            </p>
           )}
           <FitBadge column={column} />
           {column.counts.map((line) => (

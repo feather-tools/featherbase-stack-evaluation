@@ -1,4 +1,5 @@
 import type { Review } from '@shared/review'
+import { MODE_LABELS } from './map_step'
 
 /** Preview the import: what will happen to every row, before anything is saved. */
 export function PreviewStep({ review }: { review: Review }) {
@@ -7,7 +8,17 @@ export function PreviewStep({ review }: { review: Review }) {
     <section className="grid gap-3">
       <div>
         <h2 className="text-lg font-semibold">Preview</h2>
-        <p className="text-sm text-muted-foreground">Nothing has been saved yet.</p>
+        <p className="text-sm text-muted-foreground">
+          {review.destination?.kind === 'existing' && review.modes && (
+            <>
+              Into {review.destination.tableName} · {MODE_LABELS[review.modes.mode]}
+              {review.modes.mode !== 'add' &&
+                ` on ${review.modes.matchColumns.find((c) => c.id === review.modes!.matchColumnId)?.name ?? '…'}`}
+              .{' '}
+            </>
+          )}
+          Nothing has been saved yet.
+        </p>
       </div>
       <p className="text-2xl font-semibold" role="status">
         {preview.headline}

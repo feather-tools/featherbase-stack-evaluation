@@ -11,6 +11,7 @@ import { startWorker, stopWorker } from '#tests/support/worker'
 import { supplierRows, uploadFile } from '#tests/support/imports'
 import { buildSheet } from '#tests/support/workbook_builder'
 import { importSheet } from '#tests/support/api_import'
+import { productsAndPrices } from '#tests/support/products'
 
 async function violations(page: Page) {
   // Scan a settled page: nothing loading, no transition half-way (a button
@@ -125,6 +126,40 @@ test.group('Accessibility (WCAG 2.2 AA)', (group) => {
         .click()
       await page.getByRole('dialog').waitFor()
       await scan('discard dialog')
+      assert.deepEqual(found, [])
+    })
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`into an existing table, ${theme}`, async ({ visit, browserContext, assert }) => {
+      const { siraj, purchasing, file } = await productsAndPrices(1200)
+      await browserContext.loginAs(siraj)
+      await browserContext.addCookies([
+        { name: 'app_theme', value: theme, domain: 'localhost', path: '/' },
+      ])
+      const page = await visit(`/modules/${purchasing.id}/import`)
+      const found: string[] = []
+      const scan = async (where: string) => {
+        const list = await violations(page)
+        found.push(...list.map((v) => `${where}: ${v}`))
+      }
+      await uploadFile(page, 'prices.xlsx', buildSheet([['Code', 'Price', 'Notes']]))
+      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByText('Into Products').waitFor()
+      await scan('destination step, an existing table')
+      await page.getByRole('button', { name: 'Back' }).click()
+      await page.getByRole('button', { name: 'Back' }).click()
+      await uploadFile(page, 'prices.xlsx', file)
+      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('button', { name: 'Next' }).click()
+      await page.getByRole('radio', { name: 'Update matching rows', exact: true }).waitFor()
+      await scan('map step')
+      await page.getByRole('button', { name: 'Preview import' }).click()
+      await page.getByText('1,200 will be updated').waitFor()
+      await scan('preview, updates')
+      await page.getByRole('button', { name: 'Import 1,200 rows' }).click()
+      await page.getByRole('dialog').waitFor()
+      await scan('typing the number of updates')
       assert.deepEqual(found, [])
     })
   }

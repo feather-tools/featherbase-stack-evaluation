@@ -83,5 +83,28 @@ export default class TryItFiles extends BaseCommand {
     }
     await writeFile(new URL('rows-to-fix.xlsx', dir), buildSheet(fixes, 'Suppliers'))
     this.logger.success('Wrote tmp/try-it/rows-to-fix.xlsx (slice 4)')
+
+    const [products, prices] = productFiles()
+    await writeFile(new URL('products.xlsx', dir), buildSheet(products, 'Products'))
+    await writeFile(new URL('price-list.xlsx', dir), buildSheet(prices, 'Prices'))
+    this.logger.success('Wrote tmp/try-it/products.xlsx and price-list.xlsx (slice 5)')
   }
+}
+
+/**
+ * Slice 5: ten products (Code, Name, Price in ₹, Discount), and a price
+ * list for them: P-101 to P-103 unchanged, the rest repriced, and P-104's
+ * Discount left blank, so it keeps its 5%.
+ */
+export function productFiles(): [ExcelCell[][], ExcelCell[][]] {
+  const products: ExcelCell[][] = [['Code', 'Name', 'Price', 'Discount']]
+  const prices: ExcelCell[][] = [['Code', 'Price', 'Discount']]
+  const rupees = (v: number): ExcelCell => ({ t: 'n', v, z: '"₹"#,##0.00' })
+  const percent = (v: number): ExcelCell => ({ t: 'n', v, z: '0%' })
+  for (let i = 1; i <= 10; i++) {
+    const code = `P-${100 + i}`
+    products.push([code, `Product ${i}`, rupees(100 + i), percent(0.05)])
+    prices.push([code, rupees(i <= 3 ? 100 + i : 200 + i), i === 4 ? null : percent(0.05)])
+  }
+  return [products, prices]
 }
