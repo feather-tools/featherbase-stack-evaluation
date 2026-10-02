@@ -14,9 +14,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover
 /** Every type a new column can have; Link arrives with slice 3 (3.5). */
 const OFFERED: ColumnType[] = COLUMN_TYPES.filter((t) => t !== 'link')
 
-type Update = (change: (d: ImportDraft) => ImportDraft, options?: { debounce?: boolean }) => void
+export type Update = (
+  change: (d: ImportDraft) => ImportDraft,
+  options?: { debounce?: boolean }
+) => void
 
-function setOverride(
+export function setOverride(
   update: Update,
   position: number,
   change: ColumnOverride,
@@ -80,14 +83,6 @@ function ColumnCard({
   chosen: ColumnOverride
 }) {
   const id = `column-${column.position}`
-  // Option values are what people read ("Whole number", "Link to Suppliers").
-  const linkLabel = (t: { name: string }) => `Link to ${t.name}`
-  const type = chosen.type ?? column.type
-  const linkTableId = chosen.linkTableId ?? column.linkTableId
-  const current =
-    type === 'link'
-      ? linkLabel(linkTargets.find((t) => t.id === linkTableId) ?? { name: '…' })
-      : COLUMN_TYPE_LABELS[type]
   const rule = (name: 'required' | 'unique' | 'key') => chosen[name] ?? column[name]
   const isKey = rule('key')
   return (
@@ -114,69 +109,8 @@ function ColumnCard({
           Saved as “{column.name}”: {column.nameNote.toLowerCase()}.
         </p>
       )}
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-type`}>Type</Label>
-        <NativeSelect
-          id={`${id}-type`}
-          value={current}
-          onChange={(e) => {
-            const target = linkTargets.find((t) => linkLabel(t) === e.target.value)
-            if (target) {
-              setOverride(update, column.position, { type: 'link', linkTableId: target.id })
-              return
-            }
-            const picked = OFFERED.find((t) => COLUMN_TYPE_LABELS[t] === e.target.value)
-            if (picked) setOverride(update, column.position, { type: picked })
-          }}
-        >
-          {OFFERED.map((t) => (
-            <option key={t} value={COLUMN_TYPE_LABELS[t]}>
-              {COLUMN_TYPE_LABELS[t]}
-            </option>
-          ))}
-          {linkTargets.length > 0 && (
-            <optgroup label="Link to another table">
-              {linkTargets.map((t) => (
-                <option key={t.id} value={linkLabel(t)}>
-                  {linkLabel(t)}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </NativeSelect>
-        <p className="text-xs text-muted-foreground">{column.why}</p>
-      </div>
-      {column.skip ? (
-        <Badge variant="secondary">skipped</Badge>
-      ) : column.misfitCount === 0 ? (
-        <Badge variant="outline" className="w-fit">
-          {column.fit}
-        </Badge>
-      ) : (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-fit border-destructive text-destructive"
-            >
-              {column.fit}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="max-h-72 overflow-y-auto">
-            <ul className="grid gap-1 text-sm">
-              {column.misfits.map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-            </ul>
-            {column.moreMisfits > 0 && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                and {column.moreMisfits.toLocaleString('en-US')} more
-              </p>
-            )}
-          </PopoverContent>
-        </Popover>
-      )}
+      <TypeSelect column={column} update={update} linkTargets={linkTargets} chosen={chosen} />
+      {column.skip ? <Badge variant="secondary">skipped</Badge> : <FitBadge column={column} />}
       {column.counts.map((line) => (
         <p key={line} className="text-sm text-destructive">
           {line}
@@ -215,8 +149,97 @@ function ColumnCard({
   )
 }
 
+/** The type of a new column, with why it was chosen; Link offers the tables I can view. */
+export function TypeSelect({
+  column,
+  update,
+  linkTargets,
+  chosen,
+}: {
+  column: ColumnReview
+  update: Update
+  linkTargets: Review['linkTargets']
+  chosen: ColumnOverride
+}) {
+  const id = `column-${column.position}`
+  // Option values are what people read ("Whole number", "Link to Suppliers").
+  const linkLabel = (t: { name: string }) => `Link to ${t.name}`
+  const type = chosen.type ?? column.type
+  const linkTableId = chosen.linkTableId ?? column.linkTableId
+  const current =
+    type === 'link'
+      ? linkLabel(linkTargets.find((t) => t.id === linkTableId) ?? { name: '…' })
+      : COLUMN_TYPE_LABELS[type]
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={`${id}-type`}>Type</Label>
+      <NativeSelect
+        id={`${id}-type`}
+        value={current}
+        onChange={(e) => {
+          const target = linkTargets.find((t) => linkLabel(t) === e.target.value)
+          if (target) {
+            setOverride(update, column.position, { type: 'link', linkTableId: target.id })
+            return
+          }
+          const picked = OFFERED.find((t) => COLUMN_TYPE_LABELS[t] === e.target.value)
+          if (picked) setOverride(update, column.position, { type: picked })
+        }}
+      >
+        {OFFERED.map((t) => (
+          <option key={t} value={COLUMN_TYPE_LABELS[t]}>
+            {COLUMN_TYPE_LABELS[t]}
+          </option>
+        ))}
+        {linkTargets.length > 0 && (
+          <optgroup label="Link to another table">
+            {linkTargets.map((t) => (
+              <option key={t.id} value={linkLabel(t)}>
+                {linkLabel(t)}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </NativeSelect>
+      <p className="text-xs text-muted-foreground">{column.why}</p>
+    </div>
+  )
+}
+
+/** "all 40 fit", or "2 of 40 don't fit" opening the values that don't. */
+export function FitBadge({ column }: { column: ColumnReview }) {
+  if (column.misfitCount === 0) {
+    return (
+      <Badge variant="outline" className="w-fit">
+        {column.fit}
+      </Badge>
+    )
+  }
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="w-fit border-destructive text-destructive">
+          {column.fit}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="max-h-72 overflow-y-auto">
+        <ul className="grid gap-1 text-sm">
+          {column.misfits.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+        {column.moreMisfits > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            and {column.moreMisfits.toLocaleString('en-US')} more
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** A default the app chose, with its override. */
-function NoteLine({
+export function NoteLine({
   note,
   column,
   update,

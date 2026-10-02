@@ -12,3 +12,6 @@ export function tableNameFromFile(fileName: string): string {
   if (!name) name = 'Imported table'
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
+
+/** Column names match ignoring letter case and spaces ("supplier name" is "Supplier Name"). */
+export const columnKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')

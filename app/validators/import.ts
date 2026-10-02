@@ -1,5 +1,5 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
-import { REVIEW_STEPS } from '#shared/review'
+import { IMPORT_MODES, REVIEW_STEPS } from '#shared/review'
 import { COLUMN_TYPES } from '#shared/types'
 
 /**
@@ -17,6 +17,12 @@ uploadValidator.messagesProvider = new SimpleMessagesProvider({
 
 const columnOverride = vine.object({
   skip: vine.boolean().optional(),
+  mapTo: vine
+    .union([
+      vine.union.if((value) => typeof value === 'number', vine.number().withoutDecimals()),
+      vine.union.else(vine.enum(['add', 'skip'] as const)),
+    ])
+    .optional(),
   name: vine.string().trim().minLength(1).maxLength(100).optional(),
   type: vine.enum(COLUMN_TYPES).optional(),
   required: vine.boolean().optional(),
@@ -56,6 +62,8 @@ export const draft = vine.object({
     ])
     .optional(),
   columns: vine.record(columnOverride).optional(),
+  mode: vine.enum(IMPORT_MODES).optional(),
+  matchColumnId: vine.number().withoutDecimals().optional(),
   browser: vine.object({
     timeZone: vine.string().maxLength(64),
     locale: vine.string().maxLength(35),

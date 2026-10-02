@@ -8,9 +8,18 @@ import type { ColumnType, DateOrder, KeepKind } from './types.js'
 export const REVIEW_STEPS = ['file', 'header', 'destination', 'columns', 'preview'] as const
 export type ReviewStep = (typeof REVIEW_STEPS)[number]
 
+/** Where a file column goes in an existing table: a table column's id, a new column, or nowhere. */
+export type MapTarget = number | 'add' | 'skip'
+
+/** Add or update rows, for an existing table. */
+export const IMPORT_MODES = ['add', 'update', 'update_and_add'] as const
+export type ImportMode = (typeof IMPORT_MODES)[number]
+
 /** My choices for one file column; anything left out is the default. */
 export type ColumnOverride = {
   skip?: boolean
+  /** For an existing table only. */
+  mapTo?: MapTarget
   name?: string
   type?: ColumnType
   required?: boolean
@@ -40,6 +49,9 @@ export type ImportDraft = {
     { kind: 'new'; moduleId?: number; name?: string } | { kind: 'existing'; tableId: number }
   /** Keyed by file column position (1 for the first column). */
   columns?: Record<string, ColumnOverride>
+  /** For an existing table: add or update rows, and the column rows match on. */
+  mode?: ImportMode
+  matchColumnId?: number
   browser: { timeZone: string; locale: string }
 }
 
@@ -53,6 +65,8 @@ export type ColumnReview = {
   position: number
   header: string
   skip: boolean
+  /** For an existing table: where this file column goes. */
+  mapTo?: MapTarget
   name: string
   type: ColumnType
   why: string
@@ -125,5 +139,11 @@ export type Review = {
   /** When the new table's name is taken: the table, and whether I may import into it instead. */
   nameTakenBy?: { id: number; name: string; canImportInto: boolean }
   columns?: ColumnReview[]
+  /** For an existing table: its columns, and those the file doesn't have. */
+  table?: {
+    columns: { id: number; name: string; type: ColumnType; required: boolean; key: boolean }[]
+    /** "City": added rows get no City, and updated rows keep theirs. */
+    missing: string[]
+  }
   preview?: PreviewReview
 }

@@ -7,6 +7,7 @@ import DataTable from '#models/data_table'
 import DataColumn from '#models/data_column'
 import TablePolicy from '#policies/table_policy'
 import type { Actor } from '#access/actor'
+import { columnKey } from './naming.js'
 
 export type Candidate = {
   id: number
@@ -16,9 +17,6 @@ export type Candidate = {
   matches: number
   total: number
 }
-
-/** Column names match ignoring letter case and spaces. */
-export const columnKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
 
 /** Tables I can add records to or edit records in: the only possible destinations. */
 async function fillableTables(actor: Actor, filter?: (t: DataTable) => boolean) {

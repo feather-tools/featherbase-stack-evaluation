@@ -8,6 +8,7 @@ import { FileStep } from '~/components/import/file_step'
 import { HeaderStep } from '~/components/import/header_step'
 import { DestinationStep } from '~/components/import/destination_step'
 import { ColumnsStep } from '~/components/import/columns_step'
+import { MapStep } from '~/components/import/map_step'
 import { PreviewStep } from '~/components/import/preview_step'
 import { messageOf, useImportReview } from '~/components/import/use_import_review'
 import type { Review, ReviewStep } from '@shared/review'
@@ -91,7 +92,10 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
           {shown && step === 'destination' && (
             <DestinationStep review={shown} update={wizard.update} />
           )}
-          {shown && step === 'columns' && (
+          {shown && step === 'columns' && shown.table && (
+            <MapStep review={shown} update={wizard.update} draft={wizard.draft} />
+          )}
+          {shown && step === 'columns' && !shown.table && (
             <ColumnsStep review={shown} update={wizard.update} draft={wizard.draft} />
           )}
           {shown && step === 'preview' && <PreviewStep review={shown} />}

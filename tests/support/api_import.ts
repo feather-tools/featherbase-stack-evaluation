@@ -95,3 +95,24 @@ export async function importSheet(
   }
   return finished(await start(client, user, draft))
 }
+
+/** A draft for importing a sheet into an existing table, with my choices. */
+export async function existingDraft(
+  client: ApiClient,
+  user: User,
+  moduleId: number,
+  tableId: number,
+  fileName: string,
+  contents: Buffer,
+  choices: Partial<ImportDraft> = {}
+): Promise<ImportDraft> {
+  const uploaded = await upload(client, user, fileName, contents)
+  return {
+    uploadId: uploaded.body().uploadId,
+    revision: 1,
+    moduleId,
+    browser: BROWSER,
+    destination: { kind: 'existing', tableId },
+    ...choices,
+  }
+}

@@ -13,7 +13,7 @@ import ModulePolicy from '#policies/module_policy'
 import ImportJob from '#jobs/import_job'
 import type { Actor } from '#access/actor'
 import { RecordStore, type RowOutcome } from '#records/record_store'
-import type { ImportDraft, PreviewReview, Review, ReviewStep } from '#shared/review'
+import type { ImportDraft, ImportMode, PreviewReview, Review, ReviewStep } from '#shared/review'
 import { REVIEW_STEPS } from '#shared/review'
 import { plural, problemGroup } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
@@ -27,12 +27,16 @@ import DataTable from '#models/data_table'
 import { personSettings } from './person.js'
 import {
   planColumns,
+  planMapping,
   plannedTable,
   reviewColumn,
   rowWrites,
   ruleCounts,
+  tableWithAdditions,
   type PlannedColumn,
 } from './column_planner.js'
+import { TableCatalog } from '#tables/table_catalog'
+import type { TableShape } from '#tables/types'
 import { loadLinkIndexes } from '#records/link_index'
 import TablePolicy from '#policies/table_policy'
 import { ImportBlocked } from './exceptions.js'
@@ -49,6 +53,9 @@ type Plan = {
   headerRow: number | null
   dataRows: number
   columns?: PlannedColumn[]
+  /** The table the rows go into: planned (new), or existing with the columns the import adds. */
+  table?: TableShape
+  mode: ImportMode
   outcomes?: RowOutcome[]
 }
 
@@ -149,18 +156,29 @@ export class Importer {
     const { review } = plan
     if (review.blockers.length) throw new ImportBlocked(review.blockers[0])
     const destination = review.destination
-    if (destination?.kind !== 'new') throw new ImportBlocked('Choose where the rows go.')
-    const module = await Module.findOrFail(destination.moduleId)
-    await actor.bouncer.with(ModulePolicy).authorize('createTables', module)
+    if (!destination) throw new ImportBlocked('Choose where the rows go.')
+    let into: { tableId: number | null; moduleId: number; tableName: string }
+    if (destination.kind === 'new') {
+      const module = await Module.findOrFail(destination.moduleId)
+      await actor.bouncer.with(ModulePolicy).authorize('createTables', module)
+      into = { tableId: null, moduleId: module.id, tableName: destination.name }
+    } else {
+      const table = await DataTable.findOrFail(destination.tableId)
+      if (!(await canFill(actor, table))) {
+        throw new ImportBlocked('You can’t add or edit records in that table.')
+      }
+      into = { tableId: table.id, moduleId: table.moduleId, tableName: table.name }
+    }
 
     const failing = plan.outcomes!.filter((o) => o.result === 'problems').map((o) => o.ref)
     const preview = review.preview!
     const imp = await db.transaction(async (trx) => {
       const created = await Import.create(
         {
-          destination: 'new',
-          moduleId: module.id,
-          tableName: destination.name,
+          destination: destination.kind,
+          tableId: into.tableId,
+          moduleId: into.moduleId,
+          tableName: into.tableName,
           createdTable: false,
           fileName: review.file.fileName,
           originalFileKey: 'pending',
@@ -168,7 +186,7 @@ export class Importer {
           fileSize: 0,
           sheet: review.file.format === 'csv' ? null : plan.sheet,
           headerRow: plan.headerRow,
-          mode: 'add',
+          mode: plan.mode,
           status: 'importing',
           personSettings: plan.me,
           previewCounts: {
@@ -188,7 +206,14 @@ export class Importer {
           importId: created.id,
           position: c.position,
           header: c.header,
-          action: c.skip ? ('skipped' as const) : ('added' as const),
+          action: c.skip
+            ? ('skipped' as const)
+            : typeof c.mapTo === 'number'
+              ? ('mapped' as const)
+              : ('added' as const),
+          // A mapped column keeps its id and its type at the time, so the run
+          // can tell when it was removed or retyped since [R3].
+          columnId: typeof c.mapTo === 'number' ? c.mapTo : null,
           name: c.column.name,
           type: c.column.type,
           required: c.column.required,
@@ -329,7 +354,14 @@ export class Importer {
         }))
       ),
     }
-    const plan: Plan = { review, me, sheet, headerRow, dataRows: data.length }
+    const plan: Plan = {
+      review,
+      me,
+      sheet,
+      headerRow,
+      dataRows: data.length,
+      mode: draft.mode ?? 'add',
+    }
     if (!atLeast(step, 'destination')) return plan
 
     const names = columnNames(header, width)
@@ -340,12 +372,6 @@ export class Importer {
       upload.info.fileName,
       review
     )
-    if (destination.kind === 'existing') {
-      // Mapping into an existing table arrives with slice 5 (tasks.md 5.1).
-      blockers.push('Importing into an existing table arrives with slice 5.')
-      return plan
-    }
-    const { name, moduleId } = destination
     if (!atLeast(step, 'columns')) return plan
 
     review.linkTargets = await linkTargets(actor)
@@ -356,38 +382,73 @@ export class Importer {
     if (linked.some((id) => !review.linkTargets.some((t) => t.id === id))) {
       blockers.push('Choose a table you can view to link to.')
     }
-    const columns = planColumns({
-      upload,
-      rowsKey: `${sheet}|${headerRow}`,
-      data,
-      names,
-      overrides,
-      me,
-      links: await loadLinkIndexes(
-        linked.filter((id) => review.linkTargets.some((t) => t.id === id))
-      ),
-    })
-    if (columns.some((c) => c.column.type === 'link' && !c.column.linkTableId)) {
+    const viewable = linked.filter((id) => review.linkTargets.some((t) => t.id === id))
+    const planInput = { upload, rowsKey: `${sheet}|${headerRow}`, data, names, overrides, me }
+
+    let columns: PlannedColumn[]
+    let table: TableShape
+    let checkKey: string
+    if (destination.kind === 'existing') {
+      const dataTable = await DataTable.findOrFail(destination.tableId)
+      const shape = await TableCatalog.shape(dataTable)
+      const linkedFromTable = shape.columns
+        .filter((c) => c.type === 'link' && c.linkTableId)
+        .map((c) => c.linkTableId!)
+      columns = planMapping({
+        ...planInput,
+        table: shape,
+        links: await loadLinkIndexes([...viewable, ...linkedFromTable]),
+      })
+      table = tableWithAdditions(shape, columns)
+      const mapped = new Set(columns.map((c) => c.mapTo).filter((t) => typeof t === 'number'))
+      review.table = {
+        columns: shape.columns.map((c) => ({
+          id: c.id!,
+          name: c.name,
+          type: c.type,
+          required: c.required,
+          key: c.ref === shape.keyRef,
+        })),
+        missing: shape.columns.filter((c) => !mapped.has(c.id!)).map((c) => c.name),
+      }
+      for (const column of shape.columns) {
+        const into = columns.filter((c) => c.mapTo === column.id)
+        if (into.length > 1) {
+          blockers.push(
+            `${into.map((c) => c.header).join(' and ')} both go into ${column.name}. Skip one, or map it elsewhere.`
+          )
+        }
+      }
+      checkKey = `existing|${shape.id}|${dataTable.schemaVersion}`
+    } else {
+      const { name, moduleId } = destination
+      columns = planColumns({ ...planInput, links: await loadLinkIndexes(viewable) })
+      table = plannedTable(name, moduleId, columns)
+      checkKey = `new|${moduleId}|${name}`
+    }
+    if (columns.some((c) => !c.skip && c.column.type === 'link' && !c.column.linkTableId)) {
       blockers.push('Choose the table each link column links to.')
     }
-    for (const c of columns.filter((x) => !x.skip && x.column.name.length > NAME_LIMIT)) {
+    const named = columns.filter((x) => !x.skip && typeof x.mapTo !== 'number')
+    for (const c of named.filter((x) => x.column.name.length > NAME_LIMIT)) {
       blockers.push(
         `The column name “${c.column.name.slice(0, 40)}…” is longer than ${NAME_LIMIT} characters. Rename it.`
       )
     }
     plan.columns = columns
+    plan.table = table
 
     // The table's rules (required, key, unique) are checked here too, so each
     // column can show its counts; it only reads (design.md §2.4).
     // Memoised per draft, so pressing Import doesn't check every row again (F8);
     // not when a link column reads another table, which can change between requests.
-    const check = () =>
-      RecordStore.for(plannedTable(name, moduleId, columns)).check(rowWrites(columns, data))
-    const outcomes = columns.some((c) => c.column.type === 'link')
+    const mode = plan.mode
+    const check = () => RecordStore.for(table).check(rowWrites(columns, data, mode))
+    const outcomes = columns.some((c) => !c.skip && c.column.type === 'link')
       ? await check()
       : await memo(
           upload,
-          `check|${sheet}|${headerRow}|${moduleId}|${name}|${JSON.stringify(overrides)}|${JSON.stringify(me)}`,
+          `check|${sheet}|${headerRow}|${checkKey}|${mode}|${JSON.stringify(overrides)}|${JSON.stringify(me)}`,
           check
         )
     const counts = ruleCounts(columns, outcomes)

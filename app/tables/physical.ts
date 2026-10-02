@@ -8,7 +8,7 @@ import type { ColumnType } from '#shared/types'
 export const DATA_SCHEMA = 'data'
 
 export function addPhysicalColumn(
-  table: Knex.CreateTableBuilder,
+  table: Knex.TableBuilder,
   name: string,
   type: ColumnType,
   linkTableId?: number | null

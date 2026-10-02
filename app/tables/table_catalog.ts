@@ -40,7 +40,62 @@ function toShapeColumn(column: DataColumn): ShapeColumn {
   }
 }
 
+/**
+ * Key and unique columns get a real unique index on normalizeKey's expression [R11],
+ * which is what makes two people saving at once safe.
+ */
+async function createUniqueIndex(
+  trx: TransactionClientContract,
+  physicalTable: string,
+  column: DataColumn
+) {
+  const expression = uniqueIndexExpression(`"${column.physicalName}"`, column.type)
+  await trx.rawQuery(
+    `CREATE UNIQUE INDEX "${physicalTable}_${column.physicalName}_unique" ON "${DATA_SCHEMA}"."${physicalTable}" ((${expression}))`
+  )
+}
+
 export class TableCatalog {
+  /**
+   * Add a column to an existing table, inside the caller's transaction: its
+   * metadata row after the table's last column, the physical column and,
+   * when it is unique, its unique index; schema_version moves on. Returns
+   * the column under the ref the caller planned it with.
+   */
+  static async addColumn(
+    trx: TransactionClientContract,
+    table: TableShape,
+    spec: ColumnSpec
+  ): Promise<ShapeColumn> {
+    const [last] = await trx
+      .from('data_columns')
+      .where('table_id', table.id!)
+      .max('position as max')
+    const column = await DataColumn.create(
+      {
+        tableId: table.id!,
+        position: Number(last?.max ?? 0) + 1,
+        name: spec.name,
+        type: spec.type,
+        required: spec.required,
+        unique: spec.unique,
+        decimalPlaces: spec.decimalPlaces ?? null,
+        currency: spec.currency ?? null,
+        options: spec.options ?? null,
+        linkTableId: spec.linkTableId ?? null,
+      },
+      { client: trx }
+    )
+    await trx.schema
+      .withSchema(DATA_SCHEMA)
+      .alterTable(table.physical!, (t) =>
+        addPhysicalColumn(t, column.physicalName, column.type, column.linkTableId)
+      )
+    if (column.unique) await createUniqueIndex(trx, table.physical!, column)
+    await trx.from('data_tables').where('id', table.id!).increment('schema_version', 1)
+    return { ...toShapeColumn(column), ref: spec.ref }
+  }
+
   /**
    * Change a column the way a group fix needs: add a choice option, or make a
    * Text column Long text. Metadata only (both are text physically). The
@@ -153,14 +208,8 @@ export class TableCatalog {
       }
     })
 
-    // Key and unique columns get a real unique index on normalizeKey's expression [R11],
-    // which is what makes two people saving at once safe.
     for (const { column } of created) {
-      if (!column.unique) continue
-      const expression = uniqueIndexExpression(`"${column.physicalName}"`, column.type)
-      await trx.rawQuery(
-        `CREATE UNIQUE INDEX "${table.physicalName}_${column.physicalName}_unique" ON "${DATA_SCHEMA}"."${table.physicalName}" ((${expression}))`
-      )
+      if (column.unique) await createUniqueIndex(trx, table.physicalName, column)
     }
 
     const byRef = new Map(created.map(({ spec: s, column }) => [s.ref, column]))

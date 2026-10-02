@@ -16,10 +16,11 @@ import type { RowOutcome, RowWrite } from '#records/record_store'
 import { plural } from '#shared/messages'
 import { formatValue } from '#shared/display'
 import { validTimeZone } from '#shared/person'
-import type { ColumnOverride, ColumnReview } from '#shared/review'
+import type { ColumnOverride, ColumnReview, ImportMode, MapTarget } from '#shared/review'
 import type { SourceCell } from '#shared/types'
 import { memo } from './memo.js'
 import type { SheetRow } from './workbook.js'
+import { columnKey } from './naming.js'
 
 export type PlannedColumn = {
   position: number
@@ -33,6 +34,8 @@ export type PlannedColumn = {
   column: ShapeColumn
   reading: ColumnReading
   reads: CellRead[]
+  /** For an existing table: the table column it goes into, a new column, or nowhere. */
+  mapTo?: MapTarget
 }
 
 export type PlanInput = {
@@ -64,13 +67,97 @@ export function planColumns(input: PlanInput): PlannedColumn[] {
 }
 
 /**
+ * The file's columns mapped into an existing table. Each goes into the
+ * table column with the same name, ignoring letter case and spaces, unless
+ * another file column was mapped there first; otherwise it is skipped. I can
+ * map it elsewhere, skip it, or add it as a new column. A mapped column
+ * reads its cells as that table column does: its type, decimal places,
+ * currency and options.
+ */
+export function planMapping(input: PlanInput & { table: TableShape }): PlannedColumn[] {
+  const fresh = planEach(input)
+  const { table } = input
+  const override = (position: number) => input.overrides[String(position)] ?? {}
+  const claimed = new Set(
+    fresh.map((p) => override(p.position).mapTo).filter((t): t is number => typeof t === 'number')
+  )
+  const byName = new Map(table.columns.map((c) => [columnKey(c.name), c]))
+  const planned = fresh.map((p): PlannedColumn => {
+    let target = override(p.position).mapTo
+    if (target === undefined) {
+      const match = byName.get(columnKey(p.header))
+      target = match && !claimed.has(match.id!) ? match.id! : 'skip'
+      if (typeof target === 'number') claimed.add(target)
+    }
+    const column = typeof target === 'number' ? table.columns.find((c) => c.id === target) : null
+    if (column) return mappedColumn(input, p, column, table)
+    if (target === 'add') {
+      // An added column is never the table's key; required and unique stay as I chose.
+      return { ...p, skip: false, key: false, mapTo: 'add' }
+    }
+    return { ...p, skip: true, mapTo: 'skip' }
+  })
+  return uniqueNames(
+    planned,
+    table.columns.map((c) => c.name),
+    (p) => p.mapTo === 'add'
+  )
+}
+
+/** A file column read into an existing table column. */
+function mappedColumn(
+  input: PlanInput,
+  fresh: PlannedColumn,
+  column: ShapeColumn,
+  table: TableShape
+): PlannedColumn {
+  const index = fresh.position - 1
+  const cells: SourceCell[] = memo(input.upload, `${input.rowsKey}|cells|${fresh.position}`, () =>
+    input.data.map((row) => row.cells[index] ?? { kind: 'blank' })
+  )
+  const overrides = readingOverrides(input.overrides[String(fresh.position)] ?? {})
+  const readAll = () => {
+    const reading = decideReading(cells, column, input.me, overrides)
+    const links = column.linkTableId ? input.links?.get(column.linkTableId) : undefined
+    return { reading, reads: cells.map((cell) => readCell(cell, column, reading, links)) }
+  }
+  // The column as it reads cells: what changes the reads, not its names.
+  const signature = [column.id, column.type, column.decimalPlaces, column.currency, column.options]
+  const analysis =
+    column.type === 'link'
+      ? readAll()
+      : memo(
+          input.upload,
+          `${input.rowsKey}|mapped|${fresh.position}|${JSON.stringify(signature)}|${JSON.stringify(overrides)}|${JSON.stringify(input.me)}`,
+          readAll
+        )
+  return {
+    position: fresh.position,
+    header: fresh.header,
+    skip: false,
+    key: column.ref === table.keyRef,
+    why: `The type of ${column.name} in ${table.name}`,
+    column,
+    reading: analysis.reading,
+    reads: analysis.reads,
+    mapTo: column.id!,
+  }
+}
+
+/**
  * Kept columns get names no other kept column has (ignoring letter case):
  * a later clash gets " (2)", " (3)" and so on, as repeated headers do.
+ * `taken` are names already in use (an existing table's columns), and
+ * `renames` picks the columns that may be renamed.
  */
-function uniqueNames(columns: PlannedColumn[]): PlannedColumn[] {
-  const used = new Set<string>()
+function uniqueNames(
+  columns: PlannedColumn[],
+  taken: string[] = [],
+  renames: (planned: PlannedColumn) => boolean = () => true
+): PlannedColumn[] {
+  const used = new Set(taken.map((t) => t.toLowerCase()))
   return columns.map((planned) => {
-    if (planned.skip) return planned
+    if (planned.skip || !renames(planned)) return planned
     const wanted = planned.column.name
     let name = wanted
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${wanted} (${n})`
@@ -166,6 +253,7 @@ export function reviewColumn(
     position: planned.position,
     header: planned.header,
     skip: planned.skip,
+    ...(planned.mapTo === undefined ? {} : { mapTo: planned.mapTo }),
     name: planned.column.name,
     type: planned.column.type,
     why: planned.why,
@@ -207,12 +295,30 @@ export function plannedTable(name: string, moduleId: number, columns: PlannedCol
   }
 }
 
+/** An existing table as an import will leave it: its columns, then the columns the import adds. */
+export function tableWithAdditions(table: TableShape, columns: PlannedColumn[]): TableShape {
+  const added = columns.filter((c) => c.mapTo === 'add').map((c) => c.column)
+  return { ...table, columns: [...table.columns, ...added] }
+}
+
+const ACTIONS: Record<ImportMode, RowWrite['action']> = {
+  add: 'add',
+  update: 'update',
+  update_and_add: 'add-or-update',
+}
+
 /** One RowWrite per data row: each kept column's cell, already read. */
-export function rowWrites(columns: PlannedColumn[], data: SheetRow[]): RowWrite[] {
+export function rowWrites(
+  columns: PlannedColumn[],
+  data: SheetRow[],
+  mode: ImportMode = 'add',
+  matchOn?: string
+): RowWrite[] {
   const kept = columns.filter((c) => !c.skip)
   return data.map((row, i) => ({
     ref: row.rowNumber,
-    action: 'add',
+    action: ACTIONS[mode],
+    ...(matchOn ? { matchOn } : {}),
     cells: new Map(kept.map((c) => [c.column.ref, c.reads[i]])),
   }))
 }
