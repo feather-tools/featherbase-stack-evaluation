@@ -14,7 +14,7 @@ says which slice first needs the answer.
 | Q8 | **Decided:** the same module is a tie-break, not the main sort: more matching columns first, then the closer name, then the starting module, then the table name |
 | Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
-| Q25–Q29 | New, built on the proposal until confirmed |
+| Q25–Q29 | **Decided (2026-10-02):** as proposed |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
