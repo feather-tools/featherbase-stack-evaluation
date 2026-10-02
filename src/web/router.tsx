@@ -35,13 +35,17 @@ const importWizard = createRoute({
   component: ImportPage,
 })
 const importLine = createRoute({ getParentRoute: () => root, path: '/imports/$importId', beforeLoad: requireSession, component: ImportLinePage })
+export type TableSearch = { tab?: 'fix'; page?: number; importId?: number; problem?: string; status?: 'discarded' }
 const table = createRoute({
   getParentRoute: () => root,
   path: '/tables/$tableId',
   beforeLoad: requireSession,
-  validateSearch: (s: Record<string, unknown>): { tab?: string; page?: number } => ({
-    tab: typeof s.tab === 'string' ? s.tab : undefined,
+  validateSearch: (s: Record<string, unknown>): TableSearch => ({
+    tab: s.tab === 'fix' ? 'fix' : undefined,
     page: typeof s.page === 'number' ? s.page : undefined,
+    importId: typeof s.importId === 'number' ? s.importId : undefined,
+    problem: typeof s.problem === 'string' ? s.problem : undefined,
+    status: s.status === 'discarded' ? 'discarded' : undefined,
   }),
   component: TablePage,
 })

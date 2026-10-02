@@ -8,10 +8,10 @@ export function HomePage() {
   const modules = useModules()
   if (modules.isPending) return <p className="text-muted-foreground">Loading…</p>
   if (modules.error) return <p role="alert" className="text-bad">{modules.error.message}</p>
-  if (!modules.data.length) return <p className="text-muted-foreground">You don't have access to any modules yet.</p>
   return (
     <div className="grid gap-4">
       <h1 className="text-xl font-semibold">Modules</h1>
+      {!modules.data.length && <p className="text-muted-foreground">You don't have access to any modules yet. Ask an admin to share a table with you.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {modules.data.map((m) => (
           <Card key={m.id}>

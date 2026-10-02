@@ -2,10 +2,10 @@
 // see the suggested types and samples; preview ("40 will be added"); import; open the table.
 import { expect, test } from '@playwright/test'
 import { suppliers, xlsx } from '../test/files'
-import { chooseFile, signIn } from './helpers'
+import { chooseFile, home } from './helpers'
 
 test('Slice 1: a clean workbook becomes a table', async ({ page }) => {
-  await signIn(page, 'siraj')
+  await home(page)
   await page.getByRole('link', { name: 'Import from a file' }).first().click()
   await chooseFile(page, 'suppliers.xlsx', xlsx(suppliers(40)))
 

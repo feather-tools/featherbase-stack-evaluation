@@ -23,6 +23,7 @@ export function PreviewStep({ plan, choices, onStarted }: StepProps & { onStarte
             {p.grouped.map((g) => <li key={g}>{g}</li>)}
           </ul>
         )}
+        {p.leftOut && <p className="text-sm text-muted-foreground">{p.leftOut}</p>}
         {start.error && <p role="alert" className="text-sm text-bad">{start.error.message}</p>}
         <Button className="justify-self-start" onClick={() => start.mutate()} disabled={!p.canImport || start.isPending}>{p.button}</Button>
       </CardContent>

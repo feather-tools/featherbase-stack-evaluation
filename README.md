@@ -29,7 +29,7 @@ person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam
 | `bun run build && bun run start` | Production: one Bun process serves the API and the built app on :8104 |
 | `FB_FAIL_IMPORT_AFTER_ROW=5000 bun run dev` | Every import fails after row 5,000 (to try "An interrupted import") |
 | `bun test` | API and module tests; one throwaway `fb2_elysia_t_…` database per run, dropped afterwards |
-| `bun run test:e2e` | Playwright against the production build, on a free port with its own database |
+| `bun run test:e2e` | Playwright against the production build, on a free port with its own database; each person signs in once (sign-in is rate-limited) |
 | `bun run trace` | Scenario ↔ test traceability (`--verbose` lists scenarios still without a test) |
 | `bun run typecheck` | TypeScript over server, browser, tests and scripts |
 | `bun scripts/try-files.ts` | Writes the files each slice's "Try it" uses into `try-files/` |
@@ -64,6 +64,18 @@ The API document is at `/api/openapi`.
 4. Also try: a .jpg or a password-protected workbook (refused at upload), "My file has no header row",
    a name already taken in the module ("Import into …" is offered), searching for a table, and setting
    a column to "Link to <table>".
+
+### Slice 4: rows to fix
+1. Import `try-files/suppliers-to-fix.xlsx` (name the table, say "Suppliers to fix"). On the columns, set
+   Rating and Quantity to Whole number and Notes to Text, and tick **Required** on Supplier name.
+2. The preview says "14 will be added · 6 will go to Rows to fix", with the reasons grouped.
+3. Import; the summary links "6 sent to Rows to fix". The table's tab says "Rows to fix (6)".
+4. Fix row 5's Rating by hand (type 3, Enter): it joins the table. Use **Round all 2**, **Fill all with…**
+   "Unknown" and **Make Notes Long text**. Hover an edited cell to see the file's original value.
+5. Filter by import or problem, discard a row with a reason (it shows under Discarded), and
+   **Export these rows**.
+6. "Add Pune as an option" needs a column with fixed options, which arrives with imports into an existing
+   table (slice 5); the API test covers it.
 
 Later slices are added here as they land.
 

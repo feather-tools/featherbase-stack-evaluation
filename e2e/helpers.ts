@@ -1,10 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
-export async function signIn(page: Page, who: 'siraj' | 'asha' | 'sam') {
-  await page.goto('/sign-in')
-  await page.getByLabel('Email').fill(`${who}@featherbase.test`)
-  await page.getByLabel('Password').fill(process.env.E2E_PASSWORD!)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+/** Open the app as the signed-in person of this project (see sign-in.setup.ts). */
+export async function home(page: Page) {
+  await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Modules' })).toBeVisible()
 }
 

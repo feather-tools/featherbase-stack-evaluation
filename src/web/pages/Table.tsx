@@ -7,13 +7,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, unwrap } from '@/lib/api'
 import { useViewer } from '@/lib/queries'
+import { RowsToFix } from './RowsToFix'
 
 const route = getRouteApi('/tables/$tableId')
 const PAGE = 100
 
 export function TablePage() {
   const { tableId } = route.useParams()
-  const { page = 0 } = route.useSearch()
+  const search = route.useSearch()
+  const page = search.page ?? 0
   const id = Number(tableId)
   const viewer = useViewer()
   const table = useQuery({ queryKey: ['table', id], queryFn: () => unwrap(api.tables({ tableId: id }).get()) })
@@ -28,9 +30,13 @@ export function TablePage() {
   return (
     <div className="grid gap-4">
       <h1 className="text-xl font-semibold">{table.data.name}</h1>
-      <Tabs value="rows">
-        <TabsList><TabsTrigger value="rows">Rows ({records.data.total.toLocaleString('en-US')})</TabsTrigger></TabsList>
+      <Tabs value={search.tab ?? 'rows'}>
+        <TabsList>
+          <TabsTrigger value="rows" asChild><Link to="/tables/$tableId" params={{ tableId }} search={{}}>Rows ({records.data.total.toLocaleString('en-US')})</Link></TabsTrigger>
+          <TabsTrigger value="fix" asChild><Link to="/tables/$tableId" params={{ tableId }} search={{ tab: 'fix' }}>{table.data.rowsToFixTab}</Link></TabsTrigger>
+        </TabsList>
       </Tabs>
+      {search.tab === 'fix' ? <RowsToFix tableId={id} /> : (<>
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -64,6 +70,7 @@ export function TablePage() {
           </Button>
         </div>
       )}
+      </>)}
     </div>
   )
 }

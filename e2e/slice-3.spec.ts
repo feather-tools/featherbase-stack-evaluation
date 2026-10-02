@@ -2,10 +2,10 @@
 // table; make Code the key and see "1 repeated key".
 import { expect, test } from '@playwright/test'
 import { messySuppliers, workbook } from '../test/files'
-import { chooseFile, signIn } from './helpers'
+import { chooseFile, home } from './helpers'
 
 test('Slice 3: messy files and the review', async ({ page }) => {
-  await signIn(page, 'siraj')
+  await home(page)
   await page.getByRole('link', { name: 'Import from a file' }).first().click()
   await chooseFile(page, 'messy-suppliers.xlsx', workbook(messySuppliers()))
 

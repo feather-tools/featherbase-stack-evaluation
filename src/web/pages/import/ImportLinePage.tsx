@@ -44,11 +44,18 @@ export function ImportLinePage() {
         {l.status === 'done' && (
           <>
             <p role="status" className="text-lg font-medium">{l.summary}</p>
-            {l.tableId && (
-              <Button asChild className="justify-self-start">
-                <Link to="/tables/$tableId" params={{ tableId: String(l.tableId) }}>Open table</Link>
-              </Button>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {l.tableId && (
+                <Button asChild>
+                  <Link to="/tables/$tableId" params={{ tableId: String(l.tableId) }}>Open table</Link>
+                </Button>
+              )}
+              {l.rowsToFix && (
+                <Button asChild variant="outline">
+                  <Link to="/tables/$tableId" params={{ tableId: String(l.rowsToFix.tableId) }} search={{ tab: 'fix', importId: l.rowsToFix.importId }}>{l.rowsToFix.text}</Link>
+                </Button>
+              )}
+            </div>
           </>
         )}
         {l.status === 'interrupted' && <p role="alert" className="text-sm text-bad">{l.interruptedReason ?? 'The import stopped before it finished. Nothing was saved.'}</p>}

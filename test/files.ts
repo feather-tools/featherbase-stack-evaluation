@@ -53,3 +53,16 @@ export function messySuppliers(): WriteSheet[] {
     { name: 'Archive', rows: [['Old name', 'Old code'], ['Gone Traders', 'X-1']], hidden: true },
   ]
 }
+
+/** Slice 4's "Try it": n/a ratings, a blank name, decimals in Quantity and one long note. */
+export function suppliersToFix(): WriteCell[][] {
+  const rows: WriteCell[][] = [['Supplier name', 'Rating', 'Quantity', 'Notes']]
+  for (let i = 1; i <= 20; i++) rows.push([`Supplier ${i}`, (i % 5) + 1, i * 10, `note ${i}`])
+  rows[4][1] = 'n/a'
+  rows[9][1] = 'n/a'
+  rows[6][0] = null
+  rows[2][2] = 3.5
+  rows[3][2] = 2.5
+  rows[12][3] = 'x'.repeat(300)
+  return rows
+}

@@ -2,10 +2,10 @@
 // "044-2345 6789"; check each stored value and each message on the review.
 import { expect, test } from '@playwright/test'
 import { everyType, xlsx } from '../test/files'
-import { chooseFile, signIn } from './helpers'
+import { chooseFile, home } from './helpers'
 
 test('Slice 2: every value type', async ({ page }) => {
-  await signIn(page, 'siraj')
+  await home(page)
   await page.getByRole('link', { name: 'Import from a file' }).first().click()
   await chooseFile(page, 'every-type.xlsx', xlsx(everyType()))
   await page.getByRole('button', { name: 'Next' }).click()
