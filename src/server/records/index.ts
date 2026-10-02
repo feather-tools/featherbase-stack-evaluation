@@ -70,6 +70,8 @@ export async function saveRows<R>(
         return row
       })
       const ids = await tx.insert(table).values(rows as never).returning({ id: (table as any).id })
+      // counts come from the rows actually written
+      if (ids.length !== adds.length) throw new Error(`Wrote ${ids.length} of ${adds.length} rows`)
       adds.forEach((o, i) => (o.recordId = ids[i].id as number))
       await tx.insert(recordHistory).values(adds.map((o) => ({
         tableId: design.id, recordId: o.recordId!, version: 1, kind: 'added', changes: o.values,
@@ -211,9 +213,9 @@ export async function listRecords(db: Executor, design: TableDesign, page: { off
 function toRecordRow(design: TableDesign, r: Record<string, unknown>): RecordRow {
   const values: Record<string, Stored | null> = {}
   for (const c of design.columns) {
-    let v = r[physicalColumn(c.id)] as Stored | Date | null
+    // raw execute returns dates and timestamps as strings (the session runs in UTC)
+    let v = r[physicalColumn(c.id)] as Stored | null
     if (c.type === 'link' && v !== null) v = Number(v)
-    else if (v instanceof Date) v = c.type === 'date' ? v.toISOString().slice(0, 10) : v.toISOString()
     else if (c.type === 'datetime' && typeof v === 'string') v = new Date(v).toISOString()
     values[String(c.id)] = v as Stored | null
   }

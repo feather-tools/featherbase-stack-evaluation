@@ -68,8 +68,8 @@ export type Prepared = {
 
 export class PlanRefused extends Error {}
 
-export async function prepare(db: Executor, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults, opts: { uploadedBy: string }): Promise<Prepared> {
-  const { name: fileName, workbook } = await workbookOf(db, choices.fileId, opts.uploadedBy)
+export async function prepare(db: Executor, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults, opts: { uploadedBy: string; fresh?: boolean }): Promise<Prepared> {
+  const { name: fileName, workbook } = await workbookOf(db, choices.fileId, opts.uploadedBy, { fresh: opts.fresh })
   const sheets = workbook.sheets
   const sheet = choices.sheet && sheets.some((s) => s.name === choices.sheet) ? choices.sheet : chooseSheet(sheets, (n) => workbook.read(n))
   const grid = workbook.read(sheet)

@@ -126,6 +126,8 @@ export const imports = pgTable('imports', {
   previewedDesignVersion: integer('previewed_design_version'),
   previewedToFix: integer('previewed_to_fix').notNull().default(0),
   startedFromModuleId: integer('started_from_module_id'),
+  /** the importing person's time zone, date order and country when they pressed Import */
+  readingDefaults: jsonb('reading_defaults'),
   createdBy: userRef('created_by').notNull(),
   createdAt: createdAt(),
   undoneBy: userRef('undone_by'),

@@ -29,6 +29,13 @@
       "when": 1790926053182,
       "tag": "0003_progress_drop_misnamed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790928590954,
+      "tag": "0004_import_reading_defaults",
+      "breakpoints": true
     }
   ]
 }

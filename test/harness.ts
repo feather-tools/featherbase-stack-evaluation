@@ -23,7 +23,7 @@ export async function harness(): Promise<Server> {
 }
 
 export async function closeHarness() {
-  if (server) await server.stop(false)
+  if (server) await server.stop(true, 5_000)
   server = undefined
 }
 

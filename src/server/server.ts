@@ -25,8 +25,8 @@ export async function createServer(opts: ServerOptions) {
   const app = createApp({ db, auth, boss, faults })
   return {
     app, db, auth, boss, faults,
-    async stop(graceful = true) {
-      await boss.stop({ graceful, timeout: 30_000 })
+    async stop(graceful = true, timeout = 30_000) {
+      await boss.stop({ graceful, timeout })
       await pool.end()
     },
   }

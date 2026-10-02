@@ -455,8 +455,8 @@ MVC note, recorded in FRAMEWORK-USAGE.md.
    or not at all. Every import, even 40 rows, goes this way: one path.
 4. **Run.** The job runs in the same Bun process. Its queue has:
    - `retryLimit: 0` (Interrupted is shown to the person, never retried silently);
-   - `heartbeatSeconds: 15`, which detects a dead process within about 15 s plus the
-     monitor interval. The monitor interval is set to 15 s;
+   - `heartbeatSeconds: 10` (pg-boss's minimum), which detects a dead process within
+     about 10 s plus the monitor interval. The monitor interval is set to 10 s;
    - `expireInSeconds: 3600`. This is an upper bound well above the 5 to 15 s
      expected for 50 000 rows, for a slow machine or a long lock wait, and the
      heartbeat catches dead workers far sooner;
@@ -775,7 +775,69 @@ Optional points taken:
 - a Queued state;
 - query invalidation;
 - a Bun Worker for plan if measured above 300 ms;
-- Eden-typed error responses: each route declares its error bodies, so the browser
-  gets typed `error.value`.
 
-Optional point declined: `SSF.parse_date_code` truncates to whole seconds (§3).
+Optional points declined:
+- `SSF.parse_date_code` truncates to whole seconds (§3).
+- Eden-typed error responses per route: every error body is `{ message }`, which the
+  browser's `unwrap` reads; declaring it on each route would add no information.
+
+## 15. After checkpoint 1 (verifier: NOT YET at 1c58e8d)
+
+Fixed, each with a test that failed first (`test/technical/bad-input.test.ts`):
+- F1: an unknown or someone else's staged file is a 404.
+- F2: ids are bounded integers; any unexpected error is a generic 500 with no SQL.
+- F3: an empty upload says "This file is empty."
+- F4: unknown types are refused by the schema; a link needs its table.
+- F5, F9: time zones, phone countries and currencies are validated.
+- F6: clashing names are caught on the review, and a failed job always gives a reason.
+- F7: blank names are refused.
+- F8: interrupted lines always have a reason; heartbeat and monitor are 10 s.
+- F10: validation errors carry a message.
+- F11: the race wording follows Q14, with an "Import into …" offer.
+- F12: a preview writes nothing, now tested.
+
+Tightened:
+- The job and Rows to fix re-read with the import's stored reading defaults
+  (`imports.reading_defaults`), never UTC.
+- `plan` and `start` share one `evaluate`.
+- Counts come from the rows written (RETURNING is checked).
+- The job reads the stored bytes, never the wizard's cache, which is now least
+  recently used.
+- Staged uploads are removed hourly after 24 hours.
+- A test walks every route for sign-in.
+
+## 16. Built beyond the spec
+
+Things no scenario describes, built because the foundation or a scenario needs them:
+
+- **Foundation and access**
+  - Sign-in page; profile settings page (time zone, date order, country); seed script
+    with three people.
+  - Read-only table view with 100-row pages; link values shown as their record's
+    display value.
+  - Deep links survive a reload (SPA fallback in production).
+- **The wizard and import progress**
+  - The wizard's state in the URL.
+  - "Queued" before an import's job starts (Q26).
+  - Every override on the review shows its way back ("Spellings kept apart" / "Merge
+    them", and so on).
+- **Rows to fix**
+  - "Fits now" with Save, for a waiting row a re-check cleared (Q11).
+  - Hovering an edited cell shows the file's original value.
+  - The export's file name is "<table> - rows to fix.xlsx".
+- **Housekeeping:** staged uploads are removed after 24 hours.
+- **Messages** (provisional wording, none quoted by the spec):
+  - upload and plan refusals: "This file is empty.", "Give the table a name.", "Give
+    every column a name.", "Two columns are called <Name>. Give each column its own
+    name.", "\"<x>\" isn't a time zone / a country / a currency.", "Choose the table
+    <column> links to.", "You can't create tables in any module.", "You can't import
+    into this table.";
+  - stale or concurrent work: "The table changed since your preview; check the
+    preview again." (Q25), "Someone else changed this row while you were editing it.
+    Your change wasn't saved." (Q13), "An import into <table> is running; try again in
+    a moment." (Q27);
+  - interrupted imports: "The import stopped before it finished. Nothing was
+    saved.", "The server stopped during the import. Nothing was saved.";
+  - generic responses: "Check the request: <field> <problem>.", "Something went
+    wrong on our side. Nothing was changed; try again."
+

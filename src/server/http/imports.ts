@@ -7,6 +7,8 @@ import { Id } from './schemas'
 export const importRoutes = (deps: AppDeps) =>
   new Elysia({ prefix: '/api/imports', tags: ['Imports'] })
     .use(accessPlugin(deps))
+    // named models: shown as schemas in the OpenAPI document and referenced by name below
+    .model({ 'Imports.Choices': Imports.ImportChoices, 'Imports.PreviewStamp': Imports.PreviewStamp })
     .post('/files', ({ body, actor }) => Imports.upload(deps.db, body.file, actor), {
       signedIn: true,
       body: t.Object({ file: t.File({ maxSize: '50m' }) }),
@@ -20,13 +22,13 @@ export const importRoutes = (deps: AppDeps) =>
     .post('/plan', ({ body, actor, headers }) =>
       Imports.plan(deps.db, body, actor, readingDefaults(actor, hintsOf(headers))), {
       signedIn: true,
-      body: Imports.ImportChoices,
+      body: 'Imports.Choices',
       detail: { summary: 'Everything the wizard shows for these choices; writes nothing' },
     })
     .post('/', ({ body, actor, headers }) =>
       Imports.start(deps, body.choices, body.previewed, actor, readingDefaults(actor, hintsOf(headers))), {
       signedIn: true,
-      body: t.Object({ choices: Imports.ImportChoices, previewed: Imports.PreviewStamp }),
+      body: t.Object({ choices: t.Ref('Imports.Choices'), previewed: t.Ref('Imports.PreviewStamp') }),
       detail: { summary: 'Start the import: creates its history line and queues its job' },
     })
     .get('/:importId', ({ params, actor }) => Imports.get(deps.db, params.importId, actor), {

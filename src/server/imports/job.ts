@@ -3,7 +3,8 @@
 import { eq, sql } from 'drizzle-orm'
 import { PgBoss } from 'pg-boss'
 import { normalise } from '../../shared/normalise'
-import { canCreateTablesIn } from '../access'
+import { canCreateTablesIn, readingDefaults } from '../access'
+import type { ReadingDefaults } from '../cells'
 import { toActor } from '../access/plugin'
 import type { Db } from '../db/client'
 import { importColumns, importProgress, imports, modules, user } from '../db/schema'
@@ -11,9 +12,11 @@ import { createTable, findLiveTableByName, lockNewTableName } from '../designs'
 import type { RowIntent } from '../records'
 import { saveIntoTable, type ImportRowRef } from '../rows-to-fix'
 import type { ImportChoices } from './choices'
+import { deleteStaleUploads } from './files'
 import { prepare, type ResolvedColumn } from './pipeline'
 
 export const RUN_QUEUE = 'import-run'
+export const CLEANUP_QUEUE = 'staged-files-cleanup'
 export const INTERRUPTED_QUEUE = 'import-interrupted'
 
 /** Test and dev seam: a forced failure, and a pause after each batch (design.md §2.6). */
@@ -40,11 +43,16 @@ export async function setUpQueues(boss: PgBoss) {
   else await boss.updateQueue(INTERRUPTED_QUEUE, { notify: true })
   if (!(await boss.getQueue(RUN_QUEUE))) await boss.createQueue(RUN_QUEUE, RUN_OPTIONS)
   else await boss.updateQueue(RUN_QUEUE, RUN_OPTIONS)
+  if (!(await boss.getQueue(CLEANUP_QUEUE))) await boss.createQueue(CLEANUP_QUEUE)
+  await boss.schedule(CLEANUP_QUEUE, '17 * * * *') // hourly
 }
 
 export async function startWorkers(deps: JobDeps) {
   await deps.boss.work<{ importId: number }>(RUN_QUEUE, { localConcurrency: 2, groupConcurrency: 1 }, async ([job]) => {
     await runImport(deps, job.data.importId)
+  })
+  await deps.boss.work(CLEANUP_QUEUE, async () => {
+    await deleteStaleUploads(deps.db)
   })
   // a job that failed without its handler noticing (the process died; the heartbeat lapsed)
   await deps.boss.work<{ importId: number }>(INTERRUPTED_QUEUE, async ([job]) => {
@@ -72,8 +80,9 @@ export async function runImport(deps: JobDeps, importId: number) {
     columns: Object.fromEntries(cols.map((c) => [String(c.position), c.rule as ResolvedColumn])),
   }
 
-  // Phase A: nothing locked. Every reading setting is already settled in the stored rules.
-  const prepared = await prepare(db, choices, actor, { timeZone: 'UTC', dateOrder: 'day/month' }, { uploadedBy: imp.createdBy })
+  // Phase A: nothing locked. The stored rules hold every settled setting; the stored defaults cover the rest.
+  const defaults = (imp.readingDefaults as ReadingDefaults | null) ?? readingDefaults(actor, {})
+  const prepared = await prepare(db, choices, actor, defaults, { uploadedBy: imp.createdBy, fresh: true })
   await db.update(importProgress).set({ startedAt: new Date(), done: 0, total: prepared.intents.length, updatedAt: new Date() })
     .where(eq(importProgress.importId, importId))
 

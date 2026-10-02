@@ -42,10 +42,8 @@ export async function discardUpload(db: Db, fileId: number, actor: Actor) {
 }
 
 export async function plan(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
-  const p = await prepareOrRefuse(db, choices, actor, defaults)
-  const outcomes = await checkRows(db, p.target, p.intents)
+  const { p, outcomes, preview } = await evaluate(db, choices, actor, defaults)
   const viewer: Viewer = { timeZone: defaults.timeZone, dateOrder: defaults.dateOrder }
-  const preview = previewOf(p, outcomes)
   return {
     choices: p.resolved,
     steps: [...(p.sheets.length > 1 ? ['sheet'] : []), 'header', 'destination', 'columns', 'preview'] as string[],
@@ -77,23 +75,25 @@ export async function searchDestinations(db: Db, q: string, actor: Actor) {
   return found.map(({ tableId, name, moduleId, moduleName }) => ({ tableId, name, moduleId, moduleName }))
 }
 
-async function prepareOrRefuse(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
+/** The steps the wizard and Import share: prepare the file, check every row, work out the preview. */
+async function evaluate(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
+  let p: Prepared
   try {
-    return await prepare(db, choices, actor, defaults, { uploadedBy: actor.id })
+    p = await prepare(db, choices, actor, defaults, { uploadedBy: actor.id })
   } catch (e) {
     if (e instanceof FileRefused) throw new Refused(FILE_REFUSED[e.reason])
     if (e instanceof PlanRefused) throw new Refused(e.message)
     throw e
   }
+  const outcomes = await checkRows(db, p.target, p.intents)
+  return { p, outcomes, preview: previewOf(p, outcomes) }
 }
 
 /** Press Import: re-plan on the server, then create the line and queue its job together. */
 export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp, actor: Actor, defaults: ReadingDefaults) {
   const { db, boss } = deps
-  const p = await prepareOrRefuse(db, choices, actor, defaults)
-  const outcomes = await checkRows(db, p.target, p.intents)
-  const preview = previewOf(p, outcomes)
-  if (p.problem) throw new Refused(p.problem)
+  const { p, preview } = await evaluate(db, choices, actor, defaults)
+  if (preview.problem) throw new Refused(preview.problem)
   if (p.destination.problem) throw new Refused(p.destination.problem)
   if (!preview.canImport) throw new Refused('There is nothing to import.')
   const d = p.destination
@@ -108,6 +108,7 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
       fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
       headerRow: p.headerRow, mode: 'add', status: 'importing', previewedDesignVersion: preview.designVersion,
       previewedToFix: preview.counts.toFix, startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
+      readingDefaults: defaults, // the job and later re-checks read the file as this person did
     }).returning({ id: imports.id })
     await tx.insert(importColumns).values(p.columns.map((c) => ({
       importId: imp.id, position: c.position, header: c.header, action: c.choice.skip ? 'skipped' : 'added', rule: c.choice,

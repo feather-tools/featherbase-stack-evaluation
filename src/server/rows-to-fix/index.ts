@@ -7,7 +7,7 @@ import { normalise } from '../../shared/normalise'
 import type { Right } from '../../shared/types'
 import { problemsText, problemText, reasonText, type Problem, type ReasonCode } from '../../shared/wording'
 import type { Rights } from '../access'
-import { readColumn, shownText, type LinkIndex, type ReadingChoices, type SourceCell } from '../cells'
+import { readColumn, shownText, type LinkIndex, type ReadingChoices, type ReadingDefaults, type SourceCell } from '../cells'
 import { Decimal, fromExcel, parseNumberText } from '../cells/numbers'
 import type { Executor, Tx } from '../db/client'
 import { addedRecords, importColumns, imports, rowsToFix } from '../db/schema'
@@ -43,7 +43,7 @@ export async function saveIntoTable(
   meta: { importId: number; onBatch?: (done: number) => Promise<void> },
 ): Promise<SaveResult> {
   const outcomes = await saveRows(tx, design, intents, actorId, { importId: meta.importId, onBatch: meta.onBatch })
-  const added = outcomes.filter((o) => o.kind === 'add')
+  const added = outcomes.filter((o) => o.kind === 'add' && o.recordId !== undefined)
   for (let i = 0; i < added.length; i += 5000)
     await tx.insert(addedRecords).values(added.slice(i, i + 5000).map((o) => ({ importId: meta.importId, tableId: design.id, recordId: o.recordId! })))
   const misfits = outcomes.filter((o) => o.kind === 'fix')
@@ -124,13 +124,15 @@ async function intentsFor(db: Executor, design: TableDesign, rows: (WaitingRow &
   const intents = new Map<number, RowIntent<FixRef>>()
   for (const [importId, group] of byImport) {
     const rules = await readingRules(db, importId)
+    const [imp] = await db.select({ defaults: imports.readingDefaults }).from(imports).where(eq(imports.id, importId))
+    const defaults = (imp?.defaults as ReadingDefaults | null) ?? { timeZone: 'UTC', dateOrder: 'day/month' as const }
     const values = group.map(() => ({}) as RowIntent['values'])
     for (const col of design.columns) {
       const cells = group.map((r) => (r.currentCells as Record<string, SourceCell>)[String(col.id)] ?? BLANK)
       let links: Record<number, LinkIndex> | undefined
       if (col.type === 'link' && col.settings.linkTableId)
         links = { [col.settings.linkTableId]: await linkIndexFor(db, await getDesign(db, col.settings.linkTableId), cells.map(shownText)) }
-      const read = readColumn(cells, { type: col.type, isNew: false, settings: col.settings, reading: rules.get(col.id) ?? {} }, { defaults: { timeZone: 'UTC', dateOrder: 'day/month' }, links })
+      const read = readColumn(cells, { type: col.type, isNew: false, settings: col.settings, reading: rules.get(col.id) ?? {} }, { defaults, links })
       read.values.forEach((v, i) => (values[i][String(col.id)] = v))
     }
     group.forEach((r, i) => intents.set(r.id, {
