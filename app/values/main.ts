@@ -28,7 +28,10 @@ export function readCell(
 ): CellRead {
   if (isBlank(cell, column.type)) return blank
   const read = readKnownCell(cell, column, reading, links)
-  return read.fits ? read : { ...read, written: writtenText(cell) }
+  if (read.fits) return read
+  // A NUL is shown as ␀ wherever the value is shown (and stored with a problem);
+  // the cell itself keeps it (G2).
+  return { ...read, written: writtenText(cell)?.replaceAll('\u0000', '␀') ?? null }
 }
 
 function readKnownCell(

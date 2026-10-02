@@ -1,7 +1,7 @@
 import { column } from '@adonisjs/lucid/orm'
 
 /**
- * A jsonb column. Arrays must be sent as JSON text: knex would otherwise
+ * A json or jsonb column. Arrays must be sent as JSON text: knex would otherwise
  * send a JavaScript array as a Postgres array literal.
  */
 export const jsonColumn = (options: Parameters<typeof column>[0] = {}) =>
