@@ -1,0 +1,82 @@
+# Framework usage (planned, phase 1)
+
+What each need uses, whether it is AdonisJS's own facility, its ecosystem, or
+hand-rolled, and why. Sources: docs.adonisjs.com and its llms.txt, read on
+2026-10-02. Rows marked *checked* were confirmed with a throwaway probe outside
+the repository. This file is updated as slices land; a planned choice that
+changes is recorded with the reason.
+
+## Framework and first-party packages
+
+| Need | Choice | Notes |
+|---|---|---|
+| App skeleton | AdonisJS 7.5 official **React starter kit** (`create-adonisjs --kit=react`): Inertia 3, React 19, Vite 8, TypeScript 6 | Node 24 (mise LTS 24.12) |
+| Routing, controllers, middleware | `@adonisjs/core` router, `#generated/controllers`, named routes, `auth` and `guest` middleware from the kit | |
+| HTTP context, IoC container, services | Constructor injection with `@inject()`; modules are container-resolved classes; a request-scoped `Rights` cache bound in `container_bindings_middleware` | |
+| Database, ORM, migrations | **Lucid 22**: migrations and models for the app's tables; `db.transaction` and savepoints; `trx.schema` (the Knex schema builder bound to a transaction) for runtime DDL; the query builder for runtime tables | Runtime tables live in the `data` schema, so the generated schema classes skip them (*checked*) |
+| Validation | **VineJS 4** validators for every request: upload (file presence and size), the review draft, start, row edits, group fixes, settings, names | The file's *format* is not validated with `extnames`; see "Hand-rolled" |
+| Authentication | **`@adonisjs/auth`** session guard and the kit's login flow; `users` with `hash` (scrypt, the kit default) | Sign-up is closed; users are seeded or made by an admin |
+| Authorization | **`@adonisjs/bouncer`**: `TablePolicy`, `ModulePolicy`, `ImportPolicy`, `RowToFixPolicy`, a `before` hook for admins; `new Bouncer(user, …)` in the worker; rights passed to Inertia as shared data | The only place a right is decided |
+| Background imports | **`@adonisjs/queue` 0.6 (pinned), database adapter on the same Postgres**; `ImportJob` with `maxRetries: 0`, `failed()` hook, `.dedup()`; worker via `node ace queue:work`; `QueueManager.fake()` in tests that only check dispatch | Justified below. *Checked*: a thrown error calls `failed()` and rolls back the job's transaction; a SIGKILLed worker rolls back too, and the job is recovered by stall detection, not `failed()` |
+| Scheduled cleanup | `@adonisjs/queue` scheduler (`start/scheduler.ts`), to delete stale `pending/` uploads daily | |
+| File storage | **`@adonisjs/drive`** `fs` disk at `storage/`, `serveFiles: false`; `moveToDisk` on upload; `drive.use().move` on start; `getStream` for download; `drive.fake()` in tests | `DRIVE_DISK` switches to S3 or R2 |
+| Upload parsing | Body parser multipart (kit config), size limit in `config/bodyparser.ts` and VineJS | |
+| Frontend pages | **`@adonisjs/inertia` 5**: typed `inertia.render`, shared data in `inertia_middleware`, partial reloads, `usePoll` for progress, `useHttp` (with `cancel()`) for review requests | |
+| Serialization | **Transformers** (`#transformers/*`) for Import lines, rows to fix, tables and columns; permissions computed in transformers, as the docs recommend | |
+| Errors | The kit's exception handler. Custom exceptions (`NotASpreadsheet`, `PasswordProtected`, `ImportBlocked`, `StaleRowToFix`) each carry the exact message and status and render themselves for Inertia and JSON | |
+| Events | `emitter` for `import:finished` and `record:saved`, so automations (7.3, later) can hook in without touching the importer | |
+| Caching parsed uploads | `@adonisjs/cache` memory store, keyed by upload id | Optimization only; a miss re-parses. Verified in slice 1, or dropped if the memory store can't hold objects without serializing |
+| Logging | Pino logger from the kit | |
+| Security | `@adonisjs/shield` (CSRF, from the kit) | |
+| Tests | **Japa 5**, `@japa/plugin-adonisjs`, the API client, `dbAssertions`, **`@japa/browser-client`** (Playwright Chromium), `authBrowserClient` and `sessionBrowserClient` (all from the kit); `testUtils.httpServer()`; container swaps for the forced-failure seam | |
+| UI kit | **shadcn/ui** on **Tailwind CSS 4** (`@tailwindcss/vite`); `lucide-react` and `sonner` from the kit | |
+| Dates in code | Luxon (the kit's) for time zones | |
+
+## Why `@adonisjs/queue` with the database adapter
+
+- **It is AdonisJS's own queue.** Since v7 the docs have a Queues guide for
+  `@adonisjs/queue` (built on `@boringnode/queue`), with typed job classes,
+  container injection, retries, deduplication, a scheduler, a test fake and the
+  `queue:work` command. That makes it the community-recommended way now; before
+  v7 the choice was the community `@rlanz/bull-queue`.
+- **The database adapter needs nothing new.** It uses the Postgres we already
+  run. The docs recommend Redis for high throughput, but an import is one job
+  per upload, not thousands per second. There is no Redis on this machine,
+  and adding one for this job would be infrastructure without need.
+- **The risk is that the package is marked experimental.** It is pinned to an
+  exact version. The importer depends only on dispatch, `failed()` and stall
+  recovery, all of which were probed.
+- **Rejected:**
+  - `@rlanz/bull-queue` and BullMQ: they need Redis, and they aren't the
+    framework's own any more.
+  - Running the import inside the HTTP request: it ties the work to a request
+    timeout and to the request's process, it can't report progress cleanly, and
+    the previous builds lost rows to client timeouts this way.
+  - `setImmediate` in the web process: lost on restart, with no recovery.
+
+## Ecosystem libraries (not AdonisJS)
+
+| Need | Library | Why, and what was rejected |
+|---|---|---|
+| Reading .xlsx, .xls, .csv; writing the .xlsx export; building test workbooks | **SheetJS 0.20.3**, from the official CDN tarball | The only maintained JavaScript library that reads .xls (BIFF) as well as .xlsx. It exposes the held value, format, shown text and formula, and detects encrypted files (*checked*). Rejected: ExcelJS (no .xls; last release 2024); the npm `xlsx` 0.18.5 (stale, with advisories); `read-excel-file` (.xlsx only, no formats) |
+| Exact decimal arithmetic | **decimal.js** | Decimal places, "has decimals", rounding half away from zero; values never pass through floats |
+| Country calling codes | **libphonenumber-js** (`getCountryCallingCode`) | Only for the code per country. Its own formatting regroups digits and would not give the spec's "+94 44 2345 6789"; see "Hand-rolled" |
+| Country and time-zone names | `Intl.DisplayNames`, `Intl.supportedValuesOf('timeZone')` | Built into Node and browsers |
+| Email and URL checks | VineJS `vine.helpers.isEmail` and `vine.helpers.isURL` | Same rules as the app's own validators. *Checked*: `a@acme.in` passes and `kovai@` fails; `acme.in` and `https://kovai.in` pass and `12` fails |
+| Name closeness for the destination ranking | **fastest-levenshtein** | Deterministic edit distance, as research.md asks |
+| Accessibility checks in browser tests | **@axe-core/playwright** | Contrast and labels, in light and dark |
+
+## Hand-rolled, and why
+
+| What | Why the framework or a library doesn't cover it |
+|---|---|
+| **File format sniffing** (zip, compound file, UTF-8 text) | The body parser detects type by magic bytes: an .xls *and* a password-protected .xlsx are both reported as `cfb`, so VineJS `extnames(['xlsx','xls','csv'])` would reject real .xls files and could not tell a locked workbook apart (*checked* in the body parser source). SheetJS will "read" a JPEG as one text cell (*checked*). The spec needs two exact messages, so a few lines check the leading bytes. |
+| **Excel serial dates to milliseconds** | SheetJS's `SSF.parse_date_code` rounds to the second, which dropped milliseconds in an earlier build. About 15 lines: epoch offset, the 1900 leap-year bug, the 1904 system, rounding to the ms; Luxon applies the time zone. |
+| **Readers per column type** (`app/values/`) | This is the product's own rule set (`tables/reading-cell-values`); no library defines "fits" this way. |
+| **Number format parsing** (decimal places, percent, currency symbol from `z`) | SheetJS gives the format string but not its parts. A small parser for `0.00%`, `"₹"#,##0.00`, `[$₹-4009]`, `[$$-409]`. |
+| **Text date order per column** | The spec's rule (one order per column, decided from unambiguous values, the majority on conflict, my own order when every value could be either) is not a library behaviour. Luxon validates each date. |
+| **Phone tidying** | The spec's examples keep the number's own grouping ("044-2345 6789" becomes "+91 44 2345 6789", and "+94 44 2345 6789" for Sri Lanka). The rule is: drop the trunk 0, separators become spaces, prefix +code. See spec question Q10. |
+| **Type suggestion** | The spec's ordered 90% table. |
+| **Per-table import serialization** | One Postgres call, `pg_try_advisory_xact_lock`, inside the import's transaction. `@adonisjs/lock`'s database store keeps lock rows outside the transaction, so a crashed worker would leave the lock held until its TTL. The transaction-scoped advisory lock is released by Postgres on commit, rollback or crash. |
+| **Batch writes with a unique-violation fallback** | Lucid's `createMany` saves one model at a time, and runtime tables have no models. The batch insert uses the query builder; the fallback retries a failed batch row by row in savepoints. |
+| **Traceability check** (scenarios against test names) | A short script over the spec files and `node ace test --list`-style output; no framework tool exists. |
