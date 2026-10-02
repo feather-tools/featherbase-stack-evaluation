@@ -95,3 +95,24 @@ HOST=localhost npm run try-it
 5. **Preview import**: "40 will be added"; the button reads "Import 40 rows".
 6. Import. The page shows progress, then "40 added". **Open table** shows the 40
    records.
+
+### Slice 2: every value type
+1. Import `tmp/try-it/every-type.xlsx` into Purchasing.
+2. On Columns, check each column's type and note:
+
+   | Column | Type | Note |
+   |---|---|---|
+   | Discount | Percent (Excel 12.5% cells) | "1 decimal place, as most cells show" |
+   | Amount | Currency | "₹, as most cells show" |
+   | Since | Date (text dates) | "Dates read as day/month", because 25/12/2020 can only be day first |
+   | City | Single choice | "chennai and Chennai merged as Chennai", with "Keep them apart" |
+   | Website | URL | "https:// added to 10 links", with "Keep as written" |
+   | Phone | Phone | "10 phone numbers tidied" and "Phones without a code read as India (+91)" |
+
+3. Change the phone country to Sri Lanka: "044-2345 6789" becomes +94 44 2345 6789.
+4. Import and open the table:
+   - Discount shows 12.5%, stored as 12.5;
+   - Amount shows ₹1,210.50;
+   - City holds Chennai, never chennai;
+   - Website holds https://acme.in;
+   - Phone holds +91 44 2345 6789.

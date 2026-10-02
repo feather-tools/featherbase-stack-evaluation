@@ -28,5 +28,23 @@ export default class TryItFiles extends BaseCommand {
     }
     await writeFile(new URL('suppliers.xlsx', dir), buildSheet(suppliers, 'Suppliers'))
     this.logger.success('Wrote tmp/try-it/suppliers.xlsx (slice 1)')
+
+    const types: ExcelCell[][] = [
+      ['Name', 'Discount', 'Amount', 'Since', 'City', 'Website', 'Phone'],
+    ]
+    const spellings = ['Chennai', 'Mumbai', 'chennai', 'Pune', 'Chennai']
+    for (let i = 1; i <= 20; i++) {
+      types.push([
+        `Supplier ${i}`,
+        { t: 'n', v: [0.125, 0.08, 0.1][i % 3], z: '0.0%' },
+        { t: 'n', v: 1200 + i * 10.5, z: '"₹"#,##0.00' },
+        i === 1 ? '25/12/2020' : `${String((i % 12) + 1).padStart(2, '0')}/02/2021`,
+        spellings[i % 5],
+        i % 2 ? 'acme.in' : 'https://kovai.in',
+        i % 2 ? '044-2345 6789' : '+91 98000 40001',
+      ])
+    }
+    await writeFile(new URL('every-type.xlsx', dir), buildSheet(types, 'Suppliers'))
+    this.logger.success('Wrote tmp/try-it/every-type.xlsx (slice 2)')
   }
 }
