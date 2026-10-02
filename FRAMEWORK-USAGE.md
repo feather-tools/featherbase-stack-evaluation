@@ -81,3 +81,6 @@ One package.json at the root, so the server and the browser share one `elysia` v
 | Type suggestion and the readers per type | This is the spec's own rule set (`tables/reading-cell-values`); no library implements it |
 | Destination ranking | The spec's rule, using fastest-levenshtein for the distance |
 | Scenario-to-test traceability check | A small script; no tool reads OpenSpec scenarios |
+| Liveness tick and sweep for running imports (slice 7) | pg-boss's heartbeat fails a dead worker's job only when a monitor runs, and its `expireInSeconds`/heartbeat states are about the job, not the line the person sees. A 2 s tick on `import_progress.updated_at` and a 5 s sweep (about 20 lines) show a dead import as Interrupted within seconds. pg-boss's dead letter stays as the backstop |
+| Attempt counter on an import (slice 7) | pg-boss gives each send a new job id, but the line is ours: `imports.attempt` in the job data stops a late dead-letter message or a woken worker from touching a Run again |
+| Plan caches: a 3-entry LRU of parsed workbooks and a per-grid `WeakMap` of column suggestions and readings | Ten lines each. A cache library would add an eviction policy we don't need; the `WeakMap` frees itself with the workbook |
