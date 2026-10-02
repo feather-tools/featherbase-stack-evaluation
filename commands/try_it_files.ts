@@ -1,7 +1,12 @@
 import { BaseCommand } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { buildSheet, excelDate, type ExcelCell } from '#tests/support/workbook_builder'
+import {
+  buildSheet,
+  buildWorkbook,
+  excelDate,
+  type ExcelCell,
+} from '#tests/support/workbook_builder'
 
 /**
  * Writes the spreadsheets each slice's "Try it" uses into tmp/try-it/.
@@ -46,5 +51,26 @@ export default class TryItFiles extends BaseCommand {
     }
     await writeFile(new URL('every-type.xlsx', dir), buildSheet(types, 'Suppliers'))
     this.logger.success('Wrote tmp/try-it/every-type.xlsx (slice 2)')
+
+    const messy: ExcelCell[][] = [['Supplier list 2026'], [], ['Supplier name', 'Code', 'City']]
+    for (let row = 4; row <= 23; row++) {
+      messy.push([`Supplier ${row}`, row === 8 || row === 20 ? 'SUP-007' : `V-${row}`, 'Chennai'])
+    }
+    await writeFile(
+      new URL('messy.xlsx', dir),
+      buildWorkbook([
+        { name: 'Read me', rows: [['How to use this file'], ['Keep the codes as they are']] },
+        { name: 'Suppliers', rows: messy },
+        {
+          name: 'Archive',
+          hidden: true,
+          rows: [
+            ['Old name', 'Old code'],
+            ['Archived', 'A-1'],
+          ],
+        },
+      ])
+    )
+    this.logger.success('Wrote tmp/try-it/messy.xlsx (slice 3)')
   }
 }

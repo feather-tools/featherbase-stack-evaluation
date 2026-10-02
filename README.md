@@ -116,3 +116,16 @@ HOST=localhost npm run try-it
    - City holds Chennai, never chennai;
    - Website holds https://acme.in;
    - Phone holds +91 44 2345 6789.
+
+### Slice 3: messy files and the review
+1. Import `tmp/try-it/messy.xlsx` into Purchasing.
+2. "Which sheet?" lists Read me, Suppliers (chosen) and Archive, marked
+   "hidden".
+3. Row 3 is the header, because row 1 holds only a title. Click another row to
+   see the change, then click row 3 again.
+4. Destination: rename the table to "Vendors". Naming it after a table that
+   already exists shows "Purchasing already has a table called …" with an
+   "Import into …" button.
+5. Columns: tick **Key** on Code. The card shows "1 repeated key": SUP-007 is
+   in rows 8 and 20. Untick it, and set a column to "Link to <table>" to see
+   its values matched against that table.

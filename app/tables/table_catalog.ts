@@ -132,8 +132,11 @@ export class TableCatalog {
 
     const byRef = new Map(created.map(({ spec: s, column }) => [s.ref, column]))
     const key = spec.keyRef ? byRef.get(spec.keyRef) : undefined
+    // The display column is what a link shows: the first text column that isn't the key.
     const display =
-      created.find(({ column }) => column.type === 'text')?.column ?? created[0]?.column
+      created.find(({ column }) => column.type === 'text' && column !== key)?.column ??
+      key ??
+      created[0]?.column
     table.keyColumnId = key?.id ?? null
     table.displayColumnId = display?.id ?? null
     table.useTransaction(trx)

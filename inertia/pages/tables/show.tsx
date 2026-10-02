@@ -21,7 +21,12 @@ type Props = {
     decimalPlaces: number | null
     currency: string | null
   }[]
-  records: { id: number; version: number; values: Record<string, StoredValue> }[]
+  records: {
+    id: number
+    version: number
+    values: Record<string, StoredValue>
+    titles: Record<string, string>
+  }[]
   total: number
   page: number
   perPage: number
@@ -64,7 +69,9 @@ export default function TableShow({ table, columns, records, total, page, perPag
                       NUMERIC.includes(c.type) ? 'text-right tabular-nums' : 'whitespace-pre-wrap'
                     }
                   >
-                    {formatValue(record.values[c.ref] ?? null, c, viewer)}
+                    {c.type === 'link'
+                      ? (record.titles[c.ref] ?? '')
+                      : formatValue(record.values[c.ref] ?? null, c, viewer)}
                   </TableCell>
                 ))}
               </TableRow>
