@@ -2,6 +2,7 @@
 // prepare() is shared by plan() (the wizard) and the job, so the two can't disagree.
 import { asc, eq, inArray } from 'drizzle-orm'
 import { display } from '../../shared/display'
+import { normalise } from '../../shared/normalise'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
 import { fitCount, groupedReasonText, importButton, n, noteView, previewCounts, reasonText, type Problem } from '../../shared/wording'
 import { callingCode } from '../cells/phones'
@@ -63,6 +64,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   const width = Math.max(0, ...grid.map((r) => r.length))
   const headerCells = headerRow ? grid[headerRow - 1] ?? [] : []
   const headers = Array.from({ length: width }, (_, i) => shownText(headerCells[i] ?? BLANK).trim() || `Column ${i + 1}`)
+  const names = uniqueNames(headers)
 
   const dataRows: Prepared['dataRows'] = []
   let emptyRows = 0
@@ -81,7 +83,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     const given = choices.columns?.[String(position)] ?? {}
     const choice: ResolvedColumn = {
       skip: given.skip ?? false,
-      name: given.name ?? header,
+      name: given.name ?? names[i],
       type: (given.type ?? suggestion.type) as ColumnType,
       required: given.required ?? false,
       unique: given.unique ?? false,
@@ -150,6 +152,17 @@ function firstRowWithTwo(grid: SourceCell[][]): number | null {
 }
 
 export const ROW_LIMIT = 50_000
+
+/** Repeated names get "(2)", "(3)"… so every column of the new table has its own name. */
+function uniqueNames(headers: string[]): string[] {
+  const seen = new Map<string, number>()
+  return headers.map((h) => {
+    const k = normalise(h)
+    const count = (seen.get(k) ?? 0) + 1
+    seen.set(k, count)
+    return count === 1 ? h : `${h} (${count})`
+  })
+}
 
 /** The first row with at least two filled cells; the first filled row when the sheet has one column. */
 export function detectHeader(grid: SourceCell[][]): number | null {
