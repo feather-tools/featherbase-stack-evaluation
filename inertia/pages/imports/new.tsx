@@ -74,6 +74,9 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
             <HeaderStep
               review={shown}
               onPick={(headerRow) => wizard.update((d) => ({ ...d, headerRow }))}
+              onSheet={(sheet) =>
+                wizard.update((d) => ({ ...d, sheet, headerRow: undefined, columns: undefined }))
+              }
             />
           )}
           {shown && step === 'destination' && (
@@ -106,7 +109,10 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
                   {starting ? 'Starting…' : (shown?.preview?.button ?? 'Import')}
                 </Button>
               ) : (
-                <Button disabled={!shown || loading} onClick={() => wizard.goTo(ORDER[index + 1])}>
+                <Button
+                  disabled={!shown || loading || shown.blockers.length > 0}
+                  onClick={() => wizard.goTo(ORDER[index + 1])}
+                >
                   {step === 'columns' ? 'Preview import' : 'Next'}
                 </Button>
               )}

@@ -51,3 +51,11 @@ export async function keepUpload(userId: number, uploadId: string, importId: num
   await disk.delete(`${key}.json`)
   return permanent
 }
+
+/** Forget an upload that can't be imported. */
+export async function discardUpload(userId: number, uploadId: string) {
+  const key = pendingKey(userId, uploadId)
+  const disk = drive.use()
+  await disk.delete(key)
+  await disk.delete(`${key}.json`)
+}

@@ -1,7 +1,7 @@
-import { Exception } from '@adonisjs/core/exceptions'
+import { UserFacingException } from '#exceptions/user_facing_exception'
 
 /** The file is not an .xlsx, .xls or .csv. */
-export class NotASpreadsheet extends Exception {
+export class NotASpreadsheet extends UserFacingException {
   static status = 422
   static code = 'E_NOT_A_SPREADSHEET'
   constructor() {
@@ -10,7 +10,7 @@ export class NotASpreadsheet extends Exception {
 }
 
 /** The workbook is encrypted with a password. */
-export class PasswordProtected extends Exception {
+export class PasswordProtected extends UserFacingException {
   static status = 422
   static code = 'E_PASSWORD_PROTECTED'
   constructor() {
@@ -19,7 +19,7 @@ export class PasswordProtected extends Exception {
 }
 
 /** The file is over the upload limit (Q17). */
-export class FileTooLarge extends Exception {
+export class FileTooLarge extends UserFacingException {
   static status = 422
   static code = 'E_FILE_TOO_LARGE'
   constructor() {
@@ -28,7 +28,7 @@ export class FileTooLarge extends Exception {
 }
 
 /** An upload id that doesn't belong to the signed-in person, or has expired. */
-export class UploadNotFound extends Exception {
+export class UploadNotFound extends UserFacingException {
   static status = 404
   static code = 'E_UPLOAD_NOT_FOUND'
   constructor() {
@@ -37,7 +37,7 @@ export class UploadNotFound extends Exception {
 }
 
 /** Something on the review stops the import from starting; the message says what. */
-export class ImportBlocked extends Exception {
+export class ImportBlocked extends UserFacingException {
   static status = 422
   static code = 'E_IMPORT_BLOCKED'
 }
@@ -46,7 +46,7 @@ export class ImportBlocked extends Exception {
  * The run stopped for a reason people can act on (Q12): the message is
  * shown on the import's history line, and nothing was saved.
  */
-export class ImportStopped extends Exception {
+export class ImportStopped extends UserFacingException {
   static status = 409
   static code = 'E_IMPORT_STOPPED'
 }

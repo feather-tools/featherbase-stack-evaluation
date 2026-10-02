@@ -1,19 +1,54 @@
 import type { Review } from '@shared/review'
 import { cn } from '~/lib/utils'
+import { Badge } from '~/components/ui/badge'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Label } from '~/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '~/components/ui/radio_group'
 
 /** Find the header row: the first 10 rows; click one to use it, or say there is none. */
 export function HeaderStep({
   review,
   onPick,
+  onSheet,
 }: {
   review: Review
   onPick: (headerRow: number | null) => void
+  onSheet: (sheet: string) => void
 }) {
   const header = review.headerRow
   return (
     <section className="grid gap-4">
+      {review.askSheet && (
+        <div className="grid gap-2">
+          <h2 className="text-lg font-semibold">Which sheet?</h2>
+          <p className="text-sm text-muted-foreground">
+            The first visible sheet with data under a header is chosen. Choose another if you need
+            to.
+          </p>
+          <RadioGroup
+            value={review.sheet}
+            onValueChange={onSheet}
+            className="grid gap-2 sm:grid-cols-3"
+          >
+            {review.sheets.map((sheet) => {
+              const label = `${sheet.name}${sheet.hidden ? ', hidden' : ''}, ${sheet.dataRows.toLocaleString('en-US')} rows`
+              return (
+                <Label
+                  key={sheet.name}
+                  className="flex cursor-pointer items-center gap-2 rounded-md border p-3 font-normal"
+                >
+                  <RadioGroupItem value={sheet.name} aria-label={label} />
+                  <span className="font-medium">{sheet.name}</span>
+                  {sheet.hidden && <Badge variant="secondary">hidden</Badge>}
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {sheet.dataRows.toLocaleString('en-US')} rows
+                  </span>
+                </Label>
+              )
+            })}
+          </RadioGroup>
+        </div>
+      )}
       <div>
         <h2 className="text-lg font-semibold">Which row holds the column names?</h2>
         <p className="text-sm text-muted-foreground">

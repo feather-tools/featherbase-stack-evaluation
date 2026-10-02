@@ -17,6 +17,15 @@ export type ParsedUpload = {
 }
 
 export async function parsedUpload(userId: number, uploadId: string): Promise<ParsedUpload> {
+  try {
+    return await cachedParse(userId, uploadId)
+  } catch (error: any) {
+    // bentocache wraps a factory's error (E_FACTORY_ERROR); ours is its cause.
+    throw error?.code === 'E_FACTORY_ERROR' && error.cause ? error.cause : error
+  }
+}
+
+function cachedParse(userId: number, uploadId: string): Promise<ParsedUpload> {
   return cache.getOrSet({
     key: `upload:${userId}:${uploadId}`,
     ttl: '15m',

@@ -18,7 +18,7 @@ import { REVIEW_STEPS } from '#shared/review'
 import { plural } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
 import { parsedUpload } from './parsed_upload.js'
-import { keepUpload, storeUpload } from './uploads.js'
+import { discardUpload, keepUpload, storeUpload } from './uploads.js'
 import { cellText, columnNames, guessHeaderRow, splitRows } from './header_finder.js'
 import { tableNameFromFile } from './naming.js'
 import { personSettings } from './person.js'
@@ -52,8 +52,16 @@ export class Importer {
   constructor(private runner: ImportRunner) {}
 
   /** Keep the file until Import is pressed; nothing is written to the database. */
-  upload(actor: Actor, file: MultipartFile) {
-    return storeUpload(actor.user.id, file)
+  /** Keep the file and parse it at once, so a file that isn't a spreadsheet is refused on upload. */
+  async upload(actor: Actor, file: MultipartFile) {
+    const stored = await storeUpload(actor.user.id, file)
+    try {
+      await parsedUpload(actor.user.id, stored.uploadId)
+    } catch (error) {
+      await discardUpload(actor.user.id, stored.uploadId)
+      throw error
+    }
+    return stored
   }
 
   /** Everything the wizard shows up to `step`, from the file and my choices. */
