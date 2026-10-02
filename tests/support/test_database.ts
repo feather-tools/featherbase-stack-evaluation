@@ -46,9 +46,9 @@ export async function createThrowawayDatabase(envFile: URL) {
     drop: async () => {
       if (database.dropped) return
       database.dropped = true
-      await withAdmin(envFile, (c) => c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)).catch(
-        (error) => console.error(`Could not drop test database ${name}: ${error.message}`)
-      )
+      await withAdmin(envFile, (c) =>
+        c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)
+      ).catch((error) => console.error(`Could not drop test database ${name}: ${error.message}`))
     },
   }
   return database
