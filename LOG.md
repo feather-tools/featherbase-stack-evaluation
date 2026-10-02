@@ -115,3 +115,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
   - The verifier accidentally ran an idempotent seed against fb2_adonis and printed its password in its own transcript; rotate the password after the build (local throwaway).
   - Sent to the builder.
 - 13:52 IST: Elysia v2 slices 2–4 done at 662755a; 195 tests, 7 e2e, 91/153 traced; checkpoint-1 findings fixed. Checkpoint 2 verification launched.
+- 14:20 IST: Elysia v2 checkpoint 2 (662755a): NOT YET, close. 12/14 earlier findings fixed, 12/14 sabotages caught, every value type exact. New: F15 settings accept bad time zones (500), F16 formula without a cached value (openpyxl style) read as blank, F8 62 s stale Importing, F17 two uncaught sabotages, F18–F21 small. Sent; the builder continues slices 5–7.
