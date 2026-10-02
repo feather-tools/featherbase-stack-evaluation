@@ -73,3 +73,7 @@ V5. Coordinator, under D85 (Elysia Q30–Q32):
 V6. Coordinator, under D85 (Elysia final):
 - Q25 refined: a design change after the preview doesn't refuse the start. The import goes ahead, and the history line counts the extra rows sent to Rows to fix, as the scenario "The table changed after the preview" requires. Start refuses only what can't be done: a mapped column that's gone, a removed table, or lost rights. The sentence "The table changed since your preview" is withdrawn.
 - Q26: Run again also shows "Queued" until its job starts.
+V7. Coordinator, under D85 (Elysia F25):
+- An update never rewrites the match column when the file differs only in letter case or spaces; the stored spelling stays.
+- Such rows count as unchanged if nothing else differs.
+- In update mode, rows that match nothing say "matches no row in <table>".
