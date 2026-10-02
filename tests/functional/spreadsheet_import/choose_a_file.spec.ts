@@ -127,4 +127,25 @@ test.group('Choose a file', (group) => {
       'This sheet has 50,001 rows; the limit is 50,000 per import.'
     )
   })
+
+  test('F1: an expired or unknown upload says so, not "Factory has thrown an error"', async ({
+    client,
+    assert,
+  }) => {
+    const { siraj, purchasing } = await setUp()
+    const draft = {
+      uploadId: '00000000-0000-4000-8000-000000000000',
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+    }
+    const response = await client
+      .post('/imports/review')
+      .json({ step: 'header', draft })
+      .withCsrfToken()
+      .loginAs(siraj)
+    response.assertStatus(404)
+    assert.equal(response.body().message, 'This upload has expired. Upload the file again.')
+    assert.notInclude(JSON.stringify(response.body()), 'Factory')
+  })
 })
