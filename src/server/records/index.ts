@@ -169,7 +169,8 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
       const r = intent.values[mk]
       if (r?.kind === 'value') matchedRecordId = existing.keys.get(mk)?.get(keyText(r.value))
     }
-    const resolvedAction: 'add' | 'update' = matchedRecordId !== undefined ? 'update' : 'add'
+    // a row of "Update matching rows" only ever updates, matched or not (F25)
+    const resolvedAction: 'add' | 'update' = matchedRecordId !== undefined || intent.action === 'update' ? 'update' : 'add'
     const matchCol = mk ? target.columns.find((c) => c.key === mk) : undefined
     if (mk && intent.action === 'update' && matchedRecordId === undefined) {
       const r = intent.values[mk]
@@ -207,11 +208,13 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
     }
     problems.push(...ruleProblems)
     if (problems.length) return { ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values, kind: 'fix', resolvedAction, matchedRecordId }
-    if (resolvedAction === 'add') return { ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values, kind: 'add', resolvedAction }
-    // an update writes only what differs; a row that already holds the file's values is unchanged
-    const stored = existing.matched.get(matchedRecordId!) ?? {}
+    if (matchedRecordId === undefined) return { ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values, kind: 'add', resolvedAction }
+    // an update writes only what differs; a row that already holds the file's values is unchanged.
+    // The match column matched ignoring letter case and spaces, so it keeps its stored spelling (F25)
+    const stored = existing.matched.get(matchedRecordId) ?? {}
     const changed: Record<string, Stored> = {}
     for (const [k, v] of Object.entries(values)) {
+      if (k === mk) continue
       const type = target.columns.find((c) => c.key === k)?.type
       if (!isStored(k) || !same(type, v, stored[k])) changed[k] = v
     }

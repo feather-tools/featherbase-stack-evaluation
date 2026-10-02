@@ -2,7 +2,10 @@
 import { describe, expect, test } from 'bun:test'
 import { baseUrl, grant, harness, moduleNamed, person, tableNamed } from '../harness'
 import { recordsByName } from '../imports'
-import { importInto, planInto } from '../spreadsheet-import/existing-table'
+import { and, eq } from 'drizzle-orm'
+import { recordHistory } from '../../src/server/db/schema'
+import { rowsToFix } from '../rows-to-fix/helpers'
+import { byCode, importInto, planInto, products } from '../spreadsheet-import/existing-table'
 import { BODIES, OPEN, QUERIES } from './routes'
 
 const message = (e: { value: unknown } | null) => (e?.value as { message?: string } | undefined)?.message
@@ -89,5 +92,24 @@ describe('[technical] Undo and links', () => {
     const refused = await undo()
     expect([refused.error?.status, message(refused.error)]).toEqual([422, '1 row of Orders (in the trash) links to rows this import added.'])
     expect(await total()).toBe(3)
+  })
+})
+
+describe('[technical] Matching keeps the stored key', () => {
+  test('F25, S2: a key in another case or with spaces matches, keeps its stored spelling, and alone changes nothing', async () => {
+    const { siraj, table } = await products()
+    const file = [['Code', 'Price'], ['p-101', 100], ['P-102 ', 999], ['P-900', 5]]
+    const { plan } = await planInto(siraj, table.id, file, { mode: 'update' })
+    expect(plan.preview.counts).toEqual({ added: 0, updated: 1, unchanged: 1, toFix: 1 })
+    const { line } = await importInto(siraj, table.id, file, { mode: 'update' })
+    expect(line.summary).toBe('1 updated · 1 unchanged · 1 sent to Rows to fix')
+    const { rows } = await byCode(siraj, table.id)
+    expect([rows['P-101']?.Code, rows['P-102']?.Code, rows['P-102']?.Price]).toEqual(['P-101', 'P-102', '999'])
+    const { db } = await harness()
+    const [h] = await db.select().from(recordHistory).where(and(eq(recordHistory.tableId, table.id), eq(recordHistory.kind, 'updated')))
+    expect(Object.keys(h.changes as object)).toEqual([String(table.columns.find((c) => c.name === 'Price')!.id)])
+    // the row that matches nothing can only update: it never says it will be added
+    const waiting = await rowsToFix(siraj, table.id)
+    expect(waiting.rows.map((r) => [r.action, r.problemText])).toEqual([['update', 'Code: “P-900” matches no row in Products']])
   })
 })
