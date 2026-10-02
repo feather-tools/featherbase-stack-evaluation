@@ -7,7 +7,7 @@ import { test } from '@japa/runner'
 import User from '#models/user'
 import { resetState } from '#tests/support/state'
 import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
-import { review, upload } from '#tests/support/api_import'
+import { BROWSER, review, upload } from '#tests/support/api_import'
 import { buildSheet } from '#tests/support/workbook_builder'
 
 test.group('Profile settings', (group) => {
@@ -66,5 +66,43 @@ test.group('Profile settings', (group) => {
       .loginAs(sam)
     const fresh = await User.findOrFail(sam.id)
     assert.deepEqual([fresh.timeZone, fresh.dateOrder, fresh.country], [null, null, null])
+  })
+
+  test('F9: an old time zone name is saved by its current name', async ({ client, assert }) => {
+    const sam = await makeUser('Sam')
+    await client
+      .put('/settings/profile')
+      .json({ timeZone: 'Asia/Calcutta', dateOrder: '', country: '' })
+      .withCsrfToken()
+      .loginAs(sam)
+    await sam.refresh()
+    assert.equal(sam.timeZone, 'Asia/Kolkata')
+  })
+
+  test('F9: an unknown module is a 404, not the first module', async ({ client }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const uploaded = await upload(
+      client,
+      siraj,
+      'phones.xlsx',
+      buildSheet([
+        ['Name', 'Code'],
+        ['Acme', 'A1'],
+      ])
+    )
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: 999999,
+      browser: BROWSER,
+    }
+    const response = await client
+      .post('/imports/review')
+      .json({ step: 'destination', draft })
+      .withCsrfToken()
+      .loginAs(siraj)
+    response.assertStatus(404)
   })
 })

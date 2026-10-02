@@ -15,6 +15,7 @@ import type { ShapeColumn, TableShape } from '#tables/types'
 import type { RowOutcome, RowWrite } from '#records/record_store'
 import { plural } from '#shared/messages'
 import { formatValue } from '#shared/display'
+import { validTimeZone } from '#shared/person'
 import type { ColumnOverride, ColumnReview } from '#shared/review'
 import type { SourceCell } from '#shared/types'
 import { memo } from './memo.js'
@@ -51,7 +52,7 @@ function readingOverrides(o: ColumnOverride): ReadingOverrides {
     decimalPlaces: o.decimalPlaces,
     currency: o.currency,
     dateOrder: o.dateOrder,
-    timeZone: o.timeZone,
+    timeZone: validTimeZone(o.timeZone) ?? undefined,
     phoneCountry: o.phoneCountry,
     percentReading: o.percentReading,
     keepAsWritten: o.keepAsWritten,
@@ -150,13 +151,14 @@ export function reviewColumn(
   let misfitCount = 0
   planned.reads.forEach((read, i) => {
     if (read.fits && read.value === null) return
+    // A misfit with nothing written is a formula saved without a value (F9).
+    const written = read.fits ? '' : (read.written ?? '(no saved value)')
     if (samples.length < 3) {
-      samples.push(read.fits ? formatValue(read.value, planned.column, me) : (read.written ?? ''))
+      samples.push(read.fits ? formatValue(read.value, planned.column, me) : written)
     }
     if (!read.fits) {
       misfitCount++
-      if (misfits.length < MISFITS_SHOWN)
-        misfits.push(`Row ${data[i].rowNumber}: ${read.written ?? ''}`)
+      if (misfits.length < MISFITS_SHOWN) misfits.push(`Row ${data[i].rowNumber}: ${written}`)
     }
   })
   const count = (n: number) => n.toLocaleString('en-US')

@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { profileSettingsValidator } from '#validators/settings'
+import { validTimeZone } from '#shared/person'
 
 /** My profile settings: time zone, date order and country, each falling back to my browser's. */
 export default class SettingsController {
@@ -14,7 +15,7 @@ export default class SettingsController {
     const user = auth.getUserOrFail()
     const settings = await request.validateUsing(profileSettingsValidator)
     user.merge({
-      timeZone: settings.timeZone || null,
+      timeZone: validTimeZone(settings.timeZone) ?? null,
       dateOrder: settings.dateOrder || null,
       country: settings.country || null,
     })

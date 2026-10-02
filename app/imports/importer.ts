@@ -252,6 +252,8 @@ export class Importer {
       )
     }
 
+    // The module the import was started from must exist (F9: no silent fallback).
+    await Module.findOrFail(draft.moduleId)
     const modules = await Module.query().orderBy('name')
     const policy = actor.bouncer.with(ModulePolicy)
     const review: Review = {
