@@ -8,6 +8,7 @@ import type { Reader } from './reader.js'
 import { misfit, type CellRead } from '../types.js'
 import type { SourceCell } from '#shared/types'
 import { fromExcelNumber } from '../numbers_text.js'
+import { hasLeadingZero } from './numbers.js'
 import { parseFormat } from '../number_format.js'
 
 function textOf(cell: SourceCell): string | null {
@@ -85,7 +86,9 @@ export const phone: Reader = {
   /** A value with a leading zero and only digits (00042) is never a phone. */
   looksLike(cell) {
     const text = phoneText(cell)
-    if (!text || (/^0/.test(text) && /^\d+$/.test(text))) return false
+    // A code: digits only with a leading zero (00042), or a number cell shown that way.
+    const code = cell.kind === 'number' ? hasLeadingZero(cell) : /^0\d*$/.test(text ?? '')
+    if (!text || code) return false
     return isPhoneText(text)
   },
 }

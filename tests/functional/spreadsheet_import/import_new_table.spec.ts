@@ -97,4 +97,30 @@ test.group('Import the rows', (group) => {
       .whereNotNull('column_id')
     assert.lengthOf(linked, 6)
   })
+
+  test('F2: a number cell shown as 00043 is stored as "00043"', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const rows: any[][] = [['Name', 'Code']]
+    for (let i = 0; i < 5; i++) rows.push([`Supplier ${i}`, { t: 'n', v: 43 + i, z: '00000' }])
+    const uploaded = await upload(client, siraj, 'codes.xlsx', buildSheet(rows))
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+    }
+    const reviewed = await review(client, siraj, draft, 'columns')
+    const code = reviewed.columns!.find((c) => c.header === 'Code')!
+    assert.equal(code.type, 'text')
+    assert.deepEqual(code.samples, ['00043', '00044', '00045'])
+    const imp = await finished(await start(client, siraj, draft))
+    const column = await db
+      .from('data_columns')
+      .where({ table_id: imp.tableId!, name: 'Code' })
+      .first()
+    const first = await db.from(`data.t_${imp.tableId}`).orderBy('id').first()
+    assert.equal(first[`c_${column.id}`], '00043')
+  })
 })

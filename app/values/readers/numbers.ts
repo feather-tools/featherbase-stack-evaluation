@@ -14,8 +14,18 @@ function numberOf(cell: SourceCell): Decimal | null {
   return null
 }
 
-/** Plain number cells, not dates, percents or currencies: what the suggestion counts as a number. */
+/**
+ * A value written with a leading zero (00042, or a number cell shown as
+ * 00043 by its format) is a code: never a number or a phone (F2).
+ */
+export function hasLeadingZero(cell: SourceCell): boolean {
+  const written = cell.kind === 'number' ? cell.shown : cell.kind === 'text' ? cell.text : ''
+  return /^[+-]?0\d/.test(written.trim())
+}
+
+/** Plain number cells, not dates, percents, currencies or codes: what the suggestion counts as a number. */
 function isPlainNumberCell(cell: SourceCell): boolean {
+  if (hasLeadingZero(cell)) return false
   if (cell.kind === 'text') return true
   if (cell.kind !== 'number') return false
   const kind = parseFormat(cell.format).kind

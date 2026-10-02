@@ -69,6 +69,11 @@ test.group('How a type is suggested', () => {
     assert.equal(suggestType(cellsOf(['00042', '00105', '00731'])).type, 'text')
   })
 
+  test('F2: codes held as numbers and shown with leading zeros are Text', ({ assert }) => {
+    const codes: ExcelCell[] = [43, 105, 731].map((v) => ({ t: 'n', v, z: '00000' }))
+    assert.equal(suggestType(cellsOf(codes)).type, 'text')
+  })
+
   test('Phone numbers as plain digits', ({ assert }) => {
     assert.equal(suggestType(cellsOf([9800040001, 9800040002, 9800040003])).type, 'phone')
   })
