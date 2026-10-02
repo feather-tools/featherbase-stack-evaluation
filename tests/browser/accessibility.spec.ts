@@ -15,7 +15,8 @@ async function violations(page: Page) {
   // Scan a settled page: nothing loading, no transition half-way (a button
   // fading from disabled to enabled would be measured mid-fade).
   await page.waitForSelector('[aria-busy="true"]', { state: 'detached' })
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+  // Runs in the page (the test's own TypeScript has no DOM types).
+  await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))')
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
