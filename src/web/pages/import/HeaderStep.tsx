@@ -1,6 +1,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { StepProps } from './ImportPage'
+import { plural } from '@shared/wording'
 
 export function HeaderStep({ plan, update }: StepProps) {
   const header = plan.header.row
@@ -35,7 +36,7 @@ export function HeaderStep({ plan, update }: StepProps) {
         </table>
         <p className="text-xs text-muted-foreground">
           The first 10 rows. {header === null ? 'Columns are named Column 1, Column 2…; row 1 is imported as data.' : header > 1 ? `Rows 1–${header - 1} above the header are not imported.` : ''}
-          {' '}{plan.header.dataRows.toLocaleString('en-US')} rows of data.
+          {' '}{plural(plan.header.dataRows, 'row', 'rows')} of data.
         </p>
         {plan.file.problem && <p role="alert" className="text-sm text-bad">{plan.file.problem}</p>}
       </CardContent>

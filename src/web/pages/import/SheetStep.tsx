@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import type { StepProps } from './ImportPage'
+import { plural } from '@shared/wording'
 
 export function SheetStep({ plan, update }: StepProps) {
   return (
@@ -18,7 +19,7 @@ export function SheetStep({ plan, update }: StepProps) {
               <input type="radio" name="sheet" checked={on} onChange={() => update({ sheet: s.name, header: undefined, columns: undefined })} />
               <span className="font-medium">{s.name}</span>
               {s.hidden && <Badge variant="secondary">hidden</Badge>}
-              <span className="text-xs text-muted-foreground">{s.rows.toLocaleString('en-US')} rows</span>
+              <span className="text-xs text-muted-foreground">{plural(s.rows, 'row', 'rows')}</span>
             </label>
           )
         })}

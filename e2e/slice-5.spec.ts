@@ -36,7 +36,7 @@ test('Slice 5: into an existing table', async ({ page }) => {
   await page.getByRole('radio', { name: 'Update matching rows and add the rest' }).click()
   await page.getByRole('button', { name: 'Preview import' }).click()
   await expect(page.getByText('1 will be added · 2 will go to Rows to fix')).toBeVisible()
-  await page.getByRole('button', { name: 'Import 1 rows' }).click()
+  await page.getByRole('button', { name: 'Import 1 row' }).click()
   await page.getByRole('link', { name: '2 sent to Rows to fix' }).click()
   await page.getByRole('button', { name: 'Add Pune as an option' }).click()
   await expect(page.getByRole('tab', { name: 'Rows to fix (0)' })).toBeVisible()

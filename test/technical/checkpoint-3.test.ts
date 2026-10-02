@@ -113,3 +113,17 @@ describe('[technical] Matching keeps the stored key', () => {
     expect(waiting.rows.map((r) => [r.action, r.problemText])).toEqual([['update', 'Code: “P-900” matches no row in Products']])
   })
 })
+
+describe('[technical] One row', () => {
+  test('F27: counts of one say "row"', async () => {
+    const { siraj, table } = await products()
+    const file = [['Code', 'Price'], ['P-101', 555], ['P-901', 1]]
+    const { plan } = await planInto(siraj, table.id, file, { mode: 'add-or-update' })
+    expect([plan.preview.warnings, plan.preview.button]).toEqual([["1 row will be updated. Undo can't restore its old values."], 'Import 2 rows'])
+    const { importId } = await importInto(siraj, table.id, file, { mode: 'add-or-update' })
+    const { data } = await siraj.api.api.tables({ tableId: table.id }).imports({ importId }).undo.get()
+    expect(data!.lines).toEqual(['This removes the 1 row this import added.', "1 row was updated; undo can't restore its old values"])
+    const one = await planInto(siraj, table.id, [['Code', 'Price'], ['P-777', 1]], { mode: 'add' })
+    expect(one.plan.preview.button).toBe('Import 1 row')
+  })
+})

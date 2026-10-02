@@ -1,7 +1,7 @@
 // The plan's views of a prepared import: each column's review and the preview. Pure.
 import { display } from '../../shared/display'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
-import { fitCount, groupedReasonText, importButton, leftOutText, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
+import { fitCount, groupedReasonText, importButton, leftOutText, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, updateWarning, valueProblemsFirst, type Problem } from '../../shared/wording'
 import { callingCode } from '../cells/phones'
 import type { RowOutcome } from '../records'
 import type { ResolvedColumn } from './columns'
@@ -67,7 +67,6 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
 }
 
 const TYPING_ABOVE = 1000
-const RULE_CODES = new Set<string>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
 
 export type PreviewView = {
   /** what stops the import, when it isn't the destination's own problem */
@@ -102,13 +101,13 @@ export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
     countsText: previewCounts(counts, p.destination.kind === 'new'),
     leftOut: leftOutText(p.headerRow ? p.headerRow - 1 : 0, p.emptyRows),
     // value problems before the table's rules, as on each row
-    grouped: [...groups.values()].sort((a, b) => Number(RULE_CODES.has(a.p.code)) - Number(RULE_CODES.has(b.p.code)))
+    grouped: [...groups.values()].sort((a, b) => valueProblemsFirst(a.p, b.p))
       .map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
     button: importButton(counts, p.destination.kind === 'new'),
     ...(p.columnsProblem ?? p.problem ? { problem: p.columnsProblem ?? p.problem } : {}),
     canImport: !p.problem && !p.columnsProblem && !p.destination.problem && !p.mode.needsMatchColumn && p.dataRows.length > 0,
     // Updates can't be undone; a large update needs its count typed (Import the rows)
-    warnings: counts.updated ? [`${n(counts.updated)} rows will be updated. Undo can't restore their old values.`] : [],
+    warnings: counts.updated ? [updateWarning(counts.updated)] : [],
     needsTyping: counts.updated > TYPING_ABOVE ? counts.updated : null,
     designVersion: p.destination.kind === 'existing' ? p.destination.design.designVersion : null,
   }

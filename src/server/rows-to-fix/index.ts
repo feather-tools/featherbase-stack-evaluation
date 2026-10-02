@@ -5,7 +5,7 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
 import type { Right } from '../../shared/types'
-import { problemsText, problemText, reasonText, whenText, type Problem, type ReasonCode } from '../../shared/wording'
+import { problemsText, problemText, reasonText, valueProblemsFirst, whenText, type Problem, type ReasonCode } from '../../shared/wording'
 import { rightsOn, storedDefaults, type Actor, type Rights } from '../access'
 import { toActor } from '../access/plugin'
 import { readColumn, shownText, type LinkIndex, type ReadingChoices, type ReadingDefaults, type SourceCell } from '../cells'
@@ -34,7 +34,6 @@ export type SaveResult = { added: number; updated: number; unchanged: number; he
 type WaitingRow = typeof rowsToFix.$inferSelect
 
 /** Problems that depend on other rows, so another save can change them (Q12). */
-const RULE_CODES = new Set<ReasonCode>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
 const DEPENDS_ON_OTHERS = new Set<ReasonCode>(['repeated_in_file', 'already_exists', 'key_no_match', 'link_no_match', 'link_many'])
 
 // ---- the one save path ----
@@ -183,7 +182,7 @@ export async function listRows(db: Executor, design: TableDesign, rights: Rights
   const imports_ = new Map(all.map((a) => [a.row.importId, a.fileName]))
   // value problems before the table's rules, as on each row
   const problemCounts = new Map<string, number>()
-  const ordered = [...all].flatMap(({ row }) => problemsOf(row)).sort((a, b) => Number(RULE_CODES.has(a.code)) - Number(RULE_CODES.has(b.code)))
+  const ordered = [...all].flatMap(({ row }) => problemsOf(row)).sort(valueProblemsFirst)
   for (const l of ordered.map(label)) problemCounts.set(l, 0)
   for (const { row } of all) for (const l of new Set(problemsOf(row).map(label))) problemCounts.set(l, (problemCounts.get(l) ?? 0) + 1)
 

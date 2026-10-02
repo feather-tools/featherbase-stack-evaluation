@@ -46,6 +46,13 @@ export function reasonText(code: ReasonCode, params?: Record<string, string | nu
 }
 
 /** "<column>: “<value>” <reason>", or "<column>: <reason>" when the cell is blank. */
+/** Problems from the table's own rules. A row's value problems are said before these (Q31). */
+export const RULE_CODES: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
+
+/** Sort order for problems: value problems first, then the table's rules (Q31). */
+export const valueProblemsFirst = (a: { code: string }, b: { code: string }) =>
+  Number(RULE_CODES.has(a.code as ReasonCode)) - Number(RULE_CODES.has(b.code as ReasonCode))
+
 export function problemText(p: Problem): string {
   const reason = reasonText(p.code, p.params)
   return p.value === undefined || p.value === '' ? `${p.column}: ${reason}` : `${p.column}: “${p.value}” ${reason}`
@@ -62,6 +69,9 @@ export function groupedReasonText(column: string, code: ReasonCode, params: Reco
 }
 
 export const n = (x: number) => x.toLocaleString('en-US')
+/** "1 row", "2 rows" */
+export const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`
+const rows = (count: number) => plural(count, 'row', 'rows')
 
 export function fitCount(dontFit: number, total: number): string {
   return dontFit === 0 ? `all ${n(total)} fit` : `${n(dontFit)} of ${n(total)} don't fit`
@@ -80,9 +90,9 @@ export function previewCounts(c: { added: number; updated: number; unchanged: nu
 
 export function importButton(c: { added: number; updated: number; toFix: number }, newTable: boolean): string {
   const fits = c.added + c.updated
-  if (fits === 0 && newTable) return `Create the table and send ${n(c.toFix)} rows to Rows to fix`
-  if (fits === 0) return `Send ${n(c.toFix)} rows to Rows to fix` // Q9
-  return `Import ${n(fits)} rows`
+  if (fits === 0 && newTable) return `Create the table and send ${rows(c.toFix)} to Rows to fix`
+  if (fits === 0) return `Send ${rows(c.toFix)} to Rows to fix` // Q9
+  return `Import ${rows(fits)}`
 }
 
 export function summaryCounts(c: { added: number; updated: number; unchanged: number; sentToFix: number }): string {
@@ -97,7 +107,6 @@ export function summaryCounts(c: { added: number; updated: number; unchanged: nu
 /** "Row 17: n/a", for the values of a column that don't fit. */
 export const misfitLine = (row: number, value: string) => `Row ${row}: ${value}`
 
-const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`
 /** What the table's own rules will do to a column, shown on the review. */
 export const RULE_NOTES = {
   blankRequired: (count: number) => `${n(count)} blank in a required column`,
@@ -127,9 +136,9 @@ export function namesText(names: string[]): string {
 }
 
 export const UNDO = {
-  newTable: (table: string, rows: number) => `This removes ${table} and its ${n(rows)} rows.`,
-  addedRows: (rows: number) => `This removes the ${n(rows)} ${rows === 1 ? 'row' : 'rows'} this import added.`,
-  updated: (rows: number) => `${n(rows)} rows were updated; undo can't restore their old values`,
+  newTable: (table: string, count: number) => `This removes ${table} and its ${rows(count)}.`,
+  addedRows: (count: number) => `This removes the ${rows(count)} this import added.`,
+  updated: (count: number) => count === 1 ? "1 row was updated; undo can't restore its old values" : `${rows(count)} were updated; undo can't restore their old values`,
   othersChanged: (names: string[], rows: number) => `${namesText(names)} changed ${n(rows)} ${rows === 1 ? 'row' : 'rows'} since.`,
   othersChangedAdded: (names: string[], changed: number, added: number) => `${namesText(names)} changed ${n(changed)} of the ${n(added)} added rows since.`,
   links: (rows: number, table: string, trashed = false) => `${n(rows)} ${rows === 1 ? 'row' : 'rows'} of ${table}${trashed ? ' (in the trash)' : ''} ${rows === 1 ? 'links' : 'link'} to rows this import added.`, // Q27
@@ -191,3 +200,7 @@ export const FILE_REFUSED = {
   'not-a-spreadsheet': "This file isn't a spreadsheet. Upload an .xlsx, .xls or .csv file.",
   'password-protected': 'This workbook is password-protected. Remove the password in Excel and upload it again.',
 } as const
+
+/** Updates can't be undone (Import the rows). */
+export const updateWarning = (count: number) =>
+  count === 1 ? "1 row will be updated. Undo can't restore its old values." : `${rows(count)} will be updated. Undo can't restore their old values.`
