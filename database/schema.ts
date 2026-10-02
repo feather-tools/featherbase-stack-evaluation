@@ -310,7 +310,7 @@ export class RecordHistorySchema extends BaseModel {
 }
 
 export class RowsToFixSchema extends BaseModel {
-  static $columns = ['action', 'assignedTo', 'createdAt', 'currentCells', 'discardedReason', 'id', 'importId', 'matchedRecord', 'originalCells', 'problems', 'recordId', 'rowNumber', 'status', 'tableId', 'updatedAt', 'version'] as const
+  static $columns = ['action', 'assignedTo', 'createdAt', 'currentCells', 'discardedReason', 'id', 'importId', 'matchedRecord', 'originalCells', 'problems', 'recordId', 'rowNumber', 'status', 'tableId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = RowsToFixSchema.$columns
   @column()
   declare action: string
@@ -342,6 +342,8 @@ export class RowsToFixSchema extends BaseModel {
   declare tableId: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+  @column()
+  declare updatedBy: number | null
   @column()
   declare version: number
 }

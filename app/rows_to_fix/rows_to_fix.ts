@@ -533,8 +533,8 @@ export class RowsToFix {
       const ctx = await readContext(table, [row.importId], trx)
       await attachPositions([row], trx)
       if (options.expectedVersion !== undefined && row.version !== options.expectedVersion) {
-        const by = await trx.from('users').where('id', actor.user.id).first()
-        throw new StaleRowToFix(view(row, ctx), by?.full_name ?? 'Someone')
+        const by = row.updatedBy ? await trx.from('users').where('id', row.updatedBy).first() : null
+        throw new StaleRowToFix(view(row, ctx), by?.full_name ?? by?.email ?? 'Someone')
       }
       if (row.status !== 'open') throw new WaitingRowClosed('This row is no longer waiting.')
       const current = { ...row.currentCells }
@@ -547,6 +547,7 @@ export class RowsToFix {
       })
       const { write, problems } = await decideRow(row, ctx, open, trx)
       row.version += 1
+      row.updatedBy = actor.user.id
       if (problems.length === 0) {
         const [saved] = await RecordStore.for(ctx.shape, trx).save([write], actor.user, {
           importId: row.importId,
