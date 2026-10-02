@@ -657,6 +657,11 @@ Never shown to implementation workers.
   without waiting for the owner. Verifier checkpoints stay as a quality gate.
   The provisional answers of V2 are now final.
 
+- **D86: No more Fable (owner, 2026-10-02).** From now on, every reviewer,
+  verifier and builder runs on Opus, never Fable. Supersedes D84's Fable or
+  Opus choice. The running agents are already Opus builders and finish as
+  they are.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
