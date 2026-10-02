@@ -3,8 +3,8 @@
 import type { ColumnSettings, ColumnType, TimeShownTo } from '../../shared/types'
 import type { FormatInfo } from '../spreadsheet'
 import { isLeadingZeroCode } from './numbers'
-import { hasCountryCode } from './phones'
-import { readOne, shownText, type Settled } from './readers'
+import { hasCountryCode, looksLikePhone } from './phones'
+import { isEmail, isWebAddress, readOne, shownText, type Settled } from './readers'
 import { inferOrder, parseTextDate } from './textdates'
 import type { ColumnNote, ColumnReading, ColumnRule, ReadContext, ReadingDefaults, SourceCell, Suggestion } from './types'
 
@@ -130,26 +130,42 @@ const isNumeric = (c: SourceCell, whole: boolean) => {
   return t !== '' && (whole ? /^[+-]?\d+$/ : /^[+-]?(\d+\.?\d*|\.\d+)$/).test(t)
 }
 
-/** The ordered list from the spec; later slices add Percent, Phone, Email, URL and the choices. */
+const textDate = (c: SourceCell) => (c.kind === 'text' ? parseTextDate(c.text) : null)
+const isDateValue = (c: SourceCell) => c.kind === 'date' || textDate(c) !== null
+const hasTime = (c: SourceCell) => (c.kind === 'date' ? c.hasTime : Boolean(textDate(c)?.time))
+const phoneText = (c: SourceCell) => (c.kind === 'number' && Number.isInteger(c.value) ? String(c.value) : textOf(c))
+
+/** The spec's ordered list, up to the choices, which are judged on the whole column. */
 const CANDIDATES: Candidate[] = [
   { type: 'yes_no', why: 'Only yes and no values', fits: (c) => c.kind === 'boolean' || YES_NO.has(textOf(c).toLowerCase()) || (c.kind === 'number' && (c.value === 0 || c.value === 1)) },
+  { type: 'percent', why: 'Excel percent cells', fits: (c) => c.kind === 'number' && c.format.kind === 'percent' },
   { type: 'currency', why: 'Excel currency cells', fits: (c) => c.kind === 'number' && c.format.kind === 'currency' },
+  { type: 'phone', why: 'Phone numbers', fits: (c) => (c.kind === 'number' && c.format.kind !== 'percent' && c.format.kind !== 'currency' && !isCode(c) && looksLikePhone(phoneText(c))) || (c.kind === 'text' && looksLikePhone(c.text)) },
   { type: 'whole_number', why: 'Whole numbers', fits: (c) => isNumeric(c, true) },
   { type: 'number', why: 'Numbers', fits: (c) => isNumeric(c, false) },
-  { type: 'datetime', why: 'Dates with times', fits: (c) => c.kind === 'date' && c.hasTime },
-  { type: 'date', why: 'Dates', fits: (c) => c.kind === 'date' },
+  { type: 'datetime', why: 'Dates with times', fits: (c) => isDateValue(c) && hasTime(c) },
+  { type: 'date', why: 'Dates', fits: isDateValue },
+  { type: 'email', why: 'Email addresses', fits: (c) => c.kind === 'text' && isEmail(c.text) },
+  { type: 'url', why: 'Web addresses', fits: (c) => c.kind === 'text' && isWebAddress(c.text) },
 ]
 
 export function suggestColumn(cells: SourceCell[], _defaults: ReadingDefaults): Suggestion {
   const filled = cells.filter((c) => c.kind !== 'blank')
-  const long = filled.find((c) => shownText(c).length > 255 || shownText(c).includes('\n'))
-  if (filled.length) {
-    for (const cand of CANDIDATES) {
-      const fit = filled.filter(cand.fits).length
-      if (fit / filled.length >= 0.9) return { type: cand.type, why: cand.why }
-    }
+  if (!filled.length) return { type: 'text', why: 'All blank' }
+  for (const cand of CANDIDATES) {
+    const fit = filled.filter(cand.fits).length
+    if (fit / filled.length >= 0.9) return { type: cand.type, why: cand.why }
   }
+  const long = filled.find((c) => shownText(c).length > 255 || shownText(c).includes('\n'))
+  // Long text instead of Text or a choice (Q5)
   if (long) return { type: 'long_text', why: shownText(long).includes('\n') ? 'A value has a line break' : 'A value is longer than 255 characters' }
+  const quarter = filled.length / 4
+  const parts = filled.map((c) => shownText(c).split(',').map((p) => p.trim().toLowerCase()).filter(Boolean))
+  const distinctParts = new Set(parts.flat()).size
+  if (parts.some((p) => p.length >= 2) && distinctParts < quarter)
+    return { type: 'multiple_choice', why: `${distinctParts} different values` }
+  const distinct = new Set(filled.map((c) => shownText(c).trim().toLowerCase())).size
+  if (distinct < quarter) return { type: 'single_choice', why: `${distinct} different values` }
   return { type: 'text', why: filled.some(isCode) ? 'Leading zeros, so Text' : 'Text' }
 }
 

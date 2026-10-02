@@ -137,12 +137,18 @@ const multipleChoice: Reader = (cell, s) => {
   return value([...new Set(hits as string[])])
 }
 
+export const isEmail = (t: string) => EMAIL.test(t.trim())
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const email: Reader = (cell) => {
   const t = shownText(cell).trim()
   return EMAIL.test(t) ? value(t) : misfit('not_an_email')
 }
 
+export const isWebAddress = (t: string) => {
+  const v = t.trim()
+  if (/^https?:\/\//i.test(v)) { try { return new URL(v).hostname.includes('.') } catch { return false } }
+  return DOMAIN.test(v)
+}
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}(:\d+)?([/?#]\S*)?$/i
 const url: Reader = (cell, s) => {
   const t = shownText(cell).trim()
