@@ -45,3 +45,12 @@ R2a. Bare digits: a column of 10 to 15 digits with no other characters is sugges
 R2b. Several sheets: the first visible sheet with data under a header is chosen, shown and changeable.
 R2c. Undo and Needs fixing: the import's open rows are discarded with the reason "import undone"; rows later added from that import's Needs fixing are removed too; columns the import added stay.
 R2d. A Date & time with no time zone is read in the importing person's time zone (profile, else browser), and the review shows it.
+N. Names: tables/import → tables/spreadsheet-import; tables/values → tables/reading-cell-values (prose: "Reading cell values (value parsing)" on first use); tables/needs-fixing → tables/rows-to-fix (screen: "Rows to fix (23)").
+R3. Accepted (third review):
+1. A row to fix remembers its intended action (add, or update plus the matched record); once fixed it applies it, with the status "updated" for updates.
+2. An interrupted import leaves no table, columns or rows to fix; every choice is stored for Run again.
+3. The list and the export show current values; the original file values stay on the row.
+4. A plain number into Percent is read as the percentage, shown with "Read as fractions" to override; text numbers are read.
+5. A new column takes the most common format among its cells, shown and changeable; an existing column keeps its own; a different currency does not fit ("is in $, not ₹").
+7. The Imports tab is visible to anyone who can view the table; downloading the file needs edit rights; the app-wide Imports page is for admins.
+Plus the plain fixes: task order, override scenarios (time zone, phone country, no key → Add every row), Keep per column, <n> placeholders, owner/admin split, one-column sheet, Excel error cells, the "Import <n> rows" label.
