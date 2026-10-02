@@ -353,7 +353,7 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
     const notes = (c.reading?.notes ?? []).map((note) => noteView(note, callingCode))
     return {
       position: c.position, header: c.header, skip: c.choice.skip, name: c.choice.name, type: c.choice.type,
-      typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : 'Chosen by you',
+      typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : `Chosen by you; suggested ${TYPE_LABEL[c.suggestion.type]}`,
       required: c.choice.required, unique: c.choice.unique, key: c.choice.key,
       settings: c.choice.settings, reading: c.choice.reading,
       samples, ruleNotes, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,

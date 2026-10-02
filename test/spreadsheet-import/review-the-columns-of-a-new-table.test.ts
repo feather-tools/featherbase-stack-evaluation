@@ -59,6 +59,7 @@ describe('Review the columns of a new table', () => {
     const file = sheet((r) => { r[16][2] = 'n/a'; r[30][2] = 'n/a' })
     const { plan } = await planFor(siraj, 's.xlsx', file, { startedFromModuleId: m.id, columns: { '3': { type: 'text' } } })
     expect(plan.columns[2].fitText).toBe('all 40 fit')
+    expect(plan.columns[2].why).toBe('Chosen by you; suggested Whole number')
   })
 
   test('I skip a column', async () => {

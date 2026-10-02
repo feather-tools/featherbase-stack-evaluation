@@ -2,11 +2,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { Download } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, unwrap } from '@/lib/api'
@@ -111,9 +110,12 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
 }) {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [discarding, setDiscarding] = useState(false)
+  // one edit is one save: Enter and then the field losing focus must not send it twice
+  const inFlight = useRef(false)
   const [reason, setReason] = useState('')
   const save = useMutation({
     mutationFn: (cells: Record<string, string>) => unwrap(api.tables({ tableId })['rows-to-fix']({ rowId: r.id }).patch({ cells, version: r.version })),
+    onSettled: () => { inFlight.current = false },
     onSuccess: (res) => {
       setDraft({})
       if (res.row.status !== 'open') toast.success(`Row ${r.rowNumber} ${res.row.status === 'added' ? 'added' : 'updated'}.`)
@@ -127,31 +129,31 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
     onError: (e) => toast.error(e.message),
   })
   const commit = (key: string) => {
-    if (draft[key] === undefined || draft[key] === r.cells[key].shown) return
+    if (inFlight.current || draft[key] === undefined || draft[key] === r.cells[key].shown) return
+    inFlight.current = true
     save.mutate({ [key]: draft[key] })
   }
   return (
     <TableRow data-state={selected ? 'selected' : undefined}>
       {selectable && <TableCell><input type="checkbox" aria-label={`Select row ${r.rowNumber}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} /></TableCell>}
       <TableCell className="tabular-nums text-muted-foreground">{r.rowNumber}</TableCell>
-      <TableCell className="max-w-64 text-xs">{r.fitsNow ? <Badge className="bg-ok-bg text-ok">Fits now</Badge> : r.problemText}</TableCell>
+      <TableCell className="max-w-64 text-xs">
+        {r.fitsNow ? <Badge className="bg-ok-bg text-ok">Fits now</Badge> : <span className="line-clamp-3 break-all" title={r.problemText}>{r.problemText}</span>}
+      </TableCell>
       {columns.map((c) => {
         const key = String(c.id)
         const cell = r.cells[key]
-        const input = (
-          <Input className={cn('h-8 min-w-28', cell.problem && 'border-bad bg-bad-bg text-bad')} aria-label={`Row ${r.rowNumber} ${c.name}`}
-            aria-invalid={Boolean(cell.problem)} title={cell.problem} disabled={!r.canFix || save.isPending}
-            value={draft[key] ?? cell.shown} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-            onBlur={() => commit(key)} onKeyDown={(e) => e.key === 'Enter' && commit(key)} />
-        )
+        // hovering the cell shows the file's original value (and screen readers hear it)
+        const original = cell.original !== undefined ? `In the file: ${cell.original || '(blank)'}` : undefined
+        const hint = [cell.problem, original].filter(Boolean).join('\n') || undefined
+        const describedBy = original ? `orig-${r.id}-${key}` : undefined
         return (
-          <TableCell key={key}>
-            {cell.original !== undefined ? (
-              <HoverCard openDelay={200}>
-                <HoverCardTrigger asChild><span>{input}</span></HoverCardTrigger>
-                <HoverCardContent className="w-auto text-xs">In the file: {cell.original || '(blank)'}</HoverCardContent>
-              </HoverCard>
-            ) : input}
+          <TableCell key={key} title={hint}>
+            <Input className={cn('h-8 min-w-28', cell.problem && 'border-bad bg-bad-bg text-bad')} aria-label={`Row ${r.rowNumber} ${c.name}`}
+              aria-invalid={Boolean(cell.problem)} aria-describedby={describedBy} title={hint} disabled={!r.canFix} readOnly={save.isPending} aria-busy={save.isPending}
+              value={draft[key] ?? cell.shown} onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+              onBlur={() => commit(key)} onKeyDown={(e) => e.key === 'Enter' && commit(key)} />
+            {original && <span id={describedBy} className="sr-only">{original}</span>}
           </TableCell>
         )
       })}
