@@ -105,3 +105,33 @@
   text is clamped; the original value is the cell's tooltip (1445514).
 - Results: `bun test` 195 pass (run twice); `bun run test:e2e` 7 pass; `bun run trace`
   91 of 153 scenarios with a test, 0 tests naming no scenario; typecheck clean.
+
+## 2026-10-02 — Slices 5–7 and checkpoint 2 (13:53–15:05 IST, about 70 minutes)
+
+- Slice 5: 5.1–5.2 (effc6ec), 5.3–5.6 (c3526cc), test data for two imports into one table
+  (6ab8b6b), UI and seeded Products (af6bb34).
+- Slice 6: 6.1–6.3 (32ca8fc), UI with Imports tab, undo, the admin Imports page, Trash (747b6a4).
+- Slice 7: 7.1 and 7.2 with Rows to fix assign, comments and who can fix (b60cd6b); UI with
+  Assigned to me and Run again, browser test with a once-only failure (78d2ba5).
+  Automations (7.3) not started, as instructed.
+- Checkpoint 2 findings F15–F21, each red first (41139f0); F20 tagged technical (10d9ebc).
+- Known dead at once: a 2 s liveness tick and a 5 s sweep. The kill test sees Interrupted in
+  under 20 s with no restart. `imports.attempt` (migration 0005) guards Run again.
+- **Found and fixed:** a worker that wakes after being swept could still commit Done, so
+  Interrupted would not mean "nothing saved" and Run again could import twice. The final
+  update is now guarded by status and attempt (red test first, f4d3eaa).
+- Measured (local, 50,000 × 20): a warm plan took 1.38 s on the 10,000-row file before
+  caching. With suggestions and readings remembered per grid (1fc512e) and no byte
+  re-fetch on a cache hit (cb67b45), it is now 140–200 ms, so no Bun Worker. The cold path
+  (upload plus first plan, about 5 s) still blocks the event loop once per file. The import
+  takes 11.8 s, with about 7.7 s holding the lock.
+- Q25 refined (a changed design no longer refuses the start), for the coordinator to confirm.
+- Browser: Playwright covers each slice's Try-it, slice 7 included (Sam view-only, forced
+  failure then Run again, 50,000 rows). A Browser-pane walk-through of slice 7 was not done:
+  reading the seed password to sign in was refused by the permission check.
+- Results: `bun test` 267 pass, 1 opt-in skip; `bun run test:e2e` 11 pass; `bun run trace`
+  150 of 153 scenarios with a test (the 3 without are Automations), 0 tests naming no
+  scenario; typecheck clean; a fresh clone installs, migrates, seeds, builds and passes both
+  suites. One earlier trace run exited 1 once and did not recur in four later full runs.
+- Housekeeping: no `fb2_elysia_t_` databases of mine remain; dev database migrated and seeded;
+  servers I started are stopped.
