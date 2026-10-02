@@ -9,6 +9,7 @@ import { date, dateTime } from './readers/dates.js'
 import { yesNo } from './readers/yes_no.js'
 import { multipleChoice, singleChoice } from './readers/choices.js'
 import { email, phone, url } from './readers/contacts.js'
+import { link } from './readers/link.js'
 
 const READERS: Partial<Record<ColumnType, Reader>> = {
   text,
@@ -25,6 +26,7 @@ const READERS: Partial<Record<ColumnType, Reader>> = {
   email,
   url,
   phone,
+  link,
 }
 
 export function readerFor(type: ColumnType): Reader {

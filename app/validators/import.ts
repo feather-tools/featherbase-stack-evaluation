@@ -22,6 +22,7 @@ const columnOverride = vine.object({
   required: vine.boolean().optional(),
   unique: vine.boolean().optional(),
   key: vine.boolean().optional(),
+  linkTableId: vine.number().withoutDecimals().optional(),
   decimalPlaces: vine.number().withoutDecimals().min(0).max(10).optional(),
   currency: vine.string().fixedLength(3).optional(),
   dateOrder: vine.enum(['dmy', 'mdy', 'ymd'] as const).optional(),

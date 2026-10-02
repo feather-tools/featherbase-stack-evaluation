@@ -140,3 +140,13 @@ link would silently change a value.
   show", without "as most cells show" once I've overridden them.
 - Numbers, currency and percentages are shown with thousands separators
   ("₹1,234.50").
+
+## Q20. Two new columns with the same name — **proposed**
+**Where:** "I rename a column". Renaming "Supplier name" to "Code" when there is
+already a Code column would make two columns with one name, which a table
+can't have.
+
+**Proposed:**
+- A blocker on the review: "Two columns are called Code."
+- Names are compared ignoring letter case.
+- The import can't start until one is renamed or skipped.

@@ -20,6 +20,7 @@ import Module from '#models/module'
 import ModulePolicy from '#policies/module_policy'
 import { actorById } from '#access/actor'
 import { RecordStore } from '#records/record_store'
+import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog, TableNameTaken } from '#tables/table_catalog'
 import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
@@ -44,6 +45,7 @@ function overridesFrom(columns: ImportColumn[]): Record<string, ColumnOverride> 
         required: c.required,
         unique: c.unique,
         key: c.key,
+        linkTableId: c.linkToTableId ?? undefined,
         decimalPlaces: c.decimalPlaces ?? undefined,
         currency: c.currency ?? undefined,
         dateOrder: c.dateOrder ?? undefined,
@@ -75,21 +77,25 @@ export class ImportRunner {
     const workbook = openWorkbook(bytes, imp.fileName)
     const rows = workbook.rows(imp.sheet ?? workbook.defaultSheet)
     const { header, data, width } = splitRows(rows, imp.headerRow)
-    const columns = planColumns({
-      upload: { memo: new Map() },
-      rowsKey: 'run',
-      data,
-      names: columnNames(header, width),
-      overrides: overridesFrom(imp.columns),
-      me: imp.personSettings,
-    })
-    const writes = rowWrites(columns, data)
+    const overrides = overridesFrom(imp.columns)
 
     await db.transaction(async (trx) => {
       await trx.rawQuery('SELECT pg_advisory_xact_lock(?, hashtext(?))', [
         NEW_TABLE_LOCK,
         `${imp.moduleId}:${imp.tableName.toLowerCase()}`,
       ])
+      // Links are read against the linked tables as they are now, inside the transaction.
+      const linked = imp.columns.filter((c) => c.linkToTableId).map((c) => c.linkToTableId!)
+      const columns = planColumns({
+        upload: { memo: new Map() },
+        rowsKey: 'run',
+        data,
+        names: columnNames(header, width),
+        overrides,
+        me: imp.personSettings,
+        links: await loadLinkIndexes(linked, trx),
+      })
+      const writes = rowWrites(columns, data)
       const module = await Module.findOrFail(imp.moduleId, { client: trx })
       if (await actor.bouncer.with(ModulePolicy).denies('createTables', module)) {
         throw new ImportStopped(`Stopped: you can no longer create tables in ${module.name}.`)

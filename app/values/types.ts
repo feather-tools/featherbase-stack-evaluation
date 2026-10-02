@@ -90,3 +90,14 @@ export const misfit = (code: Reason['code'], params?: Reason['params']): CellRea
   fits: false,
   reason: params ? { code, params } : { code },
 })
+
+/**
+ * What a Link column matches against: the linked table's key and display
+ * values, lowercased and trimmed, to record ids. Built by RecordStore's
+ * link loader before reading; never holds record ids as text.
+ */
+export type LinkIndex = {
+  tableName: string
+  byKey: Map<string, number[]> | null
+  byDisplay: Map<string, number[]> | null
+}

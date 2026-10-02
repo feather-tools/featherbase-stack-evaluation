@@ -1,0 +1,143 @@
+/**
+ * Review the columns of a new table (tasks.md 3.4).
+ */
+import { test } from '@japa/runner'
+import db from '@adonisjs/lucid/services/db'
+import { resetState } from '#tests/support/state'
+import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
+import { makeTable } from '#tests/support/tables'
+import { startWorker, stopWorker } from '#tests/support/worker'
+import { BROWSER, finished, review, start, upload } from '#tests/support/api_import'
+import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
+import type { ColumnOverride } from '#shared/review'
+
+/** 40 suppliers: Supplier name (2 blank), Code (SUP-007 twice), Rating (n/a twice), Notes, Supplier. */
+function sheet(): ExcelCell[][] {
+  const rows: ExcelCell[][] = [['Supplier name', 'Code', 'Rating', 'Notes', 'Supplier']]
+  for (let row = 2; row <= 41; row++) {
+    rows.push([
+      row === 5 || row === 9 ? null : `Supplier ${row}`,
+      row === 8 || row === 20 ? 'SUP-007' : `V-${String(row).padStart(3, '0')}`,
+      row === 17 || row === 31 ? 'n/a' : (row % 5) + 1,
+      `Note ${row}`,
+      row % 2 ? 'Acme Traders' : 'bharat metals',
+    ])
+  }
+  return rows
+}
+
+async function setUp(client: any) {
+  const siraj = await makeUser('Siraj')
+  const purchasing = await makeModule('Purchasing')
+  await letCreateTables(siraj, purchasing)
+  const uploaded = await upload(client, siraj, 'vendors.xlsx', buildSheet(sheet()))
+  const draft = {
+    uploadId: uploaded.body().uploadId,
+    revision: 1,
+    moduleId: purchasing.id,
+    browser: BROWSER,
+  }
+  return { siraj, purchasing, draft }
+}
+
+const withColumns = (draft: any, columns: Record<string, ColumnOverride>) => ({ ...draft, columns })
+const card = (reviewed: any, header: string) =>
+  reviewed.columns.find((c: any) => c.header === header)
+
+test.group('Review the columns of a new table', (group) => {
+  group.each.setup(async () => {
+    await resetState()
+    await startWorker()
+    return () => stopWorker()
+  })
+
+  test('I rename a column', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    const choices = withColumns(draft, { '1': { name: 'Name', required: false } })
+    const imp = await finished(
+      await start(client, siraj, {
+        ...choices,
+        columns: { ...choices.columns, '3': { type: 'text' } },
+      })
+    )
+    const names = await db
+      .from('data_columns')
+      .where('table_id', imp.tableId!)
+      .orderBy('position')
+      .select('name')
+    assert.equal(names[0].name, 'Name')
+  })
+
+  test('I change a type', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    assert.equal(
+      card(await review(client, siraj, draft, 'columns'), 'Rating').fit,
+      "2 of 40 don't fit"
+    )
+    const changed = await review(
+      client,
+      siraj,
+      withColumns(draft, { '3': { type: 'text' } }),
+      'columns'
+    )
+    assert.equal(card(changed, 'Rating').fit, 'all 40 fit')
+  })
+
+  test('I skip a column', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    const imp = await finished(
+      await start(client, siraj, withColumns(draft, { '3': { type: 'text' }, '4': { skip: true } }))
+    )
+    assert.equal(imp.status, 'done')
+    const created = await db.from('data_columns').where('table_id', imp.tableId!)
+    const names = created.map((c) => c.name)
+    assert.notInclude(names, 'Notes')
+    const records = await db.from(`data.t_${imp.tableId}`)
+    assert.isFalse(records.some((r) => Object.values(r).some((v) => String(v).startsWith('Note '))))
+  })
+
+  test('I make a column required', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    const reviewed = await review(
+      client,
+      siraj,
+      withColumns(draft, { '1': { required: true } }),
+      'columns'
+    )
+    assert.include(card(reviewed, 'Supplier name').counts, '2 blank in a required column')
+  })
+
+  test('I make a column the key', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    const reviewed = await review(
+      client,
+      siraj,
+      withColumns(draft, { '2': { key: true } }),
+      'columns'
+    )
+    assert.include(card(reviewed, 'Code').counts, '1 repeated key')
+  })
+
+  test('I make a column a link', async ({ client, assert }) => {
+    const { siraj, purchasing, draft } = await setUp(client)
+    const { table: suppliers } = await makeTable(
+      purchasing,
+      'Suppliers',
+      siraj,
+      [{ name: 'Name', type: 'text' }],
+      [{ Name: 'Acme Traders' }]
+    )
+    const before = await review(client, siraj, draft, 'columns')
+    assert.equal(card(before, 'Supplier').fit, 'all 40 fit')
+    const linked = await review(
+      client,
+      siraj,
+      withColumns(draft, { '5': { type: 'link', linkTableId: suppliers.id } }),
+      'columns'
+    )
+    const supplier = card(linked, 'Supplier')
+    assert.equal(supplier.type, 'link')
+    assert.equal(supplier.fit, "20 of 40 don't fit")
+    assert.equal(supplier.misfits[0], 'Row 2: bharat metals')
+  })
+})

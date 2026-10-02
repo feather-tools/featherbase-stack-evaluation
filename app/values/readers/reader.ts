@@ -1,4 +1,4 @@
-import type { CellRead, ColumnReading, ColumnShape } from '../types.js'
+import type { CellRead, ColumnReading, ColumnShape, LinkIndex } from '../types.js'
 import type { SourceCell } from '#shared/types'
 
 /**
@@ -13,6 +13,6 @@ import type { SourceCell } from '#shared/types'
  * booleans.
  */
 export interface Reader {
-  read(cell: SourceCell, column: ColumnShape, reading: ColumnReading): CellRead
+  read(cell: SourceCell, column: ColumnShape, reading: ColumnReading, links?: LinkIndex): CellRead
   looksLike?(cell: SourceCell, reading: ColumnReading): boolean
 }

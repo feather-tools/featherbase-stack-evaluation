@@ -29,8 +29,11 @@ import {
   plannedTable,
   reviewColumn,
   rowWrites,
+  ruleCounts,
   type PlannedColumn,
 } from './column_planner.js'
+import { loadLinkIndexes } from '#records/link_index'
+import TablePolicy from '#policies/table_policy'
 import { ImportBlocked } from './exceptions.js'
 import { ImportRunner } from './runner.js'
 
@@ -48,6 +51,29 @@ type Plan = {
 
 const atLeast = (step: ReviewStep, wanted: ReviewStep) =>
   REVIEW_STEPS.indexOf(step) >= REVIEW_STEPS.indexOf(wanted)
+
+/** Tables a column can link to: those I can view, outside the trash. */
+async function linkTargets(actor: Actor) {
+  const tables = await DataTable.query().whereNull('deleted_at').preload('module').orderBy('name')
+  const policy = actor.bouncer.with(TablePolicy)
+  const out = []
+  for (const t of tables) {
+    if (await policy.allows('view', t))
+      out.push({ id: t.id, name: t.name, moduleName: t.module.name })
+  }
+  return out
+}
+
+/** A name two kept columns share (ignoring letter case), if any. */
+function duplicateName(columns: PlannedColumn[]): string | undefined {
+  const seen = new Set<string>()
+  for (const c of columns.filter((x) => !x.skip)) {
+    const key = c.column.name.toLowerCase()
+    if (seen.has(key)) return c.column.name
+    seen.add(key)
+  }
+  return undefined
+}
 
 @inject()
 export class Importer {
@@ -126,6 +152,7 @@ export class Importer {
           required: c.column.required,
           unique: c.column.unique,
           key: c.key,
+          linkToTableId: c.column.linkTableId ?? null,
           decimalPlaces: c.reading.decimalPlaces,
           currency: c.reading.currency,
           dateOrder: c.reading.dateOrder,
@@ -246,6 +273,7 @@ export class Importer {
       headerRow,
       blockers,
       candidates: [],
+      linkTargets: [],
       modules: await Promise.all(
         modules.map(async (m) => ({
           id: m.id,
@@ -273,21 +301,43 @@ export class Importer {
     const { name, moduleId } = destination
     if (!atLeast(step, 'columns')) return plan
 
+    review.linkTargets = await linkTargets(actor)
+    const overrides = draft.columns ?? {}
+    const linked = Object.values(overrides)
+      .filter((o) => o.type === 'link' && o.linkTableId !== undefined)
+      .map((o) => o.linkTableId!)
+    if (linked.some((id) => !review.linkTargets.some((t) => t.id === id))) {
+      blockers.push('Choose a table you can view to link to.')
+    }
     const columns = planColumns({
       upload,
       rowsKey: `${sheet}|${headerRow}`,
       data,
       names,
-      overrides: draft.columns ?? {},
+      overrides,
       me,
+      links: await loadLinkIndexes(
+        linked.filter((id) => review.linkTargets.some((t) => t.id === id))
+      ),
     })
-    review.columns = columns.map((c) => reviewColumn(c, data, me))
+    if (columns.some((c) => c.column.type === 'link' && !c.column.linkTableId)) {
+      blockers.push('Choose the table each link column links to.')
+    }
+    const repeatedName = duplicateName(columns)
+    if (repeatedName) blockers.push(`Two columns are called ${repeatedName}.`)
     plan.columns = columns
-    if (!atLeast(step, 'preview')) return plan
 
+    // The table's rules (required, key, unique) are checked here too, so each
+    // column can show its counts; it only reads (design.md §2.4).
     const outcomes = await RecordStore.for(plannedTable(name, moduleId, columns)).check(
       rowWrites(columns, data)
     )
+    const counts = ruleCounts(columns, outcomes)
+    review.columns = columns.map((c) => ({
+      ...reviewColumn(c, data, me),
+      counts: counts.get(c.column.ref) ?? [],
+    }))
+    if (!atLeast(step, 'preview')) return plan
     plan.outcomes = outcomes
     const toFix = outcomes.filter((o) => o.result === 'problems').length
     const added = outcomes.length - toFix

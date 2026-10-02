@@ -4,7 +4,7 @@
  * the readers behind them are internal (design.md §2.1).
  */
 import type { SourceCell } from '#shared/types'
-import type { CellRead, ColumnReading, ColumnShape } from './types.js'
+import type { CellRead, ColumnReading, ColumnShape, LinkIndex } from './types.js'
 import { blank, misfit } from './types.js'
 import { isBlank, readerFor } from './registry.js'
 import { parseFormat } from './number_format.js'
@@ -19,17 +19,27 @@ export { suggestType } from './suggest.js'
  * RecordStore). Error cells, formulas without a saved value and characters
  * Postgres can't hold never fit.
  */
-export function readCell(cell: SourceCell, column: ColumnShape, reading: ColumnReading): CellRead {
+export function readCell(
+  cell: SourceCell,
+  column: ColumnShape,
+  reading: ColumnReading,
+  links?: LinkIndex
+): CellRead {
   if (isBlank(cell, column.type)) return blank
-  const read = readKnownCell(cell, column, reading)
+  const read = readKnownCell(cell, column, reading, links)
   return read.fits ? read : { ...read, written: writtenText(cell) }
 }
 
-function readKnownCell(cell: SourceCell, column: ColumnShape, reading: ColumnReading): CellRead {
+function readKnownCell(
+  cell: SourceCell,
+  column: ColumnShape,
+  reading: ColumnReading,
+  links?: LinkIndex
+): CellRead {
   if (cell.kind === 'error') return misfit('excel_error')
   if (cell.kind === 'no-saved-value') return misfit('no_saved_value')
   if (cell.kind === 'text' && cell.text.includes('\u0000')) return misfit('unstorable_character')
-  return readerFor(column.type).read(cell, column, reading)
+  return readerFor(column.type).read(cell, column, reading, links)
 }
 
 /**

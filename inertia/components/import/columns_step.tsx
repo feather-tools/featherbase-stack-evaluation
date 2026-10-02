@@ -5,6 +5,7 @@ import { COUNTRIES, TIME_ZONES } from '~/lib/regions'
 import { cn } from '~/lib/utils'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
+import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { NativeSelect } from '~/components/ui/native_select'
@@ -45,15 +46,34 @@ export function ColumnsStep({ review, update }: { review: Review; update: Update
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {review.columns!.map((column) => (
-          <ColumnCard key={column.position} column={column} update={update} />
+          <ColumnCard
+            key={column.position}
+            column={column}
+            update={update}
+            linkTargets={review.linkTargets}
+          />
         ))}
       </div>
     </section>
   )
 }
 
-function ColumnCard({ column, update }: { column: ColumnReview; update: Update }) {
+function ColumnCard({
+  column,
+  update,
+  linkTargets,
+}: {
+  column: ColumnReview
+  update: Update
+  linkTargets: Review['linkTargets']
+}) {
   const id = `column-${column.position}`
+  // Option values are what people read ("Whole number", "Link to Suppliers").
+  const linkLabel = (t: { name: string }) => `Link to ${t.name}`
+  const current =
+    column.type === 'link'
+      ? linkLabel(linkTargets.find((t) => t.id === column.linkTableId) ?? { name: '…' })
+      : COLUMN_TYPE_LABELS[column.type]
   return (
     <div
       role="group"
@@ -77,8 +97,13 @@ function ColumnCard({ column, update }: { column: ColumnReview; update: Update }
         <Label htmlFor={`${id}-type`}>Type</Label>
         <NativeSelect
           id={`${id}-type`}
-          value={COLUMN_TYPE_LABELS[column.type]}
+          value={current}
           onChange={(e) => {
+            const target = linkTargets.find((t) => linkLabel(t) === e.target.value)
+            if (target) {
+              setOverride(update, column.position, { type: 'link', linkTableId: target.id })
+              return
+            }
             const type = OFFERED.find((t) => COLUMN_TYPE_LABELS[t] === e.target.value)
             if (type) setOverride(update, column.position, { type })
           }}
@@ -88,6 +113,15 @@ function ColumnCard({ column, update }: { column: ColumnReview; update: Update }
               {COLUMN_TYPE_LABELS[t]}
             </option>
           ))}
+          {linkTargets.length > 0 && (
+            <optgroup label="Link to another table">
+              {linkTargets.map((t) => (
+                <option key={t.id} value={linkLabel(t)}>
+                  {linkLabel(t)}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </NativeSelect>
         <p className="text-xs text-muted-foreground">{column.why}</p>
       </div>
@@ -122,6 +156,25 @@ function ColumnCard({ column, update }: { column: ColumnReview; update: Update }
           </PopoverContent>
         </Popover>
       )}
+      {column.counts.map((line) => (
+        <p key={line} className="text-sm text-destructive">
+          {line}
+        </p>
+      ))}
+      <div className="flex flex-wrap gap-3 text-sm">
+        {(['required', 'unique', 'key'] as const).map((rule) => (
+          <Label key={rule} className="flex items-center gap-1.5 font-normal">
+            <Checkbox
+              checked={column[rule] || (rule !== 'key' && column.key)}
+              disabled={rule !== 'key' && column.key}
+              onCheckedChange={(checked) =>
+                setOverride(update, column.position, { [rule]: checked === true })
+              }
+            />
+            {rule === 'key' ? 'Key' : rule === 'required' ? 'Required' : 'Unique'}
+          </Label>
+        ))}
+      </div>
       <p className="text-sm" aria-label="First values">
         {column.samples.join(' · ') || <span className="text-muted-foreground">No values</span>}
       </p>

@@ -16,6 +16,8 @@ export type ColumnOverride = {
   required?: boolean
   unique?: boolean
   key?: boolean
+  /** For type 'link': the table the column links to. */
+  linkTableId?: number
   decimalPlaces?: number
   currency?: string
   dateOrder?: DateOrder
@@ -70,6 +72,9 @@ export type ColumnReview = {
   timeZone: string
   dateOrder: DateOrder
   phoneCountry: string
+  linkTableId: number | null
+  /** The table's rules over this column: "2 blank in a required column", "1 repeated key". */
+  counts: string[]
 }
 
 export type PreviewReview = {
@@ -111,6 +116,8 @@ export type Review = {
     matches: number
     total: number
   }[]
+  /** Tables a column can link to: those I can view. */
+  linkTargets: { id: number; name: string; moduleName: string }[]
   /** When the new table's name is taken: the table, and whether I may import into it instead. */
   nameTakenBy?: { id: number; name: string; canImportInto: boolean }
   columns?: ColumnReview[]

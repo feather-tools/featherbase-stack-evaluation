@@ -7,7 +7,12 @@ import type { ColumnType } from '#shared/types'
 
 export const DATA_SCHEMA = 'data'
 
-export function addPhysicalColumn(table: Knex.CreateTableBuilder, name: string, type: ColumnType) {
+export function addPhysicalColumn(
+  table: Knex.CreateTableBuilder,
+  name: string,
+  type: ColumnType,
+  linkTableId?: number | null
+) {
   switch (type) {
     case 'whole_number':
     case 'number':
@@ -22,8 +27,13 @@ export function addPhysicalColumn(table: Knex.CreateTableBuilder, name: string, 
       return table.boolean(name).nullable()
     case 'multiple_choice':
       return table.specificType(name, 'text[]').nullable()
-    case 'link':
-      return table.bigInteger(name).nullable()
+    case 'link': {
+      // A link is never blanked by a delete: removing a linked record is refused (Q18).
+      const column = table.bigInteger(name).nullable()
+      if (linkTableId)
+        column.references('id').inTable(`${DATA_SCHEMA}.t_${linkTableId}`).onDelete('RESTRICT')
+      return column
+    }
     default:
       return table.text(name).nullable()
   }

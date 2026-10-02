@@ -4,9 +4,16 @@
  * Internal to the importer; results are memoised per upload [R10].
  */
 import { decideReading, readCell, suggestType } from '#values/main'
-import type { CellRead, ColumnReading, PersonSettings, ReadingOverrides } from '#values/types'
+import type {
+  CellRead,
+  ColumnReading,
+  LinkIndex,
+  PersonSettings,
+  ReadingOverrides,
+} from '#values/types'
 import type { ShapeColumn, TableShape } from '#tables/types'
-import type { RowWrite } from '#records/record_store'
+import type { RowOutcome, RowWrite } from '#records/record_store'
+import { plural } from '#shared/messages'
 import { formatValue } from '#shared/display'
 import type { ColumnOverride, ColumnReview } from '#shared/review'
 import type { SourceCell } from '#shared/types'
@@ -33,6 +40,8 @@ export type PlanInput = {
   names: string[]
   overrides: Record<string, ColumnOverride>
   me: PersonSettings
+  /** Link indexes by linked table id, for columns of type 'link'. */
+  links?: Map<number, LinkIndex>
 }
 
 function readingOverrides(o: ColumnOverride): ReadingOverrides {
@@ -68,16 +77,23 @@ export function planColumns(input: PlanInput): PlannedColumn[] {
       type,
       required: override.required ?? false,
       unique: override.unique ?? false,
+      linkTableId: type === 'link' ? (override.linkTableId ?? null) : null,
     }
-    const analysis = memo(
-      input.upload,
-      `${input.rowsKey}|read|${position}|${type}|${JSON.stringify(readingOverrides(override))}|${JSON.stringify(input.me)}`,
-      () => {
-        const reading = decideReading(cells, base, input.me, readingOverrides(override))
-        const reads = cells.map((cell) => readCell(cell, base, reading))
-        return { reading, reads }
-      }
-    )
+    const readAll = () => {
+      const reading = decideReading(cells, base, input.me, readingOverrides(override))
+      const links = base.linkTableId ? input.links?.get(base.linkTableId) : undefined
+      const reads = cells.map((cell) => readCell(cell, base, reading, links))
+      return { reading, reads }
+    }
+    // Link columns read the linked table as it is now, so they are never memoised.
+    const analysis =
+      type === 'link'
+        ? readAll()
+        : memo(
+            input.upload,
+            `${input.rowsKey}|read|${position}|${type}|${JSON.stringify(readingOverrides(override))}|${JSON.stringify(input.me)}`,
+            readAll
+          )
     return {
       position,
       header,
@@ -145,6 +161,8 @@ export function reviewColumn(
     timeZone: planned.reading.timeZone,
     dateOrder: planned.reading.dateOrder,
     phoneCountry: planned.reading.phoneCountry,
+    linkTableId: planned.column.linkTableId ?? null,
+    counts: [],
   }
 }
 
@@ -171,4 +189,45 @@ export function rowWrites(columns: PlannedColumn[], data: SheetRow[]): RowWrite[
     action: 'add',
     cells: new Map(kept.map((c) => [c.column.ref, c.reads[i]])),
   }))
+}
+
+/**
+ * The table's rules over each column, from RecordStore's outcomes: blanks in
+ * a required column and repeated key or unique values.
+ */
+export function ruleCounts(
+  columns: PlannedColumn[],
+  outcomes: RowOutcome[]
+): Map<string, string[]> {
+  const blanks = new Map<string, number>()
+  const repeats = new Map<string, number>()
+  for (const outcome of outcomes) {
+    if (outcome.result !== 'problems') continue
+    for (const problem of outcome.problems) {
+      const tally =
+        problem.reason.code === 'blank'
+          ? blanks
+          : problem.reason.code === 'repeated_in_file'
+            ? repeats
+            : null
+      tally?.set(problem.column, (tally.get(problem.column) ?? 0) + 1)
+    }
+  }
+  const counts = new Map<string, string[]>()
+  for (const planned of columns) {
+    const name = planned.column.name
+    const lines: string[] = []
+    const blank = blanks.get(name)
+    if (blank) lines.push(`${blank.toLocaleString('en-US')} blank in a required column`)
+    const repeated = repeats.get(name)
+    if (repeated) {
+      lines.push(
+        planned.key
+          ? plural(repeated, 'repeated key', 'repeated keys')
+          : plural(repeated, 'repeated value', 'repeated values')
+      )
+    }
+    counts.set(planned.column.ref, lines)
+  }
+  return counts
 }

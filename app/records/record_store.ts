@@ -11,6 +11,7 @@ import type { CellRead } from '#values/types'
 import type { Problem, StoredValue } from '#shared/types'
 import type { ShapeColumn, TableShape } from '#tables/types'
 import { DATA_SCHEMA } from '#tables/physical'
+import { normalizeKey } from '#shared/keys'
 
 export type RowWrite = {
   /** The caller's name for the row: the spreadsheet row number for an import. */
@@ -40,6 +41,9 @@ type Decision =
 const MAX_PARAMETERS = 30_000
 
 export class RecordStore {
+  /** Keys of the rows saved so far by this store: one import is one pass, in file order. */
+  private readonly seenInPass = new Map<string, Map<string, number>>()
+
   private constructor(
     private readonly table: TableShape,
     private readonly trx: TransactionClientContract | undefined
@@ -50,7 +54,10 @@ export class RecordStore {
     return new RecordStore(table, trx)
   }
 
-  /** Each row's outcome, without writing anything. Never touches a sequence. */
+  /**
+   * Each row's outcome, without writing anything; the rows are checked
+   * against each other as one pass. Never touches a sequence.
+   */
   async check(rows: RowWrite[]): Promise<RowOutcome[]> {
     const decisions = await this.decide(rows)
     return decisions.map((d) =>
@@ -61,7 +68,7 @@ export class RecordStore {
   /** Decide again, then write the rows that fit. */
   async save(rows: RowWrite[], by: User, context: { importId?: number; note?: string } = {}) {
     if (!this.table.id || !this.table.physical) throw new Error('save() needs a table that exists')
-    const decisions = await this.decide(rows)
+    const decisions = await this.decide(rows, this.seenInPass)
     const adds = decisions.filter((d): d is Extract<Decision, { fits: true }> => 'fits' in d)
     const ids = await this.insert(adds, by, context)
     return decisions.map((d): RowOutcome => {
@@ -70,16 +77,48 @@ export class RecordStore {
     })
   }
 
-  private async decide(rows: RowWrite[]): Promise<Decision[]> {
+  /**
+   * The table's rules for each row, in table column order: the cell's own
+   * problem; "is blank" in a required column; for key and unique columns,
+   * "is also in row <n>" when an earlier row of this pass holds the same
+   * value (compared with normalizeKey). `seen` is that pass's memory.
+   */
+  private async decide(
+    rows: RowWrite[],
+    seen = new Map<string, Map<string, number>>()
+  ): Promise<Decision[]> {
     return rows.map((row) => {
       const problems: Problem[] = []
       const values = new Map<string, StoredValue>()
       for (const column of this.table.columns) {
         const read = row.cells.get(column.ref)
         if (!read) continue
-        if (read.fits) values.set(column.ref, read.value)
-        else
+        if (!read.fits) {
           problems.push({ column: column.name, value: read.written ?? null, reason: read.reason })
+          continue
+        }
+        values.set(column.ref, read.value)
+        if (read.value === null) {
+          if (column.required)
+            problems.push({ column: column.name, value: null, reason: { code: 'blank' } })
+          continue
+        }
+        if (column.unique || column.ref === this.table.keyRef) {
+          const key = normalizeKey(read.value, column.type)
+          if (key === null) continue
+          const earlier = seen.get(column.ref) ?? new Map<string, number>()
+          seen.set(column.ref, earlier)
+          const first = earlier.get(key)
+          if (first !== undefined) {
+            problems.push({
+              column: column.name,
+              value: String(read.value),
+              reason: { code: 'repeated_in_file', params: { row: first } },
+            })
+          } else {
+            earlier.set(key, row.ref)
+          }
+        }
       }
       if (problems.length) return { ref: row.ref, result: 'problems', problems, action: 'add' }
       return { ref: row.ref, fits: true, action: 'add', values }

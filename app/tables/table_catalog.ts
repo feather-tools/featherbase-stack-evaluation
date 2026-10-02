@@ -11,6 +11,7 @@ import TableGrant from '#models/table_grant'
 import { ROLE_PRESETS } from '#models/table_grant'
 import { DATA_SCHEMA, addPhysicalColumn } from './physical.js'
 import type { ColumnSpec, ShapeColumn, TableShape } from './types.js'
+import { uniqueIndexExpression } from '#shared/keys'
 
 export class TableNameTaken extends Error {
   constructor(
@@ -114,8 +115,20 @@ export class TableCatalog {
       t.integer('created_by').notNullable()
       t.timestamp('updated_at', { useTz: true }).notNullable()
       t.integer('updated_by').notNullable()
-      for (const { column } of created) addPhysicalColumn(t, column.physicalName, column.type)
+      for (const { column } of created) {
+        addPhysicalColumn(t, column.physicalName, column.type, column.linkTableId)
+      }
     })
+
+    // Key and unique columns get a real unique index on normalizeKey's expression [R11],
+    // which is what makes two people saving at once safe.
+    for (const { column } of created) {
+      if (!column.unique) continue
+      const expression = uniqueIndexExpression(`"${column.physicalName}"`, column.type)
+      await trx.rawQuery(
+        `CREATE UNIQUE INDEX "${table.physicalName}_${column.physicalName}_unique" ON "${DATA_SCHEMA}"."${table.physicalName}" ((${expression}))`
+      )
+    }
 
     const byRef = new Map(created.map(({ spec: s, column }) => [s.ref, column]))
     const key = spec.keyRef ? byRef.get(spec.keyRef) : undefined
