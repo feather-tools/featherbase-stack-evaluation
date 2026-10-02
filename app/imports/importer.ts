@@ -13,9 +13,9 @@ import ModulePolicy from '#policies/module_policy'
 import ImportJob from '#jobs/import_job'
 import type { Actor } from '#access/actor'
 import { RecordStore, type RowOutcome } from '#records/record_store'
-import type { ImportDraft, Review, ReviewStep } from '#shared/review'
+import type { ImportDraft, PreviewReview, Review, ReviewStep } from '#shared/review'
 import { REVIEW_STEPS } from '#shared/review'
-import { plural } from '#shared/messages'
+import { plural, problemGroup } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
 import { parsedUpload } from './parsed_upload.js'
 import { memo } from './memo.js'
@@ -54,6 +54,56 @@ type Plan = {
 
 const atLeast = (step: ReviewStep, wanted: ReviewStep) =>
   REVIEW_STEPS.indexOf(step) >= REVIEW_STEPS.indexOf(wanted)
+
+const n = (count: number) => count.toLocaleString('en-US')
+
+/** Q9: "Rows 1–2 above the header and 3 empty rows are not imported", and its variants. */
+export function leftOutText(aboveHeader: number, emptyRows: number): string | undefined {
+  const above =
+    aboveHeader === 0
+      ? null
+      : aboveHeader === 1
+        ? 'Row 1 above the header'
+        : `Rows 1–${aboveHeader} above the header`
+  const empty = emptyRows === 0 ? null : plural(emptyRows, 'empty row', 'empty rows')
+  if (!above && !empty) return undefined
+  const parts = [above, empty].filter(Boolean).join(' and ')
+  const many = (aboveHeader > 1 ? 2 : aboveHeader) + emptyRows > 1
+  return `${parts} ${many ? 'are' : 'is'} not imported`
+}
+
+/** The preview's counts, grouped reasons and button, as the spec words them. */
+function previewText(
+  outcomes: RowOutcome[],
+  counts: { added: number; toFix: number; aboveHeader: number; emptyRows: number }
+): PreviewReview {
+  const { added, toFix } = counts
+  const groups = new Map<string, number>()
+  for (const outcome of outcomes) {
+    if (outcome.result !== 'problems') continue
+    for (const problem of outcome.problems) {
+      const group = problemGroup(problem)
+      groups.set(group, (groups.get(group) ?? 0) + 1)
+    }
+  }
+  const noneFit = added === 0 && toFix > 0
+  return {
+    added,
+    updated: 0,
+    unchanged: 0,
+    toFix,
+    headline: noneFit
+      ? `No rows would be added; all ${n(toFix)} would go to Rows to fix.`
+      : toFix > 0
+        ? `${n(added)} will be added · ${n(toFix)} will go to Rows to fix`
+        : `${n(added)} will be added`,
+    groups: [...groups].map(([group, count]) => `${group} (${n(count)})`),
+    leftOut: leftOutText(counts.aboveHeader, counts.emptyRows),
+    button: noneFit
+      ? `Create the table and send ${n(toFix)} rows to Rows to fix`
+      : `Import ${plural(added, 'row', 'rows')}`,
+  }
+}
 
 /** Tables a column can link to: those I can view, outside the trash. */
 async function linkTargets(actor: Actor) {
@@ -244,7 +294,7 @@ export class Importer {
         : workbook.defaultSheet
     const rows = workbook.rows(sheet)
     const headerRow = draft.headerRow === undefined ? guessHeaderRow(rows) : draft.headerRow
-    const { header, data, width } = splitRows(rows, headerRow)
+    const { header, data, width, aboveHeader, emptyRows } = splitRows(rows, headerRow)
     const blockers: string[] = []
     if (data.length > ROW_LIMIT) {
       blockers.push(
@@ -355,15 +405,7 @@ export class Importer {
         `${plural(toFix, 'row doesn’t', 'rows don’t')} fit yet; fix them in the file first.`
       )
     }
-    review.preview = {
-      added,
-      updated: 0,
-      unchanged: 0,
-      toFix,
-      headline: `${added.toLocaleString('en-US')} will be added`,
-      groups: [],
-      button: `Import ${plural(added, 'row', 'rows')}`,
-    }
+    review.preview = previewText(outcomes, { added, toFix, aboveHeader, emptyRows })
     return plan
   }
 }

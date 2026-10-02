@@ -88,6 +88,8 @@ export type PreviewReview = {
   headline: string
   /** "Rating: isn't a whole number (2)". */
   groups: string[]
+  /** "Rows 1–2 above the header and 3 empty rows are not imported" (Q9), when any are. */
+  leftOut?: string
   /** "Import 40 rows". */
   button: string
 }
