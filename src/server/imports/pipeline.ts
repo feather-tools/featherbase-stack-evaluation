@@ -3,7 +3,7 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { display } from '../../shared/display'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
-import { fitCount, groupedReasonText, importButton, NOTES, previewCounts, type Problem } from '../../shared/wording'
+import { fitCount, groupedReasonText, importButton, NOTES, previewCounts, reasonText, type Problem } from '../../shared/wording'
 import { canCreateTablesIn, type Actor } from '../access'
 import { readColumn, suggestColumn, type ColumnReading, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
 import { shownText } from '../cells'
@@ -192,22 +192,25 @@ export type ColumnReview = {
   dontFit: number
   total: number
   fitText: string
-  misfits: { row: number; value: string }[]
-  notes: { kind: string; text: string }[]
+  misfits: { row: number; value: string; reason: string }[]
+  notes: { kind: string; text: string; action?: string }[]
 }
 
 export function columnReviews(p: Prepared, viewer: Viewer): ColumnReview[] {
   const total = p.dataRows.length
   return p.columns.map((c) => {
     const readings = c.reading?.values ?? []
-    const misfits = readings.flatMap((r, i) => (r.kind === 'misfit' ? [{ row: p.dataRows[i].rowNumber, value: r.written }] : []))
+    const misfits = readings.flatMap((r, i) => (r.kind === 'misfit' ? [{ row: p.dataRows[i].rowNumber, value: r.written, reason: reasonText(r.misfit.code, r.misfit.params) }] : []))
     const samples = readings.filter((r) => r.kind !== 'blank').slice(0, 3).map((r) =>
       r.kind === 'value' ? display(r.value, { type: c.choice.type, settings: c.choice.settings }, viewer) : r.kind === 'misfit' ? r.written : '')
-    const notes = (c.reading?.notes ?? []).map((note) => ({
-      kind: note.kind,
-      text: note.kind === 'trimmed' ? NOTES.trimmed(note.count) : note.kind === 'decimals' ? NOTES.decimals(note.places)
-        : note.kind === 'currency' ? NOTES.currency(note.currency) : NOTES.timeZone(note.timeZone),
-    }))
+    const notes = (c.reading?.notes ?? []).map((note) => {
+      switch (note.kind) {
+        case 'trimmed': return { kind: note.kind, text: NOTES.trimmed(note.count), action: 'Keep them' }
+        case 'decimals': return { kind: note.kind, text: NOTES.decimals(note.places) }
+        case 'currency': return { kind: note.kind, text: NOTES.currency(note.currency) }
+        case 'timeZone': return { kind: note.kind, text: NOTES.timeZone(note.timeZone), action: 'Change' }
+      }
+    })
     return {
       position: c.position, header: c.header, skip: c.choice.skip, name: c.choice.name, type: c.choice.type,
       typeLabel: TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : 'Chosen by you',

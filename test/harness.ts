@@ -40,7 +40,8 @@ export async function person(name: string, opts: { admin?: boolean; timeZone?: s
     role: opts.admin ? 'admin' : 'user', timeZone: opts.timeZone ?? 'Asia/Kolkata',
     dateOrder: opts.dateOrder ?? 'day/month', country: opts.country ?? 'IN',
   }).where(eq(user.id, id))
-  const api = treaty<App>(s.app, { headers: { cookie } })
+  // parseDate off: Eden would otherwise turn date-looking text ("14/06/2024") into Date objects
+  const api = treaty<App>(s.app, { headers: { cookie }, parseDate: false })
   return { id, name, email, api }
 }
 
