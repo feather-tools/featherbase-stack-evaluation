@@ -12,7 +12,7 @@
     "db:migrate": "bun src/server/db/migrate.ts",
     "seed": "bun scripts/seed.ts",
     "test": "bun test",
-    "test:e2e": "playwright test",
+    "test:e2e": "bun scripts/e2e.ts",
     "trace": "bun scripts/trace.ts",
     "typecheck": "tsc --noEmit",
     "spec:check": "openspec validate --all --strict --no-interactive"

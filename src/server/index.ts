@@ -15,7 +15,10 @@ const server = await createServer({
 let app = server.app
 if (config.production) {
   // the built app is served from dist/, and any other path falls back to index.html for the router
-  app = app.use(await staticPlugin({ assets: 'dist', prefix: '/', indexHTML: true })) as typeof app
+  app = app
+    .use(await staticPlugin({ assets: 'dist', prefix: '/', indexHTML: true }))
+    // deep links (/tables/1) load the app; unknown /api paths stay 404s
+    .get('/*', ({ path, status }) => (path.startsWith('/api/') ? status(404, { message: 'Not found.' }) : Bun.file('dist/index.html'))) as unknown as typeof app
 }
 app.listen(config.port)
 console.log(`Featherbase on http://localhost:${config.port}${config.failImportAfterRow !== undefined ? ` (imports fail after row ${config.failImportAfterRow})` : ''}`)

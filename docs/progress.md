@@ -23,3 +23,36 @@
     path). The throwaway database was dropped.
 - Wrote design.md, FRAMEWORK-USAGE.md and docs/spec-questions.md (24 questions).
 - No product code yet. Waiting for the design review.
+
+## 2026-10-02 — Design review folded in (12:19–12:25 IST, about 6 minutes)
+
+- Review: approve with changes (runs/v2/elysia/DESIGN-REVIEW.md). Folded points 1–6 into
+  design.md, planned 7–12 where their slices need them, took the optional points except
+  `SSF.parse_date_code` (it cuts to whole seconds). Spec questions decided per D85;
+  Q25–Q27 added. Commit ceeb37c.
+
+## 2026-10-02 — Slice 1: a clean workbook becomes a table (12:25–13:02 IST, about 37 minutes)
+
+- Scaffold (c6b99e5): one Bun package; SheetJS vendored; Better Auth schema from its CLI;
+  `fb_norm` SQL twin with an agreement test; throwaway test DB per run; composition root.
+- Tasks 1.1–1.8, one commit each (3196bd7 through 01ef1d4), then the UI (3f9b4c0).
+- Honest note on test-first: the pipeline, readers and job were drafted in the scaffold, so
+  most slice-1 scenario tests passed on their first run. Red first: the "Keep them" and
+  "Change" note actions, the misfit reasons, and two real bugs the tests found (Eden's
+  parseDate rewriting date-looking text; Drizzle expanding JS arrays inside `sql`).
+- Found while trying it in the browser and fixed:
+  - imports waited 2–4 s in "Queued" (pg-boss polling) → LISTEN/NOTIFY, now 90 ms from
+    pressing Import to Done for 40 rows; the test suite went from 9 s to 2.4 s;
+  - `import_progress.updated_at` was created as `created_at` (migrations 0002–0003);
+  - in production, the SPA fallback `GET /*` shadowed Better Auth's root mount, so sign-in
+    never stuck → explicit GET/POST `/api/auth/*` routes;
+  - Better Auth couldn't see client IPs (one shared rate-limit bucket) → the socket address
+    in a header only our routes set;
+  - card titles weren't headings (a11y) → `h2`.
+- Results: `bun test` 55 pass; `bun run test:e2e` 1 pass; `bun run trace` 19 of 153
+  scenarios with a test, 0 tests naming no scenario; typecheck clean.
+- Browser (built-in pane, dev server): signed in as Siraj, imported the 40-row
+  suppliers.xlsx from Purchasing (header step first, "Suppliers", types and samples, "all 40
+  fit", "40 will be added", "Import 40 rows", "40 added"), opened the table (40 rows);
+  re-imported to see "Purchasing already has a table called Suppliers.", renamed to Vendors
+  and imported.

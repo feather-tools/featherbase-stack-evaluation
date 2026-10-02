@@ -3,6 +3,7 @@
 import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
 import { Conflict, Forbidden, NotFound, Refused } from '../errors'
+import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
 import { tableRoutes } from './tables'
@@ -20,9 +21,22 @@ export function createApp(deps: AppDeps) {
       path: '/api/openapi',
       documentation: { info: { title: 'Featherbase API', version: '2.0.0-import' } },
     }))
-    .mount(deps.auth.handler) // /api/auth/*
+    // Better Auth on its own GET and POST routes rather than a root mount: Elysia matches GET routes
+    // before ALL ones, so a mount (or .all) would be shadowed by the production SPA fallback GET /*.
+    // The handler reads the raw request, so Elysia doesn't parse the body.
+    .get('/api/auth/*', ({ request, server }) => deps.auth.handler(withClientIp(request, server)), { detail: { hide: true } })
+    .post('/api/auth/*', ({ request, server }) => deps.auth.handler(withClientIp(request, server)), { detail: { hide: true } })
     .use(tableRoutes(deps))
     .use(importRoutes(deps))
+}
+
+/** Better Auth rate-limits per client IP; give it the socket's address in a header only we set. */
+function withClientIp(request: Request, server: { requestIP(r: Request): { address: string } | null } | null) {
+  const ip = server?.requestIP(request)?.address
+  if (!ip) return request
+  const headers = new Headers(request.headers)
+  headers.set(CLIENT_IP_HEADER, ip)
+  return new Request(request, { headers })
 }
 
 export type App = ReturnType<typeof createApp>

@@ -6,6 +6,9 @@ import { admin } from 'better-auth/plugins'
 import type { Db } from '../db/client'
 import * as schema from '../db/schema'
 
+/** Set by our own auth routes from the socket address (http/app.ts), overwriting any client value. */
+export const CLIENT_IP_HEADER = 'x-featherbase-client-ip'
+
 export function createAuth(db: Db, opts: { secret: string; baseURL?: string; trustedOrigins?: string[] }) {
   return betterAuth({
     secret: opts.secret,
@@ -21,6 +24,7 @@ export function createAuth(db: Db, opts: { secret: string; baseURL?: string; tru
       },
     },
     plugins: [admin()],
+    advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
   })
 }
 

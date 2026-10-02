@@ -14,7 +14,7 @@ says which slice first needs the answer.
 | Q8 | **Decided:** the same module is a tie-break, not the main sort: more matching columns first, then the closer name, then the starting module, then the table name |
 | Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
-| Q25–Q27 | New, built on the proposal until confirmed |
+| Q25–Q29 | New, built on the proposal until confirmed |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
@@ -215,3 +215,20 @@ These come from the design review, as provisional wording.
 - "An import into <table> is running; try again in a moment."
 - "<n> rows of <table> link to rows this import added." The undo is refused.
 Blocks: slice 6 (links), slice 7 (busy).
+
+## Q28. A date-and-time cell going into a Date column
+An Excel cell holding 14 June 2024 09:45 is read into a column of type Date. Storing
+only the date would drop the time.
+**Proposed:** it doesn't fit, with "isn't a date". A cell whose time is exactly midnight
+fits as its date. The column can be changed to Date & time on the review.
+Built: slice 1 (cells/readers.ts).
+
+## Q29. "Several sheets": a one-column notes sheet first
+"Read me" holds 2 lines of notes in one column. By the header rule (the first filled row,
+when the sheet has one column) it has a header and one row of data under it, so it would
+be "the first visible sheet with data under a header". Yet the scenario expects
+"Suppliers" to be chosen.
+**Proposed:** when choosing a sheet, it qualifies only if its header row has at least two
+filled cells and at least one data row below it. A one-column sheet is chosen only when no
+sheet qualifies. It can always be chosen by hand.
+Blocks: slice 3.

@@ -1,0 +1,63 @@
+# Featherbase v2: Import from Excel or CSV (Elysia on Bun)
+
+The Import change (`openspec/changes/import-excel-or-csv/`), built on Elysia, Drizzle,
+pg-boss, Better Auth and a React + Vite + shadcn/ui front end. How it is built:
+`design.md`. Framework choices: `FRAMEWORK-USAGE.md`. Open questions:
+`docs/spec-questions.md`. Log: `docs/progress.md`.
+
+## Set up from a fresh clone
+
+Needs Bun 1.3, and PostgreSQL 17 on localhost:5432 with a login that can create databases.
+
+```sh
+bun install
+cp <your env file> .env      # DATABASE_URL=postgres://…/fb2_elysia, TEST_DB_PREFIX=fb2_elysia_t_
+echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> .env
+bun run db:migrate           # migrations in drizzle/; runtime tables t_<id> are never touched by them
+bun run seed                 # Siraj (admin), Asha, Sam; modules Purchasing and Sales
+```
+
+`bun run seed` generates `SEED_PASSWORD` into `.env` (gitignored) the first time; every seeded
+person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam@featherbase.test`.
+
+## Run
+
+| Command | What it does |
+|---|---|
+| `bun run dev` | API on :8104 (with `--watch`) and Vite on :5204 (proxies `/api`). Open http://localhost:5204 |
+| `bun run build && bun run start` | Production: one Bun process serves the API and the built app on :8104 |
+| `FB_FAIL_IMPORT_AFTER_ROW=5000 bun run dev` | Every import fails after row 5,000 (to try "An interrupted import") |
+| `bun test` | API and module tests; one throwaway `fb2_elysia_t_…` database per run, dropped afterwards |
+| `bun run test:e2e` | Playwright against the production build, on a free port with its own database |
+| `bun run trace` | Scenario ↔ test traceability (`--verbose` lists scenarios still without a test) |
+| `bun run typecheck` | TypeScript over server, browser, tests and scripts |
+| `bun scripts/try-files.ts` | Writes the files each slice's "Try it" uses into `try-files/` |
+| `bun run db:generate` | A new migration after changing `src/server/db/schema.ts` |
+
+The API document is at `/api/openapi`.
+
+## Try each slice
+
+### Slice 1: a clean workbook becomes a table
+1. `bun scripts/try-files.ts` writes `try-files/suppliers.xlsx` (40 suppliers: Name, Code, Rating, Active, Since).
+2. `bun run dev`, open http://localhost:5204 and sign in as Siraj.
+3. On Purchasing, choose **Import from a file** and pick `suppliers.xlsx`.
+4. The header row step comes first (one sheet). **Next**: a new table "Suppliers" in Purchasing. **Next**:
+   each column shows its type and why (Text, Text, Whole number, Yes/No, Date), three samples and "all 40 fit".
+5. **Preview import** shows "40 will be added"; **Import 40 rows**; the summary says "40 added".
+6. **Open table** shows the 40 records.
+
+Later slices are added here as they land.
+
+## Layout
+
+```
+src/shared/       wording (every quoted sentence), display, normalise, types: used by server and browser
+src/server/       spreadsheet, cells, designs, access, records, imports, rows-to-fix, http, db
+src/web/          React app: pages/import/* is the wizard
+test/             bun:test, one file per requirement; tests are named after scenarios
+e2e/              Playwright, one spec per slice's "Try it"
+drizzle/          migrations (0000 creates fb_norm, the SQL twin of shared/normalise.ts)
+vendor/           SheetJS 0.20.3 tarball (the npm registry copy stops at 0.18.5)
+spikes/           phase-1 throwaway checks behind the design's choices
+```
