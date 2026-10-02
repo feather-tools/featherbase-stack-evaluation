@@ -16,6 +16,7 @@ const BODIES: Record<string, () => BodyInit> = {
   'POST /api/tables/:tableId/rows-to-fix/fixes': () => JSON.stringify({ fix: { kind: 'round', columnId: 1, code: 'has_decimals' } }),
   'POST /api/tables/:tableId/rows-to-fix/discard': () => JSON.stringify({ rowIds: [1], reason: 'x' }),
   'PATCH /api/me/settings': () => JSON.stringify({}),
+  'POST /api/imports/:importId/run-again': () => JSON.stringify({}),
 }
 const QUERIES: Record<string, string> = { 'GET /api/imports/destinations': '?q=x' }
 

@@ -2,7 +2,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { fromDrizzle } from 'pg-boss'
 import type { Viewer } from '../../shared/types'
-import { FILE_REFUSED, n, progressText, summaryCounts } from '../../shared/wording'
+import { FILE_REFUSED, n } from '../../shared/wording'
 import { canCreateTablesIn, rightsOn, type Actor } from '../access'
 import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
@@ -135,44 +135,5 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
   })
 }
 
-async function offerFor(db: Db, actor: Actor, moduleId: number, name: string) {
-  const taken = await findLiveTableByName(db, moduleId, name)
-  if (!taken || !(await importableTables(db, actor)).some((t) => t.tableId === taken.id)) return null
-  return { tableId: taken.id, label: `Import into ${taken.name}` }
-}
-
-export type ImportLine = Awaited<ReturnType<typeof get>>
-
-/** One import's history line, with its progress while it runs. */
-export async function get(db: Db, importId: number, actor: Actor) {
-  const [row] = await db.select({ imp: imports, progress: importProgress, by: user.name })
-    .from(imports)
-    .leftJoin(importProgress, eq(importProgress.importId, imports.id))
-    .leftJoin(user, eq(user.id, imports.createdBy))
-    .where(eq(imports.id, importId))
-  if (!row) throw new NotFound()
-  const { imp, progress } = row
-  const allowed = actor.isAdmin || imp.createdBy === actor.id || (imp.tableId !== null && (await rightsOn(db, actor, imp.tableId)).view)
-  if (!allowed) throw new NotFound()
-  const queued = imp.status === 'importing' && !progress?.startedAt
-  return {
-    id: imp.id,
-    status: imp.status as 'importing' | 'done' | 'interrupted' | 'undone',
-    statusText: queued ? 'Queued' : imp.status === 'importing' ? 'Importing' : imp.status === 'done' ? 'Done' : imp.status === 'interrupted' ? 'Interrupted' : 'Undone',
-    fileName: imp.fileName,
-    tableId: imp.tableId,
-    tableName: imp.tableName,
-    createdTable: imp.createdTable,
-    by: row.by,
-    at: imp.createdAt.toISOString(),
-    counts: { added: imp.added, updated: imp.updated, unchanged: imp.unchanged, sentToFix: imp.sentToFix },
-    summary: imp.status === 'done' ? summaryCounts(imp) : null,
-    rowsToFix: imp.status === 'done' && imp.sentToFix && imp.tableId ? { tableId: imp.tableId, importId: imp.id, text: `${n(imp.sentToFix)} sent to Rows to fix` } : null,
-    progress: progress ? { done: progress.done, total: progress.total, text: progressText(progress.done, progress.total) } : null,
-    interruptedReason: imp.interruptedReason,
-    // Q14: the loser of a same-name race is offered the table the winner made
-    offer: imp.status === 'interrupted' && imp.destination === 'new' && imp.moduleId ? await offerFor(db, actor, imp.moduleId, imp.tableName) : null,
-  }
-}
-
+export { get, listAll, listForTable, originalFile, undo, undoWarning, type ImportLine } from './history'
 export { loadFile }

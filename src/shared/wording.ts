@@ -119,6 +119,34 @@ export function leftOutText(aboveHeader: number, emptyRows: number): string | nu
 /** The table's tab: "Rows to fix (23)" */
 export const rowsToFixTab = (open: number) => `Rows to fix (${n(open)})`
 
+/** "Sam changed 3 rows since.", "Sam and Asha …", "Sam, Asha and 1 other …" (Q19) */
+export function namesText(names: string[]): string {
+  if (names.length <= 2) return names.join(' and ')
+  const others = names.length - 2
+  return `${names[0]}, ${names[1]} and ${others} ${others === 1 ? 'other' : 'others'}`
+}
+
+export const UNDO = {
+  newTable: (table: string, rows: number) => `This removes ${table} and its ${n(rows)} rows.`,
+  addedRows: (rows: number) => `This removes the ${n(rows)} ${rows === 1 ? 'row' : 'rows'} this import added.`,
+  updated: (rows: number) => `${n(rows)} rows were updated; undo can't restore their old values`,
+  othersChanged: (names: string[], rows: number) => `${namesText(names)} changed ${n(rows)} ${rows === 1 ? 'row' : 'rows'} since.`,
+  othersChangedAdded: (names: string[], changed: number, added: number) => `${namesText(names)} changed ${n(changed)} of the ${n(added)} added rows since.`,
+  links: (rows: number, table: string) => `${n(rows)} rows of ${table} link to rows this import added.`, // Q27
+}
+
+/** "1 Oct 10:42" in the viewer's time zone, with the year when it isn't this year (Q20). */
+export function whenText(at: Date | string, timeZone: string, now = new Date()): string {
+  const d = new Date(at)
+  const parts = (date: Date, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone, ...opts }).formatToParts(date)
+  const get = (ps: Intl.DateTimeFormatPart[], t: string) => ps.find((p) => p.type === t)?.value ?? ''
+  const p = parts(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const year = get(parts(now, { year: 'numeric' }), 'year') === get(p, 'year') ? '' : ` ${get(p, 'year')}`
+  return `${get(p, 'day')} ${get(p, 'month')}${year} ${get(p, 'hour')}:${get(p, 'minute')}`
+}
+
+export const leftToFix = (open: number, sent: number) => `${n(open)} of ${n(sent)} left to fix`
+
 export const progressText = (done: number, total: number) => `${n(done)} of ${n(total)} imported`
 
 export const CURRENCY_SYMBOL: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', LKR: 'Rs' }

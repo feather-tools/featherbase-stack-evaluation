@@ -42,7 +42,7 @@ export type ColumnSpec = {
 export type NewTableSpec = { moduleId: number; name: string; columns: ColumnSpec[] }
 
 export { NotFound } from '../errors'
-import { NotFound } from '../errors'
+import { NotFound, Refused } from '../errors'
 
 export async function getDesign(db: Executor, tableId: number): Promise<TableDesign> {
   const [t] = await db.select().from(tables).where(eq(tables.id, tableId))
@@ -161,6 +161,28 @@ export async function changeColumn(tx: Tx, tableId: number, columnId: number, ch
     await tx.update(columns).set({ type: 'long_text' }).where(eq(columns.id, columnId)) // same SQL type: metadata only
   }
   await tx.update(tables).set({ designVersion: sql`${tables.designVersion} + 1` }).where(eq(tables.id, tableId))
+}
+
+// ---- the trash (design.md §10) ----
+
+/** Send a table to the trash: hidden everywhere, its data and its import history kept. The caller holds its lock. */
+export async function trashTable(tx: Tx, tableId: number, actorId: string) {
+  await tx.update(tables).set({ trashedAt: sql`now()`, trashedBy: actorId }).where(and(eq(tables.id, tableId), isNull(tables.trashedAt)))
+}
+
+export async function restoreTable(tx: Tx, tableId: number) {
+  const [t] = await tx.select().from(tables).where(eq(tables.id, tableId))
+  if (!t?.trashedAt) throw new NotFound()
+  const taken = await findLiveTableByName(tx, t.moduleId, t.name)
+  if (taken) throw new Refused(`This module already has a table called ${taken.name}. Rename that one first.`)
+  await tx.update(tables).set({ trashedAt: null, trashedBy: null }).where(eq(tables.id, tableId))
+}
+
+/** Tables in the trash that I own (all of them, for an admin). */
+export async function listTrash(db: Executor, actor: { id: string; isAdmin: boolean }) {
+  return db.select({ id: tables.id, name: tables.name, moduleId: tables.moduleId, trashedAt: tables.trashedAt }).from(tables)
+    .where(and(sql`${tables.trashedAt} is not null`, actor.isAdmin ? undefined : eq(tables.ownerId, actor.id)))
+    .orderBy(asc(tables.name))
 }
 
 export async function columnsByIds(db: Executor, ids: number[]) {

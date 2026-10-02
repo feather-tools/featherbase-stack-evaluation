@@ -31,7 +31,7 @@ export const importRoutes = (deps: AppDeps) =>
       body: t.Object({ choices: t.Ref('Imports.Choices'), previewed: t.Ref('Imports.PreviewStamp'), confirmedCount: t.Optional(t.Integer({ minimum: 0 })) }),
       detail: { summary: 'Start the import: creates its history line and queues its job' },
     })
-    .get('/:importId', ({ params, actor }) => Imports.get(deps.db, params.importId, actor), {
+    .get('/:importId', ({ params, actor, headers }) => Imports.get(deps.db, params.importId, actor, readingDefaults(actor, hintsOf(headers)).timeZone), {
       signedIn: true,
       params: t.Object({ importId: Id }),
       detail: { summary: "An import's history line, with progress while it runs" },
