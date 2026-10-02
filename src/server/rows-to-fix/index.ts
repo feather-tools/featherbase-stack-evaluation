@@ -124,7 +124,7 @@ async function intentsFor(db: Executor, design: TableDesign, rows: (WaitingRow &
   const intents = new Map<number, RowIntent<FixRef>>()
   for (const [importId, group] of byImport) {
     const rules = await readingRules(db, importId)
-    const [imp] = await db.select({ defaults: imports.readingDefaults }).from(imports).where(eq(imports.id, importId))
+    const [imp] = await db.select({ defaults: imports.readingDefaults, matchColumnId: imports.matchColumnId }).from(imports).where(eq(imports.id, importId))
     const defaults = (imp?.defaults as ReadingDefaults | null) ?? { timeZone: 'UTC', dateOrder: 'day/month' as const }
     const values = group.map(() => ({}) as RowIntent['values'])
     for (const col of design.columns) {
@@ -138,6 +138,8 @@ async function intentsFor(db: Executor, design: TableDesign, rows: (WaitingRow &
     group.forEach((r, i) => intents.set(r.id, {
       ref: { rowToFixId: r.id, importId, current: r.currentCells as Record<string, SourceCell>, version: r.version },
       rowNumber: r.rowNumber, action: r.action as RowIntent['action'], values: values[i],
+      // a corrected key is matched again, on the import's match column
+      ...(imp?.matchColumnId ? { matchColumn: String(imp.matchColumnId) } : {}),
     }))
   }
   return rows.map((r) => intents.get(r.id)!)

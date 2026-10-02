@@ -1,9 +1,10 @@
 // The one row-save path (design.md §2.5): the table's own rules, checked over a whole set
 // of rows at once, then written in batches with versions and history. Only
 // rows-to-fix/saveIntoTable calls saveRows.
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
-import type { Stored } from '../../shared/types'
+import type { ColumnType, Stored } from '../../shared/types'
+import { Decimal } from '../cells/numbers'
 import type { Problem } from '../../shared/wording'
 import type { LinkIndex, Reading } from '../cells'
 import type { Executor, Tx } from '../db/client'
@@ -11,7 +12,7 @@ import { recordHistory } from '../db/schema'
 import { getDesign, physical, physicalColumn, physicalName, type TableDesign } from '../designs'
 
 /** A column as the check sees it: `key` is the column id, or "new:<n>" for a table not yet created. */
-export type CheckColumn = { key: string; name: string; required: boolean; unique: boolean }
+export type CheckColumn = { key: string; name: string; required: boolean; unique: boolean; type?: ColumnType }
 export type CheckTarget = { columns: CheckColumn[]; tableName: string; design?: TableDesign }
 
 export type RowIntent<R = unknown> = {
@@ -33,8 +34,10 @@ export type RowOutcome<R = unknown> = {
   resolvedAction: 'add' | 'update'
   matchedRecordId?: number
   problems: Problem[]
-  /** the values to write, by column key (blank cells left out) */
+  /** the values to write, by column key (blank cells left out; for an update, only what changes) */
   values: Record<string, Stored>
+  /** for an update: the stored values it replaces */
+  previous?: Record<string, Stored | null>
 }
 
 export type SavedOutcome<R = unknown> = RowOutcome<R> & { recordId?: number }
@@ -42,7 +45,7 @@ export type SavedOutcome<R = unknown> = RowOutcome<R> & { recordId?: number }
 export const targetOf = (design: TableDesign): CheckTarget => ({
   tableName: design.name,
   design,
-  columns: design.columns.map((c) => ({ key: String(c.id), name: c.name, required: c.required, unique: c.unique })),
+  columns: design.columns.map((c) => ({ key: String(c.id), name: c.name, required: c.required, unique: c.unique, type: c.type })),
 })
 
 /** The preview's check: reads only, writes nothing, consumes no record number. */
@@ -78,20 +81,38 @@ export async function saveRows<R>(
         note: intents[o.index]?.note ?? meta.note ?? null, importId: meta.importId ?? null, by: actorId,
       })))
     }
+    for (const o of batch.filter((o) => o.kind === 'update')) {
+      const set: Record<string, unknown> = { _version: sql`_version + 1`, _updated_by: actorId, _updated_at: sql`now()` }
+      for (const [k, v] of Object.entries(o.values)) set[physicalColumn(Number(k))] = v
+      const [row] = await tx.update(table).set(set as never).where(eq((table as any).id, o.matchedRecordId!)).returning({ version: (table as any)._version })
+      if (!row) throw new Error(`Record ${o.matchedRecordId} vanished during the save`)
+      o.recordId = o.matchedRecordId
+      await tx.insert(recordHistory).values({
+        tableId: design.id, recordId: o.matchedRecordId!, version: row.version as number, kind: 'updated',
+        changes: Object.fromEntries(Object.keys(o.values).map((k) => [k, { from: o.previous?.[k] ?? null, to: o.values[k] }])),
+        note: intents[o.index]?.note ?? meta.note ?? null, importId: meta.importId ?? null, by: actorId,
+      })
+    }
     if (meta.onBatch) await meta.onBatch(Math.min(start + BATCH, outcomes.length))
   }
   return outcomes
 }
 
-type Existing = Map<string, Map<string, number>> // column key -> normalised value -> record id
+type Existing = {
+  /** column key -> normalised value -> record id, for the key and unique values these rows name */
+  keys: Map<string, Map<string, number>>
+  /** the records these rows match, by id: for unchanged rows and blanks that keep stored values */
+  matched: Map<number, Record<string, Stored | null>>
+}
 
 const keyText = (v: Stored) => normalise(Array.isArray(v) ? v.join(',') : String(v))
+const isStored = (key: string) => /^\d+$/.test(key) // "new:<n>" columns don't exist yet
 
-/** Load only the stored key and unique values these rows name (= ANY), design.md §2.5. */
+/** Load only the stored key and unique values these rows name (= ANY), and the records they match (design.md §2.5). */
 async function loadNamedKeys(db: Executor, target: CheckTarget, intents: RowIntent[]): Promise<Existing> {
-  const existing: Existing = new Map()
+  const existing: Existing = { keys: new Map(), matched: new Map() }
   if (!target.design) return existing
-  for (const col of target.columns.filter((c) => c.unique)) {
+  for (const col of target.columns.filter((c) => c.unique && isStored(c.key))) {
     const named = new Set<string>()
     for (const i of intents) {
       const r = i.values[col.key]
@@ -104,9 +125,29 @@ async function loadNamedKeys(db: Executor, target: CheckTarget, intents: RowInte
         from ${sql.identifier(physicalName(target.design.id))} where fb_norm(${c}::text) = any(${sql.param([...named])}::text[])`)
       for (const row of res.rows) found.set(row.n, Number(row.id))
     }
-    existing.set(col.key, found)
+    existing.keys.set(col.key, found)
+  }
+  const ids = new Set<number>()
+  for (const i of intents) {
+    if (i.action === 'add' || !i.matchColumn) continue
+    const r = i.values[i.matchColumn]
+    const id = r?.kind === 'value' ? existing.keys.get(i.matchColumn)?.get(keyText(r.value)) : undefined
+    if (id !== undefined) ids.add(id)
+  }
+  if (ids.size) {
+    const res = await db.execute<Record<string, unknown>>(sql`select * from ${sql.identifier(physicalName(target.design.id))} where id = any(${sql.param([...ids])}::bigint[])`)
+    for (const row of res.rows) existing.matched.set(Number(row.id), toRecordRow(target.design, row).values)
   }
   return existing
+}
+
+/** Whether a value read from the file equals the stored one, by the column's type. */
+function same(type: ColumnType | undefined, a: Stored, b: Stored | null | undefined): boolean {
+  if (b === null || b === undefined) return false
+  if (type === 'whole_number' || type === 'number' || type === 'currency' || type === 'percent') return new Decimal(String(a)).equals(String(b))
+  if (type === 'datetime') return new Date(String(a)).getTime() === new Date(String(b)).getTime()
+  if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b)
+  return a === b
 }
 
 function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existing): RowOutcome<R>[] {
@@ -118,10 +159,27 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
     const problems: Problem[] = []
     const ruleProblems: Problem[] = []
     const values: Record<string, Stored> = {}
+
+    // which record an update matches, on the match column, ignoring letter case and spaces
+    let matchedRecordId: number | undefined
+    const mk = intent.action === 'add' ? undefined : intent.matchColumn
+    if (mk) {
+      const r = intent.values[mk]
+      if (r?.kind === 'value') matchedRecordId = existing.keys.get(mk)?.get(keyText(r.value))
+    }
+    const resolvedAction: 'add' | 'update' = matchedRecordId !== undefined ? 'update' : 'add'
+    const matchCol = mk ? target.columns.find((c) => c.key === mk) : undefined
+    if (mk && intent.action === 'update' && matchedRecordId === undefined) {
+      const r = intent.values[mk]
+      if (!r || r.kind === 'blank') ruleProblems.push({ columnId: mk, column: matchCol!.name, code: 'blank' })
+      else if (r.kind === 'value') ruleProblems.push({ columnId: mk, column: matchCol!.name, value: shownOf(r.value), code: 'key_no_match', params: { table: target.tableName } })
+    }
+
     for (const col of target.columns) {
       const r = intent.values[col.key]
       if (!r || r.kind === 'blank') {
-        if (col.required) ruleProblems.push({ columnId: col.key, column: col.name, code: 'blank' })
+        // in an update, a blank cell keeps the stored value
+        if (col.required && resolvedAction === 'add' && !(intent.action === 'update' && col.key === mk)) ruleProblems.push({ columnId: col.key, column: col.name, code: 'blank' })
         continue
       }
       if (r.kind === 'misfit') {
@@ -131,10 +189,10 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
       values[col.key] = r.value
       if (col.unique) {
         const k = keyText(r.value)
-        const shown = Array.isArray(r.value) ? r.value.join(', ') : String(r.value)
         const firstRow = seen.get(col.key)!.get(k)
-        if (firstRow !== undefined) ruleProblems.push({ columnId: col.key, column: col.name, value: shown, code: 'repeated_in_file', params: { row: firstRow } })
-        else if (existing.get(col.key)?.has(k)) ruleProblems.push({ columnId: col.key, column: col.name, value: shown, code: 'already_exists' })
+        const holder = existing.keys.get(col.key)?.get(k)
+        if (firstRow !== undefined) ruleProblems.push({ columnId: col.key, column: col.name, value: shownOf(r.value), code: 'repeated_in_file', params: { row: firstRow } })
+        else if (holder !== undefined && holder !== matchedRecordId) ruleProblems.push({ columnId: col.key, column: col.name, value: shownOf(r.value), code: 'already_exists' })
       }
     }
     // a row's key values count as seen once it has been checked, so later rows repeat it
@@ -146,12 +204,24 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
       }
     }
     problems.push(...ruleProblems)
+    if (problems.length) return { ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values, kind: 'fix', resolvedAction, matchedRecordId }
+    if (resolvedAction === 'add') return { ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values, kind: 'add', resolvedAction }
+    // an update writes only what differs; a row that already holds the file's values is unchanged
+    const stored = existing.matched.get(matchedRecordId!) ?? {}
+    const changed: Record<string, Stored> = {}
+    for (const [k, v] of Object.entries(values)) {
+      const type = target.columns.find((c) => c.key === k)?.type
+      if (!isStored(k) || !same(type, v, stored[k])) changed[k] = v
+    }
     return {
-      ref: intent.ref, index, rowNumber: intent.rowNumber, problems, values,
-      kind: problems.length ? 'fix' : 'add', resolvedAction: 'add',
+      ref: intent.ref, index, rowNumber: intent.rowNumber, problems, matchedRecordId, resolvedAction,
+      values: changed, previous: Object.fromEntries(Object.keys(changed).map((k) => [k, stored[k] ?? null])),
+      kind: Object.keys(changed).length ? 'update' : 'unchanged',
     }
   })
 }
+
+const shownOf = (v: Stored) => (Array.isArray(v) ? v.join(', ') : String(v))
 
 // ---- links ----
 

@@ -7,7 +7,7 @@ import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
 import { fitCount, groupedReasonText, importButton, leftOutText, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
 import { isSupportedCountry } from 'libphonenumber-js/max'
 import { callingCode } from '../cells/phones'
-import { canCreateTablesIn, rightsOn, type Actor } from '../access'
+import { canCreateTablesIn, rightsOn, type Actor, type Rights } from '../access'
 import { readColumn, suggestColumn, type ColumnReading, type LinkIndex, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
 import { shownText } from '../cells'
 import type { Executor } from '../db/client'
@@ -22,7 +22,7 @@ import { workbookOf } from './files'
 
 const BLANK: SourceCell = { kind: 'blank' }
 
-export type ResolvedColumn = Required<Pick<ColumnChoice, 'skip' | 'name' | 'type' | 'required' | 'unique' | 'key'>> & {
+export type ResolvedColumn = Required<Pick<ColumnChoice, 'skip' | 'action' | 'name' | 'type' | 'required' | 'unique' | 'key'>> & {
   settings: NonNullable<ColumnChoice['settings']>
   reading: NonNullable<ColumnChoice['reading']>
   /** for an existing table: the column it goes into */
@@ -32,7 +32,7 @@ export type ResolvedColumn = Required<Pick<ColumnChoice, 'skip' | 'name' | 'type
 type Modules = { id: number; name: string }[]
 export type Destination =
   | { kind: 'new'; moduleId: number; moduleName: string; name: string; problem?: string; offer?: { tableId: number; label: string }; options: RankedOption[]; modules: Modules }
-  | { kind: 'existing'; tableId: number; tableName: string; moduleId: number; moduleName: string; problem?: string; options: RankedOption[]; modules: Modules; design: TableDesign }
+  | { kind: 'existing'; tableId: number; tableName: string; moduleId: number; moduleName: string; problem?: string; options: RankedOption[]; modules: Modules; design: TableDesign; rights: Rights }
 
 export type PreparedColumn = {
   position: number
@@ -47,6 +47,7 @@ export type PreparedColumn = {
 
 export type Prepared = {
   fileName: string
+  mode: ModeView
   /** a problem with the columns' names that stops the import */
   columnsProblem?: string
   /** a problem with the file that stops the import */
@@ -90,35 +91,45 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
 
   const destination = await chooseDestination(db, choices, actor, fileName, names)
   const existing = destination.kind === 'existing' ? destination.design : null
-  const mapped = existing ? mapByName(names, existing) : []
-
   validateChoices(choices, names)
   const links = await linkIndexes(db, actor, headers, dataRows, choices)
+  const byName = existing ? mapByName(names, existing) : []
 
   const columns: PreparedColumn[] = headers.map((header, i) => {
     const position = i + 1
     const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
     const suggestion = suggestColumn(cells, defaults)
     const given = choices.columns?.[String(position)] ?? {}
-    const target = existing ? mapped[i] : undefined
-    const choice: ResolvedColumn = existing ? {
-      // an existing table keeps its own columns and rules; only how the file is read is chosen here
-      skip: !target, name: target?.name ?? names[i], type: target?.type ?? 'text', required: target?.required ?? false,
-      unique: target?.unique ?? false, key: target ? target.id === existing.keyColumnId : false,
-      settings: target?.settings ?? {}, reading: given.reading ?? {}, ...(target ? { columnId: target.id } : {}),
-    } : {
-      skip: given.skip ?? false,
+    const asNew = (action: 'add' | 'skip'): ResolvedColumn => ({
+      action, skip: action === 'skip',
       name: given.name?.trim() ?? names[i],
       type: (given.type ?? suggestion.type) as ColumnType,
       required: given.required ?? false,
       unique: given.unique ?? false,
-      key: given.key ?? false,
+      key: existing ? false : given.key ?? false,
       settings: given.settings ?? {},
       reading: given.reading ?? {},
+    })
+    let choice: ResolvedColumn
+    if (!existing) choice = asNew(given.skip ? 'skip' : 'add')
+    else {
+      const action = given.action ?? (given.columnId || byName[i] ? 'map' : 'skip')
+      if (action === 'map') {
+        // an existing table keeps its own columns and rules; only how the file is read is chosen here
+        const col = existing.columns.find((c) => c.id === (given.columnId ?? byName[i]?.id))
+        if (!col) throw new PlanRefused(given.columnId ? `That column isn't in ${existing.name} any more.` : `Choose the column ${names[i]} goes into.`)
+        choice = {
+          action, skip: false, columnId: col.id, name: col.name, type: col.type, required: col.required, unique: col.unique,
+          key: col.id === existing.keyColumnId, settings: col.settings, reading: given.reading ?? {},
+        }
+      } else if (action === 'add') {
+        if (destination.kind === 'existing' && !destination.rights.change_columns) throw new PlanRefused(`You can't change the columns of ${existing.name}.`)
+        choice = asNew('add')
+      } else choice = asNew('skip')
     }
     let reading: ColumnReading | null = null
     if (!choice.skip) {
-      reading = readColumn(cells, { type: choice.type, isNew: !existing, settings: choice.settings, reading: choice.reading }, { defaults, links })
+      reading = readColumn(cells, { type: choice.type, isNew: choice.action === 'add', settings: choice.settings, reading: choice.reading }, { defaults, links })
       choice.settings = reading.settings as ResolvedColumn['settings']
       choice.reading = reading.reading
     }
@@ -127,11 +138,13 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   })
 
   const kept = columns.filter((c) => !c.choice.skip)
-  const keyOf = (c: PreparedColumn) => (existing ? String(c.choice.columnId) : `new:${c.position}`)
-  const target: CheckTarget = existing ? targetOf(existing) : {
-    tableName: destination.kind === 'new' ? destination.name : '',
-    columns: kept.map((c) => ({ key: keyOf(c), name: c.choice.name, required: c.choice.required || c.choice.key, unique: c.choice.unique || c.choice.key })),
-  }
+  const added = kept.filter((c) => c.choice.action === 'add')
+  const keyOf = (c: PreparedColumn) => (c.choice.action === 'map' ? String(c.choice.columnId) : `new:${c.position}`)
+  const addedCheck = added.map((c) => ({ key: keyOf(c), name: c.choice.name, required: c.choice.required || c.choice.key, unique: c.choice.unique || c.choice.key }))
+  const target: CheckTarget = existing
+    ? { ...targetOf(existing), columns: [...targetOf(existing).columns, ...addedCheck] }
+    : { tableName: destination.kind === 'new' ? destination.name : '', columns: addedCheck }
+  const mode = existing && destination.kind === 'existing' ? resolveMode(choices, existing, destination.rights) : NEW_TABLE_MODE
   const intents: RowIntent<ImportRowRef>[] = dataRows.map((row, r) => {
     const values: RowIntent['values'] = {}
     const original: ImportRowRef['original'] = {}
@@ -143,7 +156,10 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
       values[keyOf(c)] = c.reading.values[r]
       if (cell.kind !== 'blank') current[keyOf(c)] = cell
     })
-    return { ref: { original, current }, rowNumber: row.rowNumber, action: 'add', values }
+    return {
+      ref: { original, current }, rowNumber: row.rowNumber, action: mode.chosen, values,
+      ...(mode.matchColumnId ? { matchColumn: String(mode.matchColumnId) } : {}),
+    }
   })
 
   const resolved: ImportChoices = {
@@ -153,10 +169,11 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     destination: destination.kind === 'new' ? { kind: 'new', moduleId: destination.moduleId, name: destination.name } : { kind: 'existing', tableId: destination.tableId },
     startedFromModuleId: choices.startedFromModuleId,
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
+    ...(existing ? { mode: mode.chosen, ...(mode.matchColumnId ? { matchColumnId: mode.matchColumnId } : {}) } : {}),
   }
   const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
-  const columnsProblem = existing ? undefined : namesProblem(kept.map((c) => c.choice.name))
-  return { links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  const columnsProblem = existing ? mappingProblem(kept, existing) : namesProblem(kept.map((c) => c.choice.name))
+  return { mode, links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
 /**
@@ -272,6 +289,54 @@ async function creatableModules(db: Executor, actor: Actor) {
   return all.filter((_, i) => allowed[i])
 }
 
+export type Mode = 'add' | 'update' | 'add-or-update'
+export type ModeView = {
+  chosen: Mode
+  offered: Mode[]
+  matchColumnId: number | null
+  needsMatchColumn: boolean
+  matchOptions: { id: number; name: string }[]
+  why: string
+}
+const NEW_TABLE_MODE: ModeView = { chosen: 'add', offered: ['add'], matchColumnId: null, needsMatchColumn: false, matchOptions: [], why: 'A new table: every row is added.' }
+
+/**
+ * Add every row, Update matching rows, or both (Add or update rows). Offered by my rights (Who can
+ * import) and by whether anything can be matched: the key column, or a unique column I choose.
+ */
+function resolveMode(choices: ImportChoices, design: TableDesign, rights: Rights): ModeView {
+  const key = design.columns.find((c) => c.id === design.keyColumnId)
+  const uniques = design.columns.filter((c) => c.unique)
+  const offered: Mode[] = []
+  if (rights.add) offered.push('add')
+  if (rights.edit && uniques.length) offered.push('update')
+  if (rights.add && rights.edit && uniques.length) offered.push('add-or-update')
+  if (!offered.length) throw new PlanRefused(`Nothing in ${design.name} can be matched, and you can't add records to it.`)
+  const fallback: Mode = key && offered.includes('update') ? 'update' : offered[0]
+  const chosen = choices.mode ?? fallback
+  if (!offered.includes(chosen)) throw new PlanRefused("That way of importing isn't offered for this table.")
+  const matchColumnId = chosen === 'add' ? null : choices.matchColumnId ?? key?.id ?? null
+  if (matchColumnId !== null && !uniques.some((c) => c.id === matchColumnId)) throw new PlanRefused('Rows can match only on the key column or a unique column.')
+  const why = choices.mode ? 'Chosen by you.' : key && chosen === 'update' ? `Chosen because ${key.name} is the key column.`
+    : offered.length === 1 ? 'The only way offered.' : 'Chosen because the table has no key column.'
+  return {
+    chosen, offered, matchColumnId, why,
+    needsMatchColumn: chosen !== 'add' && matchColumnId === null,
+    matchOptions: uniques.map((c) => ({ id: c.id, name: c.name })),
+  }
+}
+
+/** Each table column takes one file column, and added columns need names of their own. */
+function mappingProblem(kept: PreparedColumn[], design: TableDesign): string | undefined {
+  const seen = new Set<number>()
+  for (const c of kept) if (c.choice.action === 'map') {
+    if (seen.has(c.choice.columnId!)) return `Two file columns go into ${c.choice.name}. Skip one of them.`
+    seen.add(c.choice.columnId!)
+  }
+  const added = kept.filter((c) => c.choice.action === 'add')
+  return added.length ? namesProblem([...design.columns.map((c) => c.name), ...added.map((c) => c.choice.name)]) : undefined
+}
+
 /** The file's columns mapped to an existing table's by name, ignoring letter case and spaces. */
 function mapByName(names: string[], design: TableDesign): (ColumnDesign | undefined)[] {
   const used = new Set<number>()
@@ -291,7 +356,8 @@ async function chooseDestination(db: Executor, choices: ImportChoices, actor: Ac
     const allowed = (await importableTables(db, actor)).find((t) => t.tableId === existingId)
     if (!allowed) throw new PlanRefused("You can't import into this table.")
     const design = await getDesign(db, existingId)
-    return { kind: 'existing', tableId: design.id, tableName: design.name, moduleId: allowed.moduleId, moduleName: allowed.moduleName, options, modules: mods, design }
+    const rights = await rightsOn(db, actor, design.id)
+    return { kind: 'existing', tableId: design.id, tableName: design.name, moduleId: allowed.moduleId, moduleName: allowed.moduleName, options, modules: mods, design, rights }
   }
   const asked = wanted?.kind === 'new' ? wanted : undefined
   const moduleId = asked?.moduleId ?? choices.startedFromModuleId
@@ -314,6 +380,9 @@ export type ColumnReview = {
   position: number
   header: string
   skip: boolean
+  /** for an existing table: goes into a column, is skipped, or is added as a new column */
+  action: 'map' | 'skip' | 'add'
+  columnId: number | null
   name: string
   type: ColumnType
   typeLabel: string
@@ -352,8 +421,12 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
     else if (!c.choice.skip && c.choice.unique && count('repeated_in_file')) ruleNotes.push(RULE_NOTES.repeatedValue(count('repeated_in_file')))
     const notes = (c.reading?.notes ?? []).map((note) => noteView(note, callingCode))
     return {
-      position: c.position, header: c.header, skip: c.choice.skip, name: c.choice.name, type: c.choice.type,
-      typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : `Chosen by you; suggested ${TYPE_LABEL[c.suggestion.type]}`,
+      position: c.position, header: c.header, skip: c.choice.skip, action: c.choice.action, columnId: c.choice.columnId ?? null,
+      name: c.choice.name, type: c.choice.type,
+      typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type],
+      why: c.choice.action === 'map' ? `Goes into ${c.choice.name}`
+        : c.choice.action === 'skip' && p.destination.kind === 'existing' ? 'No column of this name'
+        : c.choice.type === c.suggestion.type ? c.suggestion.why : `Chosen by you; suggested ${TYPE_LABEL[c.suggestion.type]}`,
       required: c.choice.required, unique: c.choice.unique, key: c.choice.key,
       settings: c.choice.settings, reading: c.choice.reading,
       samples, ruleNotes, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,
@@ -361,6 +434,7 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
   })
 }
 
+const TYPING_ABOVE = 1000
 const RULE_CODES = new Set<string>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
 
 export type PreviewView = {
@@ -369,6 +443,8 @@ export type PreviewView = {
   counts: { added: number; updated: number; unchanged: number; toFix: number }
   countsText: string
   leftOut: string | null
+  warnings: string[]
+  needsTyping: number | null
   grouped: string[]
   button: string
   canImport: boolean
@@ -398,7 +474,10 @@ export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
       .map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
     button: importButton(counts, p.destination.kind === 'new'),
     ...(p.columnsProblem ?? p.problem ? { problem: p.columnsProblem ?? p.problem } : {}),
-    canImport: !p.problem && !p.columnsProblem && !p.destination.problem && p.dataRows.length > 0,
-    designVersion: null,
+    canImport: !p.problem && !p.columnsProblem && !p.destination.problem && !p.mode.needsMatchColumn && p.dataRows.length > 0,
+    // Updates can't be undone; a large update needs its count typed (Import the rows)
+    warnings: counts.updated ? [`${n(counts.updated)} rows will be updated. Undo can't restore their old values.`] : [],
+    needsTyping: counts.updated > TYPING_ABOVE ? counts.updated : null,
+    designVersion: p.destination.kind === 'existing' ? p.destination.design.designVersion : null,
   }
 }

@@ -26,6 +26,9 @@ const Reading = t.Object({
 
 export const ColumnChoice = t.Object({
   skip: t.Optional(t.Boolean()),
+  /** for an existing table: go into a column, skip, or add as a new column */
+  action: t.Optional(t.Union([t.Literal('map'), t.Literal('skip'), t.Literal('add')])),
+  columnId: t.Optional(Id),
   name: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
   type: t.Optional(t.UnionEnum([...COLUMN_TYPES])),
   required: t.Optional(t.Boolean()),
@@ -46,6 +49,9 @@ export const ImportChoices = t.Object({
   startedFromModuleId: t.Optional(Id),
   /** keyed by file column position, "1" for the first */
   columns: t.Optional(t.Record(t.String({ pattern: '^[0-9]+$' }), ColumnChoice)),
+  /** for an existing table: Add every row, Update matching rows, or both */
+  mode: t.Optional(t.Union([t.Literal('add'), t.Literal('update'), t.Literal('add-or-update')])),
+  matchColumnId: t.Optional(Id),
 })
 
 export type ImportChoices = typeof ImportChoices.static

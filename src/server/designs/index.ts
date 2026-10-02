@@ -122,6 +122,26 @@ export async function createTable(tx: Tx, spec: NewTableSpec, actorId: string): 
   return getDesign(tx, t.id)
 }
 
+/** New columns on an existing table (an import's "Add as a new column"). The caller holds the table lock. */
+export async function addColumns(tx: Tx, tableId: number, specs: ColumnSpec[]): Promise<{ design: TableDesign; added: ColumnDesign[] }> {
+  if (!specs.length) return { design: await getDesign(tx, tableId), added: [] }
+  const before = await getDesign(tx, tableId)
+  const last = Math.max(0, ...before.columns.map((c) => c.position))
+  const cols = await tx.insert(columns).values(specs.map((c, i) => ({
+    tableId, position: last + i + 1, name: c.name, type: c.type,
+    required: Boolean(c.required), unique: Boolean(c.unique), settings: c.settings ?? {},
+  }))).returning()
+  for (const c of cols) {
+    const linkTo = (c.settings as ColumnSettings).linkTableId
+    const fk = c.type === 'link' && linkTo ? sql` references ${sql.identifier(physicalName(linkTo))} (id) on delete restrict` : sql``
+    await tx.execute(sql`alter table ${sql.identifier(physicalName(tableId))} add column ${sql.identifier(physicalColumn(c.id))} ${sql.raw(SQL_TYPE[c.type as ColumnType])}${fk}`)
+    if (c.unique) await uniqueIndex(tx, tableId, c.id)
+  }
+  await tx.update(tables).set({ designVersion: sql`${tables.designVersion} + 1` }).where(eq(tables.id, tableId))
+  const design = await getDesign(tx, tableId)
+  return { design, added: design.columns.filter((c) => cols.some((n) => n.id === c.id)) }
+}
+
 async function uniqueIndex(tx: Tx, tableId: number, columnId: number) {
   await tx.execute(sql`create unique index ${sql.identifier(`${physicalName(tableId)}_${physicalColumn(columnId)}_norm`)}
     on ${sql.identifier(physicalName(tableId))} (fb_norm(${sql.identifier(physicalColumn(columnId))}::text))`)

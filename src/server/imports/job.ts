@@ -3,17 +3,20 @@
 import { eq, sql } from 'drizzle-orm'
 import { PgBoss } from 'pg-boss'
 import { normalise } from '../../shared/normalise'
-import { canCreateTablesIn, readingDefaults } from '../access'
+import { canCreateTablesIn, readingDefaults, rightsOn } from '../access'
 import type { ReadingDefaults } from '../cells'
 import { toActor } from '../access/plugin'
 import type { Db } from '../db/client'
 import { importColumns, importProgress, imports, modules, user } from '../db/schema'
-import { createTable, findLiveTableByName, lockNewTableName } from '../designs'
+import { addColumns, createTable, findLiveTableByName, getDesign, lockNewTableName, lockTable, type TableDesign } from '../designs'
 import type { RowIntent } from '../records'
 import { saveIntoTable, type ImportRowRef } from '../rows-to-fix'
 import type { ImportChoices } from './choices'
 import { deleteStaleUploads } from './files'
-import { prepare, type ResolvedColumn } from './pipeline'
+import { PlanRefused, prepare, type Mode, type ResolvedColumn } from './pipeline'
+import { FileRefused } from '../spreadsheet'
+import { FILE_REFUSED } from '../../shared/wording'
+import type { Executor } from '../db/client'
 
 export const RUN_QUEUE = 'import-run'
 export const CLEANUP_QUEUE = 'staged-files-cleanup'
@@ -71,42 +74,62 @@ export async function runImport(deps: JobDeps, importId: number) {
   const [u] = await db.select().from(user).where(eq(user.id, imp.createdBy))
   const actor = toActor(u)
   const cols = await db.select().from(importColumns).where(eq(importColumns.importId, importId))
+  const intoExisting = imp.destination === 'existing'
   const choices: ImportChoices = {
     fileId: imp.fileId,
     sheet: imp.sheet ?? undefined,
     header: imp.headerRow ? { row: imp.headerRow } : { none: true },
-    destination: { kind: 'new', moduleId: imp.moduleId!, name: imp.tableName },
+    destination: intoExisting ? { kind: 'existing', tableId: imp.tableId! } : { kind: 'new', moduleId: imp.moduleId!, name: imp.tableName },
     startedFromModuleId: imp.startedFromModuleId ?? undefined,
     columns: Object.fromEntries(cols.map((c) => [String(c.position), c.rule as ResolvedColumn])),
+    ...(intoExisting ? { mode: imp.mode as Mode, ...(imp.matchColumnId ? { matchColumnId: imp.matchColumnId } : {}) } : {}),
   }
-
-  // Phase A: nothing locked. The stored rules hold every settled setting; the stored defaults cover the rest.
   const defaults = (imp.readingDefaults as ReadingDefaults | null) ?? readingDefaults(actor, {})
-  const prepared = await prepare(db, choices, actor, defaults, { uploadedBy: imp.createdBy, fresh: true })
-  await db.update(importProgress).set({ startedAt: new Date(), done: 0, total: prepared.intents.length, updatedAt: new Date() })
-    .where(eq(importProgress.importId, importId))
+  const replan = (executor: Executor) => prepare(executor, choices, actor, defaults, { uploadedBy: imp.createdBy, fresh: true })
 
   try {
+    // Phase A: nothing locked. The stored rules hold every settled setting; the stored defaults cover the rest.
+    let prepared = await replan(db)
+    await db.update(importProgress).set({ startedAt: new Date(), done: 0, total: prepared.intents.length, updatedAt: new Date() })
+      .where(eq(importProgress.importId, importId))
+
     await db.transaction(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '5s'`)
-      await lockNewTableName(tx, imp.moduleId!, imp.tableName)
-      if (!(await canCreateTablesIn(tx, actor, imp.moduleId!))) throw new Interrupt(`${actor.name} can no longer create tables here.`)
-      const taken = await findLiveTableByName(tx, imp.moduleId!, imp.tableName)
-      if (taken) {
-        const [mod] = await tx.select({ name: modules.name }).from(modules).where(eq(modules.id, imp.moduleId!))
-        throw new Interrupt(`${mod.name} already has a table called ${taken.name}.`) // Q14
+      let design: TableDesign
+      let added: { position: number; id: number }[]
+      if (intoExisting) {
+        await lockTable(tx, imp.tableId!)
+        // the design changed between phase A and the lock: prepare again, under the lock
+        const now = await getDesign(tx, imp.tableId!)
+        if (prepared.destination.kind === 'existing' && now.designVersion !== prepared.destination.design.designVersion) prepared = await replan(tx)
+        const rights = await rightsOn(tx, actor, imp.tableId!)
+        const mode = imp.mode as Mode
+        const toAdd = prepared.columns.filter((c) => c.choice.action === 'add')
+        if ((mode !== 'update' && !rights.add) || (mode !== 'add' && !rights.edit) || (toAdd.length && !rights.change_columns))
+          throw new Interrupt(`${actor.name} no longer has the rights this import needs.`)
+        const result = await addColumns(tx, imp.tableId!, toAdd.map((c) => ({ name: c.choice.name, type: c.choice.type, required: c.choice.required, unique: c.choice.unique, settings: c.choice.settings })))
+        design = result.design
+        added = toAdd.map((c, i) => ({ position: c.position, id: result.added[i].id }))
+      } else {
+        await lockNewTableName(tx, imp.moduleId!, imp.tableName)
+        if (!(await canCreateTablesIn(tx, actor, imp.moduleId!))) throw new Interrupt(`${actor.name} can no longer create tables here.`)
+        const taken = await findLiveTableByName(tx, imp.moduleId!, imp.tableName)
+        if (taken) {
+          const [mod] = await tx.select({ name: modules.name }).from(modules).where(eq(modules.id, imp.moduleId!))
+          throw new Interrupt(`${mod.name} already has a table called ${taken.name}.`) // Q14
+        }
+        const kept = prepared.columns.filter((c) => !c.choice.skip)
+        design = await createTable(tx, {
+          moduleId: imp.moduleId!, name: imp.tableName,
+          columns: kept.map((c) => ({ name: c.choice.name, type: c.choice.type, required: c.choice.required, unique: c.choice.unique, key: c.choice.key, settings: c.choice.settings })),
+        }, actor.id)
+        added = kept.map((c, i) => ({ position: c.position, id: design.columns[i].id }))
       }
-
-      const kept = prepared.columns.filter((c) => !c.choice.skip)
-      const design = await createTable(tx, {
-        moduleId: imp.moduleId!, name: imp.tableName,
-        columns: kept.map((c) => ({ name: c.choice.name, type: c.choice.type, required: c.choice.required, unique: c.choice.unique, key: c.choice.key, settings: c.choice.settings })),
-      }, actor.id)
-      const idOf = new Map(kept.map((c, i) => [`new:${c.position}`, String(design.columns[i].id)]))
+      // columns this import created take their ids now
+      const idOf = new Map(added.map((a) => [`new:${a.position}`, String(a.id)]))
+      const remap = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [idOf.get(k) ?? k, v]))
       const intents: RowIntent<ImportRowRef>[] = prepared.intents.map((it) => ({
-        ...it,
-        values: Object.fromEntries(Object.entries(it.values).map(([k, v]) => [idOf.get(k)!, v])),
-        ref: { original: it.ref.original, current: Object.fromEntries(Object.entries(it.ref.current).map(([k, v]) => [idOf.get(k)!, v])) },
+        ...it, values: remap(it.values), ref: { original: it.ref.original, current: remap(it.ref.current) },
       }))
 
       const result = await saveIntoTable(tx, design, intents, actor.id, {
@@ -118,9 +141,9 @@ export async function runImport(deps: JobDeps, importId: number) {
           if (faults.failAfterRow !== undefined && done >= faults.failAfterRow) throw new Error(`Forced failure after row ${done}`)
         },
       })
-      for (const [i, c] of kept.entries())
-        await tx.update(importColumns).set({ columnId: design.columns[i].id })
-          .where(sql`${importColumns.importId} = ${importId} and ${importColumns.position} = ${c.position}`)
+      for (const a of added)
+        await tx.update(importColumns).set({ columnId: a.id })
+          .where(sql`${importColumns.importId} = ${importId} and ${importColumns.position} = ${a.position}`)
       // the last statement: the line says Done only together with the data
       await tx.update(imports).set({
         tableId: design.id, added: result.added, updated: result.updated, unchanged: result.unchanged,
@@ -129,9 +152,10 @@ export async function runImport(deps: JobDeps, importId: number) {
     })
   } catch (e) {
     // the transaction rolled back, so nothing of this import was saved; say so on its line
-    await db.update(imports).set({ status: 'interrupted', interruptedReason: e instanceof Interrupt ? e.message : STOPPED })
+    const reason = e instanceof Interrupt || e instanceof PlanRefused ? e.message : e instanceof FileRefused ? FILE_REFUSED[e.reason] : STOPPED
+    await db.update(imports).set({ status: 'interrupted', interruptedReason: reason })
       .where(sql`${imports.id} = ${importId} and ${imports.status} = 'importing'`)
-    if (e instanceof Interrupt) return
+    if (e instanceof Interrupt || e instanceof PlanRefused || e instanceof FileRefused) return
     console.error(`[import ${importId}]`, e)
     throw e // pg-boss records the failure; its dead-letter copy finds the line already Interrupted
   }

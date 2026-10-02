@@ -54,6 +54,9 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
       dataRows: p.dataRows.length,
     },
     destination: viewOfDestination(p.destination),
+    mode: p.mode,
+    tableColumns: p.destination.kind === 'existing' ? p.destination.design.columns.map((c) => ({ id: c.id, name: c.name, type: c.type })) : [],
+    canAddColumns: p.destination.kind === 'existing' ? p.destination.rights.change_columns : true,
     columns: columnReviews(p, viewer, outcomes, p.links),
     preview,
     stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
@@ -65,7 +68,7 @@ export type ImportPlan = Awaited<ReturnType<typeof plan>>
 /** The destination as the wizard shows it (the existing table's design stays on the server). */
 function viewOfDestination(d: Prepared['destination']) {
   if (d.kind === 'new') return d
-  const { design: _design, ...rest } = d
+  const { design: _design, rights: _rights, ...rest } = d
   return rest
 }
 
@@ -90,32 +93,43 @@ async function evaluate(db: Db, choices: ImportChoices, actor: Actor, defaults: 
 }
 
 /** Press Import: re-plan on the server, then create the line and queue its job together. */
-export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp, actor: Actor, defaults: ReadingDefaults) {
+/** Press Import: re-plan on the server, then create the line and queue its job together. */
+export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp & { confirmedCount?: number }, actor: Actor, defaults: ReadingDefaults) {
   const { db, boss } = deps
   const { p, preview } = await evaluate(db, choices, actor, defaults)
   if (preview.problem) throw new Refused(preview.problem)
   if (p.destination.problem) throw new Refused(p.destination.problem)
+  if (p.mode.needsMatchColumn) throw new Refused('Choose the column rows match on.')
   if (!preview.canImport) throw new Refused('There is nothing to import.')
   const d = p.destination
-  if (d.kind === 'existing') throw new Refused('Importing into an existing table arrives in slice 5.') // tasks.md 5.x
-  if (!(await canCreateTablesIn(db, actor, d.moduleId))) throw new Refused("You can't create tables in this module.")
-  if (previewed.designVersion !== preview.designVersion) throw new Refused('The table changed since your preview; check the preview again.')
+  if (d.kind === 'new' && !(await canCreateTablesIn(db, actor, d.moduleId))) throw new Refused("You can't create tables in this module.")
+  // a large update needs its count typed, checked here and not only in the dialog
+  if (preview.needsTyping !== null && previewed.confirmedCount !== preview.needsTyping)
+    throw new Refused(`Type ${preview.needsTyping} to update ${n(preview.needsTyping)} rows.`)
+  // A changed design doesn't stop the import: every row is checked again as it is saved, and the
+  // summary says how many more went to Rows to fix. Choices that became impossible are refused by
+  // evaluate (a mapped column gone, a name taken).
 
   return db.transaction(async (tx) => {
     await tx.update(storedFiles).set({ kept: true }).where(eq(storedFiles.id, choices.fileId))
     const [imp] = await tx.insert(imports).values({
-      destination: 'new', moduleId: d.moduleId, tableName: d.name, createdTable: true,
+      ...(d.kind === 'new'
+        ? { destination: 'new', moduleId: d.moduleId, tableName: d.name, createdTable: true }
+        : { destination: 'existing', moduleId: d.moduleId, tableId: d.tableId, tableName: d.tableName, createdTable: false }),
       fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
-      headerRow: p.headerRow, mode: 'add', status: 'importing', previewedDesignVersion: preview.designVersion,
-      previewedToFix: preview.counts.toFix, startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
+      headerRow: p.headerRow, mode: p.mode.chosen, matchColumnId: p.mode.matchColumnId, status: 'importing',
+      previewedDesignVersion: preview.designVersion, previewedToFix: preview.counts.toFix,
+      startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
       readingDefaults: defaults, // the job and later re-checks read the file as this person did
     }).returning({ id: imports.id })
     await tx.insert(importColumns).values(p.columns.map((c) => ({
-      importId: imp.id, position: c.position, header: c.header, action: c.choice.skip ? 'skipped' : 'added', rule: c.choice,
+      importId: imp.id, position: c.position, header: c.header,
+      action: c.choice.action === 'map' ? 'mapped' : c.choice.action === 'skip' ? 'skipped' : 'added',
+      columnId: c.choice.columnId ?? null, rule: c.choice,
     })))
     await tx.insert(importProgress).values({ importId: imp.id, done: 0, total: p.intents.length })
     await boss.send(RUN_QUEUE, { importId: imp.id }, {
-      db: fromDrizzle(tx, sql), group: { id: groupOf(d.moduleId, d.name) },
+      db: fromDrizzle(tx, sql), group: { id: d.kind === 'new' ? groupOf(d.moduleId, d.name) : groupOf(d.moduleId, d.tableName, d.tableId) },
     })
     return { importId: imp.id }
   })

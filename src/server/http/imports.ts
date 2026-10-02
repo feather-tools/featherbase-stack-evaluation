@@ -26,9 +26,9 @@ export const importRoutes = (deps: AppDeps) =>
       detail: { summary: 'Everything the wizard shows for these choices; writes nothing' },
     })
     .post('/', ({ body, actor, headers }) =>
-      Imports.start(deps, body.choices, body.previewed, actor, readingDefaults(actor, hintsOf(headers))), {
+      Imports.start(deps, body.choices, { ...body.previewed, confirmedCount: body.confirmedCount }, actor, readingDefaults(actor, hintsOf(headers))), {
       signedIn: true,
-      body: t.Object({ choices: t.Ref('Imports.Choices'), previewed: t.Ref('Imports.PreviewStamp') }),
+      body: t.Object({ choices: t.Ref('Imports.Choices'), previewed: t.Ref('Imports.PreviewStamp'), confirmedCount: t.Optional(t.Integer({ minimum: 0 })) }),
       detail: { summary: 'Start the import: creates its history line and queues its job' },
     })
     .get('/:importId', ({ params, actor }) => Imports.get(deps.db, params.importId, actor), {
