@@ -202,11 +202,15 @@ export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
       for (const a of added)
         await tx.update(importColumns).set({ columnId: a.id })
           .where(sql`${importColumns.importId} = ${importId} and ${importColumns.position} = ${a.position}`)
-      // the last statement: the line says Done only together with the data
-      await tx.update(imports).set({
+      // the last statement: the line says Done only together with the data. If the line was shown as
+      // stopped meanwhile (this worker stalled past the sweep) or a Run again took over, save nothing:
+      // Interrupted must keep meaning nothing was saved
+      const finished = await tx.update(imports).set({
         tableId: design.id, added: result.added, updated: result.updated, unchanged: result.unchanged,
         sentToFix: result.held, status: 'done',
-      }).where(eq(imports.id, importId))
+      }).where(sql`${imports.id} = ${importId} and ${imports.status} = 'importing' and ${imports.attempt} = ${attempt}`)
+        .returning({ id: imports.id })
+      if (finished.length !== 1) throw new Interrupt(SERVER_STOPPED)
     })
   } catch (e) {
     // the transaction rolled back, so nothing of this import was saved; say so on its line

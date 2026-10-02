@@ -14,7 +14,7 @@ says which slice first needs the answer.
 | Q8 | **Decided:** the same module is a tie-break, not the main sort: more matching columns first, then the closer name, then the starting module, then the table name |
 | Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
-| Q25–Q29 | **Decided (2026-10-02):** as proposed |
+| Q25–Q29 | **Decided (2026-10-02):** as proposed. Q25 refined in slice 7 (a changed design no longer refuses the start; see Q25), for confirmation |
 | Q30–Q32 | **Decided (2026-10-02):** as proposed |
 
 ## Q1. Rights: roles versus "add but not edit"
@@ -204,11 +204,20 @@ column or the destination is gone, the server refuses to start (design.md §2.6)
 **Proposed:** "The table changed since your preview; check the preview again." The
 wizard then re-plans and shows the new preview.
 Blocks: slice 7.
+**Refined while building slice 7 (for the coordinator to confirm):** the scenario "The
+table changed after the preview" expects the import to go ahead, with the extra rows in
+Rows to fix and the line saying "<n> more rows went to Rows to fix because the table
+changed after the preview". So a changed design no longer refuses the start. Start refuses
+only what can't be carried out: "That column isn't in <table> any more.", a removed
+table (not found), or rights that were taken away. The job re-plans under the table's
+lock if the design changed again before it ran. The sentence proposed above is not used.
 
 ## Q26. An import waiting for another one into the same table
 **Proposed:** its history line and progress show "Queued" until its job starts, then
 "<n> of <total> imported".
 Blocks: slice 7.
+Built as proposed. **Run again** uses the same path: its line goes back to "Queued", with
+progress reset to 0, until its job starts.
 
 ## Q27. Wording when a request waits on a running import, or an undo would break links
 These come from the design review, as provisional wording.

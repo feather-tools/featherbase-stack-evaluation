@@ -832,8 +832,8 @@ Things no scenario describes, built because the foundation or a scenario needs t
     name.", "\"<x>\" isn't a time zone / a country / a currency.", "Choose the table
     <column> links to.", "You can't create tables in any module.", "You can't import
     into this table.";
-  - stale or concurrent work: "The table changed since your preview; check the
-    preview again." (Q25), "Someone else changed this row while you were editing it.
+  - stale or concurrent work: "That column isn't in <table> any more." (Q25,
+    refined), "Someone else changed this row while you were editing it.
     Your change wasn't saved." (Q13), "An import into <table> is running; try again in
     a moment." (Q27);
   - interrupted imports: "The import stopped before it finished. Nothing was

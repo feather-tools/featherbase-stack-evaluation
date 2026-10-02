@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { and, eq, sql } from 'drizzle-orm'
-import { columns, importProgress, tables } from '../../src/server/db/schema'
+import { columns, importProgress, imports, tables } from '../../src/server/db/schema'
 import { RUN_QUEUE, startRunWorker } from '../../src/server/imports/job'
 import { harness, moduleNamed, person, waitForImport, type Person } from '../harness'
 import { planFor } from '../imports'
@@ -117,6 +117,28 @@ describe('Import the rows', () => {
 })
 
 describe('[technical] A worker that dies', () => {
+  test('a worker shown as stopped saves nothing if it wakes up, so Interrupted always means nothing was saved', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const s = await harness()
+    let importId = 0
+    // its event loop stalled long enough for the sweep to mark it stopped, then it carried on
+    s.faults.afterBatch = async (done) => {
+      if (done === 1_000) await s.db.update(imports).set({ status: 'interrupted', interruptedReason: 'The server stopped during the import. Nothing was saved.' }).where(eq(imports.id, importId))
+    }
+    try {
+      importId = await startNew(siraj, m.id, 3_000, 'Woke up')
+      for (let i = 0; i < 200 && (await lineOf(siraj, importId)).progress?.done !== 3_000; i++) await Bun.sleep(50)
+      await Bun.sleep(500)
+      const line = await lineOf(siraj, importId)
+      expect([line.statusText, line.interruptedReason]).toEqual(['Interrupted', 'The server stopped during the import. Nothing was saved.'])
+      const made = await s.db.select().from(tables).where(and(eq(tables.moduleId, m.id), eq(tables.name, 'Woke up')))
+      expect(made).toHaveLength(0)
+    } finally {
+      s.faults.afterBatch = undefined
+    }
+  })
+
   test('a killed server shows its import as stopped within seconds, and Run again finishes it', async () => {
     const siraj = await person('Siraj')
     const m = await moduleNamed('Purchasing', [siraj])
