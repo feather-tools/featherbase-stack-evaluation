@@ -15,7 +15,7 @@ says which slice first needs the answer.
 | Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
 | Q25–Q29 | **Decided (2026-10-02):** as proposed |
-| Q30–Q32 | New, built on the proposal until confirmed |
+| Q30–Q32 | **Decided (2026-10-02):** as proposed |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
