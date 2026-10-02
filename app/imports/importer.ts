@@ -44,6 +44,8 @@ import { ImportBlocked } from './exceptions.js'
 import { ImportRunner } from './runner.js'
 
 export const ROW_LIMIT = 50_000
+/** More updates than this need the count typed before the import starts. */
+export const LARGE_UPDATE = 1000
 /** Table and column names hold at most 100 characters. */
 const NAME_LIMIT = 100
 
@@ -120,6 +122,7 @@ function previewText(
         : `No rows would be added; all ${n(toFix)} would go to Rows to fix.`,
     groups: [...groups].map(([group, total]) => `${group} (${n(total)})`),
     leftOut: leftOutText(context.aboveHeader, context.emptyRows),
+    ...(updated > LARGE_UPDATE ? { confirmUpdates: updated } : {}),
     ...(updated
       ? {
           undoNote: `${plural(updated, 'row', 'rows')} will be updated. Undo can't restore their old values.`,
@@ -170,13 +173,18 @@ export class Importer {
   }
 
   /**
-   * Start an import: re-review, refuse anything that blocks, keep the file
+   * Start an import: re-review, refuse anything that blocks (and more than
+   * 1,000 updates unless I typed their number), keep the file
    * and the choices, and hand the run to the worker. Returns at once.
    */
-  async start(actor: Actor, draft: ImportDraft): Promise<number> {
+  async start(actor: Actor, draft: ImportDraft, confirmUpdates?: string): Promise<number> {
     const plan = await this.plan(actor, draft, 'preview')
     const { review } = plan
     if (review.blockers.length) throw new ImportBlocked(review.blockers[0])
+    const mustType = review.preview!.confirmUpdates
+    if (mustType !== undefined && confirmUpdates?.replaceAll(',', '').trim() !== String(mustType)) {
+      throw new ImportBlocked(`Type ${mustType} to update ${n(mustType)} rows.`)
+    }
     const destination = review.destination
     if (!destination) throw new ImportBlocked('Choose where the rows go.')
     let into: { tableId: number | null; moduleId: number; tableName: string }

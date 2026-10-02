@@ -4,6 +4,16 @@ import AppLayout from '~/layouts/app'
 import { client, urlFor } from '~/client'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '~/components/ui/dialog'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
 import { FileStep } from '~/components/import/file_step'
 import { HeaderStep } from '~/components/import/header_step'
 import { DestinationStep } from '~/components/import/destination_step'
@@ -36,20 +46,29 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
   const wizard = useImportReview(module.id)
   const { review, step, loading, error } = wizard
   const [starting, setStarting] = useState(false)
+  /** More than 1,000 updates: the dialog where I type their number. */
+  const [confirming, setConfirming] = useState(false)
+  const [typed, setTyped] = useState('')
   const shown = review && review.step === step ? review : null
   const index = ORDER.indexOf(step)
+
+  const mustType = shown?.preview?.confirmUpdates
 
   async function startImport() {
     if (!wizard.draftRef.current) return
     setStarting(true)
     try {
       const { importId } = (await client.request('imports.store', {
-        body: { draft: wizard.draftRef.current },
+        body: {
+          draft: wizard.draftRef.current,
+          ...(mustType === undefined ? {} : { confirmUpdates: typed }),
+        },
       } as any)) as unknown as { importId: number }
       router.visit(urlFor('imports.show', { id: importId }))
     } catch (e) {
       wizard.setError((await messageOf(e)) ?? 'The import could not start. Try again.')
       setStarting(false)
+      setConfirming(false)
     }
   }
 
@@ -121,7 +140,7 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
               {step === 'preview' ? (
                 <Button
                   disabled={!shown?.preview || shown.blockers.length > 0 || starting || loading}
-                  onClick={startImport}
+                  onClick={() => (mustType === undefined ? startImport() : setConfirming(true))}
                 >
                   {starting ? 'Starting…' : (shown?.preview?.button ?? 'Import')}
                 </Button>
@@ -137,6 +156,39 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
           )}
         </CardContent>
       </Card>
+      {mustType !== undefined && (
+        <Dialog open={confirming} onOpenChange={setConfirming}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Update {mustType.toLocaleString('en-US')} rows?</DialogTitle>
+              <DialogDescription>
+                Undo can’t restore their old values. Type {mustType} to start the import.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-1.5">
+              <Label htmlFor="confirm-updates">Number of rows to update</Label>
+              <Input
+                id="confirm-updates"
+                inputMode="numeric"
+                autoComplete="off"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={typed.replaceAll(',', '').trim() !== String(mustType) || starting}
+                onClick={startImport}
+              >
+                {starting ? 'Starting…' : 'Start import'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

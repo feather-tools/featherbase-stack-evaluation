@@ -75,6 +75,10 @@ export const reviewValidator = vine.create({
   draft,
 })
 
-export const startValidator = vine.create({ draft })
+export const startValidator = vine.create({
+  draft,
+  /** The number of updates, typed to confirm more than 1,000. */
+  confirmUpdates: vine.string().trim().maxLength(20).optional(),
+})
 
 export const tableSearchValidator = vine.create({ q: vine.string().trim().maxLength(100) })

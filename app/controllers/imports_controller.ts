@@ -47,8 +47,8 @@ export default class ImportsController {
   }
 
   async store(ctx: HttpContext) {
-    const { draft } = await ctx.request.validateUsing(startValidator)
-    const importId = await this.importer.start(actorOf(ctx), draft)
+    const { draft, confirmUpdates } = await ctx.request.validateUsing(startValidator)
+    const importId = await this.importer.start(actorOf(ctx), draft, confirmUpdates)
     return { importId }
   }
 

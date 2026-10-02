@@ -49,7 +49,7 @@ export async function makeTable(
       keyRef: key?.ref ?? null,
     })
   )
-  for (const record of records) {
+  const rows = records.map((record) => {
     const row: Record<string, unknown> = {
       created_at: new Date(),
       created_by: owner.id,
@@ -59,7 +59,10 @@ export async function makeTable(
     for (const column of shape.columns) {
       if (column.name in record) row[column.physical!] = record[column.name]
     }
-    await db.table(`data.${shape.physical}`).insert(row)
+    return row
+  })
+  for (let i = 0; i < rows.length; i += 1000) {
+    await db.table(`data.${shape.physical}`).multiInsert(rows.slice(i, i + 1000))
   }
   return { table: await DataTable.findOrFail(shape.id!), shape }
 }
