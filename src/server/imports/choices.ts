@@ -3,11 +3,13 @@
 import { t } from 'elysia'
 import { COLUMN_TYPES } from '../../shared/types'
 
+const Id = t.Integer({ minimum: 1, maximum: 2_147_483_647 })
+
 const Settings = t.Object({
   decimals: t.Optional(t.Union([t.Integer({ minimum: 0, maximum: 10 }), t.Null()])),
   currency: t.Optional(t.String({ minLength: 3, maxLength: 3 })),
   timeShownTo: t.Optional(t.Union([t.Literal('minutes'), t.Literal('seconds'), t.Literal('milliseconds')])),
-  linkTableId: t.Optional(t.Integer()),
+  linkTableId: t.Optional(Id),
   options: t.Optional(t.Array(t.String())),
 })
 
@@ -34,14 +36,14 @@ export const ColumnChoice = t.Object({
 })
 
 export const ImportChoices = t.Object({
-  fileId: t.Integer(),
+  fileId: Id,
   sheet: t.Optional(t.String()),
-  header: t.Optional(t.Union([t.Object({ row: t.Integer({ minimum: 1 }) }), t.Object({ none: t.Literal(true) })])),
+  header: t.Optional(t.Union([t.Object({ row: t.Integer({ minimum: 1, maximum: 1_048_576 }) }), t.Object({ none: t.Literal(true) })])),
   destination: t.Optional(t.Union([
-    t.Object({ kind: t.Literal('new'), moduleId: t.Optional(t.Integer()), name: t.Optional(t.String({ maxLength: 100 })) }),
-    t.Object({ kind: t.Literal('existing'), tableId: t.Integer() }),
+    t.Object({ kind: t.Literal('new'), moduleId: t.Optional(Id), name: t.Optional(t.String({ maxLength: 100 })) }),
+    t.Object({ kind: t.Literal('existing'), tableId: Id }),
   ])),
-  startedFromModuleId: t.Optional(t.Integer()),
+  startedFromModuleId: t.Optional(Id),
   /** keyed by file column position, "1" for the first */
   columns: t.Optional(t.Record(t.String({ pattern: '^[0-9]+$' }), ColumnChoice)),
 })

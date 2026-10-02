@@ -5,7 +5,7 @@ import type { Executor } from '../db/client'
 import { storedFiles } from '../db/schema'
 import { openWorkbook, type Workbook } from '../spreadsheet'
 
-export class FileNotFound extends Error {}
+import { NotFound } from '../errors'
 
 export async function storeUpload(db: Executor, file: File, uploadedBy: string) {
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -19,7 +19,7 @@ export async function storeUpload(db: Executor, file: File, uploadedBy: string) 
 export async function loadFile(db: Executor, fileId: number, opts: { uploadedBy?: string } = {}) {
   const where = opts.uploadedBy ? and(eq(storedFiles.id, fileId), eq(storedFiles.uploadedBy, opts.uploadedBy)) : eq(storedFiles.id, fileId)
   const [f] = await db.select().from(storedFiles).where(where)
-  if (!f) throw new FileNotFound(String(fileId))
+  if (!f) throw new NotFound() // a staged file belongs to its uploader: someone else's is not found
   return f
 }
 

@@ -8,6 +8,7 @@ import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
 import { importColumns, importProgress, imports, storedFiles, user } from '../db/schema'
 import { checkRows } from '../records'
+import { findLiveTableByName } from '../designs'
 import { FileRefused, openWorkbook } from '../spreadsheet'
 import type { ImportChoices, PreviewStamp } from './choices'
 import { forget, loadFile, storeUpload } from './files'
@@ -24,6 +25,7 @@ import { NotFound, Refused } from '../errors'
 /** Refuses a file that isn't a spreadsheet, or is locked, before anything is stored. */
 export async function upload(db: Db, file: File, actor: Actor) {
   const bytes = new Uint8Array(await file.arrayBuffer())
+  if (bytes.length === 0) throw new Refused('This file is empty.')
   try {
     openWorkbook({ name: file.name, bytes })
   } catch (e) {
@@ -118,6 +120,12 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
   })
 }
 
+async function offerFor(db: Db, actor: Actor, moduleId: number, name: string) {
+  const taken = await findLiveTableByName(db, moduleId, name)
+  if (!taken || !(await importableTables(db, actor)).some((t) => t.tableId === taken.id)) return null
+  return { tableId: taken.id, label: `Import into ${taken.name}` }
+}
+
 export type ImportLine = Awaited<ReturnType<typeof get>>
 
 /** One import's history line, with its progress while it runs. */
@@ -147,6 +155,8 @@ export async function get(db: Db, importId: number, actor: Actor) {
     rowsToFix: imp.status === 'done' && imp.sentToFix && imp.tableId ? { tableId: imp.tableId, importId: imp.id, text: `${n(imp.sentToFix)} sent to Rows to fix` } : null,
     progress: progress ? { done: progress.done, total: progress.total, text: progressText(progress.done, progress.total) } : null,
     interruptedReason: imp.interruptedReason,
+    // Q14: the loser of a same-name race is offered the table the winner made
+    offer: imp.status === 'interrupted' && imp.destination === 'new' && imp.moduleId ? await offerFor(db, actor, imp.moduleId, imp.tableName) : null,
   }
 }
 

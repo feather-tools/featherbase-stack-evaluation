@@ -5,6 +5,7 @@ import { display } from '../../shared/display'
 import { normalise } from '../../shared/normalise'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
 import { fitCount, groupedReasonText, importButton, leftOutText, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
+import { isSupportedCountry } from 'libphonenumber-js/max'
 import { callingCode } from '../cells/phones'
 import { canCreateTablesIn, rightsOn, type Actor } from '../access'
 import { readColumn, suggestColumn, type ColumnReading, type LinkIndex, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
@@ -46,6 +47,8 @@ export type PreparedColumn = {
 
 export type Prepared = {
   fileName: string
+  /** a problem with the columns' names that stops the import */
+  columnsProblem?: string
   /** a problem with the file that stops the import */
   problem?: string
   fileKind: 'xlsx' | 'xls' | 'csv'
@@ -89,6 +92,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   const existing = destination.kind === 'existing' ? destination.design : null
   const mapped = existing ? mapByName(names, existing) : []
 
+  validateChoices(choices, names)
   const links = await linkIndexes(db, actor, headers, dataRows, choices)
 
   const columns: PreparedColumn[] = headers.map((header, i) => {
@@ -104,7 +108,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
       settings: target?.settings ?? {}, reading: given.reading ?? {}, ...(target ? { columnId: target.id } : {}),
     } : {
       skip: given.skip ?? false,
-      name: given.name ?? names[i],
+      name: given.name?.trim() ?? names[i],
       type: (given.type ?? suggestion.type) as ColumnType,
       required: given.required ?? false,
       unique: given.unique ?? false,
@@ -151,7 +155,8 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
   }
   const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
-  return { links, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  const columnsProblem = existing ? undefined : namesProblem(kept.map((c) => c.choice.name))
+  return { links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
 /**
@@ -175,6 +180,42 @@ function firstRowWithTwo(grid: SourceCell[][]): number | null {
 }
 
 export const ROW_LIMIT = 50_000
+
+/** Choices the request can't hold: an unknown time zone, country or currency, or a link with no table. */
+function validateChoices(choices: ImportChoices, names: string[]) {
+  for (const [pos, c] of Object.entries(choices.columns ?? {})) {
+    const name = c.name?.trim() || names[Number(pos) - 1] || `Column ${pos}`
+    const tz = c.reading?.timeZone
+    if (tz !== undefined && !isTimeZone(tz)) throw new PlanRefused(`"${tz}" isn't a time zone.`)
+    const country = c.reading?.phoneCountry
+    if (country !== undefined && !isSupportedCountry(country)) throw new PlanRefused(`"${country}" isn't a country.`)
+    const currency = c.settings?.currency
+    if (currency !== undefined && !CURRENCIES.has(currency)) throw new PlanRefused(`"${currency}" isn't a currency.`)
+    if (c.type === 'link' && !c.settings?.linkTableId) throw new PlanRefused(`Choose the table ${name} links to.`)
+  }
+}
+
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'))
+function isTimeZone(tz: string) {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** A new table's column names must be filled in and differ, ignoring letter case and spaces. */
+function namesProblem(names: string[]): string | undefined {
+  if (names.some((n) => !n.trim())) return 'Give every column a name.'
+  const seen = new Map<string, string>()
+  for (const n of names) {
+    const k = normalise(n)
+    const first = seen.get(k)
+    if (first !== undefined) return `Two columns are called ${first}. Give each column its own name.`
+    seen.set(k, n.trim())
+  }
+}
 
 /** For each column set to "Link to…": the linked table's records these cells name (Links). */
 async function linkIndexes(db: Executor, actor: Actor, headers: string[], dataRows: Prepared['dataRows'], choices: ImportChoices) {
@@ -257,6 +298,7 @@ async function chooseDestination(db: Executor, choices: ImportChoices, actor: Ac
   const mod = mods.find((m) => m.id === moduleId) ?? mods[0]
   if (!mod) throw new PlanRefused("You can't create tables in any module.")
   const name = (asked?.name ?? tableNameFromFile(fileName)).trim()
+  if (!name) return { kind: 'new', moduleId: mod.id, moduleName: mod.name, name, options, modules: mods, problem: 'Give the table a name.' }
   const taken = await findLiveTableByName(db, mod.id, name)
   const offer = taken && (await importableTables(db, actor)).some((t) => t.tableId === taken.id) ? { tableId: taken.id, label: `Import into ${taken.name}` } : undefined
   return {
@@ -322,6 +364,8 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
 const RULE_CODES = new Set<string>(['blank', 'repeated_in_file', 'already_exists', 'key_no_match'])
 
 export type PreviewView = {
+  /** what stops the import, when it isn't the destination's own problem */
+  problem?: string
   counts: { added: number; updated: number; unchanged: number; toFix: number }
   countsText: string
   leftOut: string | null
@@ -353,7 +397,8 @@ export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
     grouped: [...groups.values()].sort((a, b) => Number(RULE_CODES.has(a.p.code)) - Number(RULE_CODES.has(b.p.code)))
       .map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
     button: importButton(counts, p.destination.kind === 'new'),
-    canImport: !p.problem && !p.destination.problem && p.dataRows.length > 0,
+    ...(p.columnsProblem ?? p.problem ? { problem: p.columnsProblem ?? p.problem } : {}),
+    canImport: !p.problem && !p.columnsProblem && !p.destination.problem && p.dataRows.length > 0,
     designVersion: null,
   }
 }

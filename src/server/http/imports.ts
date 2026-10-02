@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia'
 import { accessPlugin, readingDefaults } from '../access'
 import * as Imports from '../imports'
 import { hintsOf, type AppDeps } from './context'
+import { Id } from './schemas'
 
 export const importRoutes = (deps: AppDeps) =>
   new Elysia({ prefix: '/api/imports', tags: ['Imports'] })
@@ -13,7 +14,7 @@ export const importRoutes = (deps: AppDeps) =>
     })
     .delete('/files/:fileId', ({ params, actor }) => Imports.discardUpload(deps.db, params.fileId, actor), {
       signedIn: true,
-      params: t.Object({ fileId: t.Integer() }),
+      params: t.Object({ fileId: Id }),
       detail: { summary: 'Cancel: discard a staged upload' },
     })
     .post('/plan', ({ body, actor, headers }) =>
@@ -30,7 +31,7 @@ export const importRoutes = (deps: AppDeps) =>
     })
     .get('/:importId', ({ params, actor }) => Imports.get(deps.db, params.importId, actor), {
       signedIn: true,
-      params: t.Object({ importId: t.Integer() }),
+      params: t.Object({ importId: Id }),
       detail: { summary: "An import's history line, with progress while it runs" },
     })
     .get('/destinations', ({ query, actor }) => Imports.searchDestinations(deps.db, query.q, actor), {

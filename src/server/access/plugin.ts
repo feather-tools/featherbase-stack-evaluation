@@ -44,7 +44,7 @@ export function accessPlugin(deps: { db: Db; auth: Auth }) {
           const actor = await actorOf(request.headers)
           if (!actor) return status(401, { message: 'Sign in first.' })
           const tableId = Number((params as Record<string, string>).tableId)
-          if (!Number.isInteger(tableId)) return status(404, { message: 'Not found.' })
+          if (!Number.isInteger(tableId) || tableId < 1 || tableId > 2_147_483_647) return status(404, { message: 'Not found.' })
           const rights = await rightsOn(deps.db, actor, tableId)
           if (!rights.view) return status(404, { message: 'Not found.' })
           if (!rights[right]) return status(403, { message: "You don't have the right to do this." })

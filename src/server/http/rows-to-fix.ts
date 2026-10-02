@@ -2,9 +2,10 @@ import { Elysia, t } from 'elysia'
 import { accessPlugin } from '../access'
 import * as RowsToFix from '../rows-to-fix'
 import type { AppDeps } from './context'
+import { Id } from './schemas'
 
 const Filter = t.Object({
-  importId: t.Optional(t.Integer()),
+  importId: t.Optional(Id),
   problem: t.Optional(t.String()),
   status: t.Optional(t.Union([t.Literal('open'), t.Literal('discarded'), t.Literal('added'), t.Literal('updated')])),
   assignee: t.Optional(t.String()),
@@ -12,7 +13,7 @@ const Filter = t.Object({
 
 const Fix = t.Object({
   kind: t.Union([t.Literal('round'), t.Literal('add-option'), t.Literal('fill'), t.Literal('long-text')]),
-  columnId: t.Integer(),
+  columnId: Id,
   code: t.String(),
   value: t.Optional(t.String({ maxLength: 10_000 })),
 })
@@ -34,18 +35,18 @@ export const rowsToFixRoutes = (deps: AppDeps) =>
     .patch('/:rowId', ({ table, rights, params, body, actor }) =>
       RowsToFix.editRow(deps.db, table.id, rights, params.rowId, body, actor.id), {
       table: 'view',
-      params: t.Object({ tableId: t.String(), rowId: t.Integer() }),
+      params: t.Object({ tableId: t.String(), rowId: Id }),
       body: t.Object({ cells: t.Record(t.String(), t.String({ maxLength: 100_000 })), version: t.Integer() }),
       detail: { summary: 'Edit a waiting row; it is checked again and saved as soon as it fits' },
     })
     .post('/fixes', ({ table, rights, body, actor }) =>
       RowsToFix.applyFix(deps.db, table.id, rights, body.fix as RowsToFix.Fix, body.rowIds, actor.id), {
       table: 'view',
-      body: t.Object({ fix: Fix, rowIds: t.Optional(t.Array(t.Integer())) }),
+      body: t.Object({ fix: Fix, rowIds: t.Optional(t.Array(Id)) }),
       detail: { summary: 'Fix a group at once, for all the rows with that problem or only the selected ones' },
     })
     .post('/discard', ({ table, rights, body }) => RowsToFix.discard(deps.db, table.id, rights, body.rowIds, body.reason), {
       table: 'view',
-      body: t.Object({ rowIds: t.Array(t.Integer(), { minItems: 1 }), reason: t.String({ maxLength: 1000 }) }),
+      body: t.Object({ rowIds: t.Array(Id, { minItems: 1 }), reason: t.String({ maxLength: 1000 }) }),
       detail: { summary: 'Discard waiting rows with a reason' },
     })

@@ -3,6 +3,7 @@
 import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
 import { Conflict, Forbidden, NotFound, Refused } from '../errors'
+import { INTERNAL, validationMessage } from './errors'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
@@ -16,6 +17,15 @@ export function createApp(deps: AppDeps) {
       switch (code) {
         case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict':
           return status(error.status, { message: error.message })
+        case 'VALIDATION':
+          return status(422, { message: validationMessage(error) })
+        case 'NOT_FOUND':
+          return status(404, { message: 'Not found.' })
+        case 'PARSE':
+          return status(400, { message: "Check the request: it isn't valid JSON or form data." })
+        default:
+          console.error('[featherbase]', error)
+          return status(500, { message: INTERNAL })
       }
     })
     .use(openapi({
