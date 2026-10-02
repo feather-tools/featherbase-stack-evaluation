@@ -41,3 +41,8 @@ export const importRoutes = (deps: AppDeps) =>
       query: t.Object({ q: t.String({ maxLength: 100 }) }),
       detail: { summary: 'Search the tables I can import into, from every module', tags: ['Imports'] },
     })
+    .post('/:importId/run-again', ({ params, actor }) => Imports.runAgain(deps, params.importId, actor), {
+      signedIn: true,
+      params: t.Object({ importId: Id }),
+      detail: { summary: 'Run an interrupted import again from its stored file and choices' },
+    })

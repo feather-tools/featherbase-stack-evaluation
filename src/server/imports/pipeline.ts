@@ -360,9 +360,14 @@ async function chooseDestination(db: Executor, choices: ImportChoices, actor: Ac
     return { kind: 'existing', tableId: design.id, tableName: design.name, moduleId: allowed.moduleId, moduleName: allowed.moduleName, options, modules: mods, design, rights }
   }
   const asked = wanted?.kind === 'new' ? wanted : undefined
+  // a new table only where I can create tables (Who can import)
+  if (asked?.moduleId !== undefined && !mods.some((m) => m.id === asked.moduleId)) {
+    const [m] = await db.select({ name: modules.name }).from(modules).where(eq(modules.id, asked.moduleId))
+    throw new PlanRefused(m ? `You can't create tables in ${m.name}.` : 'Not found.')
+  }
   const moduleId = asked?.moduleId ?? choices.startedFromModuleId
   const mod = mods.find((m) => m.id === moduleId) ?? mods[0]
-  if (!mod) throw new PlanRefused("You can't create tables in any module.")
+  if (!mod) throw new PlanRefused("You can't create tables in any module, and no table you can import into matches this file.")
   const name = (asked?.name ?? tableNameFromFile(fileName)).trim()
   if (!name) return { kind: 'new', moduleId: mod.id, moduleName: mod.name, name, options, modules: mods, problem: 'Give the table a name.' }
   const taken = await findLiveTableByName(db, mod.id, name)

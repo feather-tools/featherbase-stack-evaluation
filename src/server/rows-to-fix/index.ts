@@ -2,15 +2,16 @@
 // saveIntoTable is the one save path into a table, for imports and fixes alike (design.md §2.7).
 // A waiting row keeps a SourceCell per table column; every check re-reads all of them with its
 // import's settled reading settings, so typed and file values are read by the same code.
-import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
 import type { Right } from '../../shared/types'
-import { problemsText, problemText, reasonText, type Problem, type ReasonCode } from '../../shared/wording'
-import type { Rights } from '../access'
+import { problemsText, problemText, reasonText, whenText, type Problem, type ReasonCode } from '../../shared/wording'
+import { rightsOn, type Actor, type Rights } from '../access'
+import { toActor } from '../access/plugin'
 import { readColumn, shownText, type LinkIndex, type ReadingChoices, type ReadingDefaults, type SourceCell } from '../cells'
 import { Decimal, fromExcel, parseNumberText } from '../cells/numbers'
 import type { Executor, Tx } from '../db/client'
-import { addedRecords, importColumns, imports, rowsToFix } from '../db/schema'
+import { addedRecords, comments, importColumns, imports, rowsToFix, tableGrants, tables, user } from '../db/schema'
 import { changeColumn, getDesign, lockTable, type TableDesign } from '../designs'
 import { Conflict, Forbidden, NotFound, Refused } from '../errors'
 import { checkRows, linkIndexFor, saveRows, targetOf, type RowIntent, type SavedOutcome } from '../records'
@@ -163,10 +164,11 @@ export async function openCount(db: Executor, tableId: number): Promise<number> 
   return Number(n)
 }
 
-export async function listRows(db: Executor, design: TableDesign, rights: Rights, filter: RowsFilter) {
+export async function listRows(db: Executor, design: TableDesign, rights: Rights, filter: RowsFilter, timeZone = 'UTC') {
   const status = filter.status ?? 'open'
-  const all = await db.select({ row: rowsToFix, fileName: imports.fileName }).from(rowsToFix)
+  const all = await db.select({ row: rowsToFix, fileName: imports.fileName, assignee: user.name }).from(rowsToFix)
     .innerJoin(imports, eq(imports.id, rowsToFix.importId))
+    .leftJoin(user, eq(user.id, rowsToFix.assignedTo))
     .where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, status)))
     .orderBy(asc(rowsToFix.importId), asc(rowsToFix.rowNumber))
   const positions = await filePositions(db, [...new Set(all.map((a) => a.row.importId))])
@@ -184,9 +186,10 @@ export async function listRows(db: Executor, design: TableDesign, rights: Rights
   for (const l of ordered.map(label)) problemCounts.set(l, 0)
   for (const { row } of all) for (const l of new Set(problemsOf(row).map(label))) problemCounts.set(l, (problemCounts.get(l) ?? 0) + 1)
 
+  const talk = await commentsFor(db, shown.map((s) => s.row.id), timeZone)
   return {
     columns: design.columns.map((c) => ({ id: c.id, name: c.name, type: c.type })),
-    rows: shown.map(({ row, fileName }) => rowView(row, fileName, design, positions.get(row.importId) ?? new Map(), rights)),
+    rows: shown.map(({ row, fileName, assignee }) => ({ ...rowView(row, fileName, design, positions.get(row.importId) ?? new Map(), rights), assignee, comments: talk.get(row.id) ?? [] })),
     imports: [...imports_].map(([id, fileName]) => ({ id, fileName })),
     problems: [...problemCounts].map(([label, count]) => ({ label, count })),
     fixes: status === 'open' ? fixesFor(design, shown.map((s) => s.row), rights) : [],
@@ -348,6 +351,64 @@ async function requestTx<T>(db: { transaction: Tx['transaction'] }, tableId: num
     }
     throw e
   }
+}
+
+// ---- assign and discuss ----
+
+/** People who can fix the table's rows: its owner, people who can add or edit records, and admins. */
+export async function assignees(db: Executor, design: TableDesign) {
+  const res = await db.execute<{ id: string; name: string }>(sql`select distinct u.id, u.name from ${user} u
+    where u.role = 'admin' or u.id = ${design.ownerId}
+      or exists (select 1 from ${tableGrants} g where g.table_id = ${design.id} and g.user_id = u.id and g.rights && array['add', 'edit']::text[])
+    order by u.name`)
+  return res.rows
+}
+
+/** Assign waiting rows, only to someone who can fix them (Assign and discuss; Q3). */
+export async function assign(db: Executor & { transaction: Tx['transaction'] }, design: TableDesign, rights: Rights, rowIds: number[], userId: string | null) {
+  if (!(rights.add || rights.edit)) throw new Forbidden()
+  if (userId !== null) {
+    const [u] = await db.select().from(user).where(eq(user.id, userId))
+    if (!u) throw new NotFound()
+    const theirs = await rightsOn(db, toActor(u), design.id)
+    if (!(theirs.add || theirs.edit)) throw new Refused(`${u.name} can't fix rows in ${design.name}.`)
+  }
+  const res = await db.update(rowsToFix).set({ assignedTo: userId, version: sql`${rowsToFix.version} + 1` })
+    .where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds))).returning({ id: rowsToFix.id })
+  return { assigned: res.length }
+}
+
+/** Anyone who can view the table can comment on a waiting row. */
+export async function comment(db: Executor, tableId: number, rowId: number, body: string, actorId: string) {
+  const [row] = await db.select({ id: rowsToFix.id }).from(rowsToFix).where(and(eq(rowsToFix.id, rowId), eq(rowsToFix.tableId, tableId)))
+  if (!row) throw new NotFound()
+  if (!body.trim()) throw new Refused('Write a comment first.')
+  await db.insert(comments).values({ tableId, rowToFixId: rowId, body: body.trim(), by: actorId })
+  return { commented: true }
+}
+
+async function commentsFor(db: Executor, rowIds: number[], timeZone: string) {
+  const out = new Map<number, { by: string; at: string; atText: string; body: string }[]>()
+  if (!rowIds.length) return out
+  const res = await db.select({ rowId: comments.rowToFixId, body: comments.body, at: comments.at, by: user.name }).from(comments)
+    .innerJoin(user, eq(user.id, comments.by)).where(inArray(comments.rowToFixId, rowIds)).orderBy(asc(comments.at))
+  for (const c of res) out.set(c.rowId!, [...(out.get(c.rowId!) ?? []), { by: c.by, body: c.body, at: c.at.toISOString(), atText: whenText(c.at, timeZone) }])
+  return out
+}
+
+/** "Assigned to me": my open waiting rows, by table, where I can still fix them. */
+export async function assignedToMe(db: Executor, actor: Actor) {
+  const mine = await db.select({ row: rowsToFix, tableName: tables.name }).from(rowsToFix).innerJoin(tables, eq(tables.id, rowsToFix.tableId))
+    .where(and(eq(rowsToFix.assignedTo, actor.id), eq(rowsToFix.status, 'open'), isNull(tables.trashedAt))).orderBy(asc(rowsToFix.tableId), asc(rowsToFix.rowNumber))
+  const byTable = new Map<number, { tableId: number; tableName: string; rows: { id: number; rowNumber: number; problemText: string }[] }>()
+  for (const { row, tableName } of mine) {
+    const r = await rightsOn(db, actor, row.tableId)
+    if (!(r.add || r.edit)) continue
+    const t = byTable.get(row.tableId) ?? { tableId: row.tableId, tableName, rows: [] }
+    t.rows.push({ id: row.id, rowNumber: row.rowNumber, problemText: problemsText(row.problems as Problem[]) })
+    byTable.set(row.tableId, t)
+  }
+  return [...byTable.values()]
 }
 
 // ---- export ----

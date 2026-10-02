@@ -1,7 +1,8 @@
 import { Elysia, t } from 'elysia'
-import { accessPlugin } from '../access'
+import { accessPlugin, readingDefaults } from '../access'
+import { Forbidden } from '../errors'
 import * as RowsToFix from '../rows-to-fix'
-import type { AppDeps } from './context'
+import { hintsOf, type AppDeps } from './context'
 import { Id } from './schemas'
 
 const Filter = t.Object({
@@ -22,7 +23,7 @@ const Fix = t.Object({
 export const rowsToFixRoutes = (deps: AppDeps) =>
   new Elysia({ prefix: '/api/tables/:tableId/rows-to-fix', tags: ['Rows to fix'] })
     .use(accessPlugin(deps))
-    .get('/', ({ table, rights, query }) => RowsToFix.listRows(deps.db, table, rights, query), {
+    .get('/', ({ table, rights, query, actor, headers }) => RowsToFix.listRows(deps.db, table, rights, query, readingDefaults(actor, hintsOf(headers)).timeZone), {
       table: 'view', query: Filter,
       detail: { summary: "The table's waiting rows, with their problems and the fixes they have" },
     })
@@ -49,4 +50,26 @@ export const rowsToFixRoutes = (deps: AppDeps) =>
       table: 'view',
       body: t.Object({ rowIds: t.Array(Id, { minItems: 1 }), reason: t.String({ maxLength: 1000 }) }),
       detail: { summary: 'Discard waiting rows with a reason' },
+    })
+    .get('/assignees', ({ table, rights }) => {
+      if (!(rights.add || rights.edit)) throw new Forbidden()
+      return RowsToFix.assignees(deps.db, table)
+    }, { table: 'view', detail: { summary: 'People who can be assigned waiting rows: those who can fix them' } })
+    .post('/assign', ({ table, rights, body }) => RowsToFix.assign(deps.db, table, rights, body.rowIds, body.userId), {
+      table: 'view',
+      body: t.Object({ rowIds: t.Array(Id, { minItems: 1 }), userId: t.Union([t.String({ minLength: 1, maxLength: 64 }), t.Null()]) }),
+      detail: { summary: 'Assign waiting rows to someone who can fix them' },
+    })
+    .post('/:rowId/comments', ({ table, params, body, actor }) => RowsToFix.comment(deps.db, table.id, params.rowId, body.body, actor.id), {
+      table: 'view',
+      params: t.Object({ tableId: t.String(), rowId: Id }),
+      body: t.Object({ body: t.String({ maxLength: 5000 }) }),
+      detail: { summary: 'Comment on a waiting row (anyone who can view the table)' },
+    })
+
+export const assignedRoutes = (deps: AppDeps) =>
+  new Elysia({ tags: ['Rows to fix'] })
+    .use(accessPlugin(deps))
+    .get('/api/assigned-to-me', ({ actor }) => RowsToFix.assignedToMe(deps.db, actor), {
+      signedIn: true, detail: { summary: 'My waiting rows, by table' },
     })

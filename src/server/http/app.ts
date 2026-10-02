@@ -7,7 +7,7 @@ import { INTERNAL, validationMessage } from './errors'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
-import { rowsToFixRoutes } from './rows-to-fix'
+import { assignedRoutes, rowsToFixRoutes } from './rows-to-fix'
 import { historyRoutes } from './history'
 import { tableRoutes } from './tables'
 
@@ -41,6 +41,7 @@ export function createApp(deps: AppDeps) {
     .use(tableRoutes(deps))
     .use(importRoutes(deps))
     .use(rowsToFixRoutes(deps))
+    .use(assignedRoutes(deps))
     .use(historyRoutes(deps))
 }
 

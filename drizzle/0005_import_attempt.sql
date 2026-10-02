@@ -1,0 +1,1 @@
+ALTER TABLE "imports" ADD COLUMN "attempt" integer DEFAULT 1 NOT NULL;

@@ -123,6 +123,8 @@ export const imports = pgTable('imports', {
   sentToFix: integer('sent_to_fix').notNull().default(0),
   status: text('status').notNull(), // importing | done | interrupted | undone
   interruptedReason: text('interrupted_reason'),
+  /** which run this is: Run again starts the next; a late message from an earlier run is ignored */
+  attempt: integer('attempt').notNull().default(1),
   previewedDesignVersion: integer('previewed_design_version'),
   previewedToFix: integer('previewed_to_fix').notNull().default(0),
   startedFromModuleId: integer('started_from_module_id'),

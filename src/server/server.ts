@@ -21,11 +21,12 @@ export async function createServer(opts: ServerOptions) {
   await boss.start()
   await setUpQueues(boss)
   const faults: ImportFaults = opts.faults ?? {}
-  await startWorkers({ db, boss, faults })
+  const stopSweep = await startWorkers({ db, boss, faults })
   const app = createApp({ db, auth, boss, faults })
   return {
     app, db, auth, boss, faults,
     async stop(graceful = true, timeout = 30_000) {
+      stopSweep()
       await boss.stop({ graceful, timeout })
       await pool.end()
     },

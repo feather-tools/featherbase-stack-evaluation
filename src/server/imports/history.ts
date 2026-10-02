@@ -31,8 +31,8 @@ async function lineView(db: Executor, row: LineRow, actor: Actor, timeZone: stri
   const { imp, progress } = row
   const rights = imp.tableId !== null && !row.trashedAt ? await rightsOn(db, actor, imp.tableId) : null
   const queued = imp.status === 'importing' && !progress?.startedAt
-  // a running import whose worker stopped ticking is shown as stopped at once, before pg-boss notices
-  const dead = imp.status === 'importing' && progress?.startedAt && Date.now() - progress.updatedAt.getTime() > STALE_MS
+  // a running import whose worker stopped ticking is shown as stopped at once (the sweep then records it)
+  const dead = Boolean(imp.status === 'importing' && progress?.startedAt && Date.now() - progress.updatedAt.getTime() > STALE_MS)
   const status = (dead ? 'interrupted' : imp.status) as 'importing' | 'done' | 'interrupted' | 'undone'
   const mine = imp.createdBy === actor.id
   const extra = imp.sentToFix - imp.previewedToFix
@@ -62,7 +62,7 @@ async function lineView(db: Executor, row: LineRow, actor: Actor, timeZone: stri
     offer: status === 'interrupted' && imp.destination === 'new' && imp.moduleId ? await offerFor(db, actor, imp.moduleId, imp.tableName) : null,
     canDownload: actor.isAdmin || Boolean(rights?.edit), // Q2: edit rights
     canUndo: imp.status === 'done' && !row.trashedAt && (actor.isAdmin || mine || row.ownerId === actor.id),
-    canRunAgain: status === 'interrupted' && !dead && (actor.isAdmin || mine),
+    canRunAgain: imp.status === 'interrupted' && (actor.isAdmin || mine),
   }
 }
 

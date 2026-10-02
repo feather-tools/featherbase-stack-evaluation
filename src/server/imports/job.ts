@@ -16,6 +16,8 @@ import { deleteStaleUploads } from './files'
 import { PlanRefused, prepare, type Mode, type ResolvedColumn } from './pipeline'
 import { FileRefused } from '../spreadsheet'
 import { FILE_REFUSED } from '../../shared/wording'
+import { Forbidden, NotFound, Refused } from '../errors'
+import { fromDrizzle } from 'pg-boss'
 import type { Executor } from '../db/client'
 
 export const RUN_QUEUE = 'import-run'
@@ -50,27 +52,70 @@ export async function setUpQueues(boss: PgBoss) {
   await boss.schedule(CLEANUP_QUEUE, '17 * * * *') // hourly
 }
 
-export async function startWorkers(deps: JobDeps) {
-  await deps.boss.work<{ importId: number }>(RUN_QUEUE, { localConcurrency: 2, groupConcurrency: 1 }, async ([job]) => {
-    await runImport(deps, job.data.importId)
+export type RunJob = { importId: number; attempt: number }
+
+export async function startRunWorker(deps: JobDeps) {
+  await deps.boss.work<RunJob>(RUN_QUEUE, { localConcurrency: 2, groupConcurrency: 1 }, async ([job]) => {
+    await runImport(deps, job.data.importId, job.data.attempt ?? 1)
   })
+}
+
+/** How often a running import says it is alive, and how long a silence means its worker is dead. */
+export const TICK_MS = 2_000
+export const DEAD_AFTER_MS = 10_000
+
+/**
+ * Mark running imports whose worker stopped ticking as Interrupted, at once: the process died, so its
+ * transaction rolled back (design.md §4). pg-boss's heartbeat failure follows later, as a backstop.
+ */
+export async function sweepDeadImports(db: Db) {
+  await db.execute(sql`update ${imports} set status = 'interrupted', interrupted_reason = coalesce(${imports.interruptedReason}, ${SERVER_STOPPED})
+    where ${imports.status} = 'importing' and ${imports.id} in (
+      select ${importProgress.importId} from ${importProgress}
+      where ${importProgress.startedAt} is not null and ${importProgress.updatedAt} < now() - make_interval(secs => ${DEAD_AFTER_MS / 1000}))`)
+}
+
+export async function startWorkers(deps: JobDeps) {
+  await startRunWorker(deps)
   await deps.boss.work(CLEANUP_QUEUE, async () => {
     await deleteStaleUploads(deps.db)
   })
-  // a job that failed without its handler noticing (the process died; the heartbeat lapsed)
-  await deps.boss.work<{ importId: number }>(INTERRUPTED_QUEUE, async ([job]) => {
+  // a job that failed without its handler noticing (the process died; the heartbeat lapsed);
+  // only its own run: a late message must not interrupt a Run again
+  await deps.boss.work<RunJob>(INTERRUPTED_QUEUE, async ([job]) => {
     await deps.db.update(imports).set({ status: 'interrupted', interruptedReason: sql`coalesce(${imports.interruptedReason}, ${SERVER_STOPPED})` })
-      .where(sql`${imports.id} = ${job.data.importId} and ${imports.status} = 'importing'`)
+      .where(sql`${imports.id} = ${job.data.importId} and ${imports.status} = 'importing' and ${imports.attempt} = ${job.data.attempt ?? 1}`)
+  })
+  const sweep = setInterval(() => { sweepDeadImports(deps.db).catch((e) => console.error('[sweep]', e.message)) }, 5_000)
+  sweep.unref?.()
+  return () => clearInterval(sweep)
+}
+
+/** Run again: the same stored file and choices, as the next attempt on the same line. */
+export async function runAgain(deps: JobDeps, importId: number, actor: { id: string; isAdmin: boolean }) {
+  await sweepDeadImports(deps.db) // a line already shown as stopped is recorded as stopped first
+  return deps.db.transaction(async (tx) => {
+    const [imp] = await tx.select().from(imports).where(eq(imports.id, importId)).for('update')
+    if (!imp) throw new NotFound()
+    if (!actor.isAdmin && imp.createdBy !== actor.id) throw new Forbidden('Only the person who ran this import or an admin can run it again.')
+    if (imp.status !== 'interrupted') throw new Refused('Only an interrupted import can be run again.')
+    const attempt = imp.attempt + 1
+    await tx.update(imports).set({ status: 'importing', interruptedReason: null, attempt }).where(eq(imports.id, importId))
+    await tx.update(importProgress).set({ done: 0, startedAt: null, updatedAt: new Date() }).where(eq(importProgress.importId, importId))
+    await deps.boss.send(RUN_QUEUE, { importId, attempt } satisfies RunJob, {
+      db: fromDrizzle(tx, sql), group: { id: groupOf(imp.moduleId!, imp.tableName, imp.destination === 'existing' ? imp.tableId : null) },
+    })
+    return { importId }
   })
 }
 
 export const groupOf = (moduleId: number, name: string, tableId?: number | null) =>
   tableId ? `table:${tableId}` : `new:${moduleId}:${normalise(name)}`
 
-export async function runImport(deps: JobDeps, importId: number) {
+export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
   const { db, faults } = deps
   const [imp] = await db.select().from(imports).where(eq(imports.id, importId))
-  if (!imp || imp.status !== 'importing') return
+  if (!imp || imp.status !== 'importing' || imp.attempt !== attempt) return // a stale job from an earlier run
   const [u] = await db.select().from(user).where(eq(user.id, imp.createdBy))
   const actor = toActor(u)
   const cols = await db.select().from(importColumns).where(eq(importColumns.importId, importId))
@@ -87,6 +132,10 @@ export async function runImport(deps: JobDeps, importId: number) {
   const defaults = (imp.readingDefaults as ReadingDefaults | null) ?? readingDefaults(actor, {})
   const replan = (executor: Executor) => prepare(executor, choices, actor, defaults, { uploadedBy: imp.createdBy, fresh: true })
 
+  // the liveness tick, outside the transaction: a silence of DEAD_AFTER_MS means this worker died
+  const tick = setInterval(() => {
+    db.update(importProgress).set({ updatedAt: new Date() }).where(eq(importProgress.importId, importId)).catch(() => {})
+  }, TICK_MS)
   try {
     // Phase A: nothing locked. The stored rules hold every settled setting; the stored defaults cover the rest.
     let prepared = await replan(db)
@@ -154,9 +203,11 @@ export async function runImport(deps: JobDeps, importId: number) {
     // the transaction rolled back, so nothing of this import was saved; say so on its line
     const reason = e instanceof Interrupt || e instanceof PlanRefused ? e.message : e instanceof FileRefused ? FILE_REFUSED[e.reason] : STOPPED
     await db.update(imports).set({ status: 'interrupted', interruptedReason: reason })
-      .where(sql`${imports.id} = ${importId} and ${imports.status} = 'importing'`)
+      .where(sql`${imports.id} = ${importId} and ${imports.status} = 'importing' and ${imports.attempt} = ${attempt}`)
     if (e instanceof Interrupt || e instanceof PlanRefused || e instanceof FileRefused) return
     console.error(`[import ${importId}]`, e)
     throw e // pg-boss records the failure; its dead-letter copy finds the line already Interrupted
+  } finally {
+    clearInterval(tick)
   }
 }

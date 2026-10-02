@@ -17,7 +17,7 @@ import { importableTables } from './destinations'
 import { columnReviews, PlanRefused, prepare, previewOf, type Prepared } from './pipeline'
 
 export { ImportChoices, PreviewStamp } from './choices'
-export { setUpQueues, startWorkers, type ImportFaults } from './job'
+export { runAgain, setUpQueues, startWorkers, type ImportFaults } from './job'
 export { PlanRefused } from './pipeline'
 
 import { NotFound, Refused } from '../errors'
@@ -118,7 +118,8 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
         : { destination: 'existing', moduleId: d.moduleId, tableId: d.tableId, tableName: d.tableName, createdTable: false }),
       fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
       headerRow: p.headerRow, mode: p.mode.chosen, matchColumnId: p.mode.matchColumnId, status: 'importing',
-      previewedDesignVersion: preview.designVersion, previewedToFix: preview.counts.toFix,
+      // what the person saw, for "<n> more rows went to Rows to fix because the table changed after the preview"
+      previewedDesignVersion: previewed.designVersion, previewedToFix: previewed.toFix,
       startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
       readingDefaults: defaults, // the job and later re-checks read the file as this person did
     }).returning({ id: imports.id })
@@ -128,7 +129,7 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
       columnId: c.choice.columnId ?? null, rule: c.choice,
     })))
     await tx.insert(importProgress).values({ importId: imp.id, done: 0, total: p.intents.length })
-    await boss.send(RUN_QUEUE, { importId: imp.id }, {
+    await boss.send(RUN_QUEUE, { importId: imp.id, attempt: 1 }, {
       db: fromDrizzle(tx, sql), group: { id: d.kind === 'new' ? groupOf(d.moduleId, d.name) : groupOf(d.moduleId, d.tableName, d.tableId) },
     })
     return { importId: imp.id }
