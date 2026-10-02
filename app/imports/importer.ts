@@ -17,7 +17,7 @@ import type { ImportDraft, ImportMode, PreviewReview, Review, ReviewStep } from 
 import { REVIEW_STEPS } from '#shared/review'
 import { plural, problemGroup } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
-import { parsedUpload } from './parsed_upload.js'
+import { forgetUpload, parsedUpload } from './parsed_upload.js'
 import { memo } from './memo.js'
 import { discardUpload, keepUpload, storeUpload } from './uploads.js'
 import { cellText, columnNames, guessHeaderRow, splitRows } from './header_finder.js'
@@ -269,6 +269,7 @@ export class Importer {
       await created.save()
       return created
     })
+    await forgetUpload(actor.user.id, draft.uploadId)
     await ImportJob.dispatch({ importId: imp.id }).dedup({ id: `import:${imp.id}` })
     return imp.id
   }

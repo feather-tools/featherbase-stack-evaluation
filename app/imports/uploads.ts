@@ -42,12 +42,22 @@ export async function readUpload(userId: number, uploadId: string) {
   return { key, info, bytes }
 }
 
-/** Move the file to its permanent place once Import is pressed. */
+/**
+ * Move the file to its permanent place once Import is pressed. An upload
+ * already moved (Import pressed twice) or cleaned away has expired (G3).
+ */
 export async function keepUpload(userId: number, uploadId: string, importId: number) {
   const key = pendingKey(userId, uploadId)
   const permanent = `imports/${importId}/original`
   const disk = drive.use()
-  await disk.move(key, permanent)
+  if (!(await disk.exists(key))) throw new UploadNotFound()
+  try {
+    await disk.move(key, permanent)
+  } catch (error) {
+    // Another start moved it between the check and the move.
+    if (!(await disk.exists(key))) throw new UploadNotFound()
+    throw error
+  }
   await disk.delete(`${key}.json`)
   return permanent
 }

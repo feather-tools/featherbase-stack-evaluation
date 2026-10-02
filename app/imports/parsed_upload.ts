@@ -25,6 +25,11 @@ export async function parsedUpload(userId: number, uploadId: string): Promise<Pa
   }
 }
 
+/** Forget a parsed upload once its file has moved to an import, so a second start finds it gone. */
+export async function forgetUpload(userId: number, uploadId: string) {
+  await cache.delete({ key: `upload:${userId}:${uploadId}` })
+}
+
 function cachedParse(userId: number, uploadId: string): Promise<ParsedUpload> {
   return cache.getOrSet({
     key: `upload:${userId}:${uploadId}`,

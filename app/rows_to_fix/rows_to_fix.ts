@@ -29,7 +29,7 @@ import type {
   RowToFixView,
 } from '#shared/rows_to_fix'
 import type { SheetRow } from '#imports/workbook'
-import { StaleRowToFix, WaitingRowClosed } from './exceptions.js'
+import { FixNotPossible, StaleRowToFix, WaitingRowClosed } from './exceptions.js'
 
 type Waiting = Extract<RowOutcome, { result: 'problems' }>
 export type GroupFix =
@@ -472,6 +472,9 @@ export class RowsToFix {
       add_option: ['not_option'],
       fill: ['blank'],
       make_long_text: ['too_long'],
+    }
+    if (fix.kind === 'make_long_text' && column.type !== 'text') {
+      throw new FixNotPossible('Only a Text column can become Long text.')
     }
     if (fix.kind === 'add_option' || fix.kind === 'make_long_text') {
       await actor.bouncer.with(TablePolicy).authorize('changeColumns', table)

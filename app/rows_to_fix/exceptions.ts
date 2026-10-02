@@ -29,3 +29,9 @@ export class WaitingRowClosed extends UserFacingException {
   static status = 409
   static code = 'E_ROW_NOT_WAITING'
 }
+
+/** A fix that can't apply to what was asked (a request the UI never sends): the message says why. */
+export class FixNotPossible extends UserFacingException {
+  static status = 422
+  static code = 'E_FIX_NOT_POSSIBLE'
+}
