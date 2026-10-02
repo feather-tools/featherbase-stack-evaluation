@@ -101,3 +101,43 @@ measured again then.
 **Interim guard.** Until slice 4 (Rows to fix), starting an import is refused
 while any row doesn't fit ("<n> rows don't fit yet; fix them in the file
 first."), so no row can be lost before Rows to fix exists.
+
+## 2026-10-02: slices 2–4 and checkpoint 1's findings, 13:15–15:00 (about 1 h 45 min)
+
+Since checkpoint 1's feedback, every commit is one task, and every new test
+was run red before the code. When a test passed at once because an earlier
+slice already did the work, the commit says so and records a sabotage that
+turned it red.
+
+- 13:15–13:31, slice 2: every value type.
+  - 2.1: Percent, dates written as text, choices, email, URL, phone,
+    formulas (the formula cases passed at once).
+  - 2.2: each reason (passed at once; a sabotage turned 15 of 16 red).
+  - 2.3: the remaining types in the suggestion order.
+  - Foundation: profile settings, found by the Try it (a British browser
+    read Indian phones as +44).
+  - The Try it in the in-app browser pane, and a functional end-to-end test.
+- 13:31–13:48, slice 3: messy files and the review.
+  - 3.1: .xls, .csv, several sheets, refused files, the row limit.
+  - 3.2: the header row (passed at once; sabotage red).
+  - 3.3: destination ranking, search and the taken name; importing into an
+    existing table is blocked until slice 5.
+  - 3.4: required, key and link on the review, with RecordStore's rules and
+    normalizeKey, and its SQL twin.
+  - 3.5: links (one fix: a table's display column isn't its key).
+- 13:48–14:23, checkpoint 1's findings F1–F11, each with a test seen red.
+  Two more found along the way:
+  - a test file that fails to import hung the runner and left its database;
+  - tests wrote into the app's storage/.
+- 14:23–14:27, slice 3's Try it (headless Chromium). It found two UX fixes:
+  a duplicated message, and checkboxes lagging behind my clicks.
+- 14:27–14:58, slice 4: Rows to fix.
+  - 4.1: the preview text (I cancel passed at once).
+  - 4.2: rows wait in rows_to_fix; the temporary guard is gone.
+  - 4.3: list, filters, group fixes, discard, export.
+  - 4.4: fix a row (passed at once through 4.3's retry; [R5] red first).
+  - 4.5 and 4.6: passed at once; sabotages red.
+  - Slice 4's Try it and axe scans of the new tab.
+
+Tests at the end: about 200, unit, functional and browser (see the
+checkpoint report). `npm run trace` lists the scenarios covered.
