@@ -152,3 +152,19 @@ can't have.
 - The card says why: "Saved as “Code (2)”: another column is called code."
 - A name longer than 100 characters is a blocker: "The column name “…” is
   longer than 100 characters. Rename it."
+
+## Q21. Preview wording for updates — **proposed, proceeding**
+**Where:** "Preview the import". The spec quotes "40 will be added", "37 will be
+added · 3 will go to Rows to fix" and "7 will be updated · 3 unchanged", but
+not how they combine, nor the button when no row fits an existing table.
+
+**Proposed:**
+- The headline lists the non-zero counts in this order, joined by " · ":
+  "2 will be added · 8 will be updated · 3 unchanged · 1 will go to Rows to
+  fix". With nothing to import at all it reads "0 will be added".
+- The button counts every row that fits, unchanged ones included: "Import 13
+  rows".
+- No row fits an existing table: the button reads "Send 10 rows to Rows to
+  fix".
+- The summary after the run lists the same counts: "2 added · 8 updated · 3
+  unchanged in “Products”".

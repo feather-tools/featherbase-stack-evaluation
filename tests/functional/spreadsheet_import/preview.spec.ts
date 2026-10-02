@@ -1,12 +1,13 @@
 /**
- * Preview the import (tasks.md 4.1).
+ * Preview the import (tasks.md 4.1, 5.3).
  */
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { resetState } from '#tests/support/state'
 import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
-import { BROWSER, finished, review, start, upload } from '#tests/support/api_import'
+import { BROWSER, existingDraft, finished, review, start, upload } from '#tests/support/api_import'
+import { makeTable } from '#tests/support/tables'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import type { ColumnOverride } from '#shared/review'
 
@@ -101,4 +102,59 @@ test.group('Preview the import', (group) => {
     const first = await db.from(`data.t_${imp.tableId}`).orderBy('id').first()
     assert.equal(Number(first.id), 1)
   })
+
+  test("Updates can't be undone", async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeProducts(siraj, purchasing)
+    const rows: ExcelCell[][] = [['Code', 'Price']]
+    for (let i = 1; i <= 8; i++) rows.push([`P-${100 + i}`, 500])
+    const draft = await existingDraft(
+      client,
+      siraj,
+      purchasing.id,
+      table.id,
+      'prices.xlsx',
+      buildSheet(rows)
+    )
+    const { preview } = await review(client, siraj, draft, 'preview')
+    assert.equal(preview!.headline, '8 will be updated')
+    assert.equal(preview!.undoNote, "8 rows will be updated. Undo can't restore their old values.")
+  })
+
+  test('No row fits an existing table', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeProducts(siraj, purchasing)
+    const rows: ExcelCell[][] = [['Code', 'Price']]
+    for (let i = 1; i <= 10; i++) rows.push([`P-${100 + i}`, 'abc'])
+    const draft = await existingDraft(
+      client,
+      siraj,
+      purchasing.id,
+      table.id,
+      'prices.xlsx',
+      buildSheet(rows)
+    )
+    const { preview } = await review(client, siraj, draft, 'preview')
+    assert.equal(
+      preview!.headline,
+      'No rows would be added or updated; all 10 would go to Rows to fix.'
+    )
+    assert.isUndefined(preview!.undoNote)
+  })
 })
+
+/** "Products" with Code (key) and Price, P-101 to P-110 at ₹100. */
+function makeProducts(owner: any, module: any) {
+  return makeTable(
+    module,
+    'Products',
+    owner,
+    [
+      { name: 'Code', key: true },
+      { name: 'Price', type: 'currency', currency: 'INR', decimalPlaces: 2 },
+    ],
+    Array.from({ length: 10 }, (_, i) => ({ Code: `P-${101 + i}`, Price: '100.00' }))
+  )
+}

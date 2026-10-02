@@ -113,14 +113,24 @@ function previewText(
     updated,
     unchanged,
     toFix,
-    headline: noneFit
-      ? `No rows would be added; all ${n(toFix)} would go to Rows to fix.`
-      : parts.join(' · '),
+    headline: !noneFit
+      ? parts.join(' · ')
+      : context.existing
+        ? `No rows would be added or updated; all ${n(toFix)} would go to Rows to fix.`
+        : `No rows would be added; all ${n(toFix)} would go to Rows to fix.`,
     groups: [...groups].map(([group, total]) => `${group} (${n(total)})`),
     leftOut: leftOutText(context.aboveHeader, context.emptyRows),
-    button: noneFit
-      ? `Create the table and send ${n(toFix)} rows to Rows to fix`
-      : `Import ${plural(fitting, 'row', 'rows')}`,
+    ...(updated
+      ? {
+          undoNote: `${plural(updated, 'row', 'rows')} will be updated. Undo can't restore their old values.`,
+        }
+      : {}),
+    // Q21: with no row fitting an existing table, the button says what it does.
+    button: !noneFit
+      ? `Import ${plural(fitting, 'row', 'rows')}`
+      : context.existing
+        ? `Send ${plural(toFix, 'row', 'rows')} to Rows to fix`
+        : `Create the table and send ${n(toFix)} rows to Rows to fix`,
   }
 }
 

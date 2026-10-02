@@ -104,6 +104,8 @@ export type PreviewReview = {
   groups: string[]
   /** "Rows 1–2 above the header and 3 empty rows are not imported" (Q9), when any are. */
   leftOut?: string
+  /** "8 rows will be updated. Undo can't restore their old values.", when any are. */
+  undoNote?: string
   /** "Import 40 rows". */
   button: string
 }
