@@ -26,6 +26,8 @@ export type PlannedColumn = {
   skip: boolean
   /** The key column: always required and unique (Q5). */
   key: boolean
+  /** Set when the name I gave clashed with another column's, so " (2)" was added (F5). */
+  clashedWith?: string
   why: string
   column: ShapeColumn
   reading: ColumnReading
@@ -57,6 +59,27 @@ function readingOverrides(o: ColumnOverride): ReadingOverrides {
 }
 
 export function planColumns(input: PlanInput): PlannedColumn[] {
+  return uniqueNames(planEach(input))
+}
+
+/**
+ * Kept columns get names no other kept column has (ignoring letter case):
+ * a later clash gets " (2)", " (3)" and so on, as repeated headers do.
+ */
+function uniqueNames(columns: PlannedColumn[]): PlannedColumn[] {
+  const used = new Set<string>()
+  return columns.map((planned) => {
+    if (planned.skip) return planned
+    const wanted = planned.column.name
+    let name = wanted
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${wanted} (${n})`
+    used.add(name.toLowerCase())
+    if (name === wanted) return planned
+    return { ...planned, clashedWith: wanted, column: { ...planned.column, name } }
+  })
+}
+
+function planEach(input: PlanInput): PlannedColumn[] {
   return input.names.map((header, index) => {
     const position = index + 1
     const override = input.overrides[String(position)] ?? {}
@@ -163,6 +186,7 @@ export function reviewColumn(
     phoneCountry: planned.reading.phoneCountry,
     linkTableId: planned.column.linkTableId ?? null,
     counts: [],
+    nameNote: planned.clashedWith ? `Another column is called ${planned.clashedWith}` : null,
   }
 }
 

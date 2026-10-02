@@ -185,4 +185,65 @@ test.group('Review the columns of a new table', (group) => {
     assert.lengthOf(indexes.rows, 1)
     assert.include(indexes.rows[0].indexdef, 'regexp_replace')
   })
+
+  test('F5: a header longer than 100 characters is caught by the review', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const long =
+      'Supplier name as written in the purchase ledger of the year, including branch and region notes, too'.padEnd(
+        120,
+        'x'
+      )
+    const uploaded = await upload(
+      client,
+      siraj,
+      'long.xlsx',
+      buildSheet([
+        [long, 'Code'],
+        ['Acme', 'A1'],
+      ])
+    )
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+    }
+    const reviewed = await review(client, siraj, draft, 'columns')
+    assert.include(
+      reviewed.blockers,
+      `The column name “${long.slice(0, 40)}…” is longer than 100 characters. Rename it.`
+    )
+    const started = await client.post('/imports').json({ draft }).withCsrfToken().loginAs(siraj)
+    started.assertStatus(422)
+    const renamed = await review(
+      client,
+      siraj,
+      { ...draft, columns: { '1': { name: 'Name' } } },
+      'columns'
+    )
+    assert.deepEqual(renamed.blockers, [])
+  })
+
+  test('F5: a rename that clashes with another column gets " (2)"', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    const clash = {
+      '2': { name: 'Supplier name' },
+      '1': { required: false },
+      '3': { type: 'text' as const },
+    }
+    const reviewed = await review(client, siraj, withColumns(draft, clash), 'columns')
+    assert.equal(card(reviewed, 'Code').name, 'Supplier name (2)')
+    assert.deepEqual(reviewed.blockers, [])
+    const imp = await finished(await start(client, siraj, withColumns(draft, clash)))
+    assert.equal(imp.status, 'done')
+    const names = (
+      await db.from('data_columns').where('table_id', imp.tableId!).orderBy('position')
+    ).map((c) => c.name)
+    assert.deepEqual(names.slice(0, 2), ['Supplier name', 'Supplier name (2)'])
+  })
 })

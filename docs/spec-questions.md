@@ -141,12 +141,14 @@ link would silently change a value.
 - Numbers, currency and percentages are shown with thousands separators
   ("₹1,234.50").
 
-## Q20. Two new columns with the same name — **proposed**
+## Q20. Two new columns with the same name — **decided** (the coordinator, on checkpoint 1 finding F5)
 **Where:** "I rename a column". Renaming "Supplier name" to "Code" when there is
 already a Code column would make two columns with one name, which a table
 can't have.
 
-**Proposed:**
-- A blocker on the review: "Two columns are called Code."
-- Names are compared ignoring letter case.
-- The import can't start until one is renamed or skipped.
+**Decided:**
+- Clashing names get " (2)", as repeated headers do ("Name (2)").
+- Names are compared ignoring letter case; skipped columns don't count.
+- The card says why: "Saved as “Code (2)”: another column is called code."
+- A name longer than 100 characters is a blocker: "The column name “…” is
+  longer than 100 characters. Rename it."

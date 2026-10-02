@@ -38,6 +38,8 @@ import { ImportBlocked } from './exceptions.js'
 import { ImportRunner } from './runner.js'
 
 export const ROW_LIMIT = 50_000
+/** Table and column names hold at most 100 characters. */
+const NAME_LIMIT = 100
 
 type Plan = {
   review: Review
@@ -62,17 +64,6 @@ async function linkTargets(actor: Actor) {
       out.push({ id: t.id, name: t.name, moduleName: t.module.name })
   }
   return out
-}
-
-/** A name two kept columns share (ignoring letter case), if any. */
-function duplicateName(columns: PlannedColumn[]): string | undefined {
-  const seen = new Set<string>()
-  for (const c of columns.filter((x) => !x.skip)) {
-    const key = c.column.name.toLowerCase()
-    if (seen.has(key)) return c.column.name
-    seen.add(key)
-  }
-  return undefined
 }
 
 @inject()
@@ -227,6 +218,9 @@ export class Importer {
     const module = review.modules.find((m) => m.id === moduleId) ?? review.modules[0]
     const name = wanted?.name?.trim() || fileTableName
     review.destination = { kind: 'new', moduleId: module.id, moduleName: module.name, name }
+    if (name.length > NAME_LIMIT) {
+      review.blockers.push(`The table name is longer than ${NAME_LIMIT} characters. Rename it.`)
+    }
     const taken = await tableNamed(module.id, name)
     if (taken) {
       review.blockers.push(`${module.name} already has a table called ${taken.name}.`)
@@ -323,8 +317,11 @@ export class Importer {
     if (columns.some((c) => c.column.type === 'link' && !c.column.linkTableId)) {
       blockers.push('Choose the table each link column links to.')
     }
-    const repeatedName = duplicateName(columns)
-    if (repeatedName) blockers.push(`Two columns are called ${repeatedName}.`)
+    for (const c of columns.filter((x) => !x.skip && x.column.name.length > NAME_LIMIT)) {
+      blockers.push(
+        `The column name “${c.column.name.slice(0, 40)}…” is longer than ${NAME_LIMIT} characters. Rename it.`
+      )
+    }
     plan.columns = columns
 
     // The table's rules (required, key, unique) are checked here too, so each

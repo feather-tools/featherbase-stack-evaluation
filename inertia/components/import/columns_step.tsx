@@ -93,6 +93,11 @@ function ColumnCard({
           }
         />
       </div>
+      {column.nameNote && (
+        <p className="text-xs text-muted-foreground">
+          Saved as “{column.name}”: {column.nameNote.toLowerCase()}.
+        </p>
+      )}
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-type`}>Type</Label>
         <NativeSelect

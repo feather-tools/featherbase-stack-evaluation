@@ -75,6 +75,8 @@ export type ColumnReview = {
   linkTableId: number | null
   /** The table's rules over this column: "2 blank in a required column", "1 repeated key". */
   counts: string[]
+  /** Why the name differs from what I typed, when " (2)" was added. */
+  nameNote: string | null
 }
 
 export type PreviewReview = {
