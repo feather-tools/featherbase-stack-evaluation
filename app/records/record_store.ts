@@ -34,10 +34,38 @@ export type RowOutcome =
       matchedRecordId?: number
     }
 
-/** Decided, not yet written: a row that fits, with its values by column ref. */
-type Decision =
-  | { ref: number; fits: true; action: 'add'; values: Map<string, StoredValue> }
-  | Extract<RowOutcome, { result: 'problems' }>
+/**
+ * Decided, not yet written: a row that fits, with its values by column ref.
+ * An update holds only the cells the file gives (a blank cell keeps the
+ * stored value) and the record it matched.
+ */
+type Fits = {
+  ref: number
+  fits: true
+  action: 'add' | 'update'
+  values: Map<string, StoredValue>
+  recordId?: number
+}
+type Decision = Fits | Extract<RowOutcome, { result: 'problems' }>
+
+/** How a value is cast in a VALUES list, per column type, to compare and write it exactly. */
+function castOf(type: ShapeColumn['type']) {
+  if (NUMERIC_TYPES.has(type)) return 'numeric'
+  switch (type) {
+    case 'date':
+      return 'date'
+    case 'date_time':
+      return 'timestamptz'
+    case 'yes_no':
+      return 'boolean'
+    case 'multiple_choice':
+      return 'text[]'
+    case 'link':
+      return 'bigint'
+    default:
+      return 'text'
+  }
+}
 
 /** Postgres allows 65,535 parameters per statement; stay well under it. */
 const MAX_PARAMETERS = 30_000
@@ -62,28 +90,54 @@ export class RecordStore {
    */
   async check(rows: RowWrite[]): Promise<RowOutcome[]> {
     const decisions = await this.decide(rows)
-    return decisions.map((d) =>
-      'fits' in d ? { ref: d.ref, result: 'added' as const, recordId: 0 } : d
-    )
+    const updates = decisions.filter((d): d is Fits => 'fits' in d && d.action === 'update')
+    const changed = await this.changedRows(updates)
+    return decisions.map((d): RowOutcome => {
+      if (!('fits' in d)) return d
+      if (d.action === 'add') return { ref: d.ref, result: 'added', recordId: 0 }
+      return {
+        ref: d.ref,
+        result: changed.has(d.ref) ? 'updated' : 'unchanged',
+        recordId: d.recordId!,
+      }
+    })
   }
 
-  /** Decide again, then write the rows that fit. */
+  /** Decide again, then write the rows that fit: insert the adds, update the changed matches. */
   async save(rows: RowWrite[], by: User, context: { importId?: number; note?: string } = {}) {
     if (!this.table.id || !this.table.physical) throw new Error('save() needs a table that exists')
     const decisions = await this.decide(rows, this.seenInPass)
-    const adds = decisions.filter((d): d is Extract<Decision, { fits: true }> => 'fits' in d)
-    const ids = await this.insert(adds, by, context)
+    const fitting = decisions.filter((d): d is Fits => 'fits' in d)
+    const ids = await this.insert(
+      fitting.filter((d) => d.action === 'add'),
+      by,
+      context
+    )
+    const updated = await this.update(
+      fitting.filter((d) => d.action === 'update'),
+      by,
+      context
+    )
     return decisions.map((d): RowOutcome => {
       if (!('fits' in d)) return d
-      return { ref: d.ref, result: 'added', recordId: ids.get(d.ref)! }
+      if (d.action === 'add') return { ref: d.ref, result: 'added', recordId: ids.get(d.ref)! }
+      return {
+        ref: d.ref,
+        result: updated.has(d.ref) ? 'updated' : 'unchanged',
+        recordId: d.recordId!,
+      }
     })
   }
 
   /**
    * The table's rules for each row, in table column order: the cell's own
-   * problem; "is blank" in a required column; for key and unique columns,
-   * "is also in row <n>" when an earlier row of this pass holds the same
-   * value (compared with normalizeKey). `seen` is that pass's memory.
+   * problem; "is blank" in a required column of a row being added; for key
+   * and unique columns, "already exists" when another record holds the value
+   * and "is also in row <n>" when an earlier row of this pass does (both
+   * compared with normalizeKey). An update or add-or-update row first
+   * matches its record on `matchOn`; an update that matches nothing gets
+   * "matches no row in <table>", or "is blank" for a blank key. `seen` is
+   * the pass's memory.
    */
   private async decide(
     rows: RowWrite[],
@@ -100,26 +154,65 @@ export class RecordStore {
         column.id === undefined
           ? { column: column.name }
           : { column: column.name, columnId: column.id }
+
+      const matchColumn = row.matchOn
+        ? this.table.columns.find((c) => c.ref === row.matchOn)
+        : undefined
+      // Without a column to match on, nothing can be updated (the review blocks that).
+      let action: 'add' | 'update' = row.action === 'update' && matchColumn ? 'update' : 'add'
+      let recordId: number | undefined
+      let keyProblem: Problem | undefined
+      if (row.action !== 'add' && matchColumn) {
+        const read = row.cells.get(matchColumn.ref)
+        if (read?.fits) {
+          const key = normalizeKey(read.value, matchColumn.type)
+          recordId = key === null ? undefined : existing.get(matchColumn.ref)?.get(key)
+          if (recordId !== undefined) action = 'update'
+          else if (row.action === 'update') {
+            keyProblem =
+              key === null
+                ? { ...named(matchColumn), value: null, reason: { code: 'blank' } }
+                : {
+                    ...named(matchColumn),
+                    value: String(read.value),
+                    reason: { code: 'key_no_match', params: { table: this.table.name } },
+                  }
+          }
+        }
+      }
+
       for (const column of this.table.columns) {
         const read = row.cells.get(column.ref)
-        if (!read) continue
+        if (column === matchColumn && keyProblem) {
+          ruleProblems.push(keyProblem)
+          continue
+        }
+        if (!read) {
+          if (action === 'add' && column.required)
+            ruleProblems.push({ ...named(column), value: null, reason: { code: 'blank' } })
+          continue
+        }
         if (!read.fits) {
           cellProblems.push({ ...named(column), value: read.written ?? null, reason: read.reason })
           continue
         }
-        values.set(column.ref, read.value)
         if (read.value === null) {
+          // In an update, a blank cell keeps the stored value.
+          if (action === 'update') continue
+          values.set(column.ref, null)
           if (column.required)
             ruleProblems.push({ ...named(column), value: null, reason: { code: 'blank' } })
           continue
         }
+        values.set(column.ref, read.value)
         if (column.unique || column.ref === this.table.keyRef) {
           const key = normalizeKey(read.value, column.type)
           if (key === null) continue
           const earlier = seen.get(column.ref) ?? new Map<string, number>()
           seen.set(column.ref, earlier)
           const first = earlier.get(key)
-          if (existing.get(column.ref)?.has(key)) {
+          const holder = existing.get(column.ref)?.get(key)
+          if (holder !== undefined && holder !== recordId) {
             ruleProblems.push({
               ...named(column),
               value: String(read.value),
@@ -136,19 +229,29 @@ export class RecordStore {
           }
         }
       }
+      // The match column identifies the record; it is never rewritten.
+      if (action === 'update' && matchColumn) values.delete(matchColumn.ref)
       const problems = [...cellProblems, ...ruleProblems]
-      if (problems.length) return { ref: row.ref, result: 'problems', problems, action: 'add' }
-      return { ref: row.ref, fits: true, action: 'add', values }
+      if (problems.length) {
+        return {
+          ref: row.ref,
+          result: 'problems',
+          problems,
+          action,
+          ...(recordId === undefined ? {} : { matchedRecordId: recordId }),
+        }
+      }
+      return { ref: row.ref, fits: true, action, values, recordId }
     })
   }
 
   /**
    * The key and unique values these rows hold that the table already has,
-   * compared with normalizeKey through the same expression as the unique
-   * index. A planned table has none.
+   * with the record holding each, compared with normalizeKey through the
+   * same expression as the unique index. A planned table has none.
    */
-  private async existingKeys(rows: RowWrite[]): Promise<Map<string, Set<string>>> {
-    const found = new Map<string, Set<string>>()
+  private async existingKeys(rows: RowWrite[]): Promise<Map<string, Map<string, number>>> {
+    const found = new Map<string, Map<string, number>>()
     if (!this.table.id || !this.table.physical) return found
     for (const column of this.table.columns) {
       if (!(column.unique || column.ref === this.table.keyRef) || !column.physical) continue
@@ -169,10 +272,15 @@ export class RecordStore {
       const rowsFound = await this.client()
         .from(`${DATA_SCHEMA}.${this.table.physical}`)
         .whereRaw(`(${expression})::${cast} = ANY(?::${cast}[])`, [[...keys]])
-        .select(this.client().raw(`(${expression})::text AS key`))
+        .select('id', this.client().raw(`(${expression})::text AS key`))
       found.set(
         column.ref,
-        new Set(rowsFound.map((r: { key: string }) => normalizeKey(r.key, column.type)!))
+        new Map(
+          rowsFound.map((r: { id: number; key: string }) => [
+            normalizeKey(r.key, column.type)!,
+            Number(r.id),
+          ])
+        )
       )
     }
     return found
@@ -182,8 +290,127 @@ export class RecordStore {
     return this.trx ?? db.connection()
   }
 
+  /**
+   * Matched rows as a VALUES list (ref, record id, then each column the
+   * file gives, cast to its type; NULL where the cell was blank), and the
+   * condition that a row changes its record. Shared by check and update so
+   * "unchanged" means the same in the preview and the run.
+   */
+  private matchedValues(updates: Fits[], columns: ShapeColumn[]) {
+    // Values are StoredValues (strings, numbers, booleans, string arrays, null), bound as parameters.
+    const bindings: any[] = []
+    const rowsSql = updates.map((u) => {
+      bindings.push(u.ref, u.recordId)
+      const cells = columns.map((c) => {
+        bindings.push(u.values.get(c.ref) ?? null)
+        return `?::${castOf(c.type)}`
+      })
+      return `(?::int, ?::bigint${cells.map((x) => `, ${x}`).join('')})`
+    })
+    const names = ['ref', 'id', ...columns.map((c) => `"${c.physical}"`)].join(', ')
+    const changed = columns
+      .map(
+        (c) =>
+          `(v."${c.physical}" IS NOT NULL AND v."${c.physical}" IS DISTINCT FROM t."${c.physical}")`
+      )
+      .join(' OR ')
+    return { sql: `(VALUES ${rowsSql.join(', ')}) AS v(${names})`, bindings, changed }
+  }
+
+  /** The columns these updates write that exist physically. */
+  private writtenColumns(updates: Fits[]) {
+    return this.table.columns.filter(
+      (c) => c.physical && updates.some((u) => (u.values.get(c.ref) ?? null) !== null)
+    )
+  }
+
+  /** Which matched rows would change their record: a given cell differs from the stored value. */
+  private async changedRows(updates: Fits[]): Promise<Set<number>> {
+    const changed = new Set<number>()
+    if (updates.length === 0 || !this.table.physical) return changed
+    // A value for a column the import is about to add always changes the record.
+    for (const u of updates) {
+      for (const c of this.table.columns) {
+        if (!c.physical && (u.values.get(c.ref) ?? null) !== null) changed.add(u.ref)
+      }
+    }
+    const columns = this.writtenColumns(updates)
+    if (columns.length === 0) return changed
+    const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / (columns.length + 2)))
+    for (let i = 0; i < updates.length; i += chunkSize) {
+      const {
+        sql,
+        bindings,
+        changed: condition,
+      } = this.matchedValues(updates.slice(i, i + chunkSize), columns)
+      const result = await this.client().rawQuery(
+        `SELECT v.ref FROM ${sql} JOIN "${DATA_SCHEMA}"."${this.table.physical}" t ON t.id = v.id WHERE ${condition}`,
+        bindings
+      )
+      for (const r of result.rows) changed.add(Number(r.ref))
+    }
+    return changed
+  }
+
+  /**
+   * Update the matched records the file changes, in multi-row statements:
+   * each given cell replaces the stored value, a blank keeps it, the version
+   * moves on, and each changed record gets a history row. Rows that would
+   * change nothing are left alone (unchanged). Returns the updated refs.
+   */
+  private async update(
+    updates: Fits[],
+    by: User,
+    context: { importId?: number; note?: string }
+  ): Promise<Set<number>> {
+    const updated = new Set<number>()
+    const columns = this.writtenColumns(updates)
+    if (updates.length === 0 || columns.length === 0) return updated
+    const now = DateTime.now().toUTC().toISO()!
+    const client = this.client()
+    const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / (columns.length + 2)))
+    for (let i = 0; i < updates.length; i += chunkSize) {
+      const chunk = updates.slice(i, i + chunkSize)
+      const { sql, bindings, changed } = this.matchedValues(chunk, columns)
+      const sets = columns
+        .map((c) => `"${c.physical}" = COALESCE(v."${c.physical}", t."${c.physical}")`)
+        .join(', ')
+      const result = await client.rawQuery(
+        `UPDATE "${DATA_SCHEMA}"."${this.table.physical}" AS t
+         SET ${sets}, version = t.version + 1, updated_at = ?, updated_by = ?
+         FROM ${sql}
+         WHERE t.id = v.id AND (${changed})
+         RETURNING v.ref, t.id, t.version`,
+        [now, by.id, ...bindings]
+      )
+      const byRef = new Map(chunk.map((u) => [u.ref, u]))
+      const history = result.rows.map((r: { ref: number; id: number; version: number }) => {
+        updated.add(Number(r.ref))
+        const values = byRef.get(Number(r.ref))!.values
+        return {
+          table_id: this.table.id,
+          record_id: r.id,
+          version: r.version,
+          user_id: by.id,
+          at: now,
+          action: 'updated',
+          changes: JSON.stringify(
+            Object.fromEntries(
+              columns
+                .filter((c) => (values.get(c.ref) ?? null) !== null)
+                .map((c) => [c.id, values.get(c.ref)])
+            )
+          ),
+          note: context.note ?? (context.importId ? 'imported' : null),
+        }
+      })
+      if (history.length) await client.insertQuery().table('record_history').multiInsert(history)
+    }
+    return updated
+  }
+
   private async insert(
-    adds: Extract<Decision, { fits: true }>[],
+    adds: Fits[],
     by: User,
     context: { importId?: number; note?: string }
   ): Promise<Map<number, number>> {

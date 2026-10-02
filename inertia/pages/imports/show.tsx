@@ -15,6 +15,8 @@ type Line = {
   totalRows: number
   processedRows: number
   added: number
+  updated: number
+  unchanged: number
   sentToFix: number
   moreToFix: number
   stopReason: string | null
@@ -68,7 +70,16 @@ export default function ImportShow({ line }: { line: Line }) {
         {line.status === 'done' && (
           <>
             <p className="text-lg" role="status">
-              <strong>{n(line.added)} added</strong> to “{line.tableName}”
+              <strong>
+                {[
+                  line.added || (!line.updated && !line.unchanged) ? `${n(line.added)} added` : '',
+                  line.updated ? `${n(line.updated)} updated` : '',
+                  line.unchanged ? `${n(line.unchanged)} unchanged` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </strong>{' '}
+              in “{line.tableName}”
             </p>
             {line.tableId && (
               <div className="flex flex-wrap items-center gap-3">

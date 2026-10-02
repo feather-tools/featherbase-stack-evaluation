@@ -72,6 +72,8 @@ export default class ImportsController {
         totalRows: imp.totalRows,
         processedRows: imp.processedRows,
         added: imp.added,
+        updated: imp.updated,
+        unchanged: imp.unchanged,
         sentToFix: imp.sentToFix,
         moreToFix: imp.moreToFix,
         stopReason: imp.stopReason,

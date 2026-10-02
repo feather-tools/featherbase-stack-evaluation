@@ -36,7 +36,8 @@ import {
   type PlannedColumn,
 } from './column_planner.js'
 import { TableCatalog } from '#tables/table_catalog'
-import type { TableShape } from '#tables/types'
+import type { ShapeColumn, TableShape } from '#tables/types'
+import { chooseMode } from './modes.js'
 import { loadLinkIndexes } from '#records/link_index'
 import TablePolicy from '#policies/table_policy'
 import { ImportBlocked } from './exceptions.js'
@@ -56,6 +57,8 @@ type Plan = {
   /** The table the rows go into: planned (new), or existing with the columns the import adds. */
   table?: TableShape
   mode: ImportMode
+  /** The column rows match on, for an update. */
+  matchOn: ShapeColumn | null
   outcomes?: RowOutcome[]
 }
 
@@ -82,9 +85,13 @@ export function leftOutText(aboveHeader: number, emptyRows: number): string | un
 /** The preview's counts, grouped reasons and button, as the spec words them. */
 function previewText(
   outcomes: RowOutcome[],
-  counts: { added: number; toFix: number; aboveHeader: number; emptyRows: number }
+  context: { aboveHeader: number; emptyRows: number; existing: boolean }
 ): PreviewReview {
-  const { added, toFix } = counts
+  const count = (result: RowOutcome['result']) => outcomes.filter((o) => o.result === result).length
+  const added = count('added')
+  const updated = count('updated')
+  const unchanged = count('unchanged')
+  const toFix = count('problems')
   const groups = new Map<string, number>()
   for (const outcome of outcomes) {
     if (outcome.result !== 'problems') continue
@@ -93,22 +100,27 @@ function previewText(
       groups.set(group, (groups.get(group) ?? 0) + 1)
     }
   }
-  const noneFit = added === 0 && toFix > 0
+  const fitting = added + updated + unchanged
+  const noneFit = fitting === 0 && toFix > 0
+  const parts = [
+    added || (!updated && !unchanged && !toFix) ? `${n(added)} will be added` : null,
+    updated ? `${n(updated)} will be updated` : null,
+    unchanged ? `${n(unchanged)} unchanged` : null,
+    toFix ? `${n(toFix)} will go to Rows to fix` : null,
+  ].filter(Boolean)
   return {
     added,
-    updated: 0,
-    unchanged: 0,
+    updated,
+    unchanged,
     toFix,
     headline: noneFit
       ? `No rows would be added; all ${n(toFix)} would go to Rows to fix.`
-      : toFix > 0
-        ? `${n(added)} will be added · ${n(toFix)} will go to Rows to fix`
-        : `${n(added)} will be added`,
-    groups: [...groups].map(([group, count]) => `${group} (${n(count)})`),
-    leftOut: leftOutText(counts.aboveHeader, counts.emptyRows),
+      : parts.join(' · '),
+    groups: [...groups].map(([group, total]) => `${group} (${n(total)})`),
+    leftOut: leftOutText(context.aboveHeader, context.emptyRows),
     button: noneFit
       ? `Create the table and send ${n(toFix)} rows to Rows to fix`
-      : `Import ${plural(added, 'row', 'rows')}`,
+      : `Import ${plural(fitting, 'row', 'rows')}`,
   }
 }
 
@@ -187,6 +199,7 @@ export class Importer {
           sheet: review.file.format === 'csv' ? null : plan.sheet,
           headerRow: plan.headerRow,
           mode: plan.mode,
+          matchColumnId: plan.matchOn?.id ?? null,
           status: 'importing',
           personSettings: plan.me,
           previewCounts: {
@@ -360,7 +373,8 @@ export class Importer {
       sheet,
       headerRow,
       dataRows: data.length,
-      mode: draft.mode ?? 'add',
+      mode: 'add',
+      matchOn: null,
     }
     if (!atLeast(step, 'destination')) return plan
 
@@ -419,7 +433,12 @@ export class Importer {
           )
         }
       }
-      checkKey = `existing|${shape.id}|${dataTable.schemaVersion}`
+      const choice = chooseMode(draft, shape, columns)
+      review.modes = choice.modes
+      blockers.push(...choice.blockers)
+      plan.mode = choice.mode
+      plan.matchOn = choice.matchOn
+      checkKey = `existing|${shape.id}|${dataTable.schemaVersion}|${choice.matchOn?.ref}`
     } else {
       const { name, moduleId } = destination
       columns = planColumns({ ...planInput, links: await loadLinkIndexes(viewable) })
@@ -442,8 +461,8 @@ export class Importer {
     // column can show its counts; it only reads (design.md §2.4).
     // Memoised per draft, so pressing Import doesn't check every row again (F8);
     // not when a link column reads another table, which can change between requests.
-    const mode = plan.mode
-    const check = () => RecordStore.for(table).check(rowWrites(columns, data, mode))
+    const { mode, matchOn } = plan
+    const check = () => RecordStore.for(table).check(rowWrites(columns, data, mode, matchOn?.ref))
     const outcomes = columns.some((c) => !c.skip && c.column.type === 'link')
       ? await check()
       : await memo(
@@ -458,9 +477,11 @@ export class Importer {
     }))
     if (!atLeast(step, 'preview')) return plan
     plan.outcomes = outcomes
-    const toFix = outcomes.filter((o) => o.result === 'problems').length
-    const added = outcomes.length - toFix
-    review.preview = previewText(outcomes, { added, toFix, aboveHeader, emptyRows })
+    review.preview = previewText(outcomes, {
+      aboveHeader,
+      emptyRows,
+      existing: destination.kind === 'existing',
+    })
     return plan
   }
 }

@@ -1,11 +1,18 @@
-import type { ColumnReview, ImportDraft, MapTarget, Review } from '@shared/review'
+import type { ColumnReview, ImportDraft, ImportMode, MapTarget, Review } from '@shared/review'
 import { COLUMN_TYPE_LABELS } from '@shared/types'
 import { cn } from '~/lib/utils'
 import { Badge } from '~/components/ui/badge'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { NativeSelect } from '~/components/ui/native_select'
+import { RadioGroup, RadioGroupItem } from '~/components/ui/radio_group'
 import { FitBadge, NoteLine, setOverride, TypeSelect, type Update } from './columns_step'
+
+const MODE_LABELS: Record<ImportMode, string> = {
+  add: 'Add every row',
+  update: 'Update matching rows',
+  update_and_add: 'Update matching rows and add the rest',
+}
 
 const ADD = 'Add as a new column'
 const SKIP = 'Skip'
@@ -44,6 +51,7 @@ export function MapStep({
           />
         ))}
       </div>
+      <ModeChoice review={review} update={update} draft={draft} />
       {table.missing.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Not in the file: {table.missing.join(', ')}. Added rows leave them blank; updated rows
@@ -145,6 +153,63 @@ function MapCard({
             <NoteLine key={`${note.kind}-${i}`} note={note} column={column} update={update} />
           ))}
         </>
+      )}
+    </div>
+  )
+}
+
+/** Add or update rows, and the column rows match on. */
+function ModeChoice({
+  review,
+  update,
+  draft,
+}: {
+  review: Review
+  update: Update
+  draft: ImportDraft | null
+}) {
+  const modes = review.modes!
+  const mode = draft?.mode ?? modes.mode
+  const matchColumnId = draft?.matchColumnId ?? modes.matchColumnId
+  return (
+    <div className="grid gap-3 rounded-md border p-4">
+      <h3 className="font-medium">Add or update rows</h3>
+      <RadioGroup
+        value={mode}
+        onValueChange={(value) => update((d) => ({ ...d, mode: value as ImportMode }))}
+        aria-label="Add or update rows"
+        className="grid gap-2"
+      >
+        {modes.offered.map((m) => (
+          <div key={m} className="flex items-center gap-2">
+            <RadioGroupItem value={m} id={`mode-${m}`} />
+            <Label htmlFor={`mode-${m}`} className="font-normal">
+              {MODE_LABELS[m]}
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
+      {mode !== 'add' && (
+        <div className="grid gap-1.5 sm:max-w-xs">
+          <Label htmlFor="match-column">Match rows on</Label>
+          <NativeSelect
+            id="match-column"
+            value={matchColumnId === null ? '' : String(matchColumnId)}
+            onChange={(e) =>
+              update((d) => ({ ...d, matchColumnId: Number(e.target.value) || undefined }))
+            }
+          >
+            {matchColumnId === null && <option value="">Choose a unique column…</option>}
+            {modes.matchColumns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="text-xs text-muted-foreground">
+            Ignoring letter case and spaces. A blank cell keeps the stored value.
+          </p>
+        </div>
       )}
     </div>
   )

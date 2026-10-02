@@ -145,5 +145,15 @@ export type Review = {
     /** "City": added rows get no City, and updated rows keep theirs. */
     missing: string[]
   }
+  /** For an existing table: add or update rows, and the column rows match on. */
+  modes?: {
+    offered: ImportMode[]
+    mode: ImportMode
+    /** The key column first, then the unique columns. */
+    matchColumns: { id: number; name: string }[]
+    matchColumnId: number | null
+    /** The table has no key, so I'm asked which unique column to match on. */
+    askMatch: boolean
+  }
   preview?: PreviewReview
 }

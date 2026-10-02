@@ -131,11 +131,15 @@ export class ImportRunner {
       const rowsByNumber = new Map(data.map((r) => [r.rowNumber, r]))
       let processed = 0
       let added = 0
+      let updated = 0
+      let unchanged = 0
       const failing: number[] = []
       for (let i = 0; i < writes.length; i += BATCH_SIZE) {
         const batch = writes.slice(i, i + BATCH_SIZE)
         const results = await store.save(batch, actor.user, { importId })
         added += results.filter((r) => r.result === 'added').length
+        updated += results.filter((r) => r.result === 'updated').length
+        unchanged += results.filter((r) => r.result === 'unchanged').length
         const waiting = results.filter((r) => r.result === 'problems')
         failing.push(...waiting.map((r) => r.ref))
         await RowsToFix.hold(trx, {
@@ -165,6 +169,8 @@ export class ImportRunner {
         table_id: shape.id,
         created_table: createdTable,
         added,
+        updated,
+        unchanged,
         sent_to_fix: failing.length,
         more_to_fix: moreToFix,
         processed_rows: processed,
@@ -265,7 +271,12 @@ export class ImportRunner {
       links: await loadLinkIndexes(linked, trx),
       table: shape,
     })
-    const writes = rowWrites(columns, source.data, imp.mode)
+    const writes = rowWrites(
+      columns,
+      source.data,
+      imp.mode,
+      imp.matchColumnId ? `c${imp.matchColumnId}` : undefined
+    )
     const finalShape: TableShape = { ...shape, columns: [...shape.columns] }
     for (const added of columns.filter((c) => c.mapTo === 'add')) {
       finalShape.columns.push(await TableCatalog.addColumn(trx, shape, added.column))
