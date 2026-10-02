@@ -4,6 +4,7 @@
  * Lucid's schema builder bound to the caller's transaction, so a table and
  * its metadata exist together or not at all.
  */
+import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import DataTable from '#models/data_table'
 import DataColumn from '#models/data_column'
@@ -40,6 +41,38 @@ function toShapeColumn(column: DataColumn): ShapeColumn {
 }
 
 export class TableCatalog {
+  /**
+   * Change a column the way a group fix needs: add a choice option, or make a
+   * Text column Long text. Metadata only (both are text physically). The
+   * table's metadata row is taken FOR UPDATE first [R2], so the change waits
+   * for an import holding it FOR SHARE, and schema_version moves on.
+   */
+  static async changeColumn(
+    table: DataTable,
+    columnId: number,
+    change: { addOption: string } | { type: 'long_text' }
+  ) {
+    await db.transaction(async (trx) => {
+      await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+      await trx.from('data_tables').where('id', table.id).forUpdate().first()
+      const column = await DataColumn.query({ client: trx })
+        .where({ id: columnId, table_id: table.id })
+        .forUpdate()
+        .firstOrFail()
+      if ('addOption' in change) {
+        const options = column.options ?? []
+        const exists = options.some((o) => o.toLowerCase() === change.addOption.toLowerCase())
+        if (!exists) column.options = [...options, change.addOption]
+      } else {
+        if (column.type !== 'text') throw new Error('Only a Text column becomes Long text')
+        column.type = 'long_text'
+      }
+      column.useTransaction(trx)
+      await column.save()
+      await trx.from('data_tables').where('id', table.id).increment('schema_version', 1)
+    })
+  }
+
   /** The table's columns, key and display column, and physical names. */
   static async shape(table: DataTable, client?: TransactionClientContract): Promise<TableShape> {
     const columns = await DataColumn.query({ client })

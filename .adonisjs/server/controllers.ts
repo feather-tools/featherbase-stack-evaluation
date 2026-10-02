@@ -6,6 +6,7 @@
 export const controllers = {
   Imports: () => import('#controllers/imports_controller'),
   Modules: () => import('#controllers/modules_controller'),
+  RowsToFix: () => import('#controllers/rows_to_fix_controller'),
   Session: () => import('#controllers/session_controller'),
   Settings: () => import('#controllers/settings_controller'),
   Tables: () => import('#controllers/tables_controller'),

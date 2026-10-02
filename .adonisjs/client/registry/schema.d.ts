@@ -134,9 +134,57 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
-      query: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/rows_to_fix').tablePageValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['show']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'rows_to_fix.fix': {
+    methods: ["POST"]
+    pattern: '/tables/:id/rows-to-fix/fix'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/rows_to_fix').groupFixValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/rows_to_fix').groupFixValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['fix']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['fix']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'rows_to_fix.discard': {
+    methods: ["POST"]
+    pattern: '/tables/:id/rows-to-fix/discard'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/rows_to_fix').discardValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/rows_to_fix').discardValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['discard']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['discard']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'rows_to_fix.export': {
+    methods: ["GET","HEAD"]
+    pattern: '/tables/:id/rows-to-fix/export'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/rows_to_fix').rowsToFixFiltersValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['export']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['export']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'rows_to_fix.update': {
+    methods: ["PATCH"]
+    pattern: '/rows-to-fix/:id'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/rows_to_fix').editRowValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/rows_to_fix').editRowValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'settings.profile': {

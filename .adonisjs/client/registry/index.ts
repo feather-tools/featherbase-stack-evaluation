@@ -72,6 +72,30 @@ const routes = {
     tokens: [{"old":"/tables/:id","type":0,"val":"tables","end":""},{"old":"/tables/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['tables.show']['types'],
   },
+  'rows_to_fix.fix': {
+    methods: ["POST"],
+    pattern: '/tables/:id/rows-to-fix/fix',
+    tokens: [{"old":"/tables/:id/rows-to-fix/fix","type":0,"val":"tables","end":""},{"old":"/tables/:id/rows-to-fix/fix","type":1,"val":"id","end":""},{"old":"/tables/:id/rows-to-fix/fix","type":0,"val":"rows-to-fix","end":""},{"old":"/tables/:id/rows-to-fix/fix","type":0,"val":"fix","end":""}],
+    types: placeholder as Registry['rows_to_fix.fix']['types'],
+  },
+  'rows_to_fix.discard': {
+    methods: ["POST"],
+    pattern: '/tables/:id/rows-to-fix/discard',
+    tokens: [{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"tables","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":1,"val":"id","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"rows-to-fix","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"discard","end":""}],
+    types: placeholder as Registry['rows_to_fix.discard']['types'],
+  },
+  'rows_to_fix.export': {
+    methods: ["GET","HEAD"],
+    pattern: '/tables/:id/rows-to-fix/export',
+    tokens: [{"old":"/tables/:id/rows-to-fix/export","type":0,"val":"tables","end":""},{"old":"/tables/:id/rows-to-fix/export","type":1,"val":"id","end":""},{"old":"/tables/:id/rows-to-fix/export","type":0,"val":"rows-to-fix","end":""},{"old":"/tables/:id/rows-to-fix/export","type":0,"val":"export","end":""}],
+    types: placeholder as Registry['rows_to_fix.export']['types'],
+  },
+  'rows_to_fix.update': {
+    methods: ["PATCH"],
+    pattern: '/rows-to-fix/:id',
+    tokens: [{"old":"/rows-to-fix/:id","type":0,"val":"rows-to-fix","end":""},{"old":"/rows-to-fix/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['rows_to_fix.update']['types'],
+  },
   'settings.profile': {
     methods: ["GET","HEAD"],
     pattern: '/settings/profile',

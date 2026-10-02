@@ -1,0 +1,50 @@
+/**
+ * Rows to fix as the page and the API see them (design.md §2.6).
+ */
+import type { ColumnType } from './types.js'
+
+export type RowStatus = 'open' | 'added' | 'updated' | 'discarded'
+
+export type RowsToFixFilters = {
+  importId?: number
+  /** A reason's text, such as "isn't a whole number". */
+  problem?: string
+  status?: RowStatus
+}
+
+export type RowToFixView = {
+  id: number
+  version: number
+  rowNumber: number
+  importId: number
+  fileName: string
+  action: 'add' | 'update'
+  status: RowStatus
+  /** Current values as written, by table column id. */
+  cells: Record<string, string>
+  /** The file's value, by table column id, where it differs from the current one. */
+  original: Record<string, string>
+  /** Problem column ids, for highlighting. */
+  problemColumns: number[]
+  /** "Rating: “n/a” isn't a whole number; Supplier name: is blank". */
+  problems: string
+  discardedReason: string | null
+}
+
+/** A fix for a kind of problem ("Fix a group at once"), as offered. */
+export type GroupFixOffer =
+  | { kind: 'round'; columnId: number; label: string; rows: number }
+  | { kind: 'add_option'; columnId: number; value: string; label: string; rows: number }
+  | { kind: 'fill'; columnId: number; label: string; rows: number; defaultValue: string | null }
+  | { kind: 'make_long_text'; columnId: number; label: string; rows: number }
+
+export type RowsToFixPage = {
+  columns: { id: number; name: string; type: ColumnType }[]
+  rows: RowToFixView[]
+  total: number
+  filters: RowsToFixFilters
+  imports: { id: number; fileName: string }[]
+  problems: string[]
+  fixes: GroupFixOffer[]
+  can: { fix: boolean; changeColumns: boolean }
+}

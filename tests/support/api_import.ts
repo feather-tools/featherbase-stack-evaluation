@@ -12,6 +12,7 @@ export async function upload(client: ApiClient, user: User, fileName: string, co
   const response = await client
     .post('/imports/uploads')
     .file('file', contents, { filename: fileName })
+    .accept('json')
     .withCsrfToken()
     .loginAs(user)
   return response
@@ -20,6 +21,7 @@ export async function upload(client: ApiClient, user: User, fileName: string, co
 export async function review(client: ApiClient, user: User, draft: ImportDraft, step: ReviewStep) {
   const response = await client
     .post('/imports/review')
+    .accept('json')
     .json({ step, draft })
     .withCsrfToken()
     .loginAs(user)
@@ -28,7 +30,12 @@ export async function review(client: ApiClient, user: User, draft: ImportDraft, 
 }
 
 export async function start(client: ApiClient, user: User, draft: ImportDraft) {
-  const response = await client.post('/imports').json({ draft }).withCsrfToken().loginAs(user)
+  const response = await client
+    .post('/imports')
+    .accept('json')
+    .json({ draft })
+    .withCsrfToken()
+    .loginAs(user)
   response.assertStatus(200)
   return response.body().importId as number
 }
@@ -67,4 +74,24 @@ export async function makeImportRow(
     createdBy: user.id,
     ...values,
   })
+}
+
+/** Import a sheet into a new table through the real pipeline and wait for the worker. */
+export async function importSheet(
+  client: ApiClient,
+  user: User,
+  moduleId: number,
+  fileName: string,
+  contents: Buffer,
+  columns: ImportDraft['columns'] = {}
+) {
+  const uploaded = await upload(client, user, fileName, contents)
+  const draft = {
+    uploadId: uploaded.body().uploadId,
+    revision: 1,
+    moduleId,
+    browser: BROWSER,
+    columns,
+  }
+  return finished(await start(client, user, draft))
 }

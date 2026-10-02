@@ -34,6 +34,14 @@ router
     router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
 
     router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
+    router.post('tables/:id/rows-to-fix/fix', [controllers.RowsToFix, 'fix']).as('rows_to_fix.fix')
+    router
+      .post('tables/:id/rows-to-fix/discard', [controllers.RowsToFix, 'discard'])
+      .as('rows_to_fix.discard')
+    router
+      .get('tables/:id/rows-to-fix/export', [controllers.RowsToFix, 'export'])
+      .as('rows_to_fix.export')
+    router.patch('rows-to-fix/:id', [controllers.RowsToFix, 'update']).as('rows_to_fix.update')
 
     router.get('settings/profile', [controllers.Settings, 'show']).as('settings.profile')
     router.put('settings/profile', [controllers.Settings, 'update']).as('settings.profile.update')

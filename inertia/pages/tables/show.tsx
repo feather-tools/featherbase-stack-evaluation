@@ -2,6 +2,8 @@ import AppLayout from '~/layouts/app'
 import { Link } from '@adonisjs/inertia/react'
 import { router } from '@inertiajs/react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
+import { RowsToFixTab } from '~/components/rows_to_fix/rows_to_fix_tab'
+import type { RowsToFixPage } from '@shared/rows_to_fix'
 import { formatValue } from '@shared/display'
 import type { ColumnType, StoredValue } from '@shared/types'
 import { useViewer } from '~/lib/viewer'
@@ -16,6 +18,7 @@ import {
 
 type Props = {
   tab: 'records' | 'rows-to-fix'
+  rowsToFix: RowsToFixPage | null
   rowsToFixCount: number
   table: { id: number; name: string; moduleId: number }
   columns: {
@@ -58,9 +61,7 @@ export default function TableShow(props: Props) {
           <RecordsTab {...props} />
         </TabsContent>
         <TabsContent value="rows-to-fix">
-          <p className="text-sm text-muted-foreground">
-            {rowsToFixCount === 0 ? 'No rows are waiting.' : `${rowsToFixCount} rows are waiting.`}
-          </p>
+          {props.rowsToFix && <RowsToFixTab tableId={table.id} page={props.rowsToFix} />}
         </TabsContent>
       </Tabs>
     </div>

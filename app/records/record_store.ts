@@ -11,7 +11,9 @@ import type { CellRead } from '#values/types'
 import type { Problem, StoredValue } from '#shared/types'
 import type { ShapeColumn, TableShape } from '#tables/types'
 import { DATA_SCHEMA } from '#tables/physical'
-import { normalizeKey } from '#shared/keys'
+import { isTextLike, normalizeKey, uniqueIndexExpression } from '#shared/keys'
+
+const NUMERIC_TYPES = new Set(['whole_number', 'number', 'currency', 'percent'])
 
 export type RowWrite = {
   /** The caller's name for the row: the spreadsheet row number for an import. */
@@ -87,6 +89,7 @@ export class RecordStore {
     rows: RowWrite[],
     seen = new Map<string, Map<string, number>>()
   ): Promise<Decision[]> {
+    const existing = await this.existingKeys(rows)
     return rows.map((row) => {
       // A row's own cell problems come first, then the table's rules, each in
       // column order ("Rating: “n/a” isn't a whole number; Supplier name: is blank").
@@ -116,7 +119,13 @@ export class RecordStore {
           const earlier = seen.get(column.ref) ?? new Map<string, number>()
           seen.set(column.ref, earlier)
           const first = earlier.get(key)
-          if (first !== undefined) {
+          if (existing.get(column.ref)?.has(key)) {
+            ruleProblems.push({
+              ...named(column),
+              value: String(read.value),
+              reason: { code: 'already_exists' },
+            })
+          } else if (first !== undefined) {
             ruleProblems.push({
               ...named(column),
               value: String(read.value),
@@ -131,6 +140,42 @@ export class RecordStore {
       if (problems.length) return { ref: row.ref, result: 'problems', problems, action: 'add' }
       return { ref: row.ref, fits: true, action: 'add', values }
     })
+  }
+
+  /**
+   * The key and unique values these rows hold that the table already has,
+   * compared with normalizeKey through the same expression as the unique
+   * index. A planned table has none.
+   */
+  private async existingKeys(rows: RowWrite[]): Promise<Map<string, Set<string>>> {
+    const found = new Map<string, Set<string>>()
+    if (!this.table.id || !this.table.physical) return found
+    for (const column of this.table.columns) {
+      if (!(column.unique || column.ref === this.table.keyRef) || !column.physical) continue
+      const keys = new Set<string>()
+      for (const row of rows) {
+        const read = row.cells.get(column.ref)
+        const key = read?.fits ? normalizeKey(read.value, column.type) : null
+        if (key !== null) keys.add(key)
+      }
+      if (keys.size === 0) continue
+      const expression = uniqueIndexExpression(`"${column.physical}"`, column.type)
+      // Numbers compare as numbers (4.50 is 4.5); text-like values by the index expression.
+      const cast = isTextLike(column.type)
+        ? 'text'
+        : NUMERIC_TYPES.has(column.type)
+          ? 'numeric'
+          : 'text'
+      const rowsFound = await this.client()
+        .from(`${DATA_SCHEMA}.${this.table.physical}`)
+        .whereRaw(`(${expression})::${cast} = ANY(?::${cast}[])`, [[...keys]])
+        .select(this.client().raw(`(${expression})::text AS key`))
+      found.set(
+        column.ref,
+        new Set(rowsFound.map((r: { key: string }) => normalizeKey(r.key, column.type)!))
+      )
+    }
+    return found
   }
 
   private client() {

@@ -11,6 +11,9 @@ export type RowToFixStatus = 'open' | 'added' | 'updated' | 'discarded'
 export default class RowToFix extends RowsToFixSchema {
   static table = 'rows_to_fix'
 
+  declare id: number
+  declare recordId: number | null
+  declare matchedRecord: number | null
   declare status: RowToFixStatus
   declare action: 'add' | 'update'
 

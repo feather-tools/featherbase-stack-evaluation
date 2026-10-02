@@ -19,6 +19,12 @@ export interface ApiDefinition {
   tables: {
     show: typeof routes['tables.show']
   }
+  rowsToFix: {
+    fix: typeof routes['rows_to_fix.fix']
+    discard: typeof routes['rows_to_fix.discard']
+    export: typeof routes['rows_to_fix.export']
+    update: typeof routes['rows_to_fix.update']
+  }
   settings: {
     profile: typeof routes['settings.profile'] & {
       update: typeof routes['settings.profile.update']

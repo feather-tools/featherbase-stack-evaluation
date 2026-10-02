@@ -4,26 +4,38 @@ import TablePolicy from '#policies/table_policy'
 import { TableCatalog } from '#tables/table_catalog'
 import { listRecords } from '#records/record_reader'
 import RowToFix from '#models/row_to_fix'
+import { RowsToFix } from '#rows_to_fix/rows_to_fix'
+import { tablePageValidator } from '#validators/rows_to_fix'
 
 const PER_PAGE = 100
 
 /** The read-only table view. */
 export default class TablesController {
-  async show({ params, request, inertia, bouncer }: HttpContext) {
+  async show({ params, request, inertia, bouncer, auth }: HttpContext) {
     const table = await DataTable.query()
       .where('id', params.id)
       .whereNull('deleted_at')
       .firstOrFail()
     await bouncer.with(TablePolicy).authorize('view', table)
     const shape = await TableCatalog.shape(table)
-    const page = Math.max(1, Number(request.input('page', 1)) || 1)
+    const query = await request.validateUsing(tablePageValidator, { data: request.qs() })
+    const page = query.page ?? 1
     const { records, total } = await listRecords(shape, { page, perPage: PER_PAGE })
-    const tab = request.input('tab') === 'rows-to-fix' ? 'rows-to-fix' : 'records'
+    const tab = query.tab ?? 'records'
     const openRows = await RowToFix.query()
       .where({ table_id: table.id, status: 'open' })
       .count('* as n')
+    const actor = { user: auth.getUserOrFail(), bouncer }
     return inertia.render('tables/show', {
       tab,
+      rowsToFix:
+        tab === 'rows-to-fix'
+          ? await RowsToFix.list(actor, table, {
+              importId: query.import,
+              problem: query.problem,
+              status: query.status,
+            })
+          : null,
       rowsToFixCount: Number(openRows[0].$extras.n),
       table: { id: table.id, name: table.name, moduleId: table.moduleId },
       columns: shape.columns.map((c) => ({

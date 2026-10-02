@@ -87,4 +87,5 @@ changes is recorded with the reason.
 | **`date` columns read as text** (`start/pg_types.ts`) | node-pg turns a Postgres `date` into a local-midnight JavaScript Date, which can shift the day; one type parser returns the "YYYY-MM-DD" text |
 | **Route id matcher** (`start/routes.ts`) | `router.matchers.number()` lets ids past 2^31 reach Postgres; a 1–9 digit matcher keeps every id in an integer column's range (F4) |
 | **Time zone names** (`shared/person.ts`) | ICU and browsers still list some renamed zones by old names (Asia/Calcutta); a small map keeps the current name (F9) |
+| **`FOR KEY SHARE` on the import row** (`rows_to_fix.ts`) | Lucid's query builder offers `forShare` and `forUpdate` only; a fix needs KEY SHARE, so undo's `FOR UPDATE` excludes it while progress writes pass [R8]. One raw statement |
 | **Traceability check** (scenarios against test names) | A short script over the spec files and `node ace test --list`-style output; no framework tool exists. |

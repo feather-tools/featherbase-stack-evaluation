@@ -1,14 +1,215 @@
 /**
- * RowsToFix (design.md §2.6): rows that couldn't join a table wait here
- * until people fix them. This file grows with tasks 4.3–4.4; `hold` is what
- * the import run uses.
+ * RowsToFix (design.md §2.6): rows that couldn't join a table wait here until
+ * people fix them. Every fix goes through one path, `retry`: the row is read
+ * with its import's choices (Q6), checked by RecordStore, and saved like any
+ * other row once it fits, each row in its own transaction.
  */
+import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
-import type { RowOutcome } from '#records/record_store'
-import type { SourceCell } from '#shared/types'
+import * as XLSX from 'xlsx'
+import type { Actor } from '#access/actor'
+import DataTable from '#models/data_table'
+import RowToFix from '#models/row_to_fix'
+import TablePolicy from '#policies/table_policy'
+import RowToFixPolicy from '#policies/row_to_fix_policy'
+import { RecordStore, type RowOutcome, type RowWrite } from '#records/record_store'
+import { loadLinkIndexes } from '#records/link_index'
+import { TableCatalog } from '#tables/table_catalog'
+import type { TableShape } from '#tables/types'
+import { decideReading, readCell, shownText } from '#values/main'
+import type { LinkIndex, ReadingOverrides } from '#values/types'
+import { Decimal } from '#shared/decimal'
+import { normalizeKey } from '#shared/keys'
+import { describeProblems, reasonText } from '#shared/messages'
+import type { PersonSettings, Problem, Reason, SourceCell } from '#shared/types'
+import type {
+  GroupFixOffer,
+  RowsToFixFilters,
+  RowsToFixPage,
+  RowToFixView,
+} from '#shared/rows_to_fix'
 import type { SheetRow } from '#imports/workbook'
+import { StaleRowToFix, WaitingRowClosed } from './exceptions.js'
 
 type Waiting = Extract<RowOutcome, { result: 'problems' }>
+export type GroupFix =
+  | { kind: 'round'; columnId: number }
+  | { kind: 'add_option'; columnId: number; value: string }
+  | { kind: 'fill'; columnId: number; value: string }
+  | { kind: 'make_long_text'; columnId: number }
+
+const blank: SourceCell = { kind: 'blank' }
+
+/** The most common spelling; the first seen on a tie. */
+function mostCommon(values: string[]): string {
+  const counts = new Map<string, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  return [...counts].reduce((best, next) => (next[1] > best[1] ? next : best))[0]
+}
+
+/** How each waiting row's cells are read: its import's choices per column (Q6). */
+type ReadContext = {
+  shape: TableShape
+  links: Map<number, LinkIndex>
+  overrides: Map<string, ReadingOverrides>
+  people: Map<number, PersonSettings>
+  fileNames: Map<number, string>
+}
+
+async function readContext(
+  table: DataTable,
+  importIds: number[],
+  client?: TransactionClientContract
+) {
+  const shape = await TableCatalog.shape(table, client)
+  const ids = [...new Set(importIds)]
+  const q = client ?? db
+  const imports = ids.length ? await q.from('imports').whereIn('id', ids) : []
+  const columns = ids.length
+    ? await q.from('import_columns').whereIn('import_id', ids).whereNotNull('column_id')
+    : []
+  const overrides = new Map<string, ReadingOverrides>()
+  for (const c of columns) {
+    overrides.set(`${c.import_id}:${c.column_id}`, {
+      dateOrder: c.date_order ?? undefined,
+      timeZone: c.time_zone ?? undefined,
+      phoneCountry: c.phone_country ?? undefined,
+      percentReading: c.percent_reading ?? undefined,
+      keepAsWritten: c.kept_as_written ?? undefined,
+    })
+  }
+  const linked = shape.columns
+    .filter((c) => c.type === 'link' && c.linkTableId)
+    .map((c) => c.linkTableId!)
+  return {
+    shape,
+    links: await loadLinkIndexes(linked, client),
+    overrides,
+    people: new Map(imports.map((i) => [i.id, i.person_settings as PersonSettings])),
+    fileNames: new Map(imports.map((i) => [i.id, i.file_name as string])),
+  } satisfies ReadContext
+}
+
+/** The row as a write: each current cell read into its table column. */
+function writeFor(row: RowToFix, ctx: ReadContext): RowWrite {
+  const me = ctx.people.get(row.importId) ?? { timeZone: 'UTC', dateOrder: 'dmy', country: 'IN' }
+  const cells = new Map(
+    ctx.shape.columns.map((column) => {
+      const cell = row.currentCells[String(column.id)] ?? blank
+      const reading = decideReading(
+        [cell],
+        column,
+        me,
+        ctx.overrides.get(`${row.importId}:${column.id}`) ?? {}
+      )
+      const links = column.linkTableId ? ctx.links.get(column.linkTableId) : undefined
+      return [column.ref, readCell(cell, column, reading, links)]
+    })
+  )
+  return { ref: row.rowNumber, action: row.action, cells }
+}
+
+/**
+ * "is also in row <n>": a key or unique value an earlier open row of the
+ * same import still holds. A value the table already has is RecordStore's
+ * "already exists", which wins.
+ */
+function repeatsOfOpenRows(
+  row: RowToFix,
+  write: RowWrite,
+  ctx: ReadContext,
+  open: RowToFix[]
+): Problem[] {
+  const problems: Problem[] = []
+  for (const column of ctx.shape.columns) {
+    if (!(column.unique || column.ref === ctx.shape.keyRef)) continue
+    const read = write.cells.get(column.ref)
+    const key = read?.fits ? normalizeKey(read.value, column.type) : null
+    if (key === null) continue
+    const earlier = open
+      .filter((o) => o.importId === row.importId && o.rowNumber < row.rowNumber && o.id !== row.id)
+      .find((o) => {
+        const other = writeFor(o, ctx).cells.get(column.ref)
+        return other?.fits && normalizeKey(other.value, column.type) === key
+      })
+    if (earlier) {
+      problems.push({
+        column: column.name,
+        columnId: column.id,
+        value: String(read!.fits ? read!.value : ''),
+        reason: { code: 'repeated_in_file', params: { row: earlier.rowNumber } },
+      })
+    }
+  }
+  return problems
+}
+
+async function decideRow(
+  row: RowToFix,
+  ctx: ReadContext,
+  open: RowToFix[],
+  client?: TransactionClientContract
+) {
+  const write = writeFor(row, ctx)
+  const [outcome] = await RecordStore.for(ctx.shape, client).check([write])
+  const tableProblems = outcome.result === 'problems' ? outcome.problems : []
+  const exists = new Set(
+    tableProblems.filter((p) => p.reason.code === 'already_exists').map((p) => p.columnId)
+  )
+  const repeats = repeatsOfOpenRows(row, write, ctx, open).filter((p) => !exists.has(p.columnId))
+  const problems = [...tableProblems, ...repeats]
+  return { write, problems }
+}
+
+function view(row: RowToFix, ctx: ReadContext): RowToFixView {
+  const cells: Record<string, string> = {}
+  const original: Record<string, string> = {}
+  const imp = ctx.fileNames.get(row.importId) ?? ''
+  for (const column of ctx.shape.columns) {
+    const id = String(column.id)
+    const current = row.currentCells[id] ?? blank
+    cells[id] = shownText(current) ?? ''
+    const fromFile = fileOriginal(row, column.id!)
+    if (fromFile !== undefined && fromFile !== cells[id]) original[id] = fromFile
+  }
+  return {
+    id: row.id,
+    version: row.version,
+    rowNumber: row.rowNumber,
+    importId: row.importId,
+    fileName: imp,
+    action: row.action,
+    status: row.status,
+    cells,
+    original,
+    problemColumns:
+      row.status === 'open' ? row.problems.map((p) => p.columnId!).filter(Boolean) : [],
+    problems: row.status === 'open' ? describeProblems(row.problems) : '',
+    discardedReason: row.discardedReason,
+  }
+}
+
+/** The file's own value for a column, from the row's original cells. */
+function fileOriginal(row: RowToFix, columnId: number): string | undefined {
+  const position = row.$extras.positions?.[columnId]
+  if (position === undefined) return undefined
+  return shownText(row.originalCells[position - 1] ?? blank) ?? ''
+}
+
+async function attachPositions(rows: RowToFix[], client?: TransactionClientContract) {
+  const ids = [...new Set(rows.map((r) => r.importId))]
+  if (!ids.length) return
+  const mapped = await (client ?? db)
+    .from('import_columns')
+    .whereIn('import_id', ids)
+    .whereNotNull('column_id')
+    .select('import_id', 'column_id', 'position')
+  for (const row of rows) {
+    row.$extras.positions = Object.fromEntries(
+      mapped.filter((m) => m.import_id === row.importId).map((m) => [m.column_id, m.position])
+    )
+  }
+}
 
 export class RowsToFix {
   /**
@@ -31,10 +232,10 @@ export class RowsToFix {
     const now = new Date()
     const records = input.outcomes.map((outcome) => {
       const row = input.rows.get(outcome.ref)!
-      const original: SourceCell[] = row.cells.map((c) => c ?? { kind: 'blank' })
+      const original: SourceCell[] = row.cells.map((c) => c ?? blank)
       const current: Record<string, SourceCell> = {}
       for (const [position, columnId] of input.columnIds) {
-        current[columnId] = row.cells[position - 1] ?? { kind: 'blank' }
+        current[columnId] = row.cells[position - 1] ?? blank
       }
       return {
         table_id: input.tableId,
@@ -57,5 +258,405 @@ export class RowsToFix {
         .multiInsert(records.slice(i, i + 1000))
     }
     return records.length
+  }
+
+  /** The rows matching the filters, rechecked before they are shown [R4]. */
+  static async list(
+    actor: Actor,
+    table: DataTable,
+    filters: RowsToFixFilters,
+    page = 1,
+    perPage = 100
+  ) {
+    const status = filters.status ?? 'open'
+    const query = RowToFix.query().where({ table_id: table.id, status })
+    if (filters.importId) query.where('import_id', filters.importId)
+    const reasons = await RowsToFix.reasonsOf(table.id)
+    if (filters.problem) {
+      const matching = reasons.filter((r) => reasonText(r) === filters.problem)
+      query.whereRaw(
+        `EXISTS (SELECT 1 FROM jsonb_array_elements(problems) p WHERE p->'reason' = ANY(?::jsonb[]))`,
+        [matching.map((r) => JSON.stringify(r))]
+      )
+    }
+    const [counted] = await query.clone().count('* as n')
+    const total = Number(counted.$extras.n)
+    const rows = await query
+      .orderBy('import_id')
+      .orderBy('row_number')
+      .offset((page - 1) * perPage)
+      .limit(perPage)
+    const ctx = await readContext(
+      table,
+      rows.map((r) => r.importId)
+    )
+    await attachPositions(rows)
+
+    if (status === 'open' && rows.length) {
+      const open = await RowToFix.query()
+        .where({ table_id: table.id, status: 'open' })
+        .whereIn('import_id', [...new Set(rows.map((r) => r.importId))])
+      for (const row of rows) {
+        const { problems } = await decideRow(row, ctx, open)
+        if (JSON.stringify(problems) !== JSON.stringify(row.problems)) {
+          // Persist the recheck [R4]; idempotent, and it doesn't move the version.
+          await db
+            .from('rows_to_fix')
+            .where({ id: row.id, version: row.version })
+            .update({
+              problems: JSON.stringify(problems),
+              updated_at: new Date(),
+            })
+          row.problems = problems
+        }
+      }
+    }
+
+    const tablePolicy = actor.bouncer.with(TablePolicy)
+    const canChangeColumns = await tablePolicy.allows('changeColumns', table)
+    const canFix =
+      (await tablePolicy.allows('addRecords', table)) ||
+      (await tablePolicy.allows('editRecords', table))
+    const imports = await db
+      .from('imports')
+      .whereIn('id', db.from('rows_to_fix').where('table_id', table.id).select('import_id'))
+      .orderBy('id')
+      .select('id', 'file_name')
+    const result: RowsToFixPage = {
+      columns: ctx.shape.columns.map((c) => ({ id: c.id!, name: c.name, type: c.type })),
+      rows: rows.map((r) => view(r, ctx)),
+      total,
+      filters: { ...filters, status },
+      imports: imports.map((i) => ({ id: i.id, fileName: i.file_name })),
+      problems: [...new Set(reasons.map(reasonText))],
+      fixes: canFix ? await RowsToFix.offers(table, ctx.shape, canChangeColumns) : [],
+      can: { fix: canFix, changeColumns: canChangeColumns },
+    }
+    return result
+  }
+
+  /** Distinct reasons among the table's open rows (persisted). */
+  private static async reasonsOf(tableId: number): Promise<Reason[]> {
+    const found = await db.rawQuery(
+      `SELECT DISTINCT p->'reason' AS reason FROM rows_to_fix, jsonb_array_elements(problems) p
+       WHERE table_id = ? AND status = 'open'`,
+      [tableId]
+    )
+    return found.rows.map((r: { reason: Reason }) => r.reason)
+  }
+
+  /** The group fixes offered, from the open rows' persisted problems ("Fix a group at once"). */
+  private static async offers(table: DataTable, shape: TableShape, canChangeColumns: boolean) {
+    const found = await db.rawQuery(
+      `SELECT (p->>'columnId')::int AS column_id, p->'reason'->>'code' AS code,
+              lower(p->>'value') AS value,
+              array_agg(p->>'value' ORDER BY rows_to_fix.row_number) AS spellings,
+              count(DISTINCT rows_to_fix.id)::int AS rows
+       FROM rows_to_fix, jsonb_array_elements(problems) p
+       WHERE table_id = ? AND status = 'open'
+       GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`,
+      [table.id]
+    )
+    const offers: GroupFixOffer[] = []
+    const total = (columnId: number, codes: string[]) =>
+      found.rows
+        .filter((r: any) => r.column_id === columnId && codes.includes(r.code))
+        .reduce((n: number, r: any) => n + r.rows, 0)
+    for (const column of shape.columns) {
+      const id = column.id!
+      const rounding = total(id, ['has_decimals', 'too_many_decimals'])
+      if (rounding)
+        offers.push({ kind: 'round', columnId: id, label: `Round all ${rounding}`, rows: rounding })
+      const blanks = total(id, ['blank'])
+      if (blanks) {
+        offers.push({
+          kind: 'fill',
+          columnId: id,
+          label: 'Fill all with…',
+          rows: blanks,
+          defaultValue: null,
+        })
+      }
+      if (!canChangeColumns) continue
+      for (const r of found.rows.filter(
+        (x: any) => x.column_id === id && x.code === 'not_option'
+      )) {
+        const spelling = mostCommon(r.spellings as string[])
+        offers.push({
+          kind: 'add_option',
+          columnId: id,
+          value: spelling,
+          label: `Add ${spelling} as an option`,
+          rows: r.rows,
+        })
+      }
+      const long = total(id, ['too_long'])
+      if (long && column.type === 'text') {
+        offers.push({
+          kind: 'make_long_text',
+          columnId: id,
+          label: `Make ${column.name} Long text`,
+          rows: long,
+        })
+      }
+    }
+    return offers
+  }
+
+  /** Edit a waiting row's cells (typed text), check it again, and save it once it fits (4.4). */
+  static async edit(
+    actor: Actor,
+    rowId: number,
+    cells: Record<string, string>,
+    expectedVersion: number
+  ) {
+    return RowsToFix.retry(actor, rowId, {
+      expectedVersion,
+      change: (current) => {
+        for (const [columnId, text] of Object.entries(cells))
+          current[columnId] = { kind: 'text', text }
+      },
+    })
+  }
+
+  /**
+   * Fix a kind of problem for all the rows that have it, or the selected
+   * ones. A fix that changes a column needs the right to change columns.
+   * Each row is retried in its own transaction.
+   */
+  static async groupFix(actor: Actor, table: DataTable, fix: GroupFix, rowIds?: number[]) {
+    const shape = await TableCatalog.shape(table)
+    const column = shape.columns.find((c) => c.id === fix.columnId)
+    if (!column) throw new WaitingRowClosed('That column is not in this table.')
+    const codes: Record<GroupFix['kind'], string[]> = {
+      round: ['has_decimals', 'too_many_decimals'],
+      add_option: ['not_option'],
+      fill: ['blank'],
+      make_long_text: ['too_long'],
+    }
+    if (fix.kind === 'add_option' || fix.kind === 'make_long_text') {
+      await actor.bouncer.with(TablePolicy).authorize('changeColumns', table)
+      await TableCatalog.changeColumn(
+        table,
+        column.id!,
+        fix.kind === 'add_option' ? { addOption: fix.value } : { type: 'long_text' }
+      )
+    }
+    const query = RowToFix.query().where({ table_id: table.id, status: 'open' })
+    if (rowIds?.length) query.whereIn('id', rowIds)
+    const open = await query.orderBy('row_number')
+    const candidates = open.filter((row) =>
+      row.problems.some(
+        (p) =>
+          p.columnId === column.id &&
+          codes[fix.kind].includes(p.reason.code) &&
+          (fix.kind !== 'add_option' || (p.value ?? '').toLowerCase() === fix.value.toLowerCase())
+      )
+    )
+    let fixed = 0
+    for (const row of candidates) {
+      const result = await RowsToFix.retry(actor, row.id, {
+        note: fix.kind === 'round' ? 'rounded' : undefined,
+        change: (current) => {
+          const cell = current[String(column.id)] ?? blank
+          if (fix.kind === 'fill') current[String(column.id)] = { kind: 'text', text: fix.value }
+          if (fix.kind === 'round') {
+            const places = column.type === 'currency' ? (column.decimalPlaces ?? 2) : 0
+            const written = cell.kind === 'number' ? String(cell.value) : (shownText(cell) ?? '')
+            const rounded = new Decimal(written.replaceAll(',', '')).toDecimalPlaces(
+              places,
+              Decimal.ROUND_HALF_UP
+            )
+            current[String(column.id)] = { kind: 'text', text: rounded.toFixed(places) }
+          }
+        },
+      })
+      if (result.status !== 'open') fixed++
+    }
+    return { fixed, open: candidates.length - fixed }
+  }
+
+  /** Discard waiting rows with a reason; they stay visible under Discarded and never join the table. */
+  static async discard(actor: Actor, table: DataTable, rowIds: number[], reason: string) {
+    const rows = await RowToFix.query()
+      .where({ table_id: table.id, status: 'open' })
+      .whereIn('id', rowIds)
+    for (const row of rows) {
+      await actor.bouncer
+        .with(RowToFixPolicy)
+        .authorize('discard', { tableId: row.tableId, action: row.action })
+    }
+    await db
+      .from('rows_to_fix')
+      .whereIn(
+        'id',
+        rows.map((r) => r.id)
+      )
+      .where('status', 'open')
+      .update({
+        status: 'discarded',
+        discarded_reason: reason,
+        updated_at: new Date(),
+        version: db.raw('version + 1'),
+      })
+    return { discarded: rows.length }
+  }
+
+  /**
+   * The one path a fix takes: lock the import (KEY SHARE, refused once
+   * undone) and the row (FOR UPDATE) [R8], refuse a stale edit [R5], apply
+   * the change, check the row with RecordStore, and save it once it fits.
+   */
+  private static async retry(
+    actor: Actor,
+    rowId: number,
+    options: {
+      expectedVersion?: number
+      change?: (cells: Record<string, SourceCell>) => void
+      note?: string
+    }
+  ): Promise<RowToFixView> {
+    return db.transaction(async (trx) => {
+      const head = await RowToFix.findOrFail(rowId, { client: trx })
+      // Lucid's builder has forShare/forUpdate but no KEY SHARE: the mode that
+      // lets progress writes through yet conflicts with undo's FOR UPDATE [R8].
+      const locked = await trx.rawQuery('SELECT status FROM imports WHERE id = ? FOR KEY SHARE', [
+        head.importId,
+      ])
+      const imp = locked.rows[0] as { status: string } | undefined
+      if (imp?.status === 'undone') throw new WaitingRowClosed('This row’s import was undone.')
+      const row = await RowToFix.query({ client: trx }).where('id', rowId).forUpdate().firstOrFail()
+      await actor.bouncer
+        .with(RowToFixPolicy)
+        .authorize('fix', { tableId: row.tableId, action: row.action })
+      const table = await DataTable.findOrFail(row.tableId, { client: trx })
+      const ctx = await readContext(table, [row.importId], trx)
+      await attachPositions([row], trx)
+      if (options.expectedVersion !== undefined && row.version !== options.expectedVersion) {
+        const by = await trx.from('users').where('id', actor.user.id).first()
+        throw new StaleRowToFix(view(row, ctx), by?.full_name ?? 'Someone')
+      }
+      if (row.status !== 'open') throw new WaitingRowClosed('This row is no longer waiting.')
+      const current = { ...row.currentCells }
+      options.change?.(current)
+      row.currentCells = current
+      const open = await RowToFix.query({ client: trx }).where({
+        table_id: row.tableId,
+        import_id: row.importId,
+        status: 'open',
+      })
+      const { write, problems } = await decideRow(row, ctx, open, trx)
+      row.version += 1
+      if (problems.length === 0) {
+        const [saved] = await RecordStore.for(ctx.shape, trx).save([write], actor.user, {
+          importId: row.importId,
+          note: options.note,
+        })
+        if (saved.result === 'problems') {
+          row.problems = saved.problems
+        } else {
+          row.status = row.action === 'add' ? 'added' : 'updated'
+          row.recordId = saved.recordId
+          row.problems = []
+        }
+      } else {
+        row.problems = problems
+      }
+      row.useTransaction(trx)
+      await row.save()
+      return view(row, ctx)
+    })
+  }
+
+  /**
+   * Export the rows I see as an .xlsx with their current values: from one
+   * import, Row, Reason, then that file's columns in order (a skipped column
+   * gets the file's value, Q16); from several, Row, File, Reason, then the
+   * table's columns in table order.
+   */
+  static async export(actor: Actor, table: DataTable, filters: RowsToFixFilters) {
+    await actor.bouncer.with(TablePolicy).authorize('view', table)
+    const query = RowToFix.query().where({ table_id: table.id, status: filters.status ?? 'open' })
+    if (filters.importId) query.where('import_id', filters.importId)
+    let rows = await query.orderBy('import_id').orderBy('row_number')
+    if (filters.problem) {
+      rows = rows.filter((r) => r.problems.some((p) => reasonText(p.reason) === filters.problem))
+    }
+    const ctx = await readContext(
+      table,
+      rows.map((r) => r.importId)
+    )
+    const importIds = [...new Set(rows.map((r) => r.importId))]
+    const out: unknown[][] = []
+    if (importIds.length <= 1) {
+      const fileColumns = importIds.length
+        ? await db.from('import_columns').where('import_id', importIds[0]).orderBy('position')
+        : []
+      out.push(['Row', 'Reason', ...fileColumns.map((c) => c.header)])
+      for (const row of rows) {
+        out.push([
+          row.rowNumber,
+          describeProblems(row.problems),
+          ...fileColumns.map((c) =>
+            exportCell(
+              c.column_id
+                ? row.currentCells[String(c.column_id)]
+                : row.originalCells[c.position - 1]
+            )
+          ),
+        ])
+      }
+    } else {
+      out.push(['Row', 'File', 'Reason', ...ctx.shape.columns.map((c) => c.name)])
+      for (const row of rows) {
+        out.push([
+          row.rowNumber,
+          ctx.fileNames.get(row.importId) ?? '',
+          describeProblems(row.problems),
+          ...ctx.shape.columns.map((c) => exportCell(row.currentCells[String(c.id)])),
+        ])
+      }
+    }
+    const sheet = XLSX.utils.aoa_to_sheet([])
+    out.forEach((line, r) =>
+      line.forEach((value, c) => {
+        if (value === null || value === undefined) return
+        sheet[XLSX.utils.encode_cell({ r, c })] =
+          typeof value === 'object'
+            ? (value as XLSX.CellObject)
+            : typeof value === 'number'
+              ? { t: 'n', v: value }
+              : { t: 's', v: String(value) }
+      })
+    )
+    sheet['!ref'] = XLSX.utils.encode_range({
+      s: { r: 0, c: 0 },
+      e: { r: Math.max(out.length - 1, 0), c: Math.max(...out.map((l) => l.length), 1) - 1 },
+    })
+    const book = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(book, sheet, 'Rows to fix')
+    const bytes = XLSX.write(book, {
+      type: 'buffer',
+      bookType: 'xlsx',
+      compression: true,
+    }) as Buffer
+    return { bytes, fileName: `${table.name} - rows to fix.xlsx` }
+  }
+}
+
+/** A current cell as an export cell: numbers stay numbers with their format, text stays text. */
+function exportCell(cell: SourceCell | undefined): XLSX.CellObject | null {
+  if (!cell) return null
+  switch (cell.kind) {
+    case 'text':
+      return cell.text === '' ? null : { t: 's', v: cell.text }
+    case 'number':
+      return { t: 'n', v: cell.value, z: cell.format === 'General' ? undefined : cell.format }
+    case 'boolean':
+      return { t: 'b', v: cell.value }
+    case 'error':
+      return { t: 's', v: cell.shown }
+    default:
+      return null
   }
 }
