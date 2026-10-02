@@ -56,3 +56,9 @@ R3. Accepted (third review):
 Plus the plain fixes: task order, override scenarios (time zone, phone country, no key → Add every row), Keep per column, <n> placeholders, owner/admin split, one-column sheet, Excel error cells, the "Import <n> rows" label.
 V1. Rights (owner, 2026-10-02): per-table rights view, add, edit, change columns and own; a per-module right to create tables; an app admin. Viewer, Editor, Owner and Admin are presets of these rights.
 V2. Decided by the coordinator under D85: the builders follow the design reviewers' recommendations on the remaining spec questions, recorded in each docs/spec-questions.md. Links vs undo: ON DELETE RESTRICT; undo is refused, with a warning naming the linking rows.
+V3. Coordinator, under D85 (from Elysia's Q25–Q29):
+- A start whose preview is out of date is refused with "The table changed since your preview; check the preview again." and the preview is re-planned.
+- An import waiting behind another on the same table shows "Queued".
+- Wording: "An import into <table> is running; try again in a moment." and "<n> rows of <table> link to rows this import added."
+- A date-and-time cell going into a Date column doesn't fit ("isn't a date") unless its time is midnight.
+- When a sheet is chosen automatically, it qualifies only if its header row has at least two filled cells, so a one-column notes sheet is skipped.
