@@ -8,7 +8,7 @@ import { openWorkbook } from '#imports/workbook'
 import { decideReading, readCell } from '#values/main'
 import type { ColumnShape, ColumnReading, PersonSettings, ReadingOverrides } from '#values/types'
 import { formatValue } from '#shared/display'
-import { reasonText } from '#shared/messages'
+import { describeProblem, reasonText } from '#shared/messages'
 import type { SourceCell, StoredValue } from '#shared/types'
 import { buildSheet, type ExcelCell } from './workbook_builder.js'
 
@@ -59,4 +59,16 @@ export function readOne(shape: ColumnShape, value: ExcelCell, me?: PersonSetting
 
 export function column(type: ColumnShape['type'], extra: Partial<ColumnShape> = {}): ColumnShape {
   return { name: 'Column', type, required: false, unique: false, ...extra }
+}
+
+/** The problem text of each cell that doesn't fit, as the review and Rows to fix show it. */
+export function problemsOf(shape: ColumnShape, values: ExcelCell[], me: PersonSettings = INDIA) {
+  const cells = cellsOf(values)
+  const reading = decideReading(cells, shape, me, {})
+  return cells.flatMap((cell) => {
+    const read = readCell(cell, shape, reading)
+    return read.fits
+      ? []
+      : [describeProblem({ column: shape.name, value: read.written ?? null, reason: read.reason })]
+  })
 }
