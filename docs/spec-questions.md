@@ -122,7 +122,7 @@ It doesn't fit ("isn't a date"), unless the time is exactly 00:00.
 ## Q17. Upload size limit — **decided**
 50 MB per file, checked before parsing.
 
-## Q18. Undo when other rows link to the import's added rows — **proposed** (from review R9)
+## Q18. Undo when other rows link to the import's added rows — **decided**
 **Where:** "Undo added rows". Link columns hold a foreign key, and blanking the
 link would silently change a value.
 
@@ -131,3 +131,12 @@ link would silently change a value.
 - The undo warning says "<n> rows in <table> link to these rows. Remove or
   change those links first.", and Undo is not offered until they are gone.
 - Undo of an import that created a table (sent to the trash) is not affected.
+
+## Q19. Wording the slices chose — **decided**
+- The reason shown under each suggested type: "Only yes and no values",
+  "Whole numbers", "Numbers", "Dates", "Dates with times", "Currency cells";
+  "<n> different values" (from the spec); "Chosen by you" once I change it.
+- Format notes: "2 decimal places, as most cells show" and "₹, as most cells
+  show", without "as most cells show" once I've overridden them.
+- Numbers, currency and percentages are shown with thousands separators
+  ("₹1,234.50").
