@@ -10,13 +10,14 @@ import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
 import { supplierRows, uploadFile } from '#tests/support/imports'
 import { buildSheet } from '#tests/support/workbook_builder'
+import { importSheet } from '#tests/support/api_import'
 
 async function violations(page: Page) {
   // Scan a settled page: nothing loading, no transition half-way (a button
   // fading from disabled to enabled would be measured mid-fade).
   await page.waitForSelector('[aria-busy="true"]', { state: 'detached' })
   // Runs in the page (the test's own TypeScript has no DOM types).
-  await page.evaluate('Promise.all(document.getAnimations().map((a) => a.finished))')
+  await page.evaluate('Promise.allSettled(document.getAnimations().map((a) => a.finished))')
   const result = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze()
@@ -75,6 +76,55 @@ test.group('Accessibility (WCAG 2.2 AA)', (group) => {
       await page.getByRole('link', { name: 'Open table' }).click()
       await page.getByText('5 records').waitFor()
       await scan('table')
+      assert.deepEqual(found, [])
+    })
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`Rows to fix, ${theme}`, async ({ client, visit, browserContext, assert }) => {
+      const siraj = await makeUser('Siraj')
+      const purchasing = await makeModule('Purchasing')
+      await letCreateTables(siraj, purchasing)
+      const rows = [['Name', 'Rating', 'Quantity']]
+      for (let row = 2; row <= 11; row++) {
+        rows.push([row === 4 ? null : `S${row}`, row === 5 ? 'n/a' : 4, row === 6 ? 2.5 : 1] as any)
+      }
+      const imp = await importSheet(
+        client,
+        siraj,
+        purchasing.id,
+        'suppliers.xlsx',
+        buildSheet(rows as any),
+        {
+          '1': { required: true },
+          '2': { type: 'whole_number' },
+          '3': { type: 'whole_number' },
+        }
+      )
+      await browserContext.loginAs(siraj)
+      await browserContext.addCookies([
+        { name: 'app_theme', value: theme, domain: 'localhost', path: '/' },
+      ])
+      const page = await visit(`/tables/${imp.tableId}?tab=rows-to-fix`)
+      await page.getByRole('row', { name: /^Row 5/ }).waitFor()
+      const found: string[] = []
+      const scan = async (where: string) => {
+        const list = await violations(page)
+        found.push(...list.map((v) => `${where}: ${v}`))
+      }
+      await scan('rows to fix')
+      await page
+        .getByRole('row', { name: /^Row 5/ })
+        .getByRole('button', { name: 'Edit Rating' })
+        .click()
+      await scan('editing a cell')
+      await page.keyboard.press('Escape')
+      await page
+        .getByRole('row', { name: /^Row 5/ })
+        .getByRole('button', { name: 'Discard' })
+        .click()
+      await page.getByRole('dialog').waitFor()
+      await scan('discard dialog')
       assert.deepEqual(found, [])
     })
   }
