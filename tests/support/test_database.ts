@@ -40,13 +40,18 @@ export async function createThrowawayDatabase(envFile: URL) {
   const name = `${prefix}${randomBytes(4).toString('hex')}`
   if (!/^[a-z0-9_]+$/.test(name)) throw new Error('Unexpected test database name')
   await withAdmin(envFile, (c) => c.query(`CREATE DATABASE ${name}`))
-  return {
+  const database = {
     name,
-    drop: () =>
-      withAdmin(envFile, (c) => c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)).catch(
+    dropped: false,
+    drop: async () => {
+      if (database.dropped) return
+      database.dropped = true
+      await withAdmin(envFile, (c) => c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`)).catch(
         (error) => console.error(`Could not drop test database ${name}: ${error.message}`)
-      ),
+      )
+    },
   }
+  return database
 }
 
 export function freePort(): Promise<number> {

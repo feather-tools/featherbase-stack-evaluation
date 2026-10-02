@@ -70,8 +70,20 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       },
     })
   })
-  .run(() => run())
-  .catch((error) => {
-    process.exitCode = 1
+  .run(async () => {
+    await run()
+    /**
+     * When a test file fails to import, Japa reports it and skips the
+     * runner's teardown: drop the database here (WITH FORCE ends the app's
+     * open connections) and exit with a failure instead of waiting on them.
+     */
+    if (!testDatabase.dropped) {
+      await testDatabase.drop()
+      process.exit(process.exitCode || 1)
+    }
+  })
+  .catch(async (error) => {
     prettyPrintError(error)
+    await testDatabase.drop()
+    process.exit(1)
   })
