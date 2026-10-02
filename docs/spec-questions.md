@@ -15,6 +15,7 @@ says which slice first needs the answer.
 | Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
 | Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
 | Q25–Q29 | **Decided (2026-10-02):** as proposed |
+| Q30–Q32 | New, built on the proposal until confirmed |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
@@ -232,3 +233,26 @@ be "the first visible sheet with data under a header". Yet the scenario expects
 filled cells and at least one data row below it. A one-column sheet is chosen only when no
 sheet qualifies. It can always be chosen by hand.
 Blocks: slice 3.
+
+## Q30. The default display column of a new table
+The spec says links match "by the key column, then by the display column", and records
+"show as" their display column, but the import never says which column a new table's
+display column is.
+**Proposed:** the first Text column that isn't the key column, else the key column, else
+the first column. (With Code as the key and a Name column, records show as their Name.)
+Built: slice 3 (designs.createTable).
+
+## Q31. The order of a row's problems
+"A row with two bad cells" gives "Rating: “n/a” isn't a whole number; Supplier name: is
+blank", with Rating first, although Supplier name is the earlier column.
+**Proposed:** value problems first (what's wrong with what was written), then the
+table's rules (blank in a required column, repeated or missing keys), each in column
+order. The preview's grouped reasons follow the same order.
+Built: slice 4 (records.check).
+
+## Q32. "Add <value> as an option" for a new table
+A new table's choice column takes its options from the file's own values, so a value
+there is always an option, and this fix can't arise in a new-table import. It appears
+when the column already exists with fixed options.
+**Proposed:** no change: it's offered whenever the problem exists. Its browser check
+comes with slice 5 (imports into an existing table); the API test covers it now.
