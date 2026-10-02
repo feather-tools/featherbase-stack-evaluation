@@ -8,6 +8,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, unwrap } from '@/lib/api'
 import { useViewer } from '@/lib/queries'
 import { RowsToFix } from './RowsToFix'
+import { ImportLines } from './ImportLines'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { toast } from 'sonner'
 
 const route = getRouteApi('/tables/$tableId')
 const PAGE = 100
@@ -29,14 +33,18 @@ export function TablePage() {
   const pages = Math.max(1, Math.ceil(records.data.total / PAGE))
   return (
     <div className="grid gap-4">
-      <h1 className="text-xl font-semibold">{table.data.name}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">{table.data.name}</h1>
+        {table.data.rights.own && <RemoveTable tableId={id} name={table.data.name} />}
+      </div>
       <Tabs value={search.tab ?? 'rows'}>
         <TabsList>
           <TabsTrigger value="rows" asChild><Link to="/tables/$tableId" params={{ tableId }} search={{}}>Rows ({records.data.total.toLocaleString('en-US')})</Link></TabsTrigger>
+          <TabsTrigger value="imports" asChild><Link to="/tables/$tableId" params={{ tableId }} search={{ tab: 'imports' }}>Imports</Link></TabsTrigger>
           <TabsTrigger value="fix" asChild><Link to="/tables/$tableId" params={{ tableId }} search={{ tab: 'fix' }}>{table.data.rowsToFixTab}</Link></TabsTrigger>
         </TabsList>
       </Tabs>
-      {search.tab === 'fix' ? <RowsToFix tableId={id} /> : (<>
+      {search.tab === 'fix' ? <RowsToFix tableId={id} /> : search.tab === 'imports' ? <ImportsTab tableId={id} /> : (<>
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -73,4 +81,21 @@ export function TablePage() {
       </>)}
     </div>
   )
+}
+
+function ImportsTab({ tableId }: { tableId: number }) {
+  const lines = useQuery({ queryKey: ['table-imports', tableId], queryFn: () => unwrap(api.tables({ tableId }).imports.get()) })
+  if (lines.error) return <p role="alert" className="text-bad">{lines.error.message}</p>
+  return lines.data ? <ImportLines lines={lines.data} onChanged={() => lines.refetch()} /> : <p className="text-muted-foreground">Loading…</p>
+}
+
+function RemoveTable({ tableId, name }: { tableId: number; name: string }) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const remove = useMutation({
+    mutationFn: () => unwrap(api.tables({ tableId }).remove.post()),
+    onSuccess: () => { toast.success(`${name} is in the trash.`); qc.invalidateQueries(); navigate({ to: '/' }) },
+    onError: (e) => toast.error(e.message),
+  })
+  return <Button size="sm" variant="outline" onClick={() => { if (confirm(`Move ${name} to the trash? You can restore it from there.`)) remove.mutate() }}>Remove table</Button>
 }

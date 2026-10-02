@@ -90,6 +90,17 @@ Asha can edit it, Sam can only view it).
    (you're asked which unique column to match on), and an update of more than 1,000 rows (type the
    count to start).
 
+### Slice 6: history and undo
+1. Import `try-files/suppliers.xlsx` into a new table, open it, and open its **Imports** tab: the line
+   shows the file, who, when, the counts and Done, with **Download file** and **Undo**.
+2. **Undo** says "This removes <table> and its 40 rows." Confirm: the table goes to the trash, and the
+   line says "Undone by Siraj, <day> <month> <time>".
+3. **Trash** lists it; **Restore** brings it back.
+4. **Remove table** on another table, then the app's **Imports** page (admins only) still lists its
+   imports, marked "table removed".
+5. Undoing an import into Products removes only the rows it added; its updates stay, and the warning
+   says so.
+
 Later slices are added here as they land.
 
 ## Layout
