@@ -30,8 +30,8 @@ describe('Choices', () => {
 })
 
 describe('Choices', () => {
-  test("I'm told about merged spellings: the review's sentence", async () => {
+  describe("I'm told about merged spellings", () => test("the review's sentence", async () => {
     const { noteView } = await import('../../src/shared/wording')
     expect(noteView({ kind: 'merged', spellings: ['chennai'], as: 'Chennai' })).toEqual({ kind: 'merged', text: 'chennai and Chennai merged as Chennai', action: 'Keep them apart' })
-  })
+  }))
 })

@@ -37,14 +37,14 @@ describe('Email, URL and Phone', () => {
 })
 
 describe('Email, URL and Phone', () => {
-  test("I'm told what was completed: the review's sentences", async () => {
+  describe("I'm told what was completed", () => test("the review's sentences", async () => {
     const { noteView } = await import('../../src/shared/wording')
     expect(noteView({ kind: 'https', count: 14 })).toEqual({ kind: 'https', text: 'https:// added to 14 links', action: 'Keep as written' })
     expect(noteView({ kind: 'phones', count: 6 })).toEqual({ kind: 'phones', text: '6 phone numbers tidied', action: 'Keep as written' })
-  })
-  test('I see the phone country: the review\'s sentence', async () => {
+  }))
+  describe('I see the phone country', () => test('the review\'s sentence', async () => {
     const { noteView } = await import('../../src/shared/wording')
     const { callingCode } = await import('../../src/server/cells/phones')
     expect(noteView({ kind: 'phoneCountry', country: 'IN' }, callingCode)).toEqual({ kind: 'phoneCountry', text: 'Phones without a code read as India (+91)', action: 'Change' })
-  })
+  }))
 })
