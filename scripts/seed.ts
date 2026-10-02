@@ -18,9 +18,10 @@ const { db, pool } = createDb(Bun.env.DATABASE_URL!)
 const auth = createAuth(db, { secret: Bun.env.BETTER_AUTH_SECRET! })
 
 const people = [
-  { name: 'Siraj', email: 'siraj@featherbase.test', role: 'admin' },
-  { name: 'Asha', email: 'asha@featherbase.test', role: 'user' },
-  { name: 'Sam', email: 'sam@featherbase.test', role: 'user' },
+  // Siraj has profile settings; Asha and Sam use their browser's
+  { name: 'Siraj', email: 'siraj@featherbase.test', role: 'admin', profile: { timeZone: 'Asia/Kolkata', dateOrder: 'day/month', country: 'IN' } },
+  { name: 'Asha', email: 'asha@featherbase.test', role: 'user', profile: {} },
+  { name: 'Sam', email: 'sam@featherbase.test', role: 'user', profile: {} },
 ]
 const ids: Record<string, string> = {}
 for (const p of people) {
@@ -29,7 +30,7 @@ for (const p of people) {
     await auth.api.signUpEmail({ body: { name: p.name, email: p.email, password } })
     ;[u] = await db.select().from(user).where(eq(user.email, p.email))
   }
-  await db.update(user).set({ role: p.role }).where(eq(user.id, u.id))
+  await db.update(user).set({ role: p.role, ...p.profile }).where(eq(user.id, u.id))
   ids[p.name] = u.id
 }
 

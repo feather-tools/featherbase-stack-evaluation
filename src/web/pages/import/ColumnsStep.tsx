@@ -8,7 +8,15 @@ import { cn } from '@/lib/utils'
 import type { ColumnChoice } from '../../../server/imports/choices'
 import type { StepProps } from './ImportPage'
 
-const TYPES = Object.keys(TYPE_LABEL).filter((t) => t !== 'link' && ['text', 'long_text', 'whole_number', 'number', 'currency', 'yes_no', 'date', 'datetime'].includes(t)) as ColumnType[]
+const TYPES = (Object.keys(TYPE_LABEL) as ColumnType[]).filter((t) => t !== 'link')
+const COUNTRIES = [['IN', 'India'], ['LK', 'Sri Lanka'], ['US', 'United States'], ['GB', 'United Kingdom'], ['AE', 'United Arab Emirates'], ['SG', 'Singapore']]
+/** Overrides already applied, each with the way back. */
+const KEPT = [
+  ['keepSpaces', 'Spaces kept as written', 'Trim them'],
+  ['keepLinks', 'Links kept as written', 'Add https://'],
+  ['keepPhones', 'Phone numbers kept as written', 'Tidy them'],
+  ['keepSpellingsApart', 'Spellings kept apart', 'Merge them'],
+] as const
 const ZONES = Intl.supportedValuesOf('timeZone')
 
 export function ColumnsStep({ plan, choices, update }: StepProps) {
@@ -34,7 +42,6 @@ type Column = StepProps['plan']['columns'][number]
 function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<ColumnChoice>) => void }) {
   const [name, setName] = useState(c.name)
   const [showMisfits, setShowMisfits] = useState(false)
-  const [changingZone, setChangingZone] = useState(false)
   return (
     <div className={cn('grid content-start gap-2 rounded-lg border p-3', c.skip && 'opacity-60')}>
       <Input aria-label={`Name of column ${c.header}`} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== c.name && set({ name: name.trim() })} />
@@ -59,21 +66,14 @@ function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<Colum
       {c.notes.map((n) => (
         <div key={n.kind} className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">
           <span>{n.text}</span>
-          {n.kind === 'trimmed' && <Button size="xs" variant="outline" onClick={() => set({ reading: { ...c.reading, keepSpaces: true } })}>{n.action}</Button>}
-          {n.kind === 'timeZone' && !changingZone && <Button size="xs" variant="outline" onClick={() => setChangingZone(true)}>{n.action}</Button>}
-          {n.kind === 'timeZone' && changingZone && (
-            <select aria-label={`Time zone of ${c.name}`} className="h-7 rounded border bg-background px-1" value={c.reading.timeZone}
-              onChange={(e) => { set({ reading: { ...c.reading, timeZone: e.target.value } }); setChangingZone(false) }}>
-              {ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
-            </select>
-          )}
+          <NoteAction column={c} kind={n.kind} label={n.action} set={set} />
         </div>
       ))}
-      {c.reading.keepSpaces && c.type === 'text' && (
-        <div className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">Spaces kept as written
-          <Button size="xs" variant="outline" onClick={() => set({ reading: { ...c.reading, keepSpaces: false } })}>Trim them</Button></div>
-      )}
-      {!c.skip && (c.type === 'number' || c.type === 'currency') && (
+      {KEPT.filter(([key]) => c.reading[key]).map(([key, text, undo]) => (
+        <div key={key} className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">{text}
+          <Button size="xs" variant="outline" onClick={() => set({ reading: { ...c.reading, [key]: false } })}>{undo}</Button></div>
+      ))}
+      {!c.skip && (c.type === 'number' || c.type === 'currency' || c.type === 'percent') && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="flex items-center gap-1">Decimal places
             <input type="number" min={0} max={10} className="h-7 w-14 rounded border bg-background px-1" value={c.settings.decimals ?? ''}
@@ -94,4 +94,41 @@ function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<Colum
       </div>
     </div>
   )
+}
+
+/** The override a note offers: one click for keep-as-written, a picker where there is a choice to make. */
+function NoteAction({ column: c, kind, label, set }: { column: Column; kind: string; label?: string; set: (p: Partial<ColumnChoice>) => void }) {
+  const [open, setOpen] = useState(false)
+  if (!label) return null
+  const reading = (patch: Partial<ColumnChoice['reading'] & object>) => set({ reading: { ...c.reading, ...patch } })
+  const select = 'h-7 rounded border bg-background px-1'
+  switch (kind) {
+    case 'trimmed': return <Button size="xs" variant="outline" onClick={() => reading({ keepSpaces: true })}>{label}</Button>
+    case 'https': return <Button size="xs" variant="outline" onClick={() => reading({ keepLinks: true })}>{label}</Button>
+    case 'phones': return <Button size="xs" variant="outline" onClick={() => reading({ keepPhones: true })}>{label}</Button>
+    case 'merged': return <Button size="xs" variant="outline" onClick={() => reading({ keepSpellingsApart: true })}>{label}</Button>
+    case 'percentReading': return (
+      <Button size="xs" variant="outline" onClick={() => reading({ percentReading: c.reading.percentReading === 'fractions' ? 'percentages' : 'fractions' })}>{label}</Button>
+    )
+  }
+  if (!open) return <Button size="xs" variant="outline" onClick={() => setOpen(true)}>{label}</Button>
+  const done = (patch: Partial<ColumnChoice['reading'] & object>) => { reading(patch); setOpen(false) }
+  switch (kind) {
+    case 'timeZone': return (
+      <select aria-label={`Time zone of ${c.name}`} className={select} value={c.reading.timeZone} onChange={(e) => done({ timeZone: e.target.value })}>
+        {ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
+      </select>
+    )
+    case 'dateOrder': return (
+      <select aria-label={`Date order of ${c.name}`} className={select} value={c.reading.dateOrder} onChange={(e) => done({ dateOrder: e.target.value as 'day/month' | 'month/day' })}>
+        <option value="day/month">day/month</option><option value="month/day">month/day</option>
+      </select>
+    )
+    case 'phoneCountry': return (
+      <select aria-label={`Phone country of ${c.name}`} className={select} value={c.reading.phoneCountry} onChange={(e) => done({ phoneCountry: e.target.value })}>
+        {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    )
+  }
+  return null
 }

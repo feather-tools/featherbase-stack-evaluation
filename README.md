@@ -17,7 +17,8 @@ bun run db:migrate           # migrations in drizzle/; runtime tables t_<id> are
 bun run seed                 # Siraj (admin), Asha, Sam; modules Purchasing and Sales
 ```
 
-`bun run seed` generates `SEED_PASSWORD` into `.env` (gitignored) the first time; every seeded
+`bun run seed` gives Siraj profile settings (India, IST, day/month); Asha and Sam use their browser's.
+It generates `SEED_PASSWORD` into `.env` (gitignored) the first time; every seeded
 person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam@featherbase.test`.
 
 ## Run
@@ -46,6 +47,14 @@ The API document is at `/api/openapi`.
    each column shows its type and why (Text, Text, Whole number, Yes/No, Date), three samples and "all 40 fit".
 5. **Preview import** shows "40 will be added"; **Import 40 rows**; the summary says "40 added".
 6. **Open table** shows the 40 records.
+
+### Slice 2: every value type
+1. `bun scripts/try-files.ts` also writes `try-files/every-type.xlsx`.
+2. Import it (rename the table, say "Every type"). The review shows Percent, Currency, Date (text dates),
+   Single choice, URL and Phone, with "₹, as most cells show", "Dates read as day/month",
+   "chennai and Chennai merged as Chennai", "https:// added to 10 links", "10 phone numbers tidied" and
+   "Phones without a code read as India (+91)" (Siraj's profile country), each with its override.
+3. Import; the table shows 8.0%, ₹1,012.50, 25/12/2020, https://acme.in and +91 44 2345 6789.
 
 Later slices are added here as they land.
 

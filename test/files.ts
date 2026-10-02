@@ -25,3 +25,19 @@ export function suppliers(n = 40): WriteCell[][] {
     ])
   return rows
 }
+
+/** Slice 2's "Try it": 12.5% cells, ₹ amounts, text dates, "chennai", "acme.in" and "044-2345 6789". */
+export function everyType(): WriteCell[][] {
+  const rows: WriteCell[][] = [['Supplier', 'Discount', 'Amount', 'Since', 'City', 'Website', 'Phone']]
+  for (let i = 1; i <= 20; i++)
+    rows.push([
+      `Supplier ${i}`,
+      { v: [0.125, 0.08, 0.1][i % 3], z: '0.0%' },
+      { v: 1000 + i * 12.5, z: '"₹"#,##0.00' },
+      i === 1 ? '25/12/2020' : `${String((i % 12) + 1).padStart(2, '0')}/0${(i % 9) + 1}/2021`,
+      i % 7 === 3 ? 'chennai' : ['Chennai', 'Mumbai', 'Pune'][i % 3],
+      i % 2 ? 'acme.in' : 'https://kovai.in',
+      i % 2 ? '044-2345 6789' : '+91 98000 40001',
+    ])
+  return rows
+}
