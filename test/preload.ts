@@ -32,10 +32,31 @@ url.pathname = `/${name}`
 Bun.env.TEST_DATABASE_URL = url.toString()
 await runMigrations(url.toString())
 
+// Dropping must never fail a run whose tests passed (F30). `with (force)` would have to terminate
+// every backend in the database, and this login may not terminate another role's (an autovacuum
+// worker after a large import), so: close our pools, end only our own leftover backends (a killed
+// child server's), then a plain drop, which stops autovacuum itself. Retried briefly; if the
+// database is still busy it is left for the next run's clean-up above, with a warning.
 afterAll(async () => {
   await closeHarness()
   const c = new Client({ connectionString: base.toString() })
   await c.connect()
-  await c.query(`drop database if exists "${name}" with (force)`)
-  await c.end()
+  try {
+    for (let attempt = 1; ; attempt++) {
+      await c.query(`select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = $1 and usename = current_user and pid <> pg_backend_pid()`, [name])
+      try {
+        await c.query(`drop database if exists "${name}"`)
+        return
+      } catch (e) {
+        if (attempt >= 20) {
+          console.warn(`[preload] left ${name} for the next run to drop: ${(e as Error).message}`)
+          return
+        }
+        await Bun.sleep(250)
+      }
+    }
+  } finally {
+    await c.end()
+  }
 })
