@@ -18,6 +18,7 @@ declare module '@adonisjs/inertia/types' {
     'imports/new': ExtractProps<(typeof import('../../inertia/pages/imports/new.tsx'))['default']>
     'imports/show': ExtractProps<(typeof import('../../inertia/pages/imports/show.tsx'))['default']>
     'modules/index': ExtractProps<(typeof import('../../inertia/pages/modules/index.tsx'))['default']>
+    'settings/profile': ExtractProps<(typeof import('../../inertia/pages/settings/profile.tsx'))['default']>
     'tables/show': ExtractProps<(typeof import('../../inertia/pages/tables/show.tsx'))['default']>
   }
 }

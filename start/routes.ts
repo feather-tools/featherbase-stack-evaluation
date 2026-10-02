@@ -27,5 +27,8 @@ router
     router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
 
     router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
+
+    router.get('settings/profile', [controllers.Settings, 'show']).as('settings.profile')
+    router.put('settings/profile', [controllers.Settings, 'update']).as('settings.profile.update')
   })
   .use(middleware.auth())

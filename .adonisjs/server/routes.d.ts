@@ -14,6 +14,8 @@ export type ScannedRoutes = {
     'imports.store': { paramsTuple?: []; params?: {} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'settings.profile': { paramsTuple?: []; params?: {} }
+    'settings.profile.update': { paramsTuple?: []; params?: {} }
   }
   GET: {
     'session.create': { paramsTuple?: []; params?: {} }
@@ -21,6 +23,7 @@ export type ScannedRoutes = {
     'imports.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'settings.profile': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'session.create': { paramsTuple?: []; params?: {} }
@@ -28,6 +31,7 @@ export type ScannedRoutes = {
     'imports.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'settings.profile': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'session.store': { paramsTuple?: []; params?: {} }
@@ -35,6 +39,9 @@ export type ScannedRoutes = {
     'imports.upload': { paramsTuple?: []; params?: {} }
     'imports.review': { paramsTuple?: []; params?: {} }
     'imports.store': { paramsTuple?: []; params?: {} }
+  }
+  PUT: {
+    'settings.profile.update': { paramsTuple?: []; params?: {} }
   }
 }
 declare module '@adonisjs/core/types/http' {

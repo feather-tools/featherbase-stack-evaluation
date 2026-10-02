@@ -66,6 +66,18 @@ const routes = {
     tokens: [{"old":"/tables/:id","type":0,"val":"tables","end":""},{"old":"/tables/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['tables.show']['types'],
   },
+  'settings.profile': {
+    methods: ["GET","HEAD"],
+    pattern: '/settings/profile',
+    tokens: [{"old":"/settings/profile","type":0,"val":"settings","end":""},{"old":"/settings/profile","type":0,"val":"profile","end":""}],
+    types: placeholder as Registry['settings.profile']['types'],
+  },
+  'settings.profile.update': {
+    methods: ["PUT"],
+    pattern: '/settings/profile',
+    tokens: [{"old":"/settings/profile","type":0,"val":"settings","end":""},{"old":"/settings/profile","type":0,"val":"profile","end":""}],
+    types: placeholder as Registry['settings.profile.update']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

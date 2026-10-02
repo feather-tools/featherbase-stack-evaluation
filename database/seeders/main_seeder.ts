@@ -13,10 +13,12 @@ export default class MainSeeder extends BaseSeeder {
   static environment = ['development', 'test']
 
   async run() {
+    const india = { timeZone: 'Asia/Kolkata', dateOrder: 'dmy' as const, country: 'IN' }
     const people = [
-      { fullName: 'Siraj', email: 'siraj@example.com', isAdmin: true },
+      { fullName: 'Siraj', email: 'siraj@example.com', isAdmin: true, ...india },
+      // Sam has no profile settings: his browser's are used.
       { fullName: 'Sam', email: 'sam@example.com', isAdmin: false },
-      { fullName: 'Asha', email: 'asha@example.com', isAdmin: false },
+      { fullName: 'Asha', email: 'asha@example.com', isAdmin: false, ...india },
     ]
     for (const person of people) {
       await User.updateOrCreate({ email: person.email }, { ...person, password: DEV_PASSWORD })

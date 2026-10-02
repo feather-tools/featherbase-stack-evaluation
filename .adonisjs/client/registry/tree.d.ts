@@ -18,4 +18,9 @@ export interface ApiDefinition {
   tables: {
     show: typeof routes['tables.show']
   }
+  settings: {
+    profile: typeof routes['settings.profile'] & {
+      update: typeof routes['settings.profile.update']
+    }
+  }
 }

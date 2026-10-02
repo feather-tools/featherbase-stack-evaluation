@@ -1,7 +1,7 @@
 import type { ColumnOverride, ColumnReview, ImportDraft, Review } from '@shared/review'
 import { COLUMN_TYPE_LABELS, COLUMN_TYPES, type ColumnType } from '@shared/types'
 import { CURRENCIES } from '@shared/currencies'
-import { getCountries } from 'libphonenumber-js/min'
+import { COUNTRIES, TIME_ZONES } from '~/lib/regions'
 import { cn } from '~/lib/utils'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -12,23 +12,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover
 
 /** Every type a new column can have; Link arrives with slice 3 (3.5). */
 const OFFERED: ColumnType[] = COLUMN_TYPES.filter((t) => t !== 'link')
-
-const COUNTRIES: string[] = getCountries()
-const regionName = (code: string) => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code
-  } catch {
-    return code
-  }
-}
-
-const TIME_ZONES: string[] = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone')
-  } catch {
-    return ['UTC']
-  }
-})()
 
 type Update = (change: (d: ImportDraft) => ImportDraft, options?: { debounce?: boolean }) => void
 
@@ -246,8 +229,8 @@ function NoteLine({
           onChange={(e) => setOverride(update, column.position, { phoneCountry: e.target.value })}
         >
           {COUNTRIES.map((c) => (
-            <option key={c} value={c}>
-              {regionName(c)}
+            <option key={c.code} value={c.code}>
+              {c.name}
             </option>
           ))}
         </NativeSelect>
