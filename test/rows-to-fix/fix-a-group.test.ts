@@ -82,7 +82,7 @@ describe('Fix a group at once', () => {
 })
 
 describe('Fix a group at once', () => {
-  test("Fill all with a value: the column's default is offered too (checkpoint 2, F20)", async () => {
+  test("[technical] F20: Fill all offers the column's default too", async () => {
     const { columns } = await import('../../src/server/db/schema')
     const { and, eq } = await import('drizzle-orm')
     const { siraj, tableId } = await importSuppliers(sheet((r) => { r[2][0] = null; r[4][0] = null }), { columns: { ...types.columns, '1': { required: true } } })
