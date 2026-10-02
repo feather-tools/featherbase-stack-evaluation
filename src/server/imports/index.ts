@@ -95,7 +95,6 @@ async function evaluate(db: Db, choices: ImportChoices, actor: Actor, defaults: 
 }
 
 /** Press Import: re-plan on the server, then create the line and queue its job together. */
-/** Press Import: re-plan on the server, then create the line and queue its job together. */
 export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp & { confirmedCount?: number }, actor: Actor, defaults: ReadingDefaults) {
   const { db, boss } = deps
   const { p, preview } = await evaluate(db, choices, actor, defaults)

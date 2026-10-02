@@ -32,11 +32,18 @@ const cache = new Map<number, Workbook>()
  * The job asks for `fresh`, so it always reads the stored bytes (design.md §3).
  */
 export async function workbookOf(db: Executor, fileId: number, uploadedBy: string, opts: { fresh?: boolean } = {}): Promise<{ name: string; workbook: Workbook }> {
+  const cached = opts.fresh ? undefined : cache.get(fileId)
+  if (cached) {
+    // the file's bytes are only fetched to parse it: a cache hit checks who uploaded it and its name
+    const [f] = await db.select({ name: storedFiles.name }).from(storedFiles)
+      .where(and(eq(storedFiles.id, fileId), eq(storedFiles.uploadedBy, uploadedBy)))
+    if (!f) throw new NotFound()
+    remember(fileId, cached) // least recently used goes first
+    return { name: f.name, workbook: cached }
+  }
   const f = await loadFile(db, fileId, { uploadedBy })
-  if (opts.fresh) return { name: f.name, workbook: openWorkbook({ name: f.name, bytes: f.bytes }) }
-  let wb = cache.get(fileId)
-  if (wb) remember(fileId, wb) // least recently used goes first
-  else remember(fileId, (wb = openWorkbook({ name: f.name, bytes: f.bytes })))
+  const wb = openWorkbook({ name: f.name, bytes: f.bytes })
+  if (!opts.fresh) remember(fileId, wb)
   return { name: f.name, workbook: wb }
 }
 
