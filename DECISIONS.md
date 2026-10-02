@@ -633,6 +633,21 @@ Never shown to implementation workers.
   Commits so far: 50de11e (install OpenSpec 1.13.2) and 0f9f939 (how we write
   specs). The top level is named domain (also called area or module).
 
+- **D84 — V2 builds from scratch (owner, 2026-10-02).** Elysia and AdonisJS
+  each build the v2-rewrite Import change from scratch, in parallel:
+  - the checkouts are featherbase-stack-implementations/v2-elysia (branch
+    v2/elysia) and v2-adonis (branch v2/adonis), from e6c0fd4, with push
+    disabled;
+  - each has its own database (fb2_elysia, fb2_adonis);
+  - the builders are Opus sub-agents;
+  - scope: the Import change plus a thin foundation, with no grid editing;
+  - framework-native, deep modules, design.md first;
+  - the coordinator reviews each design, with Fable or Opus reviewers
+    depending on quota (the owner's weekly quota resets at 15:30 IST);
+  - independent verifiers check after slices 1, 4 and 7.
+
+  The shared brief is templates/V2-BUILD-PROMPT.md. Encore is stopped.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9
