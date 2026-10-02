@@ -56,3 +56,52 @@
   fit", "40 will be added", "Import 40 rows", "40 added"), opened the table (40 rows);
   re-imported to see "Purchasing already has a table called Suppliers.", renamed to Vendors
   and imported.
+
+## 2026-10-02 — Slice 2: every value type (13:05–13:12 IST, about 7 minutes)
+
+- 2.1, 2.2, 2.3 one commit each (e0185b8, 9c62f66, 7487f3a), then the UI (e37f1b7).
+- Red first: 32 reading tests and 10 suggestion tests failed before the readers and the
+  full suggestion order existed. The 18 reason cases passed on the readers just built.
+- Found by the browser test: the phone country fell back to the browser's (en-US) for a
+  seeded person with no profile, which is right, so Siraj's seed now has profile settings;
+  and a tie between "chennai" and "Chennai" in my fixture.
+
+## 2026-10-02 — Slice 3: messy files and the review (13:12–13:22 IST, about 10 minutes)
+
+- 3.1, 3.2, 3.3 one commit each (24ddba4, 65fd34d, b133a8f). 3.4 and 3.5 share their
+  code, so one commit (10a0337). Then the UI (b8b346a).
+- Red first: 4 of 8 file tests, 1 header test, 4 destination tests, and 10 review and
+  link tests. The design review's 2,001-row repeated-key probe passed on its first run,
+  confirming one check over the whole set.
+- Decisions built in: Q29 (sheet choice), Q8 (module as tie-break), Q14 (name taken offers
+  "Import into …"), Q30 (default display column).
+
+## 2026-10-02 — Slice 4: rows to fix (13:22–13:34 IST, about 12 minutes)
+
+- 4.1 one commit (7c9bdc4); 4.2–4.6 share the rows-to-fix module, so one commit
+  (292358d); then the UI (e26b410).
+- Red first: 3 preview tests, then 20 rows-to-fix tests.
+- Found on the way: the problem order (Q31); the export's layout must follow the import
+  filter, not the number of imports the rows come from; Better Auth's sign-in rate limit
+  now sees the real client IP, so Playwright signs each person in once (storage state).
+
+## 2026-10-02 — Checkpoint 1 findings (13:34–13:50 IST, about 16 minutes)
+
+- Verifier: NOT YET at 1c58e8d (runs/v2/elysia/VERIFY-1.md). Value path exact; bad input
+  blocked.
+- F1–F12: one failing test each in test/technical/bad-input.test.ts, then fixed
+  (e3d00f8). F12 passed at once: the preview really writes nothing; now it's guarded.
+- F14 and the tightening (b2bee3e): stored reading defaults for the job and re-checks
+  (migration 0004); shared evaluate; counts from rows written; fresh job reads; staged-file
+  clean-up; named models; a test that walks every route for sign-in; docs aligned; "Built
+  beyond the spec".
+- Housekeeping: dropped my leftover database fb2_elysia_t_71950_…; the preload now drops
+  its own stale ones.
+- Browser pane (dev server, Siraj): imported suppliers-to-fix.xlsx, saw "1 blank in a
+  required column", the grouped preview, "14 added · 6 sent to Rows to fix" and its link,
+  the Rows to fix tab with filters and group fixes. **Found and fixed:** one edit was
+  saved twice (Enter, then blur as the field was disabled), giving a false "Someone else
+  changed this row"; the network log now shows one PATCH per edit. The long-value problem
+  text is clamped; the original value is the cell's tooltip (1445514).
+- Results: `bun test` 195 pass (run twice); `bun run test:e2e` 7 pass; `bun run trace`
+  91 of 153 scenarios with a test, 0 tests naming no scenario; typecheck clean.
