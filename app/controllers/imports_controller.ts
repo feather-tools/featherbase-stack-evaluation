@@ -6,6 +6,7 @@ import DataTable from '#models/data_table'
 import ModulePolicy from '#policies/module_policy'
 import TablePolicy from '#policies/table_policy'
 import { Importer } from '#imports/importer'
+import { stalledLine } from '#imports/sweep'
 import {
   reviewValidator,
   startValidator,
@@ -75,6 +76,7 @@ export default class ImportsController {
         moreToFix: imp.moreToFix,
         stopReason: imp.stopReason,
         progressNote: imp.progressNote,
+        stalled: stalledLine(imp),
         createdBy: imp.creator.displayName,
         createdAt: imp.createdAt.toISO()!,
       },

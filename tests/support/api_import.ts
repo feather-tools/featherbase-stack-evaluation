@@ -43,3 +43,28 @@ export async function finished(importId: number, timeoutMs = 20_000) {
   }
   throw new Error(`Import ${importId} did not finish in ${timeoutMs} ms`)
 }
+
+/** An Import row as a run leaves it, for tests of what happens around runs. */
+export async function makeImportRow(
+  user: { id: number },
+  moduleId: number,
+  values: Partial<Import> = {}
+) {
+  return Import.create({
+    destination: 'new',
+    moduleId,
+    tableName: 'Suppliers',
+    createdTable: false,
+    fileName: 'suppliers.xlsx',
+    originalFileKey: 'imports/0/original',
+    fileSize: 1,
+    mode: 'add',
+    status: 'importing',
+    personSettings: { timeZone: 'Asia/Kolkata', dateOrder: 'dmy', country: 'IN' },
+    previewCounts: { added: 0, updated: 0, unchanged: 0, toFix: 0 },
+    previewFailingRows: [],
+    totalRows: 10,
+    createdBy: user.id,
+    ...values,
+  })
+}

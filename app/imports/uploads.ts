@@ -59,3 +59,20 @@ export async function discardUpload(userId: number, uploadId: string) {
   await disk.delete(key)
   await disk.delete(`${key}.json`)
 }
+
+/** Uploads never imported are deleted after a day (a scheduled job). */
+export async function cleanPendingUploads(olderThanHours = 24) {
+  const disk = drive.use()
+  const cutoff = Date.now() - olderThanHours * 3600 * 1000
+  const { objects } = await disk.listAll('pending', { recursive: true })
+  let removed = 0
+  for (const entry of objects) {
+    if (entry.isDirectory) continue
+    const meta = await entry.getMetaData()
+    if (meta.lastModified.getTime() < cutoff) {
+      await disk.delete(entry.key)
+      removed++
+    }
+  }
+  return removed
+}

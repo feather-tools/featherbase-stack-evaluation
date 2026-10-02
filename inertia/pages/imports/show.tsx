@@ -19,6 +19,8 @@ type Line = {
   moreToFix: number
   stopReason: string | null
   progressNote: string | null
+  /** "No progress since 2 Oct 10:42." when the worker seems gone. */
+  stalled: string | null
   createdBy: string
   createdAt: string
 }
@@ -53,9 +55,14 @@ export default function ImportShow({ line }: { line: Line }) {
             <p>
               {line.progressNote ?? `${n(line.processedRows)} of ${n(line.totalRows)} imported`}
             </p>
-            <p className="text-sm text-muted-foreground">
-              You can close this page; the import carries on and its summary will be in the history.
-            </p>
+            {line.stalled ? (
+              <p className="text-sm text-warning">{line.stalled}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                You can close this page; the import carries on and its summary will be in the
+                history.
+              </p>
+            )}
           </div>
         )}
         {line.status === 'done' && (
