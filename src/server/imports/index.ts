@@ -26,13 +26,14 @@ import { NotFound, Refused } from '../errors'
 export async function upload(db: Db, file: File, actor: Actor) {
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (bytes.length === 0) throw new Refused('This file is empty.')
+  let parsed
   try {
-    openWorkbook({ name: file.name, bytes })
+    parsed = openWorkbook({ name: file.name, bytes })
   } catch (e) {
     if (e instanceof FileRefused) throw new Refused(FILE_REFUSED[e.reason])
     throw e
   }
-  const { fileId } = await storeUpload(db, file, actor.id)
+  const { fileId } = await storeUpload(db, file, actor.id, parsed)
   return { fileId }
 }
 

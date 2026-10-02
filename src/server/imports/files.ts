@@ -7,12 +7,14 @@ import { openWorkbook, type Workbook } from '../spreadsheet'
 
 import { NotFound } from '../errors'
 
-export async function storeUpload(db: Executor, file: File, uploadedBy: string) {
+export async function storeUpload(db: Executor, file: File, uploadedBy: string, parsed?: Workbook) {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const sha256 = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
   const [row] = await db.insert(storedFiles).values({
     name: file.name, mime: file.type || 'application/octet-stream', size: bytes.length, sha256, bytes, uploadedBy,
   }).returning({ id: storedFiles.id })
+  // the upload already parsed the file: keep it for the wizard's first plan
+  if (parsed) remember(row.id, parsed)
   return { fileId: row.id, name: file.name, bytes }
 }
 
@@ -33,14 +35,8 @@ export async function workbookOf(db: Executor, fileId: number, uploadedBy: strin
   const f = await loadFile(db, fileId, { uploadedBy })
   if (opts.fresh) return { name: f.name, workbook: openWorkbook({ name: f.name, bytes: f.bytes }) }
   let wb = cache.get(fileId)
-  if (wb) {
-    cache.delete(fileId) // least recently used goes first
-    cache.set(fileId, wb)
-  } else {
-    wb = openWorkbook({ name: f.name, bytes: f.bytes })
-    cache.set(fileId, wb)
-    while (cache.size > 3) cache.delete(cache.keys().next().value!)
-  }
+  if (wb) remember(fileId, wb) // least recently used goes first
+  else remember(fileId, (wb = openWorkbook({ name: f.name, bytes: f.bytes })))
   return { name: f.name, workbook: wb }
 }
 
@@ -51,6 +47,12 @@ export async function deleteStaleUploads(db: Executor) {
     .returning({ id: storedFiles.id })
   for (const g of gone) cache.delete(g.id)
   return gone.length
+}
+
+function remember(fileId: number, wb: Workbook) {
+  cache.delete(fileId)
+  cache.set(fileId, wb)
+  while (cache.size > 3) cache.delete(cache.keys().next().value!)
 }
 
 export function forget(fileId: number) {

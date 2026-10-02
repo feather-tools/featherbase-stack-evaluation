@@ -71,6 +71,22 @@ export type Prepared = {
 
 export class PlanRefused extends Error {}
 
+/**
+ * The wizard plans again after every choice. Suggestions depend only on the sheet and header row, and a
+ * column's reading only on its rule, so both are kept with the parsed sheet (whose cache is in files.ts):
+ * a change re-reads only the column it touches. Results are never mutated after they're made.
+ */
+const memo = new WeakMap<SourceCell[][], Map<string, unknown>>()
+function remember<T>(grid: SourceCell[][], key: string, make: () => T): T {
+  let m = memo.get(grid)
+  if (!m) memo.set(grid, (m = new Map()))
+  if (!m.has(key)) {
+    if (m.size > 2000) m.clear()
+    m.set(key, make())
+  }
+  return m.get(key) as T
+}
+
 export async function prepare(db: Executor, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults, opts: { uploadedBy: string; fresh?: boolean }): Promise<Prepared> {
   const { name: fileName, workbook } = await workbookOf(db, choices.fileId, opts.uploadedBy, { fresh: opts.fresh })
   const sheets = workbook.sheets
@@ -100,7 +116,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   const columns: PreparedColumn[] = headers.map((header, i) => {
     const position = i + 1
     const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
-    const suggestion = suggestColumn(cells, defaults)
+    const suggestion = remember(grid, `suggest:${headerRow}:${position}`, () => suggestColumn(cells, defaults))
     const given = choices.columns?.[String(position)] ?? {}
     const asNew = (action: 'add' | 'skip'): ResolvedColumn => ({
       action, skip: action === 'skip',
@@ -131,9 +147,13 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     }
     let reading: ColumnReading | null = null
     if (!choice.skip) {
-      reading = readColumn(cells, { type: choice.type, isNew: choice.action === 'add', settings: choice.settings, reading: choice.reading }, { defaults, links })
-      choice.settings = reading.settings as ResolvedColumn['settings']
-      choice.reading = reading.reading
+      const rule = { type: choice.type, isNew: choice.action === 'add', settings: choice.settings, reading: choice.reading }
+      // a column's reading depends only on its rule; links depend on the linked table, so they're read afresh
+      reading = choice.type === 'link'
+        ? readColumn(cells, rule, { defaults, links })
+        : remember(grid, `read:${headerRow}:${position}:${JSON.stringify(rule)}:${JSON.stringify(defaults)}`, () => readColumn(cells, rule, { defaults, links }))
+      choice.settings = { ...reading.settings } as ResolvedColumn['settings']
+      choice.reading = { ...reading.reading }
     }
     const linkTableName = choice.type === 'link' && choice.settings.linkTableId ? links[choice.settings.linkTableId]?.tableName : undefined
     return { position, header, suggestion, choice, cells, reading, linkTableName }
