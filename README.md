@@ -134,3 +134,28 @@ HOST=localhost npm run try-it
 5. Columns: tick **Key** on Code. The card shows "1 repeated key": SUP-007 is
    in rows 8 and 20. Untick it, and set a column to "Link to <table>" to see
    its values matched against that table.
+
+### Slice 4: Rows to fix
+1. Import `tmp/try-it/rows-to-fix.xlsx` into Purchasing. On Columns:
+   - tick **Required** on Supplier name;
+   - set Rating and Quantity to Whole number.
+
+   The preview says "15 will be added · 5 will go to Rows to fix", with the
+   reasons grouped.
+2. Import. Follow "5 sent to Rows to fix" to the table's **Rows to fix (5)**
+   tab. Problem cells are highlighted; hovering a changed cell shows the file's
+   value.
+3. Click **Edit** on row 17's Rating, type 3 and press Enter: the row joins
+   the table.
+4. **Round all 2** rounds 3.5 and 2.5 to 4 and 3. The record's history says
+   "rounded".
+5. Type "Unknown" beside "Supplier name: is blank" and press **Fill all
+   with…**.
+6. **Export these rows** downloads the row left (18), with Row, Reason and the
+   file's columns.
+7. Filter by import, problem or status (Discarded rows stay visible there).
+   Discard a row with a reason.
+
+"Add <value> as an option" and "Make <column> Long text" appear when values
+don't fit an existing column's options or length, which happens once
+importing into an existing table arrives (slice 5).

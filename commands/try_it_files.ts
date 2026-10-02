@@ -72,5 +72,16 @@ export default class TryItFiles extends BaseCommand {
       ])
     )
     this.logger.success('Wrote tmp/try-it/messy.xlsx (slice 3)')
+
+    const fixes: ExcelCell[][] = [['Supplier name', 'Rating', 'Quantity']]
+    for (let row = 2; row <= 21; row++) {
+      fixes.push([
+        row === 9 ? null : `Supplier ${row}`,
+        row === 17 || row === 18 ? 'n/a' : 4,
+        row === 5 ? 3.5 : row === 6 ? 2.5 : 10,
+      ])
+    }
+    await writeFile(new URL('rows-to-fix.xlsx', dir), buildSheet(fixes, 'Suppliers'))
+    this.logger.success('Wrote tmp/try-it/rows-to-fix.xlsx (slice 4)')
   }
 }
