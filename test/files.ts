@@ -66,3 +66,13 @@ export function suppliersToFix(): WriteCell[][] {
   rows[12][3] = 'x'.repeat(300)
   return rows
 }
+
+/** Slice 5's "Try it": new prices for P-101 … P-110, with P-104's Discount left blank. */
+export function priceList(): WriteCell[][] {
+  return [['Code', 'Price', 'Discount'], ...Array.from({ length: 10 }, (_, i) => [`P-${101 + i}`, 200 + i * 10, i === 3 ? null : (i % 4) * 5])]
+}
+
+/** New products, one of them in Pune, which isn't one of City's options. */
+export function newProducts(): WriteCell[][] {
+  return [['Code', 'Name', 'Price', 'City'], ['P-201', 'Pulley', 75, 'Chennai'], ['P-202', 'Shaft', 120, 'Pune'], ['P-203', 'Gear', 90, 'pune']]
+}

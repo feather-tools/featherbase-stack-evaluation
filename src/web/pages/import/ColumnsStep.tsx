@@ -32,9 +32,6 @@ export function ColumnsStep({ plan, choices, update }: StepProps) {
         <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {plan.destination.kind === 'existing' && (
-          <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">Columns are mapped to {plan.destination.tableName} by name. Changing the mapping and importing into an existing table arrive in slice 5.</p>
-        )}
         {plan.columns.map((c) => <ColumnCard key={c.position} column={c} existing={plan.destination.kind === 'existing'} set={(p) => setColumn(c.position, p)} />)}
       </CardContent>
     </Card>

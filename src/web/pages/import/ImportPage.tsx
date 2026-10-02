@@ -11,6 +11,7 @@ import { ColumnsStep } from './ColumnsStep'
 import { DestinationStep } from './DestinationStep'
 import { FileStep } from './FileStep'
 import { HeaderStep } from './HeaderStep'
+import { MappingStep } from './MappingStep'
 import { PreviewStep } from './PreviewStep'
 import { SheetStep } from './SheetStep'
 
@@ -67,14 +68,14 @@ export function ImportPage() {
         {steps.map((s, i) => (
           <li key={s} aria-current={s === current ? 'step' : undefined}
             className={cn('rounded-full px-3 py-1 text-xs', s === current ? 'bg-primary text-primary-foreground' : i < index ? 'bg-ok-bg text-ok' : 'bg-muted text-muted-foreground')}>
-            {i + 1} · {TITLES[s]}
+            {i + 1} · {s === 'columns' && plan.data.destination.kind === 'existing' ? 'Map and mode' : TITLES[s]}
           </li>
         ))}
       </ol>
       {current === 'sheet' && <SheetStep {...props} />}
       {current === 'header' && <HeaderStep {...props} />}
       {current === 'destination' && <DestinationStep {...props} />}
-      {current === 'columns' && <ColumnsStep {...props} />}
+      {current === 'columns' && (plan.data.destination.kind === 'existing' ? <MappingStep {...props} /> : <ColumnsStep {...props} />)}
       {current === 'preview' && <PreviewStep {...props} onStarted={(importId) => navigate({ to: '/imports/$importId', params: { importId: String(importId) } })} />}
       <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
         <div className="flex gap-2">

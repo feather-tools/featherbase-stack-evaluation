@@ -5,7 +5,11 @@ import { appendFileSync } from 'node:fs'
 import { and, eq } from 'drizzle-orm'
 import { createAuth } from '../src/server/auth/auth'
 import { createDb } from '../src/server/db/client'
-import { moduleGrants, modules, user } from '../src/server/db/schema'
+import { moduleGrants, modules, tableGrants, tables, user } from '../src/server/db/schema'
+import { createTable, lockTable } from '../src/server/designs'
+import { saveRows } from '../src/server/records'
+
+const PRODUCT_NAMES = ['Hex bolt', 'Lock nut', 'Washer', 'Hinge', 'Bracket', 'Spring', 'Rivet', 'Anchor', 'Clamp', 'Gasket']
 
 let password = Bun.env.SEED_PASSWORD
 if (!password) {
@@ -43,5 +47,27 @@ await moduleNamed('Sales')
 const [g] = await db.select().from(moduleGrants).where(and(eq(moduleGrants.moduleId, purchasing.id), eq(moduleGrants.userId, ids.Asha)))
 if (!g) await db.insert(moduleGrants).values({ moduleId: purchasing.id, userId: ids.Asha, canCreateTables: true })
 
-console.log(`Seeded: ${people.map((p) => `${p.name} <${p.email}>`).join(', ')}; modules Purchasing, Sales.`)
+// Products in Purchasing, for importing into an existing table: Siraj owns it, Asha edits, Sam views.
+const [existingProducts] = await db.select().from(tables).where(and(eq(tables.moduleId, purchasing.id), eq(tables.name, 'Products')))
+if (!existingProducts) {
+  await db.transaction(async (tx) => {
+    const design = await createTable(tx, { moduleId: purchasing.id, name: 'Products', columns: [
+      { name: 'Code', type: 'text', key: true }, { name: 'Name', type: 'text' }, { name: 'Price', type: 'number', settings: { decimals: 2 } },
+      { name: 'Discount', type: 'number' }, { name: 'City', type: 'single_choice', settings: { options: ['Chennai', 'Mumbai'] } },
+    ] }, ids.Siraj)
+    await lockTable(tx, design.id)
+    const col = (n: string) => String(design.columns.find((c) => c.name === n)!.id)
+    const v = (value: string) => ({ kind: 'value' as const, value })
+    await saveRows(tx, design, Array.from({ length: 10 }, (_, i) => ({
+      ref: null, rowNumber: i + 2, action: 'add' as const,
+      values: { [col('Code')]: v(`P-${101 + i}`), [col('Name')]: v(PRODUCT_NAMES[i]), [col('Price')]: v(String(100 + i * 10)), [col('Discount')]: v(String(i % 4 * 5)), [col('City')]: v(i % 2 ? 'Mumbai' : 'Chennai') },
+    })), ids.Siraj)
+    await tx.insert(tableGrants).values([
+      { tableId: design.id, userId: ids.Asha, rights: ['view', 'add', 'edit'] },
+      { tableId: design.id, userId: ids.Sam, rights: ['view'] },
+    ])
+  })
+}
+
+console.log(`Seeded: ${people.map((p) => `${p.name} <${p.email}>`).join(', ')}; modules Purchasing (with Products), Sales.`)
 await pool.end()

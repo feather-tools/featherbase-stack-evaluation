@@ -18,6 +18,7 @@ bun run seed                 # Siraj (admin), Asha, Sam; modules Purchasing and 
 ```
 
 `bun run seed` gives Siraj profile settings (India, IST, day/month); Asha and Sam use their browser's.
+It also makes the Products table in Purchasing.
 It generates `SEED_PASSWORD` into `.env` (gitignored) the first time; every seeded
 person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam@featherbase.test`.
 
@@ -74,8 +75,20 @@ The API document is at `/api/openapi`.
    "Unknown" and **Make Notes Long text**. Hover an edited cell to see the file's original value.
 5. Filter by import or problem, discard a row with a reason (it shows under Discarded), and
    **Export these rows**.
-6. "Add Pune as an option" needs a column with fixed options, which arrives with imports into an existing
-   table (slice 5); the API test covers it.
+6. "Add Pune as an option" needs a column with fixed options: see slice 5.
+
+### Slice 5: into an existing table
+The seed makes **Products** in Purchasing (Code is the key; City is a choice of Chennai and Mumbai;
+Asha can edit it, Sam can only view it).
+1. Import `try-files/price-list.xlsx`. Products is chosen (all three columns match), and the
+   **Map and mode** step says "Update matching rows" on Code, "Chosen because Code is the key column."
+2. The preview says "10 will be updated" and "10 rows will be updated. Undo can't restore their old
+   values." Import; the table shows the new prices, and P-104 keeps its Discount (its cell was blank).
+3. Import `try-files/new-products.xlsx` with "Update matching rows and add the rest": P-202 and P-203
+   (Pune) wait. In Rows to fix, **Add Pune as an option** adds both.
+4. Also try: mapping a file column to another table column, "Add as a new column", a table with no key
+   (you're asked which unique column to match on), and an update of more than 1,000 rows (type the
+   count to start).
 
 Later slices are added here as they land.
 

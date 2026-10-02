@@ -23,6 +23,9 @@ test('Slice 3: messy files and the review', async ({ page }) => {
   await expect(page.getByText('Rows 1–2 above the header are not imported.')).toBeVisible()
   await page.getByRole('button', { name: 'Next' }).click()
 
+  // the seeded Products shares two of the three columns, so it's offered first; choose a new table
+  await page.getByRole('radio', { name: 'A new table' }).click()
+  await expect(page.getByLabel('New table name')).toBeVisible()
   // rename the table
   await page.getByLabel('New table name').fill('Vendors')
   await expect(page.getByLabel('New table name')).toHaveValue('Vendors')
