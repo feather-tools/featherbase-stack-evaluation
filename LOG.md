@@ -108,3 +108,9 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - 2026-09-30: Elysia 08 VERIFY-2: NOT YET (e76d886). All 13 earlier FAILs fixed. New: N1 link picker uses the previous search's result; N2 a copied link pastes its display value, matched against the key; N3 an open editor overwrites another person's change with no conflict, every editor type; N4 a late search reply replaces the newer one; N5 flagged key values escape required/unique; N6 dark-mode status contrast; N7 SIGTERM under table-list load. Owner: no builder work until the spec is finalised; not sent.
 - 2026-10-02 11:09 IST: V2 builders launched (Opus), phase 1 (design) for Elysia (v2-elysia, v2/elysia) and AdonisJS (v2-adonis, v2/adonis) from e6c0fd4. Encore preview stopped. Next: a Fable or Opus design review per stack, then slice 1.
 - 2026-10-02 13:34 IST: Elysia v2 checkpoint 1 (1c58e8d): NOT YET. The core passes (50k rows in 5.2 s, SIGKILL clean, real Excel cells); bad input gives 500s and leaks (F1–F5), F6 duplicate column names kill the job, F7–F14 smaller. Sent to the builder, who continues slices 2–4.
+- 2026-10-02 13:48 IST: AdonisJS v2 checkpoint 1 (54984b4): NOT YET.
+  - High: F1 cache wrapper hides the spec's error messages (500); F2 a 00000 format loses leading zeros; F3 key/unique/required accepted but not enforced.
+  - Medium: F4 leaks SQL on bad ids; F5 long or duplicate headers fail at start; F6 the stalled-import sweep isn't built yet; F7 a fresh clone ends dirty and lint fails.
+  - Passed: Try it, 50k progress, SIGKILL clean, a race with the right wording.
+  - The verifier accidentally ran an idempotent seed against fb2_adonis and printed its password in its own transcript; rotate the password after the build (local throwaway).
+  - Sent to the builder.
