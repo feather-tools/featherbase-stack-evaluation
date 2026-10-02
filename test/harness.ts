@@ -75,3 +75,25 @@ export async function waitForImport(p: Person, importId: number, timeoutMs = 60_
     await Bun.sleep(50)
   }
 }
+
+/** An existing table with records, made through the real designs and records modules. */
+export async function tableNamed(
+  owner: Person, moduleId: number, name: string, columns: import('../src/server/designs').ColumnSpec[],
+  rows: Record<string, import('../src/shared/types').Stored>[] = [],
+) {
+  const s = await harness()
+  const { createTable, lockTable } = await import('../src/server/designs')
+  const { saveRows } = await import('../src/server/records')
+  return s.db.transaction(async (tx) => {
+    const design = await createTable(tx, { moduleId, name, columns }, owner.id)
+    await lockTable(tx, design.id)
+    const idOf = new Map(design.columns.map((c) => [c.name, String(c.id)]))
+    const saved = await saveRows(tx, design, rows.map((r, i) => ({
+      ref: null, rowNumber: i + 2, action: 'add' as const,
+      values: Object.fromEntries(Object.entries(r).map(([k, v]) => [idOf.get(k)!, { kind: 'value' as const, value: v }])),
+    })), owner.id)
+    const bad = saved.filter((o) => o.kind !== 'add')
+    if (bad.length) throw new Error(`tableNamed: rows didn't fit: ${JSON.stringify(bad[0].problems)}`)
+    return { ...design, recordIds: saved.map((o) => o.recordId!) }
+  })
+}

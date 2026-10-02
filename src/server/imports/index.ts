@@ -8,7 +8,7 @@ import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
 import { importColumns, importProgress, imports, storedFiles, user } from '../db/schema'
 import { checkRows } from '../records'
-import { FileRefused } from '../spreadsheet'
+import { FileRefused, openWorkbook } from '../spreadsheet'
 import type { ImportChoices, PreviewStamp } from './choices'
 import { forget, loadFile, storeUpload } from './files'
 import { groupOf, RUN_QUEUE, type JobDeps } from './job'
@@ -20,7 +20,15 @@ export { PlanRefused } from './pipeline'
 
 import { NotFound, Refused } from '../errors'
 
+/** Refuses a file that isn't a spreadsheet, or is locked, before anything is stored. */
 export async function upload(db: Db, file: File, actor: Actor) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    openWorkbook({ name: file.name, bytes })
+  } catch (e) {
+    if (e instanceof FileRefused) throw new Refused(FILE_REFUSED[e.reason])
+    throw e
+  }
   const { fileId } = await storeUpload(db, file, actor.id)
   return { fileId }
 }
@@ -38,7 +46,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
   return {
     choices: p.resolved,
     steps: [...(p.sheets.length > 1 ? ['sheet'] : []), 'header', 'destination', 'columns', 'preview'] as string[],
-    file: { name: p.fileName, sheet: p.sheet, sheets: p.sheets.map((s) => ({ name: s.name, hidden: s.hidden, rows: s.filledRows })) },
+    file: { name: p.fileName, problem: p.problem, sheet: p.sheet, sheets: p.sheets.map((s) => ({ name: s.name, hidden: s.hidden, rows: s.filledRows })) },
     header: {
       row: p.headerRow,
       firstRows: p.grid.slice(0, 10).map((r) => r.map((c) => (c.kind === 'blank' || c.kind === 'no-saved-value' ? '' : c.kind === 'text' ? c.text : c.shown))),
@@ -69,6 +77,7 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
   const p = await prepareOrRefuse(db, choices, actor, defaults)
   const outcomes = await checkRows(db, p.target, p.intents)
   const preview = previewOf(p, outcomes)
+  if (p.problem) throw new Refused(p.problem)
   if (p.destination.problem) throw new Refused(p.destination.problem)
   if (!preview.canImport) throw new Refused('There is nothing to import.')
   if (!(await canCreateTablesIn(db, actor, p.destination.moduleId))) throw new Refused("You can't create tables in this module.")

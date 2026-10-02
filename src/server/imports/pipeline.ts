@@ -3,7 +3,7 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { display } from '../../shared/display'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
-import { fitCount, groupedReasonText, importButton, noteView, previewCounts, reasonText, type Problem } from '../../shared/wording'
+import { fitCount, groupedReasonText, importButton, n, noteView, previewCounts, reasonText, type Problem } from '../../shared/wording'
 import { callingCode } from '../cells/phones'
 import { canCreateTablesIn, type Actor } from '../access'
 import { readColumn, suggestColumn, type ColumnReading, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
@@ -35,6 +35,8 @@ export type PreparedColumn = {
 
 export type Prepared = {
   fileName: string
+  /** a problem with the file that stops the import */
+  problem?: string
   fileKind: 'xlsx' | 'xls' | 'csv'
   sheets: SheetInfo[]
   sheet: string
@@ -54,7 +56,7 @@ export class PlanRefused extends Error {}
 export async function prepare(db: Executor, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults, opts: { uploadedBy: string }): Promise<Prepared> {
   const { name: fileName, workbook } = await workbookOf(db, choices.fileId, opts.uploadedBy)
   const sheets = workbook.sheets
-  const sheet = choices.sheet && sheets.some((s) => s.name === choices.sheet) ? choices.sheet : chooseSheet(sheets)
+  const sheet = choices.sheet && sheets.some((s) => s.name === choices.sheet) ? choices.sheet : chooseSheet(sheets, (n) => workbook.read(n))
   const grid = workbook.read(sheet)
 
   const headerRow = choices.header && 'none' in choices.header ? null : choices.header?.row ?? detectHeader(grid)
@@ -123,13 +125,31 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     startedFromModuleId: choices.startedFromModuleId,
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
   }
-  return { fileName, fileKind: workbook.kind, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
+  return { fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
-/** The first visible sheet with data (slice 3 refines "data under a header"). */
-function chooseSheet(sheets: SheetInfo[]): string {
-  return (sheets.find((s) => !s.hidden && s.filledRows > 0) ?? sheets[0]).name
+/**
+ * The first visible sheet with data under a header: its header row has at least two filled cells
+ * and a row of data below it (Q29). Otherwise the first visible sheet with anything in it.
+ */
+function chooseSheet(sheets: SheetInfo[], read: (name: string) => SourceCell[][]): string {
+  const visible = sheets.filter((s) => !s.hidden)
+  const withHeader = visible.find((s) => {
+    const grid = read(s.name)
+    const r = firstRowWithTwo(grid)
+    return r !== null && grid.slice(r).some((row) => row.some((c) => c.kind !== 'blank'))
+  })
+  return (withHeader ?? visible.find((s) => s.filledRows > 0) ?? sheets[0]).name
 }
+
+const filledIn = (row: SourceCell[]) => row.filter((c) => c.kind !== 'blank').length
+function firstRowWithTwo(grid: SourceCell[][]): number | null {
+  const i = grid.findIndex((row) => filledIn(row) >= 2)
+  return i < 0 ? null : i + 1
+}
+
+export const ROW_LIMIT = 50_000
 
 /** The first row with at least two filled cells; the first filled row when the sheet has one column. */
 export function detectHeader(grid: SourceCell[][]): number | null {
@@ -243,7 +263,7 @@ export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
     countsText: previewCounts(counts),
     grouped: [...groups.values()].map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
     button: importButton(counts, true),
-    canImport: !p.destination.problem && p.dataRows.length > 0,
+    canImport: !p.problem && !p.destination.problem && p.dataRows.length > 0,
     designVersion: null,
   }
 }
