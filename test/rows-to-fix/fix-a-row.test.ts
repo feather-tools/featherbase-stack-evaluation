@@ -32,3 +32,27 @@ describe('Fix a row', () => {
     expect(data!.row.problems).toEqual(["Rating: “three” isn't a whole number"])
   })
 })
+
+describe('Fix a row', () => {
+  test('A fixed row updates its record', async () => {
+    const { products, importInto, byCode } = await import('../spreadsheet-import/existing-table')
+    const { siraj, table } = await products()
+    await importInto(siraj, table.id, [['Code', 'Price'], ['P-104', 'abc']], { mode: 'update' })
+    const { row, view } = await waitingRow(siraj, table.id, 2)
+    expect(row.action).toBe('update')
+    const { data } = await siraj.api.api.tables({ tableId: table.id })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [columnId(view, 'Price')]: '120' }, version: row.version })
+    expect(data!.row.status).toBe('updated')
+    expect((await byCode(siraj, table.id)).rows['P-104']).toMatchObject({ Price: '120', Name: 'Product 104' })
+  })
+
+  test('A corrected key is matched again', async () => {
+    const { products, importInto, byCode } = await import('../spreadsheet-import/existing-table')
+    const { siraj, table } = await products()
+    await importInto(siraj, table.id, [['Code', 'Price'], ['P-900', 55]], { mode: 'update' })
+    const { row, view } = await waitingRow(siraj, table.id, 2)
+    expect(row.problems).toEqual(['Code: “P-900” matches no row in Products'])
+    const { data } = await siraj.api.api.tables({ tableId: table.id })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [columnId(view, 'Code')]: 'P-104' }, version: row.version })
+    expect(data!.row.status).toBe('updated')
+    expect((await byCode(siraj, table.id)).rows['P-104'].Price).toBe('55')
+  })
+})

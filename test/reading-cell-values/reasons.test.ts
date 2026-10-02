@@ -56,3 +56,35 @@ describe("Reasons a value doesn't fit", () => {
     expect(row.problemText).toBe("Rating: “n/a” isn't a whole number; Supplier name: is blank")
   })
 })
+
+describe("Reasons a value doesn't fit", () => {
+  describe('Each reason', () => {
+    const setUp = async () => {
+      const { products, importInto } = await import('../spreadsheet-import/existing-table')
+      const { waitingRow } = await import('../rows-to-fix/helpers')
+      const t = await products([{ Code: 'P-101', Name: 'Bolt', Email: 'a@acme.in' }],
+        [{ name: 'Code', type: 'text', key: true }, { name: 'Name', type: 'text', required: true }, { name: 'Email', type: 'email', unique: true }])
+      return { ...t, importInto, waitingRow }
+    }
+    test('Required, blank: "is blank"', async () => {
+      const { siraj, table, importInto, waitingRow } = await setUp()
+      await importInto(siraj, table.id, [['Code', 'Name'], ['P-1', null]], { mode: 'add' })
+      expect((await waitingRow(siraj, table.id, 2)).row.problems).toEqual(['Name: is blank'])
+    })
+    test('Key or unique, repeated in the file: "is also in row <n>"', async () => {
+      const { siraj, table, importInto, waitingRow } = await setUp()
+      await importInto(siraj, table.id, [['Code', 'Name', 'Email'], ['P-1', 'a', 'x@x.in'], ['P-2', 'b', 'x@x.in']], { mode: 'add' })
+      expect((await waitingRow(siraj, table.id, 3)).row.problems).toEqual(['Email: “x@x.in” is also in row 2'])
+    })
+    test('Key or unique, already in the table: "already exists"', async () => {
+      const { siraj, table, importInto, waitingRow } = await setUp()
+      await importInto(siraj, table.id, [['Code', 'Name'], ['P-101', 'again']], { mode: 'add' })
+      expect((await waitingRow(siraj, table.id, 2)).row.problems).toEqual(['Code: “P-101” already exists'])
+    })
+    test('Key, no match when updating: "matches no row in <table>"', async () => {
+      const { siraj, table, importInto, waitingRow } = await setUp()
+      await importInto(siraj, table.id, [['Code', 'Name'], ['P-999', 'x']], { mode: 'update' })
+      expect((await waitingRow(siraj, table.id, 2)).row.problems).toEqual(['Code: “P-999” matches no row in Products'])
+    })
+  })
+})

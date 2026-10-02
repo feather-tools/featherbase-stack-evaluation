@@ -54,7 +54,8 @@ export async function saveIntoTable(
       action: intents[o.index].action, resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null,
       problems: o.problems, status: 'open',
     })))
-  await recheckAffected(tx, design, outcomes, new Set())
+  // the import's own rows arrive with their reasons ("is also in row 3"); other waiting rows are re-checked
+  await recheckAffected(tx, design, outcomes, new Set(), meta.importId)
   return {
     added: added.length, held: misfits.length,
     updated: outcomes.filter((o) => o.kind === 'update').length,
@@ -92,7 +93,7 @@ async function saveWaiting(tx: Tx, design: TableDesign, rows: WaitingRow[], acto
  * After a save, re-check the open waiting rows whose problems depend on other rows and that hold
  * a key or unique value the save just stored (Q12). They are re-checked, not saved (Q11).
  */
-async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<unknown>[], except: Set<number>) {
+async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<unknown>[], except: Set<number>, exceptImportId?: number) {
   const unique = design.columns.filter((c) => c.unique).map((c) => String(c.id))
   if (!unique.length) return
   const stored = new Map(unique.map((k) => [k, new Set<string>()]))
@@ -102,7 +103,7 @@ async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<
   }
   if (![...stored.values()].some((s) => s.size)) return
   const open = await tx.select().from(rowsToFix).where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open')))
-  const affected = open.filter((r) => !except.has(r.id) &&
+  const affected = open.filter((r) => !except.has(r.id) && r.importId !== exceptImportId &&
     (r.problems as Problem[]).some((p) => DEPENDS_ON_OTHERS.has(p.code)) &&
     unique.some((k) => {
       const cell = (r.currentCells as Record<string, SourceCell>)[k]
