@@ -51,3 +51,21 @@ test.group('Routes', (group) => {
     }
   })
 })
+
+test.group('Test isolation', () => {
+  test('tests keep files in their own Drive root, never in the app’s storage/', async ({
+    assert,
+  }) => {
+    const { default: app } = await import('@adonisjs/core/services/app')
+    const { default: drive } = await import('@adonisjs/drive/services/main')
+    const { existsSync } = await import('node:fs')
+    const key = `isolation-probe-${process.pid}`
+    await drive.use().put(key, 'probe')
+    try {
+      assert.isFalse(existsSync(app.makePath('storage', key)), 'a test wrote into storage/')
+      assert.isTrue(existsSync(`${process.env.DRIVE_ROOT}/${key}`), 'the test root holds the file')
+    } finally {
+      await drive.use().delete(key)
+    }
+  })
+})

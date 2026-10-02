@@ -7,7 +7,6 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import drive from '@adonisjs/drive/services/main'
 import { utimes } from 'node:fs/promises'
-import app from '@adonisjs/core/services/app'
 import { resetState } from '#tests/support/state'
 import { makeModule, makeUser } from '#tests/support/people'
 import { makeImportRow } from '#tests/support/api_import'
@@ -64,7 +63,7 @@ test.group('Stalled imports', (group) => {
     await disk.put('pending/1/new-upload', 'new')
     const old = new Date(Date.now() - 2 * 24 * 3600 * 1000)
     for (const key of ['pending/1/old-upload', 'pending/1/old-upload.json']) {
-      await utimes(app.makePath('storage', key), old, old)
+      await utimes(`${process.env.DRIVE_ROOT}/${key}`, old, old)
     }
     await cleanPendingUploads()
     assert.isFalse(await disk.exists('pending/1/old-upload'))

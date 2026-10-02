@@ -13,6 +13,8 @@
 process.env.NODE_ENV = 'test'
 
 import 'reflect-metadata'
+import { rm } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createThrowawayDatabase, freePort } from '../tests/support/test_database.js'
 import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
 import { configure, processCLIArgs, run } from '@japa/runner'
@@ -42,6 +44,13 @@ const IMPORTER = (filePath: string) => {
 const testDatabase = await createThrowawayDatabase(new URL('.env', APP_ROOT))
 process.env.DB_DATABASE = testDatabase.name
 process.env.PORT = String(await freePort())
+/** Files too: a run never writes into the app's storage/ (import ids restart per database). */
+const driveRoot = fileURLToPath(new URL(`tmp/test-storage/${testDatabase.name}`, APP_ROOT))
+process.env.DRIVE_ROOT = driveRoot
+const cleanUp = async () => {
+  await testDatabase.drop()
+  await rm(driveRoot, { recursive: true, force: true })
+}
 
 new Ignitor(APP_ROOT, { importer: IMPORTER })
   .tap((app) => {
@@ -61,12 +70,7 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       ...config,
       ...{
         setup: runnerHooks.setup,
-        teardown: runnerHooks.teardown.concat([
-          () => app.terminate(),
-          async () => {
-            await testDatabase.drop()
-          },
-        ]),
+        teardown: runnerHooks.teardown.concat([() => app.terminate(), cleanUp]),
       },
     })
   })
@@ -78,12 +82,12 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
      * open connections) and exit with a failure instead of waiting on them.
      */
     if (!testDatabase.dropped) {
-      await testDatabase.drop()
+      await cleanUp()
       process.exit(process.exitCode || 1)
     }
   })
   .catch(async (error) => {
     prettyPrintError(error)
-    await testDatabase.drop()
+    await cleanUp()
     process.exit(1)
   })

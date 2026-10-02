@@ -11,7 +11,8 @@ const driveConfig = defineConfig({
    */
   services: {
     fs: services.fs({
-      location: app.makePath('storage'),
+      /** Where files live; each test run uses its own root (DRIVE_ROOT). */
+      location: env.get('DRIVE_ROOT') ?? app.makePath('storage'),
       /**
        * Original files are only ever served by a controller, after the
        * policy check (design.md §7).

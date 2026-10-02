@@ -31,6 +31,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   */
   DRIVE_DISK: Env.schema.enum(['fs'] as const),
+  /** The fs disk's folder; defaults to storage/. Test runs set their own. */
+  DRIVE_ROOT: Env.schema.string.optional(),
 
   /*
   |----------------------------------------------------------
