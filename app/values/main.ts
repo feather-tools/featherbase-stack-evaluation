@@ -12,6 +12,7 @@ import { fromExcelNumber } from './numbers_text.js'
 
 export { decideReading, timeZoneName } from './reading.js'
 export { suggestType } from './suggest.js'
+export { shownText } from './readers/text.js'
 
 /**
  * Read one cell into one column: whether it fits, and what is stored.

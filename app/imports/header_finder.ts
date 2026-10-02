@@ -3,6 +3,7 @@
  */
 import type { SourceCell } from '#shared/types'
 import { filledCount, type SheetRow } from './workbook.js'
+import { shownText } from '#values/main'
 
 /** The first row with at least two filled cells; the first filled row for a one-column sheet. */
 export function guessHeaderRow(rows: SheetRow[]): number | null {
@@ -11,21 +12,9 @@ export function guessHeaderRow(rows: SheetRow[]): number | null {
   return rows.find((row) => filledCount(row) > 0)?.rowNumber ?? null
 }
 
-/** How a cell reads as text on screen. */
+/** How a cell reads as text on screen ("" when empty). */
 export function cellText(cell: SourceCell | undefined): string {
-  if (!cell) return ''
-  switch (cell.kind) {
-    case 'text':
-      return cell.text
-    case 'number':
-      return cell.shown
-    case 'boolean':
-      return cell.value ? 'TRUE' : 'FALSE'
-    case 'error':
-      return cell.shown
-    default:
-      return ''
-  }
+  return cell ? (shownText(cell) ?? '') : ''
 }
 
 /** The data rows under the header, and what is left out: rows above it and empty rows. */
