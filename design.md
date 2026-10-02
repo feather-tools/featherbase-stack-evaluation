@@ -656,8 +656,9 @@ A NUL character can only arrive through CSV; Postgres text can't hold it (Q3).
   
   "Download file" streams the bytes exactly as uploaded.
 - **Cleanup:** a scheduled job deletes `pending/` files older than a day.
-- **Tests** use `drive.fake()`, except tests with a separate worker process,
-  which need a real disk.
+- **Tests** use a real disk with a root of their own per run
+  (`DRIVE_ROOT=tmp/test-storage/<db>`), so a worker in a separate process
+  sees the same files and no test writes into `storage/`.
 
 ## 8. How permissions are enforced at every entry point
 
@@ -783,3 +784,20 @@ A NUL character can only arrive through CSV; Postgres text can't hold it (Q3).
   - the editor under a reload (slice 4) **[R5]**;
   - late review replies **[R6]**;
   - the undo and restore round trip **[O8]**.
+
+## 13. Built beyond the spec
+
+Things built that no scenario of this change describes, and why:
+
+| What | Why |
+|---|---|
+| Profile settings page (time zone, date order, country) | Foundation in the brief ("profile settings"); the reading rules depend on it |
+| Modules page and the read-only table view | Foundation in the brief, so every "Try it" can be done |
+| The axe scan of every screen, light and dark | Contrast failures sank the earlier builds |
+| `npm run trace` | CONVENTIONS.md §5 traceability, both directions |
+| `node ace try-it:files` | Writes each slice's "Try it" spreadsheets |
+| `SweepStalledImports` and the "No progress since …" line | design [R1d]: an import whose worker is gone must not claim to run |
+| Daily cleanup of uploads never imported | Uploads are kept in Drive until Import is pressed |
+| "Saved as “Code (2)”: another column is called Code" | F5 and Q20: a renamed column that clashes gets " (2)" and says why |
+| "(no saved value)" in the review | F9: a formula with no value has nothing to quote |
+| Generic message for database errors; ids limited to integer range | F4 |
