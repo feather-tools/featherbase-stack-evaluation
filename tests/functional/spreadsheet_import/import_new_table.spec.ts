@@ -5,6 +5,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import DataTable from '#models/data_table'
+import { RecordStore } from '#records/record_store'
 import { resetState } from '#tests/support/state'
 import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
@@ -122,5 +123,38 @@ test.group('Import the rows', (group) => {
       .first()
     const first = await db.from(`data.t_${imp.tableId}`).orderBy('id').first()
     assert.equal(first[`c_${column.id}`], '00043')
+  })
+
+  test('F8: starting an import reuses the preview instead of checking every row again', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const uploaded = await upload(client, siraj, 'suppliers.xlsx', suppliers())
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+    }
+    const original = RecordStore.prototype.check
+    let checks = 0
+    RecordStore.prototype.check = function (
+      this: RecordStore,
+      ...args: Parameters<typeof original>
+    ) {
+      checks++
+      return original.apply(this, args)
+    }
+    try {
+      await review(client, siraj, draft, 'preview')
+      const afterPreview = checks
+      await start(client, siraj, { ...draft, revision: 2 })
+      assert.equal(checks, afterPreview, 'start re-ran the row check')
+    } finally {
+      RecordStore.prototype.check = original
+    }
   })
 })

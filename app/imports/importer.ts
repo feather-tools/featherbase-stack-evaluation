@@ -18,6 +18,7 @@ import { REVIEW_STEPS } from '#shared/review'
 import { plural } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
 import { parsedUpload } from './parsed_upload.js'
+import { memo } from './memo.js'
 import { discardUpload, keepUpload, storeUpload } from './uploads.js'
 import { cellText, columnNames, guessHeaderRow, splitRows } from './header_finder.js'
 import { tableNameFromFile } from './naming.js'
@@ -326,9 +327,17 @@ export class Importer {
 
     // The table's rules (required, key, unique) are checked here too, so each
     // column can show its counts; it only reads (design.md §2.4).
-    const outcomes = await RecordStore.for(plannedTable(name, moduleId, columns)).check(
-      rowWrites(columns, data)
-    )
+    // Memoised per draft, so pressing Import doesn't check every row again (F8);
+    // not when a link column reads another table, which can change between requests.
+    const check = () =>
+      RecordStore.for(plannedTable(name, moduleId, columns)).check(rowWrites(columns, data))
+    const outcomes = columns.some((c) => c.column.type === 'link')
+      ? await check()
+      : await memo(
+          upload,
+          `check|${sheet}|${headerRow}|${moduleId}|${name}|${JSON.stringify(overrides)}|${JSON.stringify(me)}`,
+          check
+        )
     const counts = ruleCounts(columns, outcomes)
     review.columns = columns.map((c) => ({
       ...reviewColumn(c, data, me),
