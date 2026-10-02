@@ -125,8 +125,8 @@ function ColumnCard({
               setOverride(update, column.position, { type: 'link', linkTableId: target.id })
               return
             }
-            const type = OFFERED.find((t) => COLUMN_TYPE_LABELS[t] === e.target.value)
-            if (type) setOverride(update, column.position, { type })
+            const picked = OFFERED.find((t) => COLUMN_TYPE_LABELS[t] === e.target.value)
+            if (picked) setOverride(update, column.position, { type: picked })
           }}
         >
           {OFFERED.map((t) => (
