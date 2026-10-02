@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bring rows from an Excel or CSV file into a new or existing table, seeing what will happen to every row before anything is saved. A value fits a column when the column can hold it, as `tables/values` describes. A row that doesn't fit goes to the table's Needs fixing list (`tables/needs-fixing`) instead of the table.
+Bring rows from an Excel or CSV file into a new or existing table, seeing what will happen to every row before anything is saved. A value fits a column when the column can hold it, as `tables/reading-cell-values` describes. A row that doesn't fit goes to the table's Rows to fix (`tables/rows-to-fix`) instead of the table.
 
 ## ADDED Requirements
 
@@ -42,7 +42,7 @@ The app MUST accept an .xlsx, .xls or .csv file and, when a workbook has several
 - **THEN** I see "This sheet has 50,001 rows; the limit is 50,000 per import." and can't continue
 
 ### Requirement: Find the header row
-The app MUST take the first row with at least two filled cells as the header, show the first 10 rows, and let me choose another row or say the file has no header.
+The app MUST take the first row with at least two filled cells as the header (the first filled row, when the sheet has one column), show the first 10 rows, and let me choose another row or say the file has no header.
 
 #### Scenario: Header on row 1
 - **WHEN** row 1 holds the cells Supplier name, Code and City
@@ -93,7 +93,7 @@ The app MUST choose a destination, show it, and let me change it: an existing ta
 
 #### Scenario: I search for a table
 - **WHEN** I search "spare"
-- **THEN** every table whose name contains "spare" and that I can add records to is listed, from every module
+- **THEN** every table whose name contains "spare" and that I can add records to or edit is listed, from every module
 
 #### Scenario: The name is taken
 - **WHEN** I name the new table "Suppliers" and "Purchasing" already has a table "Suppliers"
@@ -145,11 +145,11 @@ A value with a leading zero, such as 00042, is never a number or a phone. A colu
 - **THEN** Single choice is suggested, with "6 different values"
 
 ### Requirement: Review the columns of a new table
-For a new table, the app MUST show each column's suggested type with the reason, its first three non-blank values (or all of them when there are fewer), how many values don't fit, and what was done to the values (as `tables/values` describes), and let me rename, retype or skip any column, make it required, unique or the key column, set its decimal places, or make it a link to another table.
+For a new table, the app MUST show each column's suggested type with the reason, its first three non-blank values (or all of them when there are fewer), how many values don't fit, and what was done to the values (as `tables/reading-cell-values` describes), and let me rename, retype or skip any column, make it required, unique or the key column, set its decimal places, or make it a link to another table.
 
 #### Scenario: Samples and counts
 - **WHEN** I review a 40-row supplier sheet
-- **THEN** each column shows its suggested type, its first three non-blank values, and "all 40 fit" or "N of 40 don't fit"
+- **THEN** each column shows its suggested type, its first three non-blank values, and "all 40 fit" or "<n> of 40 don't fit"
 
 #### Scenario: See which values don't fit
 - **WHEN** I click "2 of 40 don't fit" on Rating
@@ -177,7 +177,7 @@ For a new table, the app MUST show each column's suggested type with the reason,
 
 #### Scenario: I make a column a link
 - **WHEN** I set Supplier to "Link to Suppliers"
-- **THEN** its values are matched to Suppliers as `tables/values` describes, and the count of values that don't fit updates
+- **THEN** its values are matched to Suppliers as `tables/reading-cell-values` describes, and the count of values that don't fit updates
 
 ### Requirement: Map the columns of an existing table
 For an existing table, the app MUST map each file column to the table column with the same name, ignoring letter case and spaces, and let me change a mapping, skip a file column, or add it as a new column.
@@ -231,7 +231,11 @@ For an existing table, the app MUST offer "Add every row", "Update matching rows
 
 #### Scenario: A table with no key column
 - **WHEN** "Vendors" has no key column and its Email column is unique
-- **THEN** I'm asked to choose a unique column to match on, and I choose Email
+- **THEN** "Add every row" is chosen
+
+#### Scenario: I choose a unique column to match on
+- **WHEN** I choose "Update matching rows" for "Vendors"
+- **THEN** I'm asked which unique column to match on, and I choose Email
 
 #### Scenario: Nothing to match on
 - **WHEN** "Visits" has no key and no unique column
@@ -251,34 +255,34 @@ For an existing table, the app MUST offer "Add every row", "Update matching rows
 
 #### Scenario: A key that matches nothing
 - **WHEN** I choose "Update matching rows" and a row's Code is "P-900", which no product has
-- **THEN** that row goes to Needs fixing with "Code: “P-900” matches no row in Products"
+- **THEN** that row goes to Rows to fix with "Code: “P-900” matches no row in Products"
 
 #### Scenario: A blank key
 - **WHEN** I choose "Update matching rows" and a row's Code is blank
-- **THEN** that row goes to Needs fixing with "Code: is blank"
+- **THEN** that row goes to Rows to fix with "Code: is blank"
 
 #### Scenario: The same key twice in the file
 - **WHEN** "P-101" is in rows 3 and 9 of the file
-- **THEN** row 9 goes to Needs fixing with "Code: “P-101” is also in row 3"
+- **THEN** row 9 goes to Rows to fix with "Code: “P-101” is also in row 3"
 
 #### Scenario: An existing key when adding
 - **WHEN** I choose "Add every row" and a row's Code is "P-101", which a product already has
-- **THEN** that row goes to Needs fixing with "Code: “P-101” already exists"
+- **THEN** that row goes to Rows to fix with "Code: “P-101” already exists"
 
 #### Scenario: A repeated unique value
 - **WHEN** Email is unique and a row being added has "a@acme.in", which a vendor already has
-- **THEN** that row goes to Needs fixing with "Email: “a@acme.in” already exists"
+- **THEN** that row goes to Rows to fix with "Email: “a@acme.in” already exists"
 
 ### Requirement: Preview the import
-Before anything is saved, the app MUST show how many rows will be added, updated, left unchanged and sent to Needs fixing, with the reasons grouped, which rows are left out, and what undo can't reverse.
+Before anything is saved, the app MUST show how many rows will be added, updated, left unchanged and sent to Rows to fix, with the reasons grouped, which rows are left out, and what undo can't reverse.
 
 #### Scenario: Everything fits
 - **WHEN** I preview 40 suppliers that all fit
-- **THEN** I see "40 will be added"
+- **THEN** I see "40 will be added", and the button reads "Import 40 rows"
 
 #### Scenario: Rows that will need fixing
 - **WHEN** 2 rows have "n/a" in the Whole number column Rating and 1 has no Supplier name, which is required
-- **THEN** I see "37 will be added · 3 will go to Needs fixing", "Rating: isn't a whole number (2)" and "Supplier name: is blank (1)"
+- **THEN** I see "37 will be added · 3 will go to Rows to fix", "Rating: isn't a whole number (2)" and "Supplier name: is blank (1)"
 
 #### Scenario: Rows left out
 - **WHEN** a sheet has a title in row 1, an empty row 2 and 3 empty rows among its data
@@ -290,18 +294,18 @@ Before anything is saved, the app MUST show how many rows will be added, updated
 
 #### Scenario: No row fits a new table
 - **WHEN** none of the 40 rows of a new table's file fits
-- **THEN** I see "No rows would be added; all 40 would go to Needs fixing.", and the button reads "Create the table and send 40 rows to Needs fixing"
+- **THEN** I see "No rows would be added; all 40 would go to Rows to fix.", and the button reads "Create the table and send 40 rows to Rows to fix"
 
 #### Scenario: No row fits an existing table
 - **WHEN** none of 10 rows fits "Products"
-- **THEN** I see "No rows would be added or updated; all 10 would go to Needs fixing."
+- **THEN** I see "No rows would be added or updated; all 10 would go to Rows to fix."
 
 #### Scenario: I cancel
 - **WHEN** I cancel at the preview
 - **THEN** nothing has been created or changed, and the table's next new record gets the number it would have got without the preview
 
 ### Requirement: Import the rows
-The app MUST save each row as a normal save, applying the table's own rules, after checking every row again, and finish with a summary linking to the table and its Needs fixing list.
+The app MUST save each row as a normal save, applying the table's own rules, after checking every row again, and finish with a summary linking to the table and its Rows to fix.
 
 #### Scenario: The new table opens with every row
 - **WHEN** I import 40 suppliers that all fit
@@ -309,11 +313,11 @@ The app MUST save each row as a normal save, applying the table's own rules, aft
 
 #### Scenario: Rows that don't fit wait
 - **WHEN** 38 rows fit and 2 don't
-- **THEN** 38 are added, and the summary says "2 sent to Needs fixing" with a link to them
+- **THEN** 38 are added, and the summary says "2 sent to Rows to fix" with a link to them
 
 #### Scenario: The table changed after the preview
 - **WHEN** someone makes Email required after my preview, and 2 of my rows have no email
-- **THEN** those 2 go to Needs fixing, and the summary says "2 more rows went to Needs fixing because the table changed after the preview"
+- **THEN** those 2 go to Rows to fix, and the summary says "2 more rows went to Rows to fix because the table changed after the preview"
 
 #### Scenario: A large update needs typing
 - **WHEN** the preview says 1,200 will be updated and I press Import
@@ -325,7 +329,7 @@ The app MUST save each row as a normal save, applying the table's own rules, aft
 
 #### Scenario: A large file
 - **WHEN** I import 50,000 rows
-- **THEN** I see "12,000 of 50,000 imported" and so on while it runs, and all 50,000 are imported
+- **THEN** I see "<n> of 50,000 imported" while it runs, and all 50,000 are imported
 
 #### Scenario: Closing the browser
 - **WHEN** I close the browser while an import runs
@@ -333,7 +337,7 @@ The app MUST save each row as a normal save, applying the table's own rules, aft
 
 #### Scenario: An interrupted import
 - **WHEN** the server fails after row 5,000 of a 10,000-row import (a test forces the failure)
-- **THEN** none of the 10,000 is in the table, and the import history shows "Interrupted" with "Run again"
+- **THEN** none of the 10,000 is in the table, no table, column or row to fix has been created, and the import history shows "Interrupted" with "Run again"
 
 #### Scenario: Run again
 - **WHEN** I choose "Run again" on an interrupted import
@@ -355,15 +359,23 @@ When the table has automations, the app MUST run them for each imported row as f
 - **THEN** no emails are sent, and the import's history line says "automations off"
 
 ### Requirement: See past imports
-The app MUST keep every import's history line forever, on the table's Imports tab and on the app's Imports page, with the original file, even after the table is removed.
+The app MUST keep every import's history line forever, with the original file, even after the table is removed: on the table's Imports tab, which anyone who can view the table sees, and on the app's Imports page, which admins see; only people who can edit the table can download its original files.
 
 #### Scenario: A table's import history
 - **WHEN** I open the Imports tab of "Products"
 - **THEN** each import shows its file, who imported it, when, its counts and its status
 
 #### Scenario: Download the original file
-- **WHEN** I choose "Download file" on an import's line
+- **WHEN** I can edit "Products" and choose "Download file" on an import's line
 - **THEN** I get the file exactly as it was uploaded
+
+#### Scenario: A viewer can't download the file
+- **WHEN** Sam can only view "Products" and opens its Imports tab
+- **THEN** he sees the history lines but no "Download file"
+
+#### Scenario: The app's Imports page is for admins
+- **WHEN** Sam, who isn't an admin, looks for the app's Imports page
+- **THEN** it isn't offered to him
 
 #### Scenario: An undone import in the history
 - **WHEN** an import has been undone
@@ -374,7 +386,7 @@ The app MUST keep every import's history line forever, on the table's Imports ta
 - **THEN** its imports are still listed under the name "Suppliers", marked "table removed"
 
 ### Requirement: Undo an import
-The app MUST let the person who ran an import, the table's owner or an admin undo it at any time: an import that created a table sends the table to the trash; an import into an existing table removes the rows it added, including rows later added from its Needs fixing rows, and discards its open waiting rows; rows it updated and columns it added stay.
+The app MUST let the person who ran an import, the table's owner or an admin undo it at any time: an import that created a table sends the table to the trash; an import into an existing table removes the rows it added, including rows later added from its Rows to fix rows, and discards its open waiting rows; rows it updated and columns it added stay.
 
 #### Scenario: Undo a new table
 - **WHEN** I undo the import that created "Suppliers"
@@ -392,7 +404,7 @@ The app MUST let the person who ran an import, the table's owner or an admin und
 - **WHEN** Sam changed 1 of those 2 added products since
 - **THEN** the warning says "Sam changed 1 of the 2 added rows since.", and I can still confirm
 
-#### Scenario: Rows from Needs fixing
+#### Scenario: Rows from Rows to fix
 - **WHEN** 1 row of the import was fixed and added later, and 2 are still waiting
 - **THEN** the fixed one is removed with the others, and the 2 waiting rows are discarded with the reason "import undone"
 
@@ -400,8 +412,12 @@ The app MUST let the person who ran an import, the table's owner or an admin und
 - **WHEN** the import added the column Notes to "Products"
 - **THEN** Notes stays after the undo
 
-#### Scenario: The owner or an admin undoes it
-- **WHEN** the table's owner, or an admin, opens the history line of an import Sam ran
+#### Scenario: The table's owner undoes it
+- **WHEN** the table's owner opens the history line of an import Sam ran
+- **THEN** Undo is offered
+
+#### Scenario: An admin undoes it
+- **WHEN** an admin opens the history line of an import Sam ran
 - **THEN** Undo is offered
 
 #### Scenario: Someone who can't undo
@@ -409,19 +425,23 @@ The app MUST let the person who ran an import, the table's owner or an admin und
 - **THEN** there is no Undo
 
 ### Requirement: Who can import
-The app MUST let me import only what I could do by hand: create a table where I can create tables, add rows where I can add records, and update rows where I can edit records.
+The app MUST let me import only what I could do by hand: create a table where I can create tables, add rows where I can add records, and update rows where I can edit records; a table I can edit but not add to is offered with "Update matching rows" only.
 
-#### Scenario: No right to add
-- **WHEN** Sam can view "Products" but not add records to it
+#### Scenario: View only
+- **WHEN** Sam can view "Products" but not add or edit its records
 - **THEN** "Products" is not offered as a destination for Sam
+
+#### Scenario: Edit but not add
+- **WHEN** Sam can edit records in "Products" but not add them
+- **THEN** Sam is offered only "Update matching rows"
 
 #### Scenario: No right to edit
 - **WHEN** Sam can add records to "Products" but not edit them
 - **THEN** Sam is offered only "Add every row"
 
 ### Requirement: Never lose or silently change a value
-A value from the file MUST reach the table with the meaning it has in the file, or its row goes to Needs fixing holding that value and the reason.
+A value from the file MUST reach the table with the meaning it has in the file, or its row goes to Rows to fix holding that value and the reason.
 
 #### Scenario: A value is never blanked
 - **WHEN** "twelve" is in the Whole number column Rating on row 17
-- **THEN** row 17 goes to Needs fixing holding "twelve", rather than being added with Rating blank
+- **THEN** row 17 goes to Rows to fix holding "twelve", rather than being added with Rating blank

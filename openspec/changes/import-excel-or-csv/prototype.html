@@ -60,7 +60,7 @@ let S={step:0,sheet:"Suppliers",header:3,noHeader:false,dest:"new",name:"Supplie
        {h:"Since",t:"Date",why:"Dates · day/month, because 25/12 can only be day first",s:["03/04/2021","25/12/2020","14/06/2019"],bad:0,order:"day/month"}],
  fix:[{row:5,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"},{row:7,col:"Supplier name",val:"",why:"is blank",st:"open"},{row:10,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"}],
  undone:false};
-const TITLES=["File","Header row","Destination","Columns","Preview","Done","Needs fixing"];
+const TITLES=["File","Header row","Destination","Columns","Preview","Done","Rows to fix"];
 function steps(){$("#steps").innerHTML=TITLES.map((t,i)=>`<span class="${i===S.step?"on":i<S.step?"done":""}">${i+1} · ${i===3&&S.dest==="existing"?"Map and mode":t}</span>`).join("")}
 function nav(next,label){return `<div class="nav"><button data-go="${S.step-1}" ${S.step===0?"hidden":""}>Back</button>${next===null?"":`<button class="bp" data-go="${next}">${label||"Next"}</button>`}</div>`}
 function file(){return `<div class="card"><h2>suppliers-2026.xlsx</h2><p class="muted">Excel workbook · 3 sheets. Also accepted: .xls and .csv.</p>
@@ -94,19 +94,19 @@ ${[["add","Add every row"],["update","Update matching rows"],["both","Update mat
 ${nav(4,"Preview import")}</div>`}
 function preview(){const n=S.fix.length,good=7-n,upd=S.dest==="existing"&&S.mode!=="add";
 return `<div class="card"><h2>Preview</h2><p class="muted">Nothing has been saved yet.</p>
-<div class="row" style="margin:10px 0"><span class="chip ok">${upd?`${good-2} will be updated · 2 unchanged`:`${good} will be added`}</span><span class="chip warn">${n} will go to Needs fixing</span></div>
+<div class="row" style="margin:10px 0"><span class="chip ok">${upd?`${good-2} will be updated · 2 unchanged`:`${good} will be added`}</span><span class="chip warn">${n} will go to Rows to fix</span></div>
 <div class="note">Rating: isn't a whole number (2) · Supplier name: is blank (1)<br>Rows 1–2 above the header are not imported.</div>
 ${upd?'<div class="note">5 rows will be updated. Undo can\'t restore their old values.</div>':""}
 <div class="note">This table sends an email for each new record — ${good} will be sent. <label><input type="checkbox" id="autooff" ${S.autoOff?"checked":""}> Don't run automations for this import (admins)</label></div>
 ${nav(5,`Import ${good} rows`)}</div>`}
 function done(){const n=S.fix.filter(f=>f.st==="open").length,good=7-S.fix.length;
 if(S.undone)return `<div class="card"><h2>Import undone</h2><p>${S.dest==="new"?`"${esc(S.name)}" is in the trash; you can restore it from there.`:`The added rows are removed. Updated rows keep their new values.`}</p><p class="muted">The import stays in the history, marked undone.</p><div class="nav"><button data-go="0">Start again</button></div></div>`;
-return `<div class="card"><h2>Imported</h2><div class="row" style="margin:8px 0"><span class="big">${good}</span><span>added to “${esc(S.dest==="new"?S.name:"Vendors")}”</span><span class="chip warn">${S.fix.length} sent to Needs fixing</span></div>
-<div class="row"><button>Open table</button><button class="bp" data-go="6">Needs fixing (${n})</button><button data-undo="1">Undo this import</button></div>
+return `<div class="card"><h2>Imported</h2><div class="row" style="margin:8px 0"><span class="big">${good}</span><span>added to “${esc(S.dest==="new"?S.name:"Vendors")}”</span><span class="chip warn">${S.fix.length} sent to Rows to fix</span></div>
+<div class="row"><button>Open table</button><button class="bp" data-go="6">Rows to fix (${n})</button><button data-undo="1">Undo this import</button></div>
 <div class="note">History: suppliers-2026.xlsx · you · just now · ${good} added · ${n} of ${S.fix.length} left to fix · <a href="#" onclick="return false">Download file</a>${S.autoOff?" · automations off":""}</div>
 ${S.confirm?`<div class="note"><b>This removes ${esc(S.name)} and its ${good} rows.</b> Sam changed 1 row since. <button class="bp" data-undo="2">Remove anyway</button> <button data-undo="0">Cancel</button></div>`:""}</div>`}
 function needs(){const open=S.fix.filter(f=>f.st==="open");
-return `<div class="card"><h2>Needs fixing · ${esc(S.dest==="new"?S.name:"Vendors")}</h2><p class="muted">Rows wait here until they're fixed, by anyone, a few at a time. Fixed rows join the table.</p>
+return `<div class="card"><h2>Rows to fix · ${esc(S.dest==="new"?S.name:"Vendors")}</h2><p class="muted">Rows wait here until they're fixed, by anyone, a few at a time. Fixed rows join the table.</p>
 <div class="row" style="margin:8px 0"><select aria-label="Filter by import"><option>From suppliers-2026.xlsx</option><option>All imports</option></select><select aria-label="Filter by problem"><option>All problems</option><option>isn't a whole number</option><option>is required</option></select><select aria-label="Assigned to"><option>Anyone</option><option>Assigned to me</option></select></div>
 <div class="fixes">${open.some(f=>f.col==="Supplier name")?`<div class="fix"><span>Supplier name: is blank (1)</span><span class="row"><input type="text" id="fillv" placeholder="Fill all with…" aria-label="Fill all with"><button data-fill="1">Fill all</button></span></div>`:""}</div>
 <div class="scroll"><table class="g"><thead><tr><th>Row</th><th>Problem</th><th>Supplier name</th><th>Rating</th><th>Status</th><th></th></tr></thead><tbody>${S.fix.map((f,i)=>`<tr><td>${f.row}</td><td>${f.st==="open"?(f.val?`${f.col}: “${esc(f.val)}” ${f.why}`:`${f.col}: ${f.why}`):"—"}</td>

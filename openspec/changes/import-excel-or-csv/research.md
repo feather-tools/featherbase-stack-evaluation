@@ -37,9 +37,8 @@ Products that do hold them:
 | **Oracle Fusion, Dynamics 365 F&O** | Rows wait in a staging area with their errors until fixed and resubmitted. https://learn.microsoft.com/en-us/training/modules/work-data-management-finance-operations/7-export-import-copy-data |
 
 Designs weighed: a list per import; flagging bad rows inside the real table
-(bad data becomes live, and duplicate keys can't be held at all); one Needs
-fixing list per table; a staging copy of every table (heavy for business
-users). Chosen: one Needs fixing list per table, with each import's rows as a
+(bad data becomes live, and duplicate keys can't be held at all); one Rows to fix per table; a staging copy of every table (heavy for business
+users). Chosen: one Rows to fix per table, with each import's rows as a
 filter of it. Fixed rows join the table only through a normal save.
 
 ## Suggesting an existing table

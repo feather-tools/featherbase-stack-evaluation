@@ -18,8 +18,9 @@ and Since; see the suggested types and samples; preview ("40 will be
 added"); import; open the table.
 
 ## 2. Every value type
-- [ ] 2.1 Values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Links; Formulas; Reasons a value doesn't fit
-- [ ] 2.2 How a type is suggested: all remaining scenarios
+- [ ] 2.1 Values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Formulas
+- [ ] 2.2 Reasons a value doesn't fit: Each reason, for the reasons of the value types above
+- [ ] 2.3 How a type is suggested: the remaining rows of Each suggested type, and all remaining scenarios
 
 Try it: import a sheet with 12.5% cells, ₹ amounts, text dates, "chennai",
 "acme.in" and "044-2345 6789"; check each stored value and each message on
@@ -30,18 +31,21 @@ the review.
 - [ ] 3.2 Find the header row: all remaining scenarios
 - [ ] 3.3 Choose where the rows go: all remaining scenarios
 - [ ] 3.4 Review the columns of a new table: all remaining scenarios
+- [ ] 3.5 Values: Links, all scenarios
 
 Try it: upload a workbook with a title row and a hidden sheet; pick the
 header; rename the table; make Code the key and see "1 repeated key".
 
-## 4. Needs fixing
+## 4. Rows to fix
 - [ ] 4.1 Preview the import: Rows that will need fixing; Rows left out; No row fits a new table; I cancel
 - [ ] 4.2 Import the rows: Rows that don't fit wait
-- [ ] 4.3 Needs fixing, all scenarios of: Rows wait in the Needs fixing list; Fix a row; Fix a group at once; Discard a row; Export the list
-- [ ] 4.4 Never lose or silently change a value: A value is never blanked
+- [ ] 4.3 Rows to fix, all scenarios of: Rows wait until they are fixed; Fix a group at once; Discard a row; Export the list
+- [ ] 4.4 Rows to fix, Fix a row: A fixed row joins the table; Still doesn't fit
+- [ ] 4.5 Reasons a value doesn't fit: A row with two bad cells
+- [ ] 4.6 Never lose or silently change a value: A value is never blanked
 
-Try it: import a file with "n/a" ratings, a blank name and "Pune"; open Needs
-fixing; fix one row by hand, "Round all", "Add Pune as an option"; export
+Try it: import a file with "n/a" ratings, a blank name and "Pune"; open Rows
+to fix; fix one row by hand, "Round all", "Add Pune as an option"; export
 what's left.
 
 ## 5. Into an existing table
@@ -49,6 +53,8 @@ what's left.
 - [ ] 5.2 Add or update rows: all scenarios
 - [ ] 5.3 Preview the import: Updates can't be undone; No row fits an existing table
 - [ ] 5.4 Import the rows: A large update needs typing; A smaller update needs no typing
+- [ ] 5.5 Rows to fix, Fix a row: A fixed row updates its record
+- [ ] 5.6 Reasons a value doesn't fit: Each reason, for the key, unique and no-match reasons
 
 Try it: import a price list into Products; see "Update matching rows" on
 Code; check that only prices changed and the blank Discount kept its value.
@@ -56,12 +62,13 @@ Code; check that only prices changed and the blank Discount kept its value.
 ## 6. History and undo
 - [ ] 6.1 See past imports: all scenarios
 - [ ] 6.2 Undo an import: all scenarios
+- [ ] 6.3 Rows to fix: Each import's share
 
 Try it: undo an import that created a table and restore it from the trash;
 remove a table and find its imports on the app's Imports page.
 
 ## 7. People, rules and size
-- [ ] 7.1 Who can import: all scenarios; Needs fixing: Assign and discuss; Who can fix
+- [ ] 7.1 Who can import: all scenarios; Rows to fix: Assign and discuss (all scenarios); Who can fix
 - [ ] 7.2 Import the rows: The table changed after the preview; A large file; Closing the browser; An interrupted import; Run again
 - [ ] 7.3 Automations during an import: all scenarios. This waits until automations exist; build the rest without it.
 

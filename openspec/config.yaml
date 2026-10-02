@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   Levels: domain -> feature -> requirement -> scenario.
     Domain (also called area or module): a folder under specs/ (tables/).
-    Feature: one capability, a job a user would name (tables/import).
+    Feature: one capability, a job a user would name (tables/spreadsheet-import).
     Requirement: a screen or wizard step, a big action, a report, or a
     business rule. Scenario: one step, the happy path, or an edge case.
     Requirement text is a summary for people; scenarios are what is enforced,

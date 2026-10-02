@@ -2,12 +2,12 @@
 
 ## Purpose
 
-How each column type reads a cell from a file: by the value the cell holds, rounded only the way Excel rounds (15 significant digits for numbers, milliseconds for times). The cell's format sets only how the value is shown, except that a number going into a Text column stores the text Excel shows. A CSV value is text and follows the same rules. A value fits when its column can hold it; one that doesn't fit is handled by `tables/import`.
+How each column type reads a cell from a file: by the value the cell holds, rounded only the way Excel rounds (15 significant digits for numbers, milliseconds for times). The cell's format sets only how the value is shown, except that a number going into a Text column stores the text Excel shows. A CSV value is text and follows the same rules. A value fits when its column can hold it; one that doesn't fit is handled by `tables/spreadsheet-import`. Every choice made for me here is shown on the review for each column and can be overridden there, for that column.
 
 ## ADDED Requirements
 
 ### Requirement: Text
-A Text or Long text column MUST store the cell's text as it is. The one exception: spaces around a Text value are trimmed, and the review says so.
+A Text or Long text column MUST store the cell's text as it is. The one exception: spaces around a Text value are trimmed, and the review says so for that column.
 
 | Column | The cell holds | Stored |
 |---|---|---|
@@ -23,46 +23,64 @@ A Text or Long text column MUST store the cell's text as it is. The one exceptio
 - **THEN** the cell is stored as that case says, or doesn't fit when it says so
 
 #### Scenario: I'm told about trimmed spaces
-- **WHEN** 12 Text values had spaces around them
-- **THEN** the review says "12 values had spaces around them; trimmed" with "Keep them"
+- **WHEN** 12 values in Supplier name had spaces around them
+- **THEN** the review shows on Supplier name "12 values had spaces around them; trimmed" with "Keep them"
 
 #### Scenario: I keep the spaces
-- **WHEN** I choose "Keep them"
-- **THEN** those 12 values are stored with their spaces
+- **WHEN** I choose "Keep them" on Supplier name
+- **THEN** those 12 values are stored with their spaces, and other columns are still trimmed
 
 ### Requirement: Numbers and currency
-A Whole number, Number or Currency column MUST store the number the cell holds, taking the decimal places, and for Currency the currency, from the cell's format.
+A Whole number, Number or Currency column MUST store the number the cell holds, or the number a text cell spells. A new column takes its decimal places, and for Currency its currency, from the format most of its cells have, shown and changeable; an existing column keeps its own.
 
 | Column | The cell holds | Its format shows | Stored | Shown |
 |---|---|---|---|---|
 | Whole number | 4 | 4 | 4 | 4 |
 | Whole number | 3.5 | 4 | doesn't fit | — |
+| Whole number | the text "42" | 42 | 42 | 42 |
+| Number | the text "twelve" | twelve | doesn't fit | — |
 | Number | 12.345 | 12.35 | 12.345 | 12.35 |
 | Number | 0.30000000000000004 (from =0.1+0.2) | 0.3 | 0.3 | 0.3 |
 | Number | 1.23E-16 | 1.23E-16 | 1.23E-16 | 1.23E-16 |
 | Currency | 1234.5 | ₹1,234.50 | 1234.50 | ₹1,234.50 |
 | Currency (₹, 2 decimals) | 12.345 | ₹12.35 | doesn't fit | — |
+| Currency (₹) | 50 | $50.00 | doesn't fit | — |
 
 #### Scenario: Each number and currency case
 - **WHEN** a case above is read into its column
 - **THEN** it is stored and shown as that case says, or doesn't fit when it says so
+
+#### Scenario: The most common format
+- **WHEN** a new Number column has 30 cells showing 2 decimals and 10 showing none
+- **THEN** the column gets 2 decimal places, and the review says "2 decimal places, as most cells show"
 
 #### Scenario: I change the decimal places
 - **WHEN** I change the new Number column's decimal places from 2 to 3
 - **THEN** 12.345 is shown as 12.345
 
 ### Requirement: Percent
-A Percent column MUST store the cell's value as a percentage (0.125 is stored as 12.5), taking its decimal places from the cell's format.
+A Percent column MUST store the cell's value as a percentage (an Excel percent cell holding 0.125 is stored as 12.5); a plain number or a text number is read as the percentage itself (12.5 is 12.5%), shown on the review and changeable to "Read as fractions". A new column takes its decimal places from the format most of its cells have.
 
 | The cell holds | Its format shows | Stored | Shown |
 |---|---|---|---|
 | 0.125 | 12.5% | 12.5 | 12.5% |
 | 0.125 | 12.50% | 12.5 | 12.50% |
 | 0.125 | 13% | 12.5 | 13% |
+| a plain number 12.5 | 12.5 | 12.5 | 12.5% |
+| the text "12.5%" | 12.5% | 12.5 | 12.5% |
+| the text "n/a" | n/a | doesn't fit | — |
 
 #### Scenario: Each Percent case
 - **WHEN** a case above is read into a Percent column
-- **THEN** it is stored and shown as that case says
+- **THEN** it is stored and shown as that case says, or doesn't fit when it says so
+
+#### Scenario: I see how plain numbers were read
+- **WHEN** Discount holds plain numbers such as 12.5
+- **THEN** the review shows on Discount "Plain numbers read as percentages (12.5 = 12.5%)" with "Read as fractions"
+
+#### Scenario: I read them as fractions
+- **WHEN** I choose "Read as fractions" on Discount and a cell holds 0.125
+- **THEN** 12.5 is stored, shown as 12.5%
 
 ### Requirement: Dates and times
 A Date or Date & time column MUST store the date and time the cell holds, taking only its display from the cell's format; a date and time with no time zone is read in my time zone.
@@ -81,7 +99,11 @@ My time zone, date order and country are my profile settings, or my browser's wh
 
 #### Scenario: I see my time zone
 - **WHEN** my time zone is India Standard Time and I import a Date & time column
-- **THEN** the review says "Times read as India Standard Time"
+- **THEN** the review shows on that column "Times read as India Standard Time" with "Change"
+
+#### Scenario: I change the time zone
+- **WHEN** I change it to UTC and a cell holds 01/03/2026 09:15
+- **THEN** it is stored as 09:15 UTC
 
 ### Requirement: Dates written as text
 A column of dates written as text MUST be read in one order for the whole column, worked out from its values and shown to me, and a value that doesn't fit that order doesn't fit.
@@ -165,6 +187,14 @@ An Email, URL or Phone column MUST store the cell's text. A web address missing 
 - **WHEN** I choose "Keep as written" for the links
 - **THEN** "acme.in" is stored as "acme.in"
 
+#### Scenario: I see the phone country
+- **WHEN** my country is India and Phone holds numbers without a country code
+- **THEN** the review shows on Phone "Phones without a code read as India (+91)" with "Change"
+
+#### Scenario: I change the country
+- **WHEN** I change the country to Sri Lanka
+- **THEN** "044-2345 6789" is stored as +94 44 2345 6789
+
 #### Scenario: I keep phone numbers as written
 - **WHEN** I choose "Keep as written" for the phone numbers
 - **THEN** "044-2345 6789" is stored as written
@@ -186,12 +216,13 @@ A Link column MUST match a value to a record of its linked table by the key colu
 - **THEN** it is stored as that case says, or doesn't fit when it says so
 
 ### Requirement: Formulas
-A formula cell MUST be read as the value it shows; a formula saved with no value doesn't fit.
+A formula cell MUST be read as the value it shows; a formula saved with no value, or an Excel error, doesn't fit.
 
 | The cell holds | Stored |
 |---|---|
 | =B2*2, showing 240 | 240 |
 | =B2*2, saved without a value | doesn't fit |
+| an Excel error, such as #N/A | doesn't fit |
 
 #### Scenario: Each formula case
 - **WHEN** a case above is read
@@ -218,6 +249,8 @@ A value that doesn't fit MUST be reported as "<column>: “<value>” <reason>",
 | Link, no match | matches no row in <table> |
 | Link, two matches | matches more than one row in <table> |
 | Formula | has no saved value |
+| Excel error | is an Excel error |
+| Currency in another currency | is in <currency>, not <currency> |
 | Required, blank | is blank |
 | Key or unique, repeated in the file | is also in row <n> |
 | Key or unique, already in the table | already exists |
@@ -229,4 +262,4 @@ A value that doesn't fit MUST be reported as "<column>: “<value>” <reason>",
 
 #### Scenario: A row with two bad cells
 - **WHEN** row 17 has "n/a" in Rating and a blank Supplier name, which is required
-- **THEN** it counts once as a row going to Needs fixing, with "Rating: “n/a” isn't a whole number; Supplier name: is blank"
+- **THEN** it counts once as a row going to Rows to fix, with "Rating: “n/a” isn't a whole number; Supplier name: is blank"

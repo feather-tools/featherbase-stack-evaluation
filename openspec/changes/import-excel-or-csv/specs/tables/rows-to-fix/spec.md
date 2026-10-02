@@ -1,21 +1,25 @@
-# Needs fixing
+# Rows to fix
 
 ## Purpose
 
-Keep every row that couldn't join a table in one list per table, for as long as it takes to fix, so nothing is lost and the app always knows what is still open. Rows arrive here from imports (`tables/import`).
+Keep every row that couldn't join a table in that table's Rows to fix, for as long as it takes to fix, so nothing is lost and the app always knows what is still open. Rows arrive here from imports (`tables/spreadsheet-import`), each remembering what it was going to do: be added, or update a matched record.
 
 ## ADDED Requirements
 
-### Requirement: Rows wait in the Needs fixing list
-Each table MUST have a Needs fixing list showing every row waiting to join it, with its original values, its problem cells highlighted with their reasons, the import it came from, and its status: open, added or discarded.
+### Requirement: Rows wait until they are fixed
+Each table MUST have its own Rows to fix, showing every waiting row with its current values, its problem cells highlighted with their reasons, the import it came from, what it will do when fixed, and its status: open, added, updated or discarded.
 
 #### Scenario: A row waits with its problems
 - **WHEN** row 17 of "suppliers.xlsx" had "n/a" in Rating
-- **THEN** the Needs fixing list of "Suppliers" shows it as open, with Rating highlighted and "Rating: “n/a” isn't a whole number"
+- **THEN** Rows to fix of "Suppliers" shows it as open, to be added, with Rating highlighted and "Rating: “n/a” isn't a whole number"
 
 #### Scenario: The count on the table
 - **WHEN** "Suppliers" has 23 open rows waiting
-- **THEN** the table shows a "Needs fixing (23)" tab
+- **THEN** the table shows a "Rows to fix (23)" tab
+
+#### Scenario: See the original value
+- **WHEN** I have changed row 17's Rating from "n/a" to "three"
+- **THEN** the row shows "three", and hovering the cell shows the file's original "n/a"
 
 #### Scenario: Filter by import
 - **WHEN** I filter by the import of "suppliers.xlsx"
@@ -25,20 +29,16 @@ Each table MUST have a Needs fixing list showing every row waiting to join it, w
 - **WHEN** I filter by the problem "isn't a whole number"
 - **THEN** only rows with that problem are shown
 
-#### Scenario: Filter by person
-- **WHEN** I filter by rows assigned to Asha
-- **THEN** only rows assigned to Asha are shown
-
-#### Scenario: Each import's share
-- **WHEN** an import sent 18 rows here and 14 have since been added or discarded
-- **THEN** that import's history line says "4 of 18 left to fix"
-
 ### Requirement: Fix a row
-The app MUST let me edit a waiting row's cells, check it again after each edit, and add it to the table through a normal save as soon as it fits.
+The app MUST let me edit a waiting row's cells, check it again after each edit, and, as soon as it fits, save it through a normal save as the action it remembers: add it, or update its matched record.
 
 #### Scenario: A fixed row joins the table
 - **WHEN** I change row 17's Rating from "n/a" to 3
-- **THEN** the row is added to "Suppliers" and marked added in the list
+- **THEN** the row is added to "Suppliers" and marked added
+
+#### Scenario: A fixed row updates its record
+- **WHEN** a row from an "Update matching rows" import matched P-104 but had "abc" in Price, and I change Price to 120
+- **THEN** P-104's Price becomes 120 and the row is marked updated
 
 #### Scenario: Still doesn't fit
 - **WHEN** I change row 17's Rating to "three"
@@ -79,11 +79,15 @@ The app MUST offer a fix for each kind of problem that has one, applied to all t
 - **THEN** "Add Pune as an option" and "Make Notes Long text" aren't offered to her
 
 ### Requirement: Assign and discuss
-The app MUST let me assign waiting rows only to people who can fix them, and let anyone who can view the table comment on a waiting row.
+The app MUST let me assign waiting rows only to people who can fix them, show each person the rows assigned to them, and let anyone who can view the table comment on a waiting row.
 
 #### Scenario: Assign rows
 - **WHEN** I assign the 4 rows from "suppliers.xlsx" to Asha, who can edit "Suppliers"
 - **THEN** Asha sees them under "Assigned to me"
+
+#### Scenario: Filter by person
+- **WHEN** I filter by rows assigned to Asha
+- **THEN** only rows assigned to Asha are shown
 
 #### Scenario: Only people who can fix
 - **WHEN** I open the assignee list and Sam can only view "Suppliers"
@@ -94,22 +98,29 @@ The app MUST let me assign waiting rows only to people who can fix them, and let
 - **THEN** the comment shows on the row with his name and the time, and Sam can't edit the row
 
 ### Requirement: Discard a row
-The app MUST let me discard a waiting row with a reason; it stays in the list under Discarded and never joins the table.
+The app MUST let me discard a waiting row with a reason; it stays visible under Discarded and never joins the table.
 
 #### Scenario: Discard a row
 - **WHEN** I discard row 9 with the reason "duplicate of row 3"
-- **THEN** row 9 shows under Discarded with that reason, and the import's count of rows left drops by one
+- **THEN** row 9 shows under Discarded with that reason
+
+### Requirement: Each import's share
+The app MUST show on each import's history line how many of the rows it sent here are still open.
+
+#### Scenario: Rows left from one import
+- **WHEN** an import sent 18 rows here and 14 have since been added, updated or discarded
+- **THEN** that import's history line says "4 of 18 left to fix"
 
 ### Requirement: Export the list
-The app MUST export the rows I see in the list as an .xlsx, with Row and Reason columns first and then each row's cells exactly as they were in the file, in the file's column order.
+The app MUST export the rows I see as an .xlsx, with Row and Reason columns first and then each row's current cells in the file's column order.
 
 #### Scenario: Export open rows
 - **WHEN** I export the open rows from "suppliers.xlsx"
-- **THEN** I get an .xlsx with the columns Row, Reason, then the file's own columns in order, one line per row, with several reasons separated by "; "
+- **THEN** I get an .xlsx with the columns Row, Reason, then the file's own columns in order, one line per row with its current values, and several reasons separated by "; "
 
 ### Requirement: Who can fix
 The app MUST let only people who can add or edit records in the table fix, discard or be assigned its waiting rows.
 
 #### Scenario: A viewer can't fix
 - **WHEN** Sam can only view "Suppliers"
-- **THEN** Sam sees the Needs fixing list and can comment, but can't fix, discard or be assigned a row
+- **THEN** Sam sees Rows to fix and can comment, but can't fix, discard or be assigned a row

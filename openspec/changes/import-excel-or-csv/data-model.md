@@ -29,22 +29,28 @@ Nothing is stored for a preview; an Import exists from the moment I press Import
 
 ## Import column
 
-What happened to one file column.
+What I chose for one file column, kept so "Run again" can repeat it.
 
 | Field | Type | Notes |
 |---|---|---|
 | import | links to Import | |
 | position | integer | 1 for the file's first column |
 | header | text | As read, or "Column 3" |
-| column | links to Columns | Blank when skipped |
-| added by this import | boolean | |
-| date order | day/month or month/day | Only for dates written as text |
-| kept as written | boolean | True when I chose to keep spaces, spellings or phone numbers as written |
+| action | mapped, skipped or added | |
+| column | links to Columns | The column it went into; blank when skipped, or until an added column exists |
+| name, type | text | For an added or new-table column |
+| required, unique, key | boolean | For an added or new-table column |
+| link to | links to Tables | When the column is a link |
+| decimal places, currency | integer; text | For Number, Percent and Currency |
+| date order, time zone | day/month or month/day; text | For dates |
+| phone country | text | For Phone |
+| percent reading | percentages or fractions | For plain numbers into Percent |
+| kept as written | spaces, spellings, links or phone numbers | The overrides I chose for this column |
 
 ## Added record
 
 A record this import added, so undo can remove it. A row later added from
-this import's Needs fixing list is recorded here too.
+this import's Rows to fix is recorded here too.
 
 | Field | Type |
 |---|---|
@@ -53,17 +59,20 @@ this import's Needs fixing list is recorded here too.
 
 ## Row to fix
 
-A row waiting in a table's Needs fixing list.
+A row waiting in a table's Rows to fix.
 
 | Field | Type | Notes |
 |---|---|---|
 | table | links to Tables | |
 | import | links to Import | |
 | row number | integer | The spreadsheet row number |
-| cells | each file column's value, as in the file | |
+| original cells | each file column's value, as in the file | |
+| current cells | the values after any edits | Shown in the list and exported |
+| action | add or update | What the row does once it fits |
+| matched record | the record's id in the table | For an update |
 | problems | for each problem cell: the column and the reason | Rechecked after each edit |
-| status | open, added or discarded | |
-| record | links to the added record | Once added |
+| status | open, added, updated or discarded | |
+| record | links to the record it added or updated | Once fixed |
 | assigned to | links to Users | |
 | discarded reason | text | "import undone" when its import was undone |
 | comments | as on records | |
