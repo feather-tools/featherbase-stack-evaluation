@@ -21,6 +21,8 @@ import { parsedUpload } from './parsed_upload.js'
 import { discardUpload, keepUpload, storeUpload } from './uploads.js'
 import { cellText, columnNames, guessHeaderRow, splitRows } from './header_finder.js'
 import { tableNameFromFile } from './naming.js'
+import { canFill, rankDestinations, searchTables, tableNamed } from './destination_ranker.js'
+import DataTable from '#models/data_table'
 import { personSettings } from './person.js'
 import {
   planColumns,
@@ -78,7 +80,8 @@ export class Importer {
     const plan = await this.plan(actor, draft, 'preview')
     const { review } = plan
     if (review.blockers.length) throw new ImportBlocked(review.blockers[0])
-    const destination = review.destination!
+    const destination = review.destination
+    if (destination?.kind !== 'new') throw new ImportBlocked('Choose where the rows go.')
     const module = await Module.findOrFail(destination.moduleId)
     await actor.bouncer.with(ModulePolicy).authorize('createTables', module)
 
@@ -150,6 +153,65 @@ export class Importer {
     return this.runner.run(importId)
   }
 
+  /** Tables I could import into, for "I search for a table". */
+  findTables(actor: Actor, text: string) {
+    return searchTables(actor, text)
+  }
+
+  /**
+   * The destination: what I chose, else the best existing table (at least
+   * half of the file's columns match), else a new table named from the file
+   * in the module I started from. Fills review.destination, candidates,
+   * nameTakenBy and blockers.
+   */
+  private async chooseDestination(
+    actor: Actor,
+    draft: ImportDraft,
+    fileColumns: string[],
+    fileName: string,
+    review: Review
+  ): Promise<
+    { kind: 'new'; name: string; moduleId: number } | { kind: 'existing'; tableId: number }
+  > {
+    const fileTableName = tableNameFromFile(fileName)
+    review.candidates = await rankDestinations(actor, fileColumns, fileTableName, draft.moduleId)
+    const chosen = draft.destination
+    const existingId =
+      chosen?.kind === 'existing' ? chosen.tableId : chosen ? undefined : review.candidates[0]?.id
+    if (existingId !== undefined) {
+      const table = await DataTable.query()
+        .where('id', existingId)
+        .whereNull('deleted_at')
+        .preload('module')
+        .first()
+      if (table && (await canFill(actor, table))) {
+        review.destination = {
+          kind: 'existing',
+          tableId: table.id,
+          tableName: table.name,
+          moduleName: table.module.name,
+        }
+        return { kind: 'existing', tableId: table.id }
+      }
+      review.blockers.push('You can’t add or edit records in that table.')
+    }
+    const wanted = chosen?.kind === 'new' ? chosen : undefined
+    const moduleId = wanted?.moduleId ?? draft.moduleId
+    const module = review.modules.find((m) => m.id === moduleId) ?? review.modules[0]
+    const name = wanted?.name?.trim() || fileTableName
+    review.destination = { kind: 'new', moduleId: module.id, moduleName: module.name, name }
+    const taken = await tableNamed(module.id, name)
+    if (taken) {
+      review.blockers.push(`${module.name} already has a table called ${taken.name}.`)
+      review.nameTakenBy = {
+        id: taken.id,
+        name: taken.name,
+        canImportInto: await canFill(actor, taken),
+      }
+    }
+    return { kind: 'new', name, moduleId: module.id }
+  }
+
   private async plan(actor: Actor, draft: ImportDraft, step: ReviewStep): Promise<Plan> {
     const me = personSettings(actor.user, draft.browser)
     const upload = await parsedUpload(actor.user.id, draft.uploadId)
@@ -183,6 +245,7 @@ export class Importer {
       })),
       headerRow,
       blockers,
+      candidates: [],
       modules: await Promise.all(
         modules.map(async (m) => ({
           id: m.id,
@@ -194,17 +257,27 @@ export class Importer {
     const plan: Plan = { review, me, sheet, headerRow, dataRows: data.length }
     if (!atLeast(step, 'destination')) return plan
 
-    const moduleId = draft.destination?.moduleId ?? draft.moduleId
-    const module = modules.find((m) => m.id === moduleId) ?? modules[0]
-    const name = draft.destination?.name?.trim() || tableNameFromFile(upload.info.fileName)
-    review.destination = { kind: 'new', moduleId: module.id, moduleName: module.name, name }
+    const names = columnNames(header, width)
+    const destination = await this.chooseDestination(
+      actor,
+      draft,
+      names,
+      upload.info.fileName,
+      review
+    )
+    if (destination.kind === 'existing') {
+      // Mapping into an existing table arrives with slice 5 (tasks.md 5.1).
+      blockers.push('Importing into an existing table arrives with slice 5.')
+      return plan
+    }
+    const { name, moduleId } = destination
     if (!atLeast(step, 'columns')) return plan
 
     const columns = planColumns({
       upload,
       rowsKey: `${sheet}|${headerRow}`,
       data,
-      names: columnNames(header, width),
+      names,
       overrides: draft.columns ?? {},
       me,
     })
@@ -212,7 +285,7 @@ export class Importer {
     plan.columns = columns
     if (!atLeast(step, 'preview')) return plan
 
-    const outcomes = await RecordStore.for(plannedTable(name, module.id, columns)).check(
+    const outcomes = await RecordStore.for(plannedTable(name, moduleId, columns)).check(
       rowWrites(columns, data)
     )
     plan.outcomes = outcomes

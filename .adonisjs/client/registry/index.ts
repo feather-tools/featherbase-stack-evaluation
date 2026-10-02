@@ -48,6 +48,12 @@ const routes = {
     tokens: [{"old":"/imports/review","type":0,"val":"imports","end":""},{"old":"/imports/review","type":0,"val":"review","end":""}],
     types: placeholder as Registry['imports.review']['types'],
   },
+  'imports.tables': {
+    methods: ["GET","HEAD"],
+    pattern: '/imports/tables',
+    tokens: [{"old":"/imports/tables","type":0,"val":"imports","end":""},{"old":"/imports/tables","type":0,"val":"tables","end":""}],
+    types: placeholder as Registry['imports.tables']['types'],
+  },
   'imports.store': {
     methods: ["POST"],
     pattern: '/imports',

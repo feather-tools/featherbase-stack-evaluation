@@ -12,6 +12,7 @@ export interface ApiDefinition {
     create: typeof routes['imports.create']
     upload: typeof routes['imports.upload']
     review: typeof routes['imports.review']
+    tables: typeof routes['imports.tables']
     store: typeof routes['imports.store']
     show: typeof routes['imports.show']
   }

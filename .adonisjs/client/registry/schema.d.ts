@@ -91,6 +91,18 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['review']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'imports.tables': {
+    methods: ["GET","HEAD"]
+    pattern: '/imports/tables'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/import').tableSearchValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['tables']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['tables']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'imports.store': {
     methods: ["POST"]
     pattern: '/imports'

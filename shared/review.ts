@@ -34,7 +34,8 @@ export type ImportDraft = {
   sheet?: string
   /** A spreadsheet row number, or null for "my file has no header row". */
   headerRow?: number | null
-  destination?: { kind: 'new'; moduleId?: number; name?: string }
+  destination?:
+    { kind: 'new'; moduleId?: number; name?: string } | { kind: 'existing'; tableId: number }
   /** Keyed by file column position (1 for the first column). */
   columns?: Record<string, ColumnOverride>
   browser: { timeZone: string; locale: string }
@@ -98,7 +99,20 @@ export type Review = {
   /** Things that stop the import; Import is disabled while there are any. */
   blockers: string[]
   modules: { id: number; name: string; canCreateTables: boolean }[]
-  destination?: { kind: 'new'; moduleId: number; moduleName: string; name: string }
+  destination?:
+    | { kind: 'new'; moduleId: number; moduleName: string; name: string }
+    | { kind: 'existing'; tableId: number; tableName: string; moduleName: string }
+  /** Existing tables matching at least half of the file's columns, ranked. */
+  candidates: {
+    id: number
+    name: string
+    moduleId: number
+    moduleName: string
+    matches: number
+    total: number
+  }[]
+  /** When the new table's name is taken: the table, and whether I may import into it instead. */
+  nameTakenBy?: { id: number; name: string; canImportInto: boolean }
   columns?: ColumnReview[]
   preview?: PreviewReview
 }

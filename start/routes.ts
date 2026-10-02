@@ -8,6 +8,9 @@ import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
+/** Every :id is a number; anything else is a 404, never a database error. */
+router.where('id', router.matchers.number())
+
 router
   .group(() => {
     router.get('login', [controllers.Session, 'create'])
@@ -23,6 +26,7 @@ router
     router.get('modules/:id/import', [controllers.Imports, 'create']).as('imports.create')
     router.post('imports/uploads', [controllers.Imports, 'upload']).as('imports.upload')
     router.post('imports/review', [controllers.Imports, 'review']).as('imports.review')
+    router.get('imports/tables', [controllers.Imports, 'tables']).as('imports.tables')
     router.post('imports', [controllers.Imports, 'store']).as('imports.store')
     router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
 

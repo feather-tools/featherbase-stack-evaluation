@@ -11,6 +11,7 @@ export type ScannedRoutes = {
     'imports.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'imports.upload': { paramsTuple?: []; params?: {} }
     'imports.review': { paramsTuple?: []; params?: {} }
+    'imports.tables': { paramsTuple?: []; params?: {} }
     'imports.store': { paramsTuple?: []; params?: {} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -21,6 +22,7 @@ export type ScannedRoutes = {
     'session.create': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'imports.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'imports.tables': { paramsTuple?: []; params?: {} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'settings.profile': { paramsTuple?: []; params?: {} }
@@ -29,6 +31,7 @@ export type ScannedRoutes = {
     'session.create': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'imports.create': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'imports.tables': { paramsTuple?: []; params?: {} }
     'imports.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'tables.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'settings.profile': { paramsTuple?: []; params?: {} }

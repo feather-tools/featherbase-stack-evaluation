@@ -6,7 +6,12 @@ import DataTable from '#models/data_table'
 import ModulePolicy from '#policies/module_policy'
 import TablePolicy from '#policies/table_policy'
 import { Importer } from '#imports/importer'
-import { reviewValidator, startValidator, uploadValidator } from '#validators/import'
+import {
+  reviewValidator,
+  startValidator,
+  tableSearchValidator,
+  uploadValidator,
+} from '#validators/import'
 import type { Actor } from '#access/actor'
 
 function actorOf(ctx: HttpContext): Actor {
@@ -32,6 +37,12 @@ export default class ImportsController {
   async review(ctx: HttpContext) {
     const { step, draft } = await ctx.request.validateUsing(reviewValidator)
     return this.importer.review(actorOf(ctx), draft, step)
+  }
+
+  /** "I search for a table": tables I can add to or edit, from every module. */
+  async tables(ctx: HttpContext) {
+    const { q } = await ctx.request.validateUsing(tableSearchValidator)
+    return { tables: await this.importer.findTables(actorOf(ctx), q) }
   }
 
   async store(ctx: HttpContext) {

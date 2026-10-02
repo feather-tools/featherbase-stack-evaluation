@@ -36,7 +36,8 @@ export function ColumnsStep({ review, update }: { review: Review; update: Update
     <section className="grid gap-4">
       <div>
         <h2 className="text-lg font-semibold">
-          Columns of the new table “{review.destination?.name}”
+          Columns of the new table “
+          {review.destination?.kind === 'new' ? review.destination.name : ''}”
         </h2>
         <p className="text-sm text-muted-foreground">
           Each type is chosen for you, with the reason. Change any of them.

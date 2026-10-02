@@ -40,11 +40,19 @@ export const draft = vine.object({
   sheet: vine.string().maxLength(255).optional(),
   headerRow: vine.number().withoutDecimals().min(1).nullable().optional(),
   destination: vine
-    .object({
-      kind: vine.literal('new'),
-      moduleId: vine.number().withoutDecimals().optional(),
-      name: vine.string().trim().maxLength(100).optional(),
-    })
+    .union([
+      vine.union.if(
+        (value) => vine.helpers.isObject(value) && value.kind === 'existing',
+        vine.object({ kind: vine.literal('existing'), tableId: vine.number().withoutDecimals() })
+      ),
+      vine.union.else(
+        vine.object({
+          kind: vine.literal('new'),
+          moduleId: vine.number().withoutDecimals().optional(),
+          name: vine.string().trim().maxLength(100).optional(),
+        })
+      ),
+    ])
     .optional(),
   columns: vine.record(columnOverride).optional(),
   browser: vine.object({
@@ -59,3 +67,5 @@ export const reviewValidator = vine.create({
 })
 
 export const startValidator = vine.create({ draft })
+
+export const tableSearchValidator = vine.create({ q: vine.string().trim().maxLength(100) })
