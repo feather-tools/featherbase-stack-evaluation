@@ -309,9 +309,11 @@ and it runs in two phases (review, point 1).
    statement (§4).
 8. Commit.
 
-**Lock duration.** Measured in slice 7. The expectation is 5 to 15 s for 50 000 rows ×
-20 columns, almost all of it inserts. During that time other writers to the same table
-wait on the advisory lock.
+**Lock duration.** Measured in slice 7 (`FB_MEASURE=1 bun test test/technical/plan-speed.test.ts`,
+local Postgres 17): a 50 000 × 20 import takes 11.8 s from Import to Done, and about 7.7 s
+of that is phase B, from the first batch to the commit, with the lock held. The
+expectation was 5 to 15 s. During that time other writers to the same table wait on the
+advisory lock.
 
 Some imports add a column to an existing table. `ALTER TABLE … ADD COLUMN` takes an
 ACCESS EXCLUSIVE lock on `t_<id>` until the commit, so reads of that table's view also
@@ -320,17 +322,23 @@ on. The 5 s `lock_timeout` means the ALTER fails, and the import is marked Inter
 rather than queueing behind a long reader and blocking every later reader behind it.
 
 **Forced failure.** Tests and "Try it" use an injected
-`ImportFaults { failAfterRow?: number; afterBatch?(done: number): Promise<void> }`. It
-has two adapters:
+`ImportFaults { failAfterRow?: number; failOnceAfterRow?: number; afterBatch?(done: number): Promise<void> }`.
+It has two adapters:
 - none in production;
-- a test or dev adapter: tests pause on `afterBatch`, and the `FB_FAIL_IMPORT_AFTER_ROW`
-  dev setting sets `failAfterRow`.
+- a test or dev adapter: tests pause on `afterBatch`. The `FB_FAIL_IMPORT_AFTER_ROW` dev
+  setting sets `failAfterRow` (every import fails). `FB_FAIL_IMPORT_ONCE_AFTER_ROW` sets
+  `failOnceAfterRow` (the first import to reach that row fails, so Run again can finish
+  it; the browser test uses it).
 
 **Start enforces what the preview showed** (review, point 11).
-- `start` re-plans from the same choices and compares the result with the
-  `PreviewStamp`. Rights must be unchanged. Every mapped column and the destination
-  must still exist, with the same design version; otherwise the request is refused
-  with "The table changed since your preview; check the preview again."
+- `start` re-plans from the same choices. Rights must still allow the import, and every
+  mapped column and the destination must still exist ("That column isn't in <table>
+  any more."). A changed design version is not refused (Q25, refined in slice 7): the
+  scenario "The table changed after the preview" expects the import to go ahead. The
+  line stores the client's `PreviewStamp` (`previewedToFix`), and the history line says
+  "<n> more rows went to Rows to fix because the table changed after the preview". The
+  stamp is the client's, not recomputed, because recomputing it at start would already
+  see the new design.
 - More than 1 000 updates requires `confirmedCount` to equal the update count. This is
   checked on the server, not only in the dialog.
 - The resolved time zone, country, date order, percent reading and keep-as-written
@@ -446,7 +454,15 @@ MVC note, recorded in FRAMEWORK-USAGE.md.
    sheet, settles each column, runs `records.checkRows` over every row and returns the
    plan. It is CPU-bound apart from one keyed read. Slice 7 measures it on 50 000 × 20
    cells. If it takes over 300 ms from the cache, it moves to a Bun Worker so it can't
-   stall other requests.
+   stall other requests. **Measured in slice 7** (local, 50 000 × 20): a warm plan is
+   140–200 ms, a rename 150 ms, a type change 155 ms, so it stays on the main thread.
+   Getting there took two changes. First, per-column suggestions and readings are
+   remembered per parsed grid (`remember` in `pipeline.ts`): a column's reading depends
+   only on its rule and the defaults, and link columns are read afresh. Second, a cache
+   hit checks only the file's owner and name and never re-fetches its bytes. The cold
+   path is not under 300 ms: the upload (parse) plus the first plan take about 5 s, of
+   which the first plan is about 2 s, and both block the event loop. That is once per
+   file. Moving the parse and first plan to a Bun Worker is the next step if that matters.
 3. **Start.** `POST /api/imports` re-plans on the server from the same choices (the
    client's counts are never trusted) and checks rights. Then, in one transaction, it
    inserts the Import line (`importing`), its `import_progress` row (0 of n) and its
@@ -488,6 +504,18 @@ MVC note, recorded in FRAMEWORK-USAGE.md.
    (spike: a failing job reached the dead-letter worker on Bun).
    - A test kills the worker process mid-import, starts a new one and expects
      Interrupted (review, point 9).
+   - **Known dead at once** (slice 7). pg-boss's heartbeat path only acts after a
+     restart and its monitor interval. So the job also writes a liveness tick
+     (`import_progress.updated_at`, every 2 s, outside the transaction). The history line
+     shows a running import whose tick is older than 10 s as Interrupted, "The server
+     stopped during the import. Nothing was saved.". A sweep in every server process
+     (every 5 s, and before Run again) records it. The kill test sees Interrupted in
+     under 20 s with no restart. The dead-letter path stays as a backstop.
+   - **Attempts.** `imports.attempt` (migration 0005) is carried in the job's data. A
+     late dead-letter message, a stale job, or a worker that wakes after it was swept
+     only touches its own attempt. The final Done update is guarded by status and
+     attempt; if it matches nothing, the transaction rolls back. So Interrupted always
+     means nothing was saved, and Run again can't import twice.
    - On SIGTERM the server stops accepting requests and calls
      `boss.stop({ graceful: true })`. A running import is allowed to finish, up to a
      timeout. After that the process exits, the transaction rolls back, and the
@@ -825,6 +853,13 @@ Things no scenario describes, built because the foundation or a scenario needs t
   - "Fits now" with Save, for a waiting row a re-check cleared (Q11).
   - Hovering an edited cell shows the file's original value.
   - The export's file name is "<table> - rows to fix.xlsx".
+- **Slices 5–7**
+  - "Remove table" on a table, and a Trash page with Restore, so slice 6's "table
+    removed" lines and undo into the trash can be tried.
+  - An import whose worker is known dead shows as Interrupted at once (§4), rather than
+    after a restart.
+  - Run again goes back to "Queued" until its job starts (Q26).
+  - `FB_FAIL_IMPORT_ONCE_AFTER_ROW`, and the opt-in speed test.
 - **Housekeeping:** staged uploads are removed after 24 hours.
 - **Messages** (provisional wording, none quoted by the spec):
   - upload and plan refusals: "This file is empty.", "Give the table a name.", "Give
@@ -841,3 +876,27 @@ Things no scenario describes, built because the foundation or a scenario needs t
   - generic responses: "Check the request: <field> <problem>.", "Something went
     wrong on our side. Nothing was changed; try again."
 
+## 17. Slices 5–7 and checkpoint 2
+
+- **Existing tables (slice 5).** The Map and mode step maps file columns to table
+  columns by name ("ignoring letter case and spaces"), or adds or skips them. The mode
+  is offered by rights and matchability, with the reason for the default. A table with
+  no key asks which unique column to match on. `records.checkRows`/`saveRows` gained
+  update and add-or-update: a blank cell keeps the stored value, unchanged rows are
+  counted, and a unique clash is checked against every record but the matched one.
+  History records from → to. More than 1 000 updates needs the count typed (checked by
+  `start`).
+- **History and undo (slice 6).** Lines per table and an admin-only Imports page.
+  Download needs the edit right (Q2). Undo removes a new table into the trash, or only
+  the added records; it is refused when links would break (Q27).
+- **Rights, people, large files (slice 7).** Destinations, modes and "Add as a new
+  column" follow the rights (who-can-import). Rows to fix gained assignment (only to
+  people who can fix), a person filter, comments for anyone who can view, and
+  Assigned to me. Then known-dead and attempts (§4) and the plan and lock measurements
+  (§4, §2.6). Automations (7.3) wait for the coordinator.
+- **Checkpoint 2 (F15–F21).** Profile settings validate time zone and country, and
+  stored bad values fall back. A formula stub saved without a value (openpyxl) reads
+  as "has no saved value". A stale Rows-to-fix edit is a 409. Records added from Rows
+  to fix carry their import. Coerced path and query values get named, friendly
+  validation messages. Fill all offers the column's default. The plan names the
+  column choices an existing table ignored.
