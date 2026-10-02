@@ -32,10 +32,16 @@ describe('Export the list', () => {
   })
 
   test('Export rows from several imports', async () => {
-    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }), { columns: { '2': { key: true } } })
+    const { importInto } = await import('../spreadsheet-import/existing-table')
+    // a second file with its columns in another order
+    await importInto(siraj, tableId, [['Rating', 'Code', 'Supplier name'], ['n/a', 'SUP-900', 'Late one']], { mode: 'add' }, 'vendors.xlsx')
     const res = await fetchAs(siraj, `/api/tables/${tableId}/rows-to-fix/export`)
     const rows = cellsOf(await res.arrayBuffer())
-    expect(rows[0]).toEqual(['Row', 'File', 'Reason', 'Supplier name', 'Code', 'Rating'])
-    expect(rows[1]).toEqual([17, 'suppliers.xlsx', "Rating: “n/a” isn't a whole number", 'Supplier 16', 'SUP-016', 'n/a'])
+    expect(rows).toEqual([
+      ['Row', 'File', 'Reason', 'Supplier name', 'Code', 'Rating'], // the table's columns in table order
+      [17, 'suppliers.xlsx', "Rating: “n/a” isn't a whole number", 'Supplier 16', 'SUP-016', 'n/a'],
+      [2, 'vendors.xlsx', "Rating: “n/a” isn't a whole number", 'Late one', 'SUP-900', 'n/a'],
+    ])
   })
 })

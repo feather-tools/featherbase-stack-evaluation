@@ -28,13 +28,16 @@ describe('Rows wait until they are fixed', () => {
   })
 
   test('Filter by import', async () => {
-    // two imports into one table need slice 5; here, the import's own rows, and another table's import
-    const { siraj, tableId, importId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a'; r[20][2] = 'n/a' }))
-    const other = await importSuppliers(supplierRows((r) => { r[3][2] = 'n/a' }), { destination: { kind: 'new', name: 'Other suppliers' } }, siraj)
+    const { siraj, tableId, importId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a'; r[20][2] = 'n/a' }), { columns: { '2': { key: true } } })
+    // a second file into the same table
+    const { importInto } = await import('../spreadsheet-import/existing-table')
+    const second = await importInto(siraj, tableId, [['Supplier name', 'Code', 'Rating'], ['Late one', 'SUP-900', 'n/a']], { mode: 'add' }, 'vendors.xlsx')
+    const all = await rowsToFix(siraj, tableId)
+    expect(all.rows.map((r) => r.fileName)).toEqual(['suppliers.xlsx', 'suppliers.xlsx', 'vendors.xlsx'])
     const mine = await rowsToFix(siraj, tableId, { importId })
     expect(mine.rows.map((r) => [r.rowNumber, r.importId])).toEqual([[17, importId], [21, importId]])
-    expect((await rowsToFix(siraj, tableId, { importId: other.importId })).rows).toHaveLength(0)
-    expect(mine.imports).toEqual([{ id: importId, fileName: 'suppliers.xlsx' }])
+    expect((await rowsToFix(siraj, tableId, { importId: second.importId })).rows.map((r) => r.rowNumber)).toEqual([2])
+    expect(all.imports).toEqual([{ id: importId, fileName: 'suppliers.xlsx' }, { id: second.importId, fileName: 'vendors.xlsx' }])
   })
 
   test('Filter by problem', async () => {

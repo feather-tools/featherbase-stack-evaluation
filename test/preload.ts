@@ -12,11 +12,17 @@ const base = new URL(Bun.env.DATABASE_URL!)
 const name = `${prefix}${process.pid}_${Date.now().toString(36)}`
 const admin = new Client({ connectionString: base.toString() })
 await admin.connect()
-// a run that was killed leaves its database behind: drop ours whose process is gone
-const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+// A run that was killed leaves its database behind: drop ours whose process is certainly gone.
+// Only ESRCH means gone; EPERM is someone else's live process (another session's run), so keep it.
+const gone = (pid: number) => { try { process.kill(pid, 0); return false } catch (e) { return (e as { code?: string }).code === 'ESRCH' } }
 for (const { datname } of (await admin.query<{ datname: string }>(`select datname from pg_database where datname like '${prefix}%'`)).rows) {
-  const pid = Number(datname.slice(prefix.length).split('_')[0])
-  if (Number.isInteger(pid) && pid > 0 && !alive(pid)) await admin.query(`drop database if exists "${datname}" with (force)`)
+  const match = datname.slice(prefix.length).match(/^(\d+)_[a-z0-9]+$/)
+  if (!match || !gone(Number(match[1]))) continue
+  try {
+    await admin.query(`drop database if exists "${datname}"`) // no force: a database still in use is left alone
+  } catch {
+    // in use or not ours to drop: leave it
+  }
 }
 await admin.query(`create database "${name}"`)
 await admin.end()
