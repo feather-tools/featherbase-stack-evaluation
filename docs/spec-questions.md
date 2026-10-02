@@ -1,8 +1,20 @@
 # Spec questions (Elysia build)
 
-Each question has a proposed answer. Until a question is answered, the proposal is
-what gets built, and work that doesn't depend on it carries on. The "Blocks" line says
-which slice first needs the answer.
+Each question has a proposed answer. The coordinator decides spec questions (D85).
+A **Decided** line records the answer, which is final. New questions are built on
+their proposal until the coordinator confirms or corrects them. The "Blocks" line
+says which slice first needs the answer.
+
+## Status
+
+| Question | Status |
+|---|---|
+| Q1 | **Decided (2026-10-02):** per-table rights view, add, edit, change columns and own; a per-module create-tables right; an app admin. Viewer, Editor, Owner and Admin are presets |
+| Q2 | **Decided:** follows the spec. Downloading needs edit rights; add-only doesn't count |
+| Q8 | **Decided:** the same module is a tie-break, not the main sort: more matching columns first, then the closer name, then the starting module, then the table name |
+| Q14 | **Decided:** the loser is Interrupted with "Purchasing already has a table called Suppliers." and offers "Import into Suppliers" |
+| Q3–Q7, Q9–Q13, Q15–Q24 | **Decided:** as proposed |
+| Q25–Q27 | New, built on the proposal until confirmed |
 
 ## Q1. Rights: roles versus "add but not edit"
 The brief lists the roles viewer, editor (add and edit records), column-changer and
@@ -184,3 +196,22 @@ If I retype a plain-number column to Currency, which currency does it get?
 **Proposed:** my country's currency (₹ for India), with its usual decimal places,
 shown and changeable on the review.
 Blocks: slice 2.
+
+## Q25. Refusing a start whose preview is out of date
+If the table's design changed between the preview and pressing Import, or a mapped
+column or the destination is gone, the server refuses to start (design.md §2.6).
+**Proposed:** "The table changed since your preview; check the preview again." The
+wizard then re-plans and shows the new preview.
+Blocks: slice 7.
+
+## Q26. An import waiting for another one into the same table
+**Proposed:** its history line and progress show "Queued" until its job starts, then
+"<n> of <total> imported".
+Blocks: slice 7.
+
+## Q27. Wording when a request waits on a running import, or an undo would break links
+These come from the design review, as provisional wording.
+**Proposed:**
+- "An import into <table> is running; try again in a moment."
+- "<n> rows of <table> link to rows this import added." The undo is refused.
+Blocks: slice 6 (links), slice 7 (busy).
