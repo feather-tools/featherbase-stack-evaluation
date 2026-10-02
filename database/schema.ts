@@ -8,22 +8,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class DataColumnSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'currency',
-    'decimalPlaces',
-    'defaultValue',
-    'id',
-    'linkTableId',
-    'name',
-    'options',
-    'position',
-    'required',
-    'tableId',
-    'type',
-    'unique',
-    'updatedAt',
-  ] as const
+  static $columns = ['createdAt', 'currency', 'decimalPlaces', 'defaultValue', 'id', 'linkTableId', 'name', 'options', 'position', 'required', 'tableId', 'type', 'unique', 'updatedAt'] as const
   $columns = DataColumnSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -56,19 +41,7 @@ export class DataColumnSchema extends BaseModel {
 }
 
 export class DataTableSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'deletedAt',
-    'deletedBy',
-    'displayColumnId',
-    'id',
-    'keyColumnId',
-    'moduleId',
-    'name',
-    'ownerId',
-    'schemaVersion',
-    'updatedAt',
-  ] as const
+  static $columns = ['createdAt', 'deletedAt', 'deletedBy', 'displayColumnId', 'id', 'keyColumnId', 'moduleId', 'name', 'ownerId', 'schemaVersion', 'updatedAt'] as const
   $columns = DataTableSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -106,27 +79,7 @@ export class ImportAddedRecordSchema extends BaseModel {
 }
 
 export class ImportColumnSchema extends BaseModel {
-  static $columns = [
-    'action',
-    'columnId',
-    'currency',
-    'dateOrder',
-    'decimalPlaces',
-    'header',
-    'id',
-    'importId',
-    'keptAsWritten',
-    'key',
-    'linkToTableId',
-    'name',
-    'percentReading',
-    'phoneCountry',
-    'position',
-    'required',
-    'timeZone',
-    'type',
-    'unique',
-  ] as const
+  static $columns = ['action', 'columnId', 'currency', 'dateOrder', 'decimalPlaces', 'header', 'id', 'importId', 'keptAsWritten', 'key', 'linkToTableId', 'name', 'percentReading', 'phoneCountry', 'position', 'required', 'timeZone', 'type', 'unique'] as const
   $columns = ImportColumnSchema.$columns
   @column()
   declare action: string
@@ -169,43 +122,7 @@ export class ImportColumnSchema extends BaseModel {
 }
 
 export class ImportSchema extends BaseModel {
-  static $columns = [
-    'added',
-    'automationsOff',
-    'contentType',
-    'createdAt',
-    'createdBy',
-    'createdTable',
-    'destination',
-    'fileName',
-    'fileSize',
-    'headerRow',
-    'id',
-    'matchColumnId',
-    'mode',
-    'moduleId',
-    'moreToFix',
-    'originalFileKey',
-    'personSettings',
-    'previewCounts',
-    'previewFailingRows',
-    'processedRows',
-    'progressAt',
-    'progressNote',
-    'sentToFix',
-    'sheet',
-    'startedAt',
-    'status',
-    'stopReason',
-    'tableId',
-    'tableName',
-    'totalRows',
-    'unchanged',
-    'undoneAt',
-    'undoneBy',
-    'updated',
-    'updatedAt',
-  ] as const
+  static $columns = ['added', 'automationsOff', 'contentType', 'createdAt', 'createdBy', 'createdTable', 'destination', 'fileName', 'fileSize', 'headerRow', 'id', 'matchColumnId', 'mode', 'moduleId', 'moreToFix', 'originalFileKey', 'personSettings', 'previewCounts', 'previewFailingRows', 'processedRows', 'progressAt', 'progressNote', 'sentToFix', 'sheet', 'startedAt', 'status', 'stopReason', 'tableId', 'tableName', 'totalRows', 'unchanged', 'undoneAt', 'undoneBy', 'updated', 'updatedAt'] as const
   $columns = ImportSchema.$columns
   @column()
   declare added: number
@@ -306,21 +223,7 @@ export class ModuleSchema extends BaseModel {
 }
 
 export class QueueJobSchema extends BaseModel {
-  static $columns = [
-    'acquiredAt',
-    'data',
-    'dedupAt',
-    'dedupId',
-    'dedupTtl',
-    'error',
-    'executeAt',
-    'finishedAt',
-    'id',
-    'queue',
-    'score',
-    'status',
-    'workerId',
-  ] as const
+  static $columns = ['acquiredAt', 'data', 'dedupAt', 'dedupId', 'dedupTtl', 'error', 'executeAt', 'finishedAt', 'id', 'queue', 'score', 'status', 'workerId'] as const
   $columns = QueueJobSchema.$columns
   @column()
   declare acquiredAt: bigint | number | null
@@ -351,22 +254,7 @@ export class QueueJobSchema extends BaseModel {
 }
 
 export class QueueScheduleSchema extends BaseModel {
-  static $columns = [
-    'createdAt',
-    'cronExpression',
-    'everyMs',
-    'fromDate',
-    'id',
-    'lastRunAt',
-    'name',
-    'nextRunAt',
-    'payload',
-    'runCount',
-    'runLimit',
-    'status',
-    'timezone',
-    'toDate',
-  ] as const
+  static $columns = ['createdAt', 'cronExpression', 'everyMs', 'fromDate', 'id', 'lastRunAt', 'name', 'nextRunAt', 'payload', 'runCount', 'runLimit', 'status', 'timezone', 'toDate'] as const
   $columns = QueueScheduleSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -399,17 +287,7 @@ export class QueueScheduleSchema extends BaseModel {
 }
 
 export class RecordHistorySchema extends BaseModel {
-  static $columns = [
-    'action',
-    'at',
-    'changes',
-    'id',
-    'note',
-    'recordId',
-    'tableId',
-    'userId',
-    'version',
-  ] as const
+  static $columns = ['action', 'at', 'changes', 'id', 'note', 'recordId', 'tableId', 'userId', 'version'] as const
   $columns = RecordHistorySchema.$columns
   @column()
   declare action: string
@@ -432,16 +310,7 @@ export class RecordHistorySchema extends BaseModel {
 }
 
 export class TableGrantSchema extends BaseModel {
-  static $columns = [
-    'canAdd',
-    'canChangeColumns',
-    'canEdit',
-    'canView',
-    'id',
-    'isOwner',
-    'tableId',
-    'userId',
-  ] as const
+  static $columns = ['canAdd', 'canChangeColumns', 'canEdit', 'canView', 'id', 'isOwner', 'tableId', 'userId'] as const
   $columns = TableGrantSchema.$columns
   @column()
   declare canAdd: boolean
@@ -462,18 +331,7 @@ export class TableGrantSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = [
-    'country',
-    'createdAt',
-    'dateOrder',
-    'email',
-    'fullName',
-    'id',
-    'isAdmin',
-    'password',
-    'timeZone',
-    'updatedAt',
-  ] as const
+  static $columns = ['country', 'createdAt', 'dateOrder', 'email', 'fullName', 'id', 'isAdmin', 'password', 'timeZone', 'updatedAt'] as const
   $columns = UserSchema.$columns
   @column()
   declare country: string | null
