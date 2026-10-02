@@ -7,7 +7,7 @@ Test files are generated in code by the tests themselves.
 - [ ] 1.1 Choose a file: A workbook with one sheet
 - [ ] 1.2 Find the header row: Header on row 1
 - [ ] 1.3 Choose where the rows go: Into a new table
-- [ ] 1.4 Values, all scenarios of: Text; Numbers and currency; Dates and times; Yes/No
+- [ ] 1.4 Reading cell values, all scenarios of: Text; Numbers and currency; Dates and times; Yes/No
 - [ ] 1.5 How a type is suggested: Each suggested type, for Yes/No, Whole number, Number, Date & time, Date and Text
 - [ ] 1.6 Review the columns of a new table: Samples and counts
 - [ ] 1.7 Preview the import: Everything fits
@@ -18,7 +18,7 @@ and Since; see the suggested types and samples; preview ("40 will be
 added"); import; open the table.
 
 ## 2. Every value type
-- [ ] 2.1 Values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Formulas
+- [ ] 2.1 Reading cell values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Formulas
 - [ ] 2.2 Reasons a value doesn't fit: Each reason, for the reasons of the value types above
 - [ ] 2.3 How a type is suggested: the remaining rows of Each suggested type, and all remaining scenarios
 
@@ -31,7 +31,7 @@ the review.
 - [ ] 3.2 Find the header row: all remaining scenarios
 - [ ] 3.3 Choose where the rows go: all remaining scenarios
 - [ ] 3.4 Review the columns of a new table: all remaining scenarios
-- [ ] 3.5 Values: Links, all scenarios
+- [ ] 3.5 Reading cell values: Links, all scenarios
 
 Try it: upload a workbook with a title row and a hidden sheet; pick the
 header; rename the table; make Code the key and see "1 repeated key".
@@ -40,7 +40,7 @@ header; rename the table; make Code the key and see "1 repeated key".
 - [ ] 4.1 Preview the import: Rows that will need fixing; Rows left out; No row fits a new table; I cancel
 - [ ] 4.2 Import the rows: Rows that don't fit wait
 - [ ] 4.3 Rows to fix, all scenarios of: Rows wait until they are fixed; Fix a group at once; Discard a row; Export the list
-- [ ] 4.4 Rows to fix, Fix a row: A fixed row joins the table; Still doesn't fit
+- [ ] 4.4 Rows to fix, Fix a row: A fixed row joins the table; A repeated key is checked against the table; Still doesn't fit
 - [ ] 4.5 Reasons a value doesn't fit: A row with two bad cells
 - [ ] 4.6 Never lose or silently change a value: A value is never blanked
 
@@ -53,7 +53,7 @@ what's left.
 - [ ] 5.2 Add or update rows: all scenarios
 - [ ] 5.3 Preview the import: Updates can't be undone; No row fits an existing table
 - [ ] 5.4 Import the rows: A large update needs typing; A smaller update needs no typing
-- [ ] 5.5 Rows to fix, Fix a row: A fixed row updates its record
+- [ ] 5.5 Rows to fix, Fix a row: A fixed row updates its record; A corrected key is matched again
 - [ ] 5.6 Reasons a value doesn't fit: Each reason, for the key, unique and no-match reasons
 
 Try it: import a price list into Products; see "Update matching rows" on

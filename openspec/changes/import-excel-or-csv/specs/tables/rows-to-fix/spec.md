@@ -7,7 +7,7 @@ Keep every row that couldn't join a table in that table's Rows to fix, for as lo
 ## ADDED Requirements
 
 ### Requirement: Rows wait until they are fixed
-Each table MUST have its own Rows to fix, showing every waiting row with its current values, its problem cells highlighted with their reasons, the import it came from, what it will do when fixed, and its status: open, added, updated or discarded.
+Each table MUST have its own Rows to fix, showing every waiting row in the table's columns with its current values, its problem cells highlighted with their reasons, the import it came from, what it will do when fixed, and its status: open, added, updated or discarded.
 
 #### Scenario: A row waits with its problems
 - **WHEN** row 17 of "suppliers.xlsx" had "n/a" in Rating
@@ -39,6 +39,14 @@ The app MUST let me edit a waiting row's cells, check it again after each edit, 
 #### Scenario: A fixed row updates its record
 - **WHEN** a row from an "Update matching rows" import matched P-104 but had "abc" in Price, and I change Price to 120
 - **THEN** P-104's Price becomes 120 and the row is marked updated
+
+#### Scenario: A corrected key is matched again
+- **WHEN** a row from an "Update matching rows" import failed with "Code: “P-900” matches no row in Products", and I change its Code to P-104
+- **THEN** it matches P-104 on the import's match column, P-104 is updated, and the row is marked updated
+
+#### Scenario: A repeated key is checked against the table
+- **WHEN** row 9 of an "Add every row" import failed with "Code: “P-101” is also in row 3", and row 3 has since been added
+- **THEN** row 9 now shows "Code: “P-101” already exists"
 
 #### Scenario: Still doesn't fit
 - **WHEN** I change row 17's Rating to "three"
@@ -112,11 +120,15 @@ The app MUST show on each import's history line how many of the rows it sent her
 - **THEN** that import's history line says "4 of 18 left to fix"
 
 ### Requirement: Export the list
-The app MUST export the rows I see as an .xlsx, with Row and Reason columns first and then each row's current cells in the file's column order.
+The app MUST export the rows I see as an .xlsx with each row's current values: from one import, as Row, Reason, then that file's columns in order; from several imports, as Row, File, Reason, then the table's columns in table order.
 
-#### Scenario: Export open rows
+#### Scenario: Export rows from one import
 - **WHEN** I export the open rows from "suppliers.xlsx"
 - **THEN** I get an .xlsx with the columns Row, Reason, then the file's own columns in order, one line per row with its current values, and several reasons separated by "; "
+
+#### Scenario: Export rows from several imports
+- **WHEN** I export open rows that came from "suppliers.xlsx" and "vendors.csv"
+- **THEN** the columns are Row, File, Reason, then the table's columns in table order"
 
 ### Requirement: Who can fix
 The app MUST let only people who can add or edit records in the table fix, discard or be assigned its waiting rows.

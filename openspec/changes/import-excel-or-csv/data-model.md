@@ -11,7 +11,9 @@ One upload brought into one table. Kept forever as the audit trail.
 |---|---|---|
 | id | integer | |
 | table | links to Tables | Blank once the table is removed |
-| table name | text | The table's name at the time, so the line survives the table's removal |
+| destination | new table or existing table | |
+| module | links to Modules | For a new table, where it is created |
+| table name | text | The table's name at the time, or the intended name of a new table, so the line survives the table's removal |
 | created table | boolean | True when this import made the table |
 | original file | file | Exactly as uploaded |
 | file name | text | |
@@ -66,10 +68,10 @@ A row waiting in a table's Rows to fix.
 | table | links to Tables | |
 | import | links to Import | |
 | row number | integer | The spreadsheet row number |
-| original cells | each file column's value, as in the file | |
-| current cells | the values after any edits | Shown in the list and exported |
+| original cells | each file column's value, as in the file | Keyed by file column |
+| current cells | the values after any edits | Keyed by table column; shown in the list and exported |
 | action | add or update | What the row does once it fits |
-| matched record | the record's id in the table | For an update |
+| matched record | the record's id in the table | For an update; set again whenever the row is rechecked |
 | problems | for each problem cell: the column and the reason | Rechecked after each edit |
 | status | open, added, updated or discarded | |
 | record | links to the record it added or updated | Once fixed |

@@ -1,4 +1,4 @@
-# Import
+# Spreadsheet import
 
 ## Purpose
 
@@ -341,7 +341,7 @@ The app MUST save each row as a normal save, applying the table's own rules, aft
 
 #### Scenario: Run again
 - **WHEN** I choose "Run again" on an interrupted import
-- **THEN** it runs again from the stored file with the same choices
+- **THEN** it runs again from the stored file with the same choices, its history line shows "Importing" then "Done", and "Run again" is no longer offered
 
 ### Requirement: Automations during an import
 When the table has automations, the app MUST run them for each imported row as for a typed one, say so in the preview, and let an admin turn them off for one import.
@@ -425,11 +425,19 @@ The app MUST let the person who ran an import, the table's owner or an admin und
 - **THEN** there is no Undo
 
 ### Requirement: Who can import
-The app MUST let me import only what I could do by hand: create a table where I can create tables, add rows where I can add records, and update rows where I can edit records; a table I can edit but not add to is offered with "Update matching rows" only.
+The app MUST let me import only what I could do by hand: create a table where I can create tables, add rows where I can add records, and update rows where I can edit records; a table I can edit but not add to is offered with "Update matching rows" only; adding a column needs the right to change the table's columns, and a new table needs the right to create tables in that module.
 
 #### Scenario: View only
 - **WHEN** Sam can view "Products" but not add or edit its records
 - **THEN** "Products" is not offered as a destination for Sam
+
+#### Scenario: Can't change columns
+- **WHEN** Sam can add records to "Products" but not change its columns, and the file has a column Notes that Products lacks
+- **THEN** "Add as a new column" isn't offered to Sam, and Notes can only be skipped
+
+#### Scenario: Can't create tables
+- **WHEN** Sam can't create tables in "Purchasing"
+- **THEN** "A new table" isn't offered in "Purchasing"
 
 #### Scenario: Edit but not add
 - **WHEN** Sam can edit records in "Products" but not add them

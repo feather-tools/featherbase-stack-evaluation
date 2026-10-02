@@ -1,4 +1,4 @@
-# Values
+# Reading cell values (value parsing)
 
 ## Purpose
 
@@ -53,6 +53,14 @@ A Whole number, Number or Currency column MUST store the number the cell holds, 
 #### Scenario: The most common format
 - **WHEN** a new Number column has 30 cells showing 2 decimals and 10 showing none
 - **THEN** the column gets 2 decimal places, and the review says "2 decimal places, as most cells show"
+
+#### Scenario: The most common currency
+- **WHEN** a new Currency column has 30 cells in ₹ and 2 in $
+- **THEN** the review says "₹, as most cells show", and the 2 don't fit with "is in $, not ₹"
+
+#### Scenario: I change the currency
+- **WHEN** I change that column's currency to $
+- **THEN** the 2 $ values fit, and the 30 ₹ values don't fit with "is in ₹, not $"
 
 #### Scenario: I change the decimal places
 - **WHEN** I change the new Number column's decimal places from 2 to 3
