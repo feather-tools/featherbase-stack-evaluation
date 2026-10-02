@@ -1,6 +1,11 @@
 import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 import { IMPORT_MODES, REVIEW_STEPS } from '#shared/review'
 import { COLUMN_TYPES } from '#shared/types'
+import { CURRENCIES } from '#shared/currencies'
+import { getCountries } from 'libphonenumber-js'
+
+const CURRENCY_CODES = CURRENCIES.map((c) => c.code)
+const COUNTRY_CODES = getCountries()
 
 /**
  * The upload: presence and size only. The format is decided from the bytes
@@ -30,10 +35,10 @@ const columnOverride = vine.object({
   key: vine.boolean().optional(),
   linkTableId: vine.number().withoutDecimals().optional(),
   decimalPlaces: vine.number().withoutDecimals().min(0).max(10).optional(),
-  currency: vine.string().fixedLength(3).optional(),
+  currency: vine.enum(CURRENCY_CODES).optional(),
   dateOrder: vine.enum(['dmy', 'mdy', 'ymd'] as const).optional(),
   timeZone: vine.string().maxLength(64).optional(),
-  phoneCountry: vine.string().fixedLength(2).optional(),
+  phoneCountry: vine.enum(COUNTRY_CODES).optional(),
   percentReading: vine.enum(['percentages', 'fractions'] as const).optional(),
   keepAsWritten: vine
     .array(vine.enum(['spaces', 'spellings', 'links', 'phones'] as const))

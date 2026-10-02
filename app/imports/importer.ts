@@ -323,7 +323,9 @@ export class Importer {
     }
     const wanted = chosen?.kind === 'new' ? chosen : undefined
     const moduleId = wanted?.moduleId ?? draft.moduleId
-    const module = review.modules.find((m) => m.id === moduleId) ?? review.modules[0]
+    // A module that doesn't exist is a 404, never another module (G5).
+    const module =
+      review.modules.find((m) => m.id === moduleId) ?? (await Module.findOrFail(moduleId))
     const name = wanted?.name?.trim() || fileTableName
     review.destination = { kind: 'new', moduleId: module.id, moduleName: module.name, name }
     if (name.length > NAME_LIMIT) {
@@ -353,6 +355,10 @@ export class Importer {
     const headerRow = draft.headerRow === undefined ? guessHeaderRow(rows) : draft.headerRow
     const { header, data, width, aboveHeader, emptyRows } = splitRows(rows, headerRow)
     const blockers: string[] = []
+    const lastRow = rows.at(-1)?.rowNumber ?? 0
+    if (headerRow !== null && headerRow > lastRow) {
+      blockers.push(`The sheet has no row ${headerRow}; its last row is ${lastRow}.`)
+    }
     if (data.length > ROW_LIMIT) {
       blockers.push(
         `This sheet has ${data.length.toLocaleString('en-US')} rows; the limit is ${ROW_LIMIT.toLocaleString('en-US')} per import.`

@@ -451,6 +451,7 @@ export class RowsToFix {
   ) {
     return RowsToFix.retry(actor, rowId, {
       expectedVersion,
+      columnIds: Object.keys(cells),
       change: (current) => {
         for (const [columnId, text] of Object.entries(cells))
           current[columnId] = { kind: 'text', text }
@@ -467,6 +468,9 @@ export class RowsToFix {
     const shape = await TableCatalog.shape(table)
     const column = shape.columns.find((c) => c.id === fix.columnId)
     if (!column) throw new WaitingRowClosed('That column is not in this table.')
+    if (fix.kind === 'fill' && !fix.value.trim()) {
+      throw new FixNotPossible('Type the value to fill with.')
+    }
     const codes: Record<GroupFix['kind'], string[]> = {
       round: ['has_decimals', 'too_many_decimals'],
       add_option: ['not_option'],
@@ -554,6 +558,8 @@ export class RowsToFix {
     rowId: number,
     options: {
       expectedVersion?: number
+      /** The columns an edit writes; each must be one of the table's. */
+      columnIds?: string[]
       change?: (cells: Record<string, SourceCell>) => void
       note?: string
     }
@@ -573,6 +579,9 @@ export class RowsToFix {
         .authorize('fix', { tableId: row.tableId, action: row.action })
       const table = await DataTable.findOrFail(row.tableId, { client: trx })
       const ctx = await readContext(table, [row.importId], trx)
+      if (options.columnIds?.some((id) => !ctx.shape.columns.some((c) => String(c.id) === id))) {
+        throw new FixNotPossible('That column is not in this table.')
+      }
       await attachPositions([row], trx)
       if (options.expectedVersion !== undefined && row.version !== options.expectedVersion) {
         const by = row.updatedBy ? await trx.from('users').where('id', row.updatedBy).first() : null

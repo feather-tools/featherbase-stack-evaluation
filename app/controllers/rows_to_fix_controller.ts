@@ -38,6 +38,7 @@ export default class RowsToFixController {
   async fix(ctx: HttpContext) {
     const table = await tableOf(ctx)
     const { rowIds, ...body } = await ctx.request.validateUsing(groupFixValidator)
+    // A missing value is refused by RowsToFix for the fixes that need one (G5).
     const fix = { ...body, value: body.value ?? '' } as GroupFix
     return RowsToFix.groupFix(actorOf(ctx), table, fix, rowIds)
   }
