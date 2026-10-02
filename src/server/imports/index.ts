@@ -59,7 +59,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
     ignored: p.ignored,
     tableColumns: p.destination.kind === 'existing' ? p.destination.design.columns.map((c) => ({ id: c.id, name: c.name, type: c.type })) : [],
     canAddColumns: p.destination.kind === 'existing' ? p.destination.rights.change_columns : true,
-    columns: columnReviews(p, viewer, outcomes, p.links),
+    columns: columnReviews(p, viewer, outcomes),
     preview,
     stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
   }

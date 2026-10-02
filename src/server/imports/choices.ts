@@ -63,3 +63,6 @@ export const PreviewStamp = t.Object({
   updated: t.Integer({ minimum: 0 }),
 })
 export type PreviewStamp = typeof PreviewStamp.static
+
+/** A choice the plan can't carry out; its message is said to the person. */
+export class PlanRefused extends Error {}
