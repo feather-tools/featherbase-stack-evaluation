@@ -92,6 +92,17 @@ export function summaryCounts(c: { added: number; updated: number; unchanged: nu
   return parts.join(' · ')
 }
 
+/** "Row 17: n/a", for the values of a column that don't fit. */
+export const misfitLine = (row: number, value: string) => `Row ${row}: ${value}`
+
+const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`
+/** What the table's own rules will do to a column, shown on the review. */
+export const RULE_NOTES = {
+  blankRequired: (count: number) => `${n(count)} blank in a required column`,
+  repeatedKey: (count: number) => plural(count, 'repeated key', 'repeated keys'),
+  repeatedValue: (count: number) => plural(count, 'repeated value', 'repeated values'),
+}
+
 export const progressText = (done: number, total: number) => `${n(done)} of ${n(total)} imported`
 
 export const CURRENCY_SYMBOL: Record<string, string> = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥', LKR: 'Rs' }

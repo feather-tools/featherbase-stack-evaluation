@@ -99,10 +99,16 @@ export async function createTable(tx: Tx, spec: NewTableSpec, actorId: string): 
     : []
   const keyIndex = spec.columns.findIndex((c) => c.key)
   const keyColumnId = keyIndex >= 0 ? cols[keyIndex].id : null
-  const displayColumnId = (cols.find((c) => c.type === 'text') ?? cols[0])?.id ?? null
+  // what a record shows as: the first Text column that isn't the key, else the key, else the first column
+  const displayColumnId = (cols.find((c) => c.type === 'text' && c.id !== keyColumnId) ?? cols.find((c) => c.id === keyColumnId) ?? cols[0])?.id ?? null
   await tx.update(tables).set({ keyColumnId, displayColumnId }).where(eq(tables.id, t.id))
 
-  const defs = cols.map((c) => sql`${sql.identifier(physicalColumn(c.id))} ${sql.raw(SQL_TYPE[c.type as ColumnType])}${c.id === keyColumnId ? sql` not null` : sql``}`)
+  const defs = cols.map((c) => {
+    const linkTo = (c.settings as ColumnSettings).linkTableId
+    // links never dangle: removing a linked record is refused (design.md §9)
+    const fk = c.type === 'link' && linkTo ? sql` references ${sql.identifier(physicalName(linkTo))} (id) on delete restrict` : sql``
+    return sql`${sql.identifier(physicalColumn(c.id))} ${sql.raw(SQL_TYPE[c.type as ColumnType])}${c.id === keyColumnId ? sql` not null` : sql``}${fk}`
+  })
   await tx.execute(sql`create table ${sql.identifier(physicalName(t.id))} (
     id bigint generated always as identity primary key,
     _version integer not null default 1,

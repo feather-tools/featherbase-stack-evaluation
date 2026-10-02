@@ -4,15 +4,15 @@ import { asc, eq, inArray } from 'drizzle-orm'
 import { display } from '../../shared/display'
 import { normalise } from '../../shared/normalise'
 import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
-import { fitCount, groupedReasonText, importButton, n, noteView, previewCounts, reasonText, type Problem } from '../../shared/wording'
+import { fitCount, groupedReasonText, importButton, misfitLine, n, noteView, previewCounts, reasonText, RULE_NOTES, type Problem } from '../../shared/wording'
 import { callingCode } from '../cells/phones'
-import { canCreateTablesIn, type Actor } from '../access'
-import { readColumn, suggestColumn, type ColumnReading, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
+import { canCreateTablesIn, rightsOn, type Actor } from '../access'
+import { readColumn, suggestColumn, type ColumnReading, type LinkIndex, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
 import { shownText } from '../cells'
 import type { Executor } from '../db/client'
 import { moduleGrants, modules } from '../db/schema'
 import { findLiveTableByName, getDesign, type ColumnDesign, type TableDesign } from '../designs'
-import { targetOf, type CheckTarget, type RowIntent, type RowOutcome } from '../records'
+import { linkIndexFor, targetOf, type CheckTarget, type RowIntent, type RowOutcome } from '../records'
 import type { ImportRowRef } from '../rows-to-fix'
 import type { SheetInfo } from '../spreadsheet'
 import type { ColumnChoice, ImportChoices } from './choices'
@@ -40,6 +40,8 @@ export type PreparedColumn = {
   choice: ResolvedColumn
   cells: SourceCell[]
   reading: ColumnReading | null
+  /** for a link column: the linked table's name, and its records' labels */
+  linkTableName?: string
 }
 
 export type Prepared = {
@@ -58,6 +60,7 @@ export type Prepared = {
   target: CheckTarget
   intents: RowIntent<ImportRowRef>[]
   resolved: ImportChoices
+  links: Record<number, LinkIndex>
 }
 
 export class PlanRefused extends Error {}
@@ -86,6 +89,8 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   const existing = destination.kind === 'existing' ? destination.design : null
   const mapped = existing ? mapByName(names, existing) : []
 
+  const links = await linkIndexes(db, actor, headers, dataRows, choices)
+
   const columns: PreparedColumn[] = headers.map((header, i) => {
     const position = i + 1
     const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
@@ -109,11 +114,12 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     }
     let reading: ColumnReading | null = null
     if (!choice.skip) {
-      reading = readColumn(cells, { type: choice.type, isNew: !existing, settings: choice.settings, reading: choice.reading }, { defaults })
+      reading = readColumn(cells, { type: choice.type, isNew: !existing, settings: choice.settings, reading: choice.reading }, { defaults, links })
       choice.settings = reading.settings as ResolvedColumn['settings']
       choice.reading = reading.reading
     }
-    return { position, header, suggestion, choice, cells, reading }
+    const linkTableName = choice.type === 'link' && choice.settings.linkTableId ? links[choice.settings.linkTableId]?.tableName : undefined
+    return { position, header, suggestion, choice, cells, reading, linkTableName }
   })
 
   const kept = columns.filter((c) => !c.choice.skip)
@@ -145,7 +151,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
   }
   const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
-  return { fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  return { links, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
 /**
@@ -169,6 +175,21 @@ function firstRowWithTwo(grid: SourceCell[][]): number | null {
 }
 
 export const ROW_LIMIT = 50_000
+
+/** For each column set to "Link to…": the linked table's records these cells name (Links). */
+async function linkIndexes(db: Executor, actor: Actor, headers: string[], dataRows: Prepared['dataRows'], choices: ImportChoices) {
+  const out: Record<number, LinkIndex> = {}
+  for (const [pos, c] of Object.entries(choices.columns ?? {})) {
+    const tableId = c.type === 'link' ? c.settings?.linkTableId : undefined
+    if (tableId === undefined || c.skip) continue
+    if (!(await rightsOn(db, actor, tableId)).view) throw new PlanRefused("You can't link to that table.")
+    const i = Number(pos) - 1
+    if (i < 0 || i >= headers.length) continue
+    const texts = dataRows.map((r) => shownText(r.cells[i] ?? BLANK))
+    out[tableId] = await linkIndexFor(db, await getDesign(db, tableId), texts)
+  }
+  return out
+}
 
 /** Repeated names get "(2)", "(3)"… so every column of the new table has its own name. */
 function uniqueNames(headers: string[]): string[] {
@@ -264,24 +285,36 @@ export type ColumnReview = {
   dontFit: number
   total: number
   fitText: string
-  misfits: { row: number; value: string; reason: string }[]
+  misfits: { row: number; value: string; reason: string; text: string }[]
+  ruleNotes: string[]
   notes: { kind: string; text: string; action?: string }[]
 }
 
-export function columnReviews(p: Prepared, viewer: Viewer): ColumnReview[] {
+export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[], links: Record<number, LinkIndex> = {}): ColumnReview[] {
   const total = p.dataRows.length
   return p.columns.map((c) => {
     const readings = c.reading?.values ?? []
-    const misfits = readings.flatMap((r, i) => (r.kind === 'misfit' ? [{ row: p.dataRows[i].rowNumber, value: r.written, reason: reasonText(r.misfit.code, r.misfit.params) }] : []))
+    const misfits = readings.flatMap((r, i) => (r.kind === 'misfit'
+      ? [{ row: p.dataRows[i].rowNumber, value: r.written, reason: reasonText(r.misfit.code, r.misfit.params), text: misfitLine(p.dataRows[i].rowNumber, r.written) }] : []))
+    const linkLabel = (id: number) => links[c.choice.settings.linkTableId!]?.labelOf.get(id) ?? String(id)
     const samples = readings.filter((r) => r.kind !== 'blank').slice(0, 3).map((r) =>
-      r.kind === 'value' ? display(r.value, { type: c.choice.type, settings: c.choice.settings }, viewer) : r.kind === 'misfit' ? r.written : '')
+      r.kind === 'value'
+        ? c.choice.type === 'link' ? linkLabel(r.value as number) : display(r.value, { type: c.choice.type, settings: c.choice.settings }, viewer)
+        : r.kind === 'misfit' ? r.written : '')
+    // what the table's own rules will do to this column (required, key, unique)
+    const key = p.destination.kind === 'existing' ? String(c.choice.columnId) : `new:${c.position}`
+    const count = (code: string) => outcomes.reduce((n, o) => n + o.problems.filter((pr) => pr.columnId === key && pr.code === code).length, 0)
+    const ruleNotes: string[] = []
+    if (!c.choice.skip && (c.choice.required || c.choice.key) && count('blank')) ruleNotes.push(RULE_NOTES.blankRequired(count('blank')))
+    if (!c.choice.skip && c.choice.key && count('repeated_in_file')) ruleNotes.push(RULE_NOTES.repeatedKey(count('repeated_in_file')))
+    else if (!c.choice.skip && c.choice.unique && count('repeated_in_file')) ruleNotes.push(RULE_NOTES.repeatedValue(count('repeated_in_file')))
     const notes = (c.reading?.notes ?? []).map((note) => noteView(note, callingCode))
     return {
       position: c.position, header: c.header, skip: c.choice.skip, name: c.choice.name, type: c.choice.type,
-      typeLabel: TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : 'Chosen by you',
+      typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : 'Chosen by you',
       required: c.choice.required, unique: c.choice.unique, key: c.choice.key,
       settings: c.choice.settings, reading: c.choice.reading,
-      samples, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,
+      samples, ruleNotes, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,
     }
   })
 }

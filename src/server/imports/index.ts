@@ -54,7 +54,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
       dataRows: p.dataRows.length,
     },
     destination: viewOfDestination(p.destination),
-    columns: columnReviews(p, viewer),
+    columns: columnReviews(p, viewer, outcomes, p.links),
     preview,
     stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
   }

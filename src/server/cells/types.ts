@@ -50,4 +50,7 @@ export type ColumnReading = {
 
 export type Suggestion = { type: ColumnType; why: string }
 
-export type ReadContext = { defaults: ReadingDefaults }
+/** A linked table's records, by key column and by display column (lower case, trimmed). */
+export type LinkIndex = { tableName: string; byKey: Map<string, number[]>; byDisplay: Map<string, number[]>; labelOf: Map<number, string> }
+
+export type ReadContext = { defaults: ReadingDefaults; links?: Record<number, LinkIndex> }

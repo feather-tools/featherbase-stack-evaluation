@@ -3,12 +3,13 @@ import { TZDate } from '@date-fns/tz'
 import type { ColumnSettings, ColumnType, Stored } from '../../shared/types'
 import { currencySymbol, type ReasonCode } from '../../shared/wording'
 import type { DateOrder } from '../../shared/types'
-import type { Change, ReadingChoices, Reading, SourceCell } from './types'
+import type { Change, LinkIndex, ReadingChoices, Reading, SourceCell } from './types'
 import { canonical, fromExcel, parseNumberText } from './numbers'
 import { looksLikePhone, tidyPhone } from './phones'
 import { parseTextDate, wallClockOf } from './textdates'
 
 export type Settled = {
+  links?: LinkIndex
   settings: ColumnSettings
   reading: ReadingChoices & { timeZone: string; dateOrder: DateOrder; phoneCountry?: string }
 }
@@ -172,7 +173,20 @@ const phone: Reader = (cell, s) => {
   return value(tidy, tidy !== t ? 'phone' : undefined)
 }
 
+/** Key column first, then display column, ignoring letter case; never the internal number. */
+const link: Reader = (cell, s) => {
+  const index = s.links
+  if (!index) throw new Error('A link column needs its linked table')
+  const t = shownText(cell).trim().toLowerCase()
+  const byKey = index.byKey.get(t) ?? []
+  if (byKey.length === 1) return value(byKey[0])
+  const byDisplay = byKey.length ? byKey : index.byDisplay.get(t) ?? []
+  if (byDisplay.length === 1) return value(byDisplay[0])
+  return misfit(byDisplay.length ? 'link_many' : 'link_no_match', { table: index.tableName })
+}
+
 const READERS: Partial<Record<ColumnType, Reader>> = {
+  link,
   text, long_text: longText, whole_number: number('whole_number'), number: number('number'),
   currency: number('currency'), yes_no: yesNo, date, datetime, percent,
   single_choice: singleChoice, multiple_choice: multipleChoice, email, url, phone,

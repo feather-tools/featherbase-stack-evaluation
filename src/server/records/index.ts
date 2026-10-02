@@ -5,10 +5,10 @@ import { sql } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
 import type { Stored } from '../../shared/types'
 import type { Problem } from '../../shared/wording'
-import type { Reading } from '../cells'
+import type { LinkIndex, Reading } from '../cells'
 import type { Executor, Tx } from '../db/client'
 import { recordHistory } from '../db/schema'
-import { physical, physicalColumn, physicalName, type TableDesign } from '../designs'
+import { getDesign, physical, physicalColumn, physicalName, type TableDesign } from '../designs'
 
 /** A column as the check sees it: `key` is the column id, or "new:<n>" for a table not yet created. */
 export type CheckColumn = { key: string; name: string; required: boolean; unique: boolean }
@@ -144,6 +144,51 @@ function check<R>(target: CheckTarget, intents: RowIntent<R>[], existing: Existi
   })
 }
 
+// ---- links ----
+
+/** A record's label: its display column, else its key column, else its number. */
+function labelColumn(design: TableDesign) {
+  return design.columns.find((c) => c.id === design.displayColumnId) ?? design.columns.find((c) => c.id === design.keyColumnId)
+}
+
+/** The linked table's records that these texts name, by key and by display column (Links). */
+export async function linkIndexFor(db: Executor, design: TableDesign, texts: string[]): Promise<LinkIndex> {
+  const index: LinkIndex = { tableName: design.name, byKey: new Map(), byDisplay: new Map(), labelOf: new Map() }
+  const named = [...new Set(texts.map((t) => t.trim().toLowerCase()).filter(Boolean))]
+  const key = design.columns.find((c) => c.id === design.keyColumnId)
+  const disp = design.columns.find((c) => c.id === design.displayColumnId)
+  if (!named.length || (!key && !disp)) return index
+  const expr = (c?: { id: number }) => (c ? sql`lower(trim(${sql.identifier(physicalColumn(c.id))}::text))` : sql`null`)
+  const label = labelColumn(design)
+  const res = await db.execute<{ id: string; k: string | null; d: string | null; label: string | null }>(sql`
+    select id, ${expr(key)} as k, ${expr(disp)} as d, ${label ? sql.identifier(physicalColumn(label.id)) : sql`null`}::text as label
+    from ${sql.identifier(physicalName(design.id))}
+    where ${expr(key)} = any(${sql.param(named)}::text[]) or ${expr(disp)} = any(${sql.param(named)}::text[])`)
+  const push = (m: Map<string, number[]>, k: string | null, id: number) => { if (k !== null) m.set(k, [...(m.get(k) ?? []), id]) }
+  for (const r of res.rows) {
+    const id = Number(r.id)
+    push(index.byKey, r.k, id)
+    push(index.byDisplay, r.d, id)
+    index.labelOf.set(id, r.label ?? String(id))
+  }
+  return index
+}
+
+/** Labels of linked records, for showing link columns. */
+async function linkLabels(db: Executor, design: TableDesign, rows: RecordRow[]) {
+  const labels: Record<string, Record<number, string>> = {}
+  for (const c of design.columns.filter((c) => c.type === 'link' && c.settings.linkTableId)) {
+    const ids = [...new Set(rows.map((r) => r.values[String(c.id)]).filter((v): v is number => typeof v === 'number'))]
+    if (!ids.length) continue
+    const linked = await getDesign(db, c.settings.linkTableId!)
+    const label = labelColumn(linked)
+    const res = await db.execute<{ id: string; label: string | null }>(sql`select id, ${label ? sql.identifier(physicalColumn(label.id)) : sql`id`}::text as label
+      from ${sql.identifier(physicalName(linked.id))} where id = any(${sql.param(ids)}::bigint[])`)
+    labels[String(c.id)] = Object.fromEntries(res.rows.map((r) => [Number(r.id), r.label ?? r.id]))
+  }
+  return labels
+}
+
 // ---- reading records for the table view ----
 
 export type RecordRow = { id: number; version: number; values: Record<string, Stored | null> }
@@ -152,14 +197,16 @@ export async function listRecords(db: Executor, design: TableDesign, page: { off
   const t = sql.identifier(physicalName(design.id))
   const [{ count }] = (await db.execute<{ count: string }>(sql`select count(*) from ${t}`)).rows
   const res = await db.execute<Record<string, unknown>>(sql`select * from ${t} order by id limit ${page.limit} offset ${page.offset}`)
-  return { total: Number(count), rows: res.rows.map((r) => toRecordRow(design, r)) }
+  const rows = res.rows.map((r) => toRecordRow(design, r))
+  return { total: Number(count), rows, labels: await linkLabels(db, design, rows) }
 }
 
 function toRecordRow(design: TableDesign, r: Record<string, unknown>): RecordRow {
   const values: Record<string, Stored | null> = {}
   for (const c of design.columns) {
     let v = r[physicalColumn(c.id)] as Stored | Date | null
-    if (v instanceof Date) v = c.type === 'date' ? v.toISOString().slice(0, 10) : v.toISOString()
+    if (c.type === 'link' && v !== null) v = Number(v)
+    else if (v instanceof Date) v = c.type === 'date' ? v.toISOString().slice(0, 10) : v.toISOString()
     else if (c.type === 'datetime' && typeof v === 'string') v = new Date(v).toISOString()
     values[String(c.id)] = v as Stored | null
   }

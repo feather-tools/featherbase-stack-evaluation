@@ -14,6 +14,7 @@ export { shownText } from './readers'
 /** Read every cell of one column into it, settling the column's settings first. */
 export function readColumn(cells: SourceCell[], rule: ColumnRule, ctx: ReadContext): ColumnReading {
   const { settled, notes } = settle(cells, rule, ctx.defaults)
+  if (rule.type === 'link' && rule.settings.linkTableId !== undefined) settled.links = ctx.links?.[rule.settings.linkTableId]
   const values = cells.map((c) => readOne(rule.type, c, settled))
   const changed = (k: string) => values.filter((v) => v.kind === 'value' && v.changed === k).length
   if (rule.type === 'text' && changed('trimmed')) notes.unshift({ kind: 'trimmed', count: changed('trimmed') })
