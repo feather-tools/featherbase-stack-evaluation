@@ -7,6 +7,7 @@ import type { ColumnType, PersonSettings, SourceCell } from '#shared/types'
 import { COLUMN_TYPE_LABELS } from '#shared/types'
 import type { ColumnReading } from './types.js'
 import { isBlank, readerFor } from './registry.js'
+import { choiceParts } from './readers/choices.js'
 
 /** The reading used to test fits while suggesting: my settings, nothing kept. */
 function suggestionReading(me: PersonSettings): ColumnReading {
@@ -23,17 +24,22 @@ function suggestionReading(me: PersonSettings): ColumnReading {
   }
 }
 
-/** The suggestion order of "How a type is suggested", for the types built so far. */
-const SUGGESTION_ORDER: { type: ColumnType; why: string }[] = [
+/** Types whose fit is decided value by value, in the spec's order (1–10). */
+const PER_VALUE: { type: ColumnType; why: string }[] = [
   { type: 'yes_no', why: 'Only yes and no values' },
+  { type: 'percent', why: 'Percent cells' },
   { type: 'currency', why: 'Currency cells' },
+  { type: 'phone', why: 'Phone numbers' },
   { type: 'whole_number', why: 'Whole numbers' },
   { type: 'number', why: 'Numbers' },
   { type: 'date_time', why: 'Dates with times' },
   { type: 'date', why: 'Dates' },
+  { type: 'email', why: 'Email addresses' },
+  { type: 'url', why: 'Web addresses' },
 ]
 
 const FIT_SHARE = 0.9
+const TEXT_LIMIT = 255
 
 function looksLike(type: ColumnType, cell: SourceCell, reading: ColumnReading): boolean {
   const reader = readerFor(type)
@@ -41,10 +47,36 @@ function looksLike(type: ColumnType, cell: SourceCell, reading: ColumnReading): 
   return reader.read(cell, { name: '', type, required: false, unique: false }, reading).fits
 }
 
-/**
- * The first type in the suggestion list that at least 90% of the column's
- * non-blank values fit, with the reason the review shows.
- */
+function textOf(cell: SourceCell): string {
+  if (cell.kind === 'text') return cell.text.trim()
+  if (cell.kind === 'number') return cell.shown
+  if (cell.kind === 'boolean') return cell.value ? 'TRUE' : 'FALSE'
+  return ''
+}
+
+/** Distinct values, ignoring letter case (spellings that differ only in case become one option). */
+function distinct(values: string[]): number {
+  return new Set(values.map((v) => v.toLowerCase())).size
+}
+
+/** Types 11–13: decided over the whole column, not value by value. */
+function textTypes(values: SourceCell[]): { type: ColumnType; why: string } {
+  const texts = values.map(textOf)
+  const limit = texts.length / 4
+  const parts = texts.map(choiceParts)
+  const distinctParts = distinct(parts.flat())
+  if (parts.some((p) => p.length >= 2) && distinctParts < limit) {
+    return {
+      type: 'multiple_choice',
+      why: `${distinctParts} different values, separated by commas`,
+    }
+  }
+  const distinctValues = distinct(texts)
+  if (distinctValues < limit)
+    return { type: 'single_choice', why: `${distinctValues} different values` }
+  return { type: 'text', why: COLUMN_TYPE_LABELS.text }
+}
+
 export function suggestType(
   cells: SourceCell[],
   me: PersonSettings = { timeZone: 'UTC', dateOrder: 'dmy', country: 'IN' }
@@ -52,9 +84,15 @@ export function suggestType(
   const values = cells.filter((c) => !isBlank(c, 'text'))
   if (values.length === 0) return { type: 'text', why: 'No values' }
   const reading = suggestionReading(me)
-  for (const candidate of SUGGESTION_ORDER) {
+  for (const candidate of PER_VALUE) {
     const fitting = values.filter((c) => looksLike(candidate.type, c, reading)).length
     if (fitting >= FIT_SHARE * values.length) return candidate
   }
-  return { type: 'text', why: COLUMN_TYPE_LABELS.text }
+  const texts = values.filter((c) => c.kind === 'text').map((c) => (c as { text: string }).text)
+  if (texts.some((t) => t.length > TEXT_LIMIT)) {
+    return { type: 'long_text', why: 'A value is longer than 255 characters' }
+  }
+  if (texts.some((t) => /[\r\n]/.test(t)))
+    return { type: 'long_text', why: 'Values with line breaks' }
+  return textTypes(values)
 }
