@@ -8,8 +8,11 @@ import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
-/** Every :id is a number; anything else is a 404, never a database error. */
-router.where('id', router.matchers.number())
+/**
+ * Every :id is a positive whole number that fits an integer column (at most
+ * nine digits); anything else is a 404, never a database error (F4).
+ */
+router.where('id', { match: /^[1-9]\d{0,8}$/, cast: (value: string) => Number(value) })
 
 router
   .group(() => {

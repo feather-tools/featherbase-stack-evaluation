@@ -1,4 +1,5 @@
 import app from '@adonisjs/core/services/app'
+import { DatabaseError } from 'pg'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
@@ -30,7 +31,22 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    if (error instanceof DatabaseError) return this.renderDatabaseError(ctx)
     return super.handle(error, ctx)
+  }
+
+  /**
+   * A database error never reaches people as it is: its message holds SQL and
+   * parameters, and debug pages show file paths (F4). People get a plain
+   * message; `report` still logs the whole error.
+   */
+  private renderDatabaseError(ctx: HttpContext) {
+    const message = 'Something went wrong. Nothing was saved.'
+    ctx.response.status(500)
+    if (ctx.request.accepts(['html', 'json']) === 'json' || !('inertia' in ctx)) {
+      return ctx.response.send({ message })
+    }
+    return ctx.inertia.render('errors/server_error', {})
   }
 
   /**
