@@ -1,0 +1,252 @@
+// The import pipeline's steps, private to imports/: parse -> map -> check -> preview.
+// prepare() is shared by plan() (the wizard) and the job, so the two can't disagree.
+import { asc, eq, inArray } from 'drizzle-orm'
+import { display } from '../../shared/display'
+import { TYPE_LABEL, type ColumnType, type Viewer } from '../../shared/types'
+import { fitCount, groupedReasonText, importButton, NOTES, previewCounts, type Problem } from '../../shared/wording'
+import { canCreateTablesIn, type Actor } from '../access'
+import { readColumn, suggestColumn, type ColumnReading, type ReadingDefaults, type SourceCell, type Suggestion } from '../cells'
+import { shownText } from '../cells'
+import type { Executor } from '../db/client'
+import { moduleGrants, modules } from '../db/schema'
+import { findLiveTableByName } from '../designs'
+import type { CheckTarget, RowIntent, RowOutcome } from '../records'
+import type { ImportRowRef } from '../rows-to-fix'
+import type { SheetInfo } from '../spreadsheet'
+import type { ColumnChoice, ImportChoices } from './choices'
+import { workbookOf } from './files'
+
+const BLANK: SourceCell = { kind: 'blank' }
+
+export type ResolvedColumn = Required<Pick<ColumnChoice, 'skip' | 'name' | 'type' | 'required' | 'unique' | 'key'>> & {
+  settings: NonNullable<ColumnChoice['settings']>
+  reading: NonNullable<ColumnChoice['reading']>
+}
+
+export type PreparedColumn = {
+  position: number
+  header: string
+  suggestion: Suggestion
+  choice: ResolvedColumn
+  cells: SourceCell[]
+  reading: ColumnReading | null
+}
+
+export type Prepared = {
+  fileName: string
+  fileKind: 'xlsx' | 'xls' | 'csv'
+  sheets: SheetInfo[]
+  sheet: string
+  grid: SourceCell[][]
+  headerRow: number | null
+  dataRows: { rowNumber: number; cells: SourceCell[] }[]
+  emptyRows: number
+  destination: { kind: 'new'; moduleId: number; moduleName: string; name: string; problem?: string }
+  columns: PreparedColumn[]
+  target: CheckTarget
+  intents: RowIntent<ImportRowRef>[]
+  resolved: ImportChoices
+}
+
+export class PlanRefused extends Error {}
+
+export async function prepare(db: Executor, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults, opts: { uploadedBy: string }): Promise<Prepared> {
+  const { name: fileName, workbook } = await workbookOf(db, choices.fileId, opts.uploadedBy)
+  const sheets = workbook.sheets
+  const sheet = choices.sheet && sheets.some((s) => s.name === choices.sheet) ? choices.sheet : chooseSheet(sheets)
+  const grid = workbook.read(sheet)
+
+  const headerRow = choices.header && 'none' in choices.header ? null : choices.header?.row ?? detectHeader(grid)
+  const width = Math.max(0, ...grid.map((r) => r.length))
+  const headerCells = headerRow ? grid[headerRow - 1] ?? [] : []
+  const headers = Array.from({ length: width }, (_, i) => shownText(headerCells[i] ?? BLANK).trim() || `Column ${i + 1}`)
+
+  const dataRows: Prepared['dataRows'] = []
+  let emptyRows = 0
+  for (let r = headerRow ?? 0; r < grid.length; r++) {
+    const cells = grid[r]
+    if (cells.every((c) => c.kind === 'blank')) emptyRows++
+    else dataRows.push({ rowNumber: r + 1, cells })
+  }
+
+  const destination = await chooseDestination(db, choices, actor, fileName)
+
+  const columns: PreparedColumn[] = headers.map((header, i) => {
+    const position = i + 1
+    const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
+    const suggestion = suggestColumn(cells, defaults)
+    const given = choices.columns?.[String(position)] ?? {}
+    const choice: ResolvedColumn = {
+      skip: given.skip ?? false,
+      name: given.name ?? header,
+      type: (given.type ?? suggestion.type) as ColumnType,
+      required: given.required ?? false,
+      unique: given.unique ?? false,
+      key: given.key ?? false,
+      settings: given.settings ?? {},
+      reading: given.reading ?? {},
+    }
+    let reading: ColumnReading | null = null
+    if (!choice.skip) {
+      reading = readColumn(cells, { type: choice.type, isNew: true, settings: choice.settings, reading: choice.reading }, { defaults })
+      choice.settings = reading.settings as ResolvedColumn['settings']
+      choice.reading = reading.reading
+    }
+    return { position, header, suggestion, choice, cells, reading }
+  })
+
+  const kept = columns.filter((c) => !c.choice.skip)
+  const target: CheckTarget = {
+    tableName: destination.name,
+    columns: kept.map((c) => ({ key: `new:${c.position}`, name: c.choice.name, required: c.choice.required || c.choice.key, unique: c.choice.unique || c.choice.key })),
+  }
+  const intents: RowIntent<ImportRowRef>[] = dataRows.map((row, r) => {
+    const values: RowIntent['values'] = {}
+    const original: ImportRowRef['original'] = {}
+    const current: ImportRowRef['current'] = {}
+    columns.forEach((c) => {
+      const cell = row.cells[c.position - 1] ?? BLANK
+      if (cell.kind !== 'blank') original[c.position] = cell
+      if (!c.reading) return
+      values[`new:${c.position}`] = c.reading.values[r]
+      if (cell.kind !== 'blank') current[`new:${c.position}`] = cell
+    })
+    return { ref: { original, current }, rowNumber: row.rowNumber, action: 'add', values }
+  })
+
+  const resolved: ImportChoices = {
+    fileId: choices.fileId,
+    sheet,
+    header: headerRow ? { row: headerRow } : { none: true },
+    destination: { kind: 'new', moduleId: destination.moduleId, name: destination.name },
+    startedFromModuleId: choices.startedFromModuleId,
+    columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
+  }
+  return { fileName, fileKind: workbook.kind, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+}
+
+/** The first visible sheet with data (slice 3 refines "data under a header"). */
+function chooseSheet(sheets: SheetInfo[]): string {
+  return (sheets.find((s) => !s.hidden && s.filledRows > 0) ?? sheets[0]).name
+}
+
+/** The first row with at least two filled cells; the first filled row when the sheet has one column. */
+export function detectHeader(grid: SourceCell[][]): number | null {
+  const width = Math.max(0, ...grid.map((r) => r.filter((c) => c.kind !== 'blank').length))
+  for (let r = 0; r < grid.length; r++) {
+    const filled = grid[r].filter((c) => c.kind !== 'blank').length
+    if (filled >= 2 || (width === 1 && filled === 1)) return r + 1
+  }
+  return null
+}
+
+/** "suppliers-2026.xlsx" -> "Suppliers": no extension, dashes and underscores as spaces, trailing years and numbers dropped. */
+export function tableNameFromFile(fileName: string): string {
+  let s = fileName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+  while (/\s\d+$/.test(s)) s = s.replace(/\s\d+$/, '')
+  s = s.trim() || 'Imported'
+  return s[0].toUpperCase() + s.slice(1)
+}
+
+async function creatableModules(db: Executor, actor: Actor) {
+  if (actor.isAdmin) return db.select({ id: modules.id, name: modules.name }).from(modules).orderBy(asc(modules.name))
+  const grants = await db.select({ moduleId: moduleGrants.moduleId }).from(moduleGrants)
+    .where(eq(moduleGrants.userId, actor.id))
+  const ids = grants.map((g) => g.moduleId)
+  if (!ids.length) return []
+  const all = await db.select({ id: modules.id, name: modules.name }).from(modules).where(inArray(modules.id, ids)).orderBy(asc(modules.name))
+  const allowed = await Promise.all(all.map((m) => canCreateTablesIn(db, actor, m.id)))
+  return all.filter((_, i) => allowed[i])
+}
+
+async function chooseDestination(db: Executor, choices: ImportChoices, actor: Actor, fileName: string): Promise<Prepared['destination']> {
+  const options = await creatableModules(db, actor)
+  const wanted = choices.destination?.kind === 'new' ? choices.destination : undefined
+  const moduleId = wanted?.moduleId ?? choices.startedFromModuleId
+  const mod = options.find((m) => m.id === moduleId) ?? options[0]
+  if (!mod) throw new PlanRefused("You can't create tables in any module.")
+  const name = (wanted?.name ?? tableNameFromFile(fileName)).trim()
+  const taken = await findLiveTableByName(db, mod.id, name)
+  return {
+    kind: 'new', moduleId: mod.id, moduleName: mod.name, name,
+    ...(taken ? { problem: `${mod.name} already has a table called ${taken.name}.` } : {}),
+  }
+}
+
+// ---- the plan's views ----
+
+export type ColumnReview = {
+  position: number
+  header: string
+  skip: boolean
+  name: string
+  type: ColumnType
+  typeLabel: string
+  why: string
+  required: boolean
+  unique: boolean
+  key: boolean
+  settings: ResolvedColumn['settings']
+  reading: ResolvedColumn['reading']
+  samples: string[]
+  dontFit: number
+  total: number
+  fitText: string
+  misfits: { row: number; value: string }[]
+  notes: { kind: string; text: string }[]
+}
+
+export function columnReviews(p: Prepared, viewer: Viewer): ColumnReview[] {
+  const total = p.dataRows.length
+  return p.columns.map((c) => {
+    const readings = c.reading?.values ?? []
+    const misfits = readings.flatMap((r, i) => (r.kind === 'misfit' ? [{ row: p.dataRows[i].rowNumber, value: r.written }] : []))
+    const samples = readings.filter((r) => r.kind !== 'blank').slice(0, 3).map((r) =>
+      r.kind === 'value' ? display(r.value, { type: c.choice.type, settings: c.choice.settings }, viewer) : r.kind === 'misfit' ? r.written : '')
+    const notes = (c.reading?.notes ?? []).map((note) => ({
+      kind: note.kind,
+      text: note.kind === 'trimmed' ? NOTES.trimmed(note.count) : note.kind === 'decimals' ? NOTES.decimals(note.places)
+        : note.kind === 'currency' ? NOTES.currency(note.currency) : NOTES.timeZone(note.timeZone),
+    }))
+    return {
+      position: c.position, header: c.header, skip: c.choice.skip, name: c.choice.name, type: c.choice.type,
+      typeLabel: TYPE_LABEL[c.choice.type], why: c.choice.type === c.suggestion.type ? c.suggestion.why : 'Chosen by you',
+      required: c.choice.required, unique: c.choice.unique, key: c.choice.key,
+      settings: c.choice.settings, reading: c.choice.reading,
+      samples, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,
+    }
+  })
+}
+
+export type PreviewView = {
+  counts: { added: number; updated: number; unchanged: number; toFix: number }
+  countsText: string
+  grouped: string[]
+  button: string
+  canImport: boolean
+  designVersion: number | null
+}
+
+export function previewOf(p: Prepared, outcomes: RowOutcome[]): PreviewView {
+  const counts = {
+    added: outcomes.filter((o) => o.kind === 'add').length,
+    updated: outcomes.filter((o) => o.kind === 'update').length,
+    unchanged: outcomes.filter((o) => o.kind === 'unchanged').length,
+    toFix: outcomes.filter((o) => o.kind === 'fix').length,
+  }
+  const groups = new Map<string, { p: Problem; n: number }>()
+  for (const o of outcomes) for (const pr of o.problems) {
+    const k = `${pr.columnId}|${pr.code}|${JSON.stringify(pr.params ?? {})}`
+    const g = groups.get(k)
+    if (g) g.n++
+    else groups.set(k, { p: pr, n: 1 })
+  }
+  return {
+    counts,
+    countsText: previewCounts(counts),
+    grouped: [...groups.values()].map(({ p: pr, n }) => groupedReasonText(pr.column, pr.code, pr.params, n)),
+    button: importButton(counts, true),
+    canImport: !p.destination.problem && p.dataRows.length > 0,
+    designVersion: null,
+  }
+}

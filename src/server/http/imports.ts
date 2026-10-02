@@ -1,0 +1,35 @@
+import { Elysia, t } from 'elysia'
+import { accessPlugin, readingDefaults } from '../access'
+import * as Imports from '../imports'
+import { hintsOf, type AppDeps } from './context'
+
+export const importRoutes = (deps: AppDeps) =>
+  new Elysia({ prefix: '/api/imports', tags: ['Imports'] })
+    .use(accessPlugin(deps))
+    .post('/files', ({ body, actor }) => Imports.upload(deps.db, body.file, actor), {
+      signedIn: true,
+      body: t.Object({ file: t.File({ maxSize: '50m' }) }),
+      detail: { summary: 'Upload a file to import (kept as a staged file until the import starts)' },
+    })
+    .delete('/files/:fileId', ({ params, actor }) => Imports.discardUpload(deps.db, params.fileId, actor), {
+      signedIn: true,
+      params: t.Object({ fileId: t.Integer() }),
+      detail: { summary: 'Cancel: discard a staged upload' },
+    })
+    .post('/plan', ({ body, actor, headers }) =>
+      Imports.plan(deps.db, body, actor, readingDefaults(actor, hintsOf(headers))), {
+      signedIn: true,
+      body: Imports.ImportChoices,
+      detail: { summary: 'Everything the wizard shows for these choices; writes nothing' },
+    })
+    .post('/', ({ body, actor, headers }) =>
+      Imports.start(deps, body.choices, body.previewed, actor, readingDefaults(actor, hintsOf(headers))), {
+      signedIn: true,
+      body: t.Object({ choices: Imports.ImportChoices, previewed: Imports.PreviewStamp }),
+      detail: { summary: 'Start the import: creates its history line and queues its job' },
+    })
+    .get('/:importId', ({ params, actor }) => Imports.get(deps.db, params.importId, actor), {
+      signedIn: true,
+      params: t.Object({ importId: t.Integer() }),
+      detail: { summary: "An import's history line, with progress while it runs" },
+    })

@@ -1,0 +1,55 @@
+// Every choice the wizard can make; every field optional (design.md §2.6). plan() fills the
+// missing ones with the spec's defaults and returns them resolved.
+import { t } from 'elysia'
+import { COLUMN_TYPES } from '../../shared/types'
+
+const Settings = t.Object({
+  decimals: t.Optional(t.Union([t.Integer({ minimum: 0, maximum: 10 }), t.Null()])),
+  currency: t.Optional(t.String({ minLength: 3, maxLength: 3 })),
+  timeShownTo: t.Optional(t.Union([t.Literal('minutes'), t.Literal('seconds'), t.Literal('milliseconds')])),
+})
+
+const Reading = t.Object({
+  keepSpaces: t.Optional(t.Boolean()),
+  timeZone: t.Optional(t.String()),
+  dateOrder: t.Optional(t.Union([t.Literal('day/month'), t.Literal('month/day')])),
+  phoneCountry: t.Optional(t.String()),
+  percentReading: t.Optional(t.Union([t.Literal('percentages'), t.Literal('fractions')])),
+  keepLinks: t.Optional(t.Boolean()),
+  keepPhones: t.Optional(t.Boolean()),
+  keepSpellingsApart: t.Optional(t.Boolean()),
+})
+
+export const ColumnChoice = t.Object({
+  skip: t.Optional(t.Boolean()),
+  name: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
+  type: t.Optional(t.UnionEnum([...COLUMN_TYPES])),
+  required: t.Optional(t.Boolean()),
+  unique: t.Optional(t.Boolean()),
+  key: t.Optional(t.Boolean()),
+  settings: t.Optional(Settings),
+  reading: t.Optional(Reading),
+})
+
+export const ImportChoices = t.Object({
+  fileId: t.Integer(),
+  sheet: t.Optional(t.String()),
+  header: t.Optional(t.Union([t.Object({ row: t.Integer({ minimum: 1 }) }), t.Object({ none: t.Literal(true) })])),
+  destination: t.Optional(t.Union([
+    t.Object({ kind: t.Literal('new'), moduleId: t.Optional(t.Integer()), name: t.Optional(t.String({ maxLength: 100 })) }),
+    t.Object({ kind: t.Literal('existing'), tableId: t.Integer() }),
+  ])),
+  startedFromModuleId: t.Optional(t.Integer()),
+  /** keyed by file column position, "1" for the first */
+  columns: t.Optional(t.Record(t.String({ pattern: '^[0-9]+$' }), ColumnChoice)),
+})
+
+export type ImportChoices = typeof ImportChoices.static
+export type ColumnChoice = typeof ColumnChoice.static
+
+export const PreviewStamp = t.Object({
+  designVersion: t.Union([t.Integer(), t.Null()]),
+  toFix: t.Integer({ minimum: 0 }),
+  updated: t.Integer({ minimum: 0 }),
+})
+export type PreviewStamp = typeof PreviewStamp.static

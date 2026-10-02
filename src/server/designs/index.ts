@@ -1,0 +1,155 @@
+// Modules, tables and columns, and the runtime tables t_<id> behind them (design.md §2.3, §9).
+// The only module that writes DDL. Names people see live only in metadata.
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import {
+  bigint, boolean, date, integer, numeric, pgTable, text, timestamp, type PgColumnBuilderBase,
+} from 'drizzle-orm/pg-core'
+import type { ColumnSettings, ColumnType } from '../../shared/types'
+import type { Executor, Tx } from '../db/client'
+import { columns, tables } from '../db/schema'
+
+export type ColumnDesign = {
+  id: number
+  name: string
+  position: number
+  type: ColumnType
+  required: boolean
+  unique: boolean
+  settings: ColumnSettings
+}
+
+export type TableDesign = {
+  id: number
+  moduleId: number
+  name: string
+  keyColumnId: number | null
+  displayColumnId: number | null
+  designVersion: number
+  ownerId: string
+  trashedAt: Date | null
+  columns: ColumnDesign[]
+}
+
+export type ColumnSpec = {
+  name: string
+  type: ColumnType
+  required?: boolean
+  unique?: boolean
+  key?: boolean
+  settings?: ColumnSettings
+}
+
+export type NewTableSpec = { moduleId: number; name: string; columns: ColumnSpec[] }
+
+export { NotFound } from '../errors'
+import { NotFound } from '../errors'
+
+export async function getDesign(db: Executor, tableId: number): Promise<TableDesign> {
+  const [t] = await db.select().from(tables).where(eq(tables.id, tableId))
+  if (!t) throw new NotFound(`table ${tableId}`)
+  const cols = await db.select().from(columns).where(eq(columns.tableId, tableId)).orderBy(asc(columns.position))
+  return {
+    id: t.id, moduleId: t.moduleId, name: t.name, keyColumnId: t.keyColumnId, displayColumnId: t.displayColumnId,
+    designVersion: t.designVersion, ownerId: t.ownerId, trashedAt: t.trashedAt,
+    columns: cols.map((c) => ({
+      id: c.id, name: c.name, position: c.position, type: c.type as ColumnType,
+      required: c.required, unique: c.unique, settings: c.settings as ColumnSettings,
+    })),
+  }
+}
+
+/** Live (not trashed) tables of a module, by name. */
+export async function tablesInModule(db: Executor, moduleId: number) {
+  return db.select({ id: tables.id, name: tables.name, moduleId: tables.moduleId }).from(tables)
+    .where(and(eq(tables.moduleId, moduleId), isNull(tables.trashedAt))).orderBy(asc(tables.name))
+}
+
+export async function findLiveTableByName(db: Executor, moduleId: number, name: string) {
+  const [t] = await db.select({ id: tables.id, name: tables.name }).from(tables)
+    .where(and(eq(tables.moduleId, moduleId), isNull(tables.trashedAt), sql`fb_norm(${tables.name}) = fb_norm(${name})`))
+  return t ?? null
+}
+
+const SQL_TYPE: Record<ColumnType, string> = {
+  text: 'text', long_text: 'text', email: 'text', url: 'text', phone: 'text', single_choice: 'text',
+  whole_number: 'numeric', number: 'numeric', currency: 'numeric', percent: 'numeric',
+  date: 'date', datetime: 'timestamptz(3)', yes_no: 'boolean', multiple_choice: 'text[]', link: 'bigint',
+}
+
+export const physicalName = (tableId: number) => `t_${tableId}`
+export const physicalColumn = (columnId: number) => `c_${columnId}`
+
+/** Serialise every writer to one table: imports, undo, fixes, design changes (design.md §6). */
+export async function lockTable(tx: Tx, tableId: number) {
+  await tx.execute(sql`select pg_advisory_xact_lock(1, ${tableId})`)
+}
+
+/** Serialise creating a table of this name in this module (design.md §6, Q14). */
+export async function lockNewTableName(tx: Tx, moduleId: number, name: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(2, hashtext(${moduleId}::text || ':' || fb_norm(${name})))`)
+}
+
+export async function createTable(tx: Tx, spec: NewTableSpec, actorId: string): Promise<TableDesign> {
+  const [t] = await tx.insert(tables).values({ moduleId: spec.moduleId, name: spec.name, ownerId: actorId, createdBy: actorId }).returning()
+  const cols = spec.columns.length
+    ? await tx.insert(columns).values(spec.columns.map((c, i) => ({
+        tableId: t.id, position: i + 1, name: c.name, type: c.type,
+        required: Boolean(c.required || c.key), unique: Boolean(c.unique || c.key), settings: c.settings ?? {},
+      }))).returning()
+    : []
+  const keyIndex = spec.columns.findIndex((c) => c.key)
+  const keyColumnId = keyIndex >= 0 ? cols[keyIndex].id : null
+  const displayColumnId = (cols.find((c) => c.type === 'text') ?? cols[0])?.id ?? null
+  await tx.update(tables).set({ keyColumnId, displayColumnId }).where(eq(tables.id, t.id))
+
+  const defs = cols.map((c) => sql`${sql.identifier(physicalColumn(c.id))} ${sql.raw(SQL_TYPE[c.type as ColumnType])}${c.id === keyColumnId ? sql` not null` : sql``}`)
+  await tx.execute(sql`create table ${sql.identifier(physicalName(t.id))} (
+    id bigint generated always as identity primary key,
+    _version integer not null default 1,
+    _created_by text not null,
+    _created_at timestamptz(3) not null default now(),
+    _updated_by text,
+    _updated_at timestamptz(3)
+    ${defs.length ? sql`, ${sql.join(defs, sql`, `)}` : sql``}
+  )`)
+  for (const c of cols) if (c.unique) await uniqueIndex(tx, t.id, c.id)
+  return getDesign(tx, t.id)
+}
+
+async function uniqueIndex(tx: Tx, tableId: number, columnId: number) {
+  await tx.execute(sql`create unique index ${sql.identifier(`${physicalName(tableId)}_${physicalColumn(columnId)}_norm`)}
+    on ${sql.identifier(physicalName(tableId))} (fb_norm(${sql.identifier(physicalColumn(columnId))}::text))`)
+}
+
+export async function columnsByIds(db: Executor, ids: number[]) {
+  if (!ids.length) return []
+  return db.select().from(columns).where(inArray(columns.id, ids))
+}
+
+// ---- the Drizzle table object for a design (used by records/) ----
+
+function columnBuilder(c: ColumnDesign): PgColumnBuilderBase {
+  const name = physicalColumn(c.id)
+  switch (c.type) {
+    case 'whole_number': case 'number': case 'currency': case 'percent': return numeric(name)
+    case 'date': return date(name, { mode: 'string' })
+    case 'datetime': return timestamp(name, { withTimezone: true, precision: 3, mode: 'string' })
+    case 'yes_no': return boolean(name)
+    case 'multiple_choice': return text(name).array()
+    case 'link': return bigint(name, { mode: 'number' })
+    default: return text(name)
+  }
+}
+
+export function physical(design: TableDesign) {
+  const cols: Record<string, PgColumnBuilderBase> = {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    _version: integer('_version').notNull().default(1),
+    _created_by: text('_created_by').notNull(),
+    _created_at: timestamp('_created_at', { withTimezone: true, precision: 3, mode: 'string' }).notNull().defaultNow(),
+    _updated_by: text('_updated_by'),
+    _updated_at: timestamp('_updated_at', { withTimezone: true, precision: 3, mode: 'string' }),
+  }
+  for (const c of design.columns) cols[physicalColumn(c.id)] = columnBuilder(c)
+  return pgTable(physicalName(design.id), cols)
+}

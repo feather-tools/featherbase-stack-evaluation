@@ -1,0 +1,127 @@
+// The import pipeline's interface (design.md §2.6). Callers never see its steps.
+import { and, eq, sql } from 'drizzle-orm'
+import { fromDrizzle } from 'pg-boss'
+import type { Viewer } from '../../shared/types'
+import { FILE_REFUSED, progressText, summaryCounts } from '../../shared/wording'
+import { canCreateTablesIn, rightsOn, type Actor } from '../access'
+import type { ReadingDefaults } from '../cells'
+import type { Db } from '../db/client'
+import { importColumns, importProgress, imports, storedFiles, user } from '../db/schema'
+import { checkRows } from '../records'
+import { FileRefused } from '../spreadsheet'
+import type { ImportChoices, PreviewStamp } from './choices'
+import { forget, loadFile, storeUpload } from './files'
+import { groupOf, RUN_QUEUE, type JobDeps } from './job'
+import { columnReviews, PlanRefused, prepare, previewOf } from './pipeline'
+
+export { ImportChoices, PreviewStamp } from './choices'
+export { setUpQueues, startWorkers, type ImportFaults } from './job'
+export { PlanRefused } from './pipeline'
+
+import { NotFound, Refused } from '../errors'
+
+export async function upload(db: Db, file: File, actor: Actor) {
+  const { fileId } = await storeUpload(db, file, actor.id)
+  return { fileId }
+}
+
+export async function discardUpload(db: Db, fileId: number, actor: Actor) {
+  forget(fileId)
+  await db.delete(storedFiles).where(and(eq(storedFiles.id, fileId), eq(storedFiles.uploadedBy, actor.id), eq(storedFiles.kept, false)))
+}
+
+export async function plan(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
+  const p = await prepareOrRefuse(db, choices, actor, defaults)
+  const outcomes = await checkRows(db, p.target, p.intents)
+  const viewer: Viewer = { timeZone: defaults.timeZone, dateOrder: defaults.dateOrder }
+  const preview = previewOf(p, outcomes)
+  return {
+    choices: p.resolved,
+    steps: [...(p.sheets.length > 1 ? ['sheet'] : []), 'header', 'destination', 'columns', 'preview'] as string[],
+    file: { name: p.fileName, sheet: p.sheet, sheets: p.sheets.map((s) => ({ name: s.name, hidden: s.hidden, rows: s.filledRows })) },
+    header: {
+      row: p.headerRow,
+      firstRows: p.grid.slice(0, 10).map((r) => r.map((c) => (c.kind === 'blank' || c.kind === 'no-saved-value' ? '' : c.kind === 'text' ? c.text : c.shown))),
+      dataRows: p.dataRows.length,
+    },
+    destination: p.destination,
+    columns: columnReviews(p, viewer),
+    preview,
+    stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
+  }
+}
+
+export type ImportPlan = Awaited<ReturnType<typeof plan>>
+
+async function prepareOrRefuse(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
+  try {
+    return await prepare(db, choices, actor, defaults, { uploadedBy: actor.id })
+  } catch (e) {
+    if (e instanceof FileRefused) throw new Refused(FILE_REFUSED[e.reason])
+    if (e instanceof PlanRefused) throw new Refused(e.message)
+    throw e
+  }
+}
+
+/** Press Import: re-plan on the server, then create the line and queue its job together. */
+export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp, actor: Actor, defaults: ReadingDefaults) {
+  const { db, boss } = deps
+  const p = await prepareOrRefuse(db, choices, actor, defaults)
+  const outcomes = await checkRows(db, p.target, p.intents)
+  const preview = previewOf(p, outcomes)
+  if (p.destination.problem) throw new Refused(p.destination.problem)
+  if (!preview.canImport) throw new Refused('There is nothing to import.')
+  if (!(await canCreateTablesIn(db, actor, p.destination.moduleId))) throw new Refused("You can't create tables in this module.")
+  if (previewed.designVersion !== preview.designVersion) throw new Refused('The table changed since your preview; check the preview again.')
+
+  return db.transaction(async (tx) => {
+    await tx.update(storedFiles).set({ kept: true }).where(eq(storedFiles.id, choices.fileId))
+    const [imp] = await tx.insert(imports).values({
+      destination: 'new', moduleId: p.destination.moduleId, tableName: p.destination.name, createdTable: true,
+      fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
+      headerRow: p.headerRow, mode: 'add', status: 'importing', previewedDesignVersion: preview.designVersion,
+      previewedToFix: preview.counts.toFix, startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
+    }).returning({ id: imports.id })
+    await tx.insert(importColumns).values(p.columns.map((c) => ({
+      importId: imp.id, position: c.position, header: c.header, action: c.choice.skip ? 'skipped' : 'added', rule: c.choice,
+    })))
+    await tx.insert(importProgress).values({ importId: imp.id, done: 0, total: p.intents.length })
+    await boss.send(RUN_QUEUE, { importId: imp.id }, {
+      db: fromDrizzle(tx, sql), group: { id: groupOf(p.destination.moduleId, p.destination.name) },
+    })
+    return { importId: imp.id }
+  })
+}
+
+export type ImportLine = Awaited<ReturnType<typeof get>>
+
+/** One import's history line, with its progress while it runs. */
+export async function get(db: Db, importId: number, actor: Actor) {
+  const [row] = await db.select({ imp: imports, progress: importProgress, by: user.name })
+    .from(imports)
+    .leftJoin(importProgress, eq(importProgress.importId, imports.id))
+    .leftJoin(user, eq(user.id, imports.createdBy))
+    .where(eq(imports.id, importId))
+  if (!row) throw new NotFound()
+  const { imp, progress } = row
+  const allowed = actor.isAdmin || imp.createdBy === actor.id || (imp.tableId !== null && (await rightsOn(db, actor, imp.tableId)).view)
+  if (!allowed) throw new NotFound()
+  const queued = imp.status === 'importing' && !progress?.startedAt
+  return {
+    id: imp.id,
+    status: imp.status as 'importing' | 'done' | 'interrupted' | 'undone',
+    statusText: queued ? 'Queued' : imp.status === 'importing' ? 'Importing' : imp.status === 'done' ? 'Done' : imp.status === 'interrupted' ? 'Interrupted' : 'Undone',
+    fileName: imp.fileName,
+    tableId: imp.tableId,
+    tableName: imp.tableName,
+    createdTable: imp.createdTable,
+    by: row.by,
+    at: imp.createdAt.toISOString(),
+    counts: { added: imp.added, updated: imp.updated, unchanged: imp.unchanged, sentToFix: imp.sentToFix },
+    summary: imp.status === 'done' ? summaryCounts(imp) : null,
+    progress: progress ? { done: progress.done, total: progress.total, text: progressText(progress.done, progress.total) } : null,
+    interruptedReason: imp.interruptedReason,
+  }
+}
+
+export { loadFile }

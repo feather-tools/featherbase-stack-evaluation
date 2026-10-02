@@ -1,0 +1,76 @@
+// One server per test run, against the throwaway database preload.ts created. Tests reach the
+// app in-process through Eden Treaty (no port), signed in as users they create.
+import { treaty } from '@elysiajs/eden'
+import { eq } from 'drizzle-orm'
+import { moduleGrants, modules, tableGrants, user } from '../src/server/db/schema'
+import type { App } from '../src/server/http/app'
+import { createServer, type Server } from '../src/server/server'
+import type { Right } from '../src/shared/types'
+
+let server: Server | undefined
+let seq = 0
+
+export async function harness(): Promise<Server> {
+  if (!server) {
+    server = await createServer({
+      databaseUrl: Bun.env.TEST_DATABASE_URL!,
+      authSecret: 'test-secret-test-secret-test-secret',
+      baseURL: 'http://localhost',
+      faults: {},
+    })
+  }
+  return server
+}
+
+export async function closeHarness() {
+  if (server) await server.stop(false)
+  server = undefined
+}
+
+export type Person = { id: string; name: string; email: string; api: ReturnType<typeof treaty<App>> }
+
+/** A signed-in person, with optional profile settings, and an Eden client carrying their cookie. */
+export async function person(name: string, opts: { admin?: boolean; timeZone?: string; dateOrder?: string; country?: string } = {}): Promise<Person> {
+  const s = await harness()
+  const email = `${name.toLowerCase().replace(/\W/g, '')}.${process.pid}.${++seq}@test.local`
+  const res = await s.auth.api.signUpEmail({ body: { name, email, password: 'test-password-123' }, asResponse: true })
+  const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+  const { id } = ((await res.json()) as { user: { id: string } }).user
+  await s.db.update(user).set({
+    role: opts.admin ? 'admin' : 'user', timeZone: opts.timeZone ?? 'Asia/Kolkata',
+    dateOrder: opts.dateOrder ?? 'day/month', country: opts.country ?? 'IN',
+  }).where(eq(user.id, id))
+  const api = treaty<App>(s.app, { headers: { cookie } })
+  return { id, name, email, api }
+}
+
+export async function moduleNamed(name: string, creators: Person[] = []) {
+  const s = await harness()
+  const [m] = await s.db.insert(modules).values({ name }).returning()
+  for (const p of creators) await s.db.insert(moduleGrants).values({ moduleId: m.id, userId: p.id, canCreateTables: true })
+  return { id: m.id, name }
+}
+
+export async function grant(tableId: number, p: Person, rights: Right[]) {
+  const s = await harness()
+  await s.db.insert(tableGrants).values({ tableId, userId: p.id, rights }).onConflictDoUpdate({ target: [tableGrants.tableId, tableGrants.userId], set: { rights } })
+}
+
+/** Upload a file through the API, as the browser does. */
+export async function uploadFile(p: Person, name: string, bytes: Uint8Array) {
+  const { data, error } = await p.api.api.imports.files.post({ file: new File([bytes as Uint8Array<ArrayBuffer>], name) })
+  if (error) throw new Error(`upload failed: ${JSON.stringify(error.value)}`)
+  return data.fileId
+}
+
+/** Wait until an import's line leaves Importing. */
+export async function waitForImport(p: Person, importId: number, timeoutMs = 60_000) {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    const { data, error } = await p.api.api.imports({ importId }).get()
+    if (error) throw new Error(JSON.stringify(error.value))
+    if (data.status !== 'importing') return data
+    if (Date.now() > until) throw new Error(`import ${importId} still importing`)
+    await Bun.sleep(50)
+  }
+}

@@ -1,10 +1,55 @@
 {
   "name": "featherbase",
   "private": true,
+  "type": "module",
   "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:api": "bun --watch src/server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "NODE_ENV=production bun src/server/index.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/server/db/migrate.ts",
+    "seed": "bun scripts/seed.ts",
+    "test": "bun test",
+    "test:e2e": "playwright test",
+    "trace": "bun scripts/trace.ts",
+    "typecheck": "tsc --noEmit",
     "spec:check": "openspec validate --all --strict --no-interactive"
   },
+  "dependencies": {
+    "@date-fns/tz": "1.5.0",
+    "@elysiajs/eden": "1.4.9",
+    "@elysiajs/openapi": "1.4.16",
+    "@elysiajs/static": "1.4.10",
+    "@tanstack/react-query": "^5.104.0",
+    "@tanstack/react-router": "^1.170.41",
+    "better-auth": "1.7.7",
+    "date-fns": "4.4.0",
+    "decimal.js": "10.6.0",
+    "drizzle-orm": "0.45.3",
+    "elysia": "1.4.30",
+    "fastest-levenshtein": "1.0.16",
+    "libphonenumber-js": "1.13.14",
+    "pg": "8.23.1",
+    "pg-boss": "12.35.1",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "xlsx": "./vendor/xlsx-0.20.3.tgz"
+  },
   "devDependencies": {
-    "@fission-ai/openspec": "1.13.2"
+    "@fission-ai/openspec": "1.13.2",
+    "@playwright/test": "1.63.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/bun": "^1.4.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "drizzle-kit": "0.31.11",
+    "officecrypto-tool": "0.0.19",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.2"
   }
 }
