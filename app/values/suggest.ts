@@ -1,6 +1,7 @@
 /**
  * suggestType: the first type in "How a type is suggested" that at least 90%
- * of a column's non-blank values fit, with the reason the review shows.
+ * of a column's non-blank values fit, with the reason the review shows. A
+ * column that is mostly numbers stays a number column (G1).
  * Internal to Values; callers use main.ts.
  */
 import type { ColumnType, PersonSettings, SourceCell } from '#shared/types'
@@ -88,11 +89,23 @@ export function suggestType(
     const fitting = values.filter((c) => looksLike(candidate.type, c, reading)).length
     if (fitting >= FIT_SHARE * values.length) return candidate
   }
-  const texts = values.filter((c) => c.kind === 'text').map((c) => (c as { text: string }).text)
+  // G1: a column that is mostly numbers is a number column whose other values
+  // don't fit, never a choice its own numbers don't fit.
+  const numbers = values.filter((c) => looksLike('number', c, reading))
+  if (numbers.length > values.length / 2) {
+    const whole = numbers.filter((c) => looksLike('whole_number', c, reading)).length
+    return whole >= FIT_SHARE * numbers.length
+      ? { type: 'whole_number', why: 'Mostly whole numbers' }
+      : { type: 'number', why: 'Mostly numbers' }
+  }
+  // Formulas without a saved value and Excel errors say nothing about the type.
+  const saved = values.filter((c) => c.kind !== 'no-saved-value' && c.kind !== 'error')
+  if (saved.length === 0) return { type: 'text', why: 'No saved values' }
+  const texts = saved.filter((c) => c.kind === 'text').map((c) => (c as { text: string }).text)
   if (texts.some((t) => t.length > TEXT_LIMIT)) {
     return { type: 'long_text', why: 'A value is longer than 255 characters' }
   }
   if (texts.some((t) => /[\r\n]/.test(t)))
     return { type: 'long_text', why: 'Values with line breaks' }
-  return textTypes(values)
+  return textTypes(saved)
 }

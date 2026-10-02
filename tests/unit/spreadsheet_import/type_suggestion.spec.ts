@@ -88,4 +88,38 @@ test.group('How a type is suggested', () => {
     const suggestion = suggestType(cellsOf(Array.from({ length: 40 }, (_, i) => cities[i % 6])))
     assert.deepEqual(suggestion, { type: 'single_choice', why: '6 different values' })
   })
+
+  test('G1: a mostly-numeric column is suggested as a number type, with its misfits counted', ({
+    assert,
+  }) => {
+    const values: ExcelCell[] = [...times(17, [4]), 'n/a', 'n/a', 'twelve']
+    const cells = cellsOf(values)
+    assert.deepEqual(suggestType(cells, INDIA), {
+      type: 'whole_number',
+      why: 'Mostly whole numbers',
+    })
+    const [planned] = planColumns({
+      upload: { memo: new Map() },
+      rowsKey: 'g1',
+      data: cells.map((cell, i) => ({ rowNumber: i + 2, cells: [cell] })),
+      names: ['Rating'],
+      overrides: {},
+      me: INDIA,
+    })
+    const reviewed = reviewColumn(
+      planned,
+      cells.map((cell, i) => ({ rowNumber: i + 2, cells: [cell] })),
+      INDIA
+    )
+    assert.equal(reviewed.fit, "3 of 20 don't fit")
+    assert.deepEqual(suggestType(cellsOf([...times(6, [2.5]), 'n/a', 'n/a']), INDIA), {
+      type: 'number',
+      why: 'Mostly numbers',
+    })
+  })
+
+  test('G6: formulas with no saved value are not suggested as a choice', ({ assert }) => {
+    const cells = cellsOf(times(12, [{ t: 'z', f: 'B2*2' }]))
+    assert.deepEqual(suggestType(cells, INDIA), { type: 'text', why: 'No saved values' })
+  })
 })

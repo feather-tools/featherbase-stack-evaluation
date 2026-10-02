@@ -168,3 +168,17 @@ not how they combine, nor the button when no row fits an existing table.
   fix".
 - The summary after the run lists the same counts: "2 added · 8 updated · 3
   unchanged in “Products”".
+
+## Q22. A column that is mostly numbers — **decided** (the coordinator, on checkpoint 2 finding G1)
+**Where:** "How a type is suggested". A column of 17 whole numbers, "n/a"
+twice and "twelve" fits Whole number only 85% of the time, so by the 90% rule
+it fell through to Single choice, whose options (built from text cells) none
+of the 17 numbers fit.
+
+**Decided:**
+- When more than half of a column's values are numbers, it is suggested as
+  Whole number ("Mostly whole numbers") when at least 90% of those numbers are
+  whole, else Number ("Mostly numbers"). The rest are counted as values that
+  don't fit, and their rows go to Rows to fix.
+- Formulas without a saved value and Excel errors don't count towards a
+  choice: a column of only those is Text, "No saved values" (G6).
