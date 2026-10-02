@@ -1,0 +1,28 @@
+/**
+ * Parsed uploads, cached in the web process so a changed choice on the
+ * review doesn't re-parse the file [R10]: at most 3 entries (config/cache.ts),
+ * 15 minutes each. The entry also memoises per-column analysis. A miss only
+ * means parsing again.
+ */
+import cache from '@adonisjs/cache/services/main'
+import { openWorkbook, type Workbook } from './workbook.js'
+import { readUpload, type UploadInfo } from './uploads.js'
+
+export type ParsedUpload = {
+  uploadId: string
+  info: UploadInfo
+  workbook: Workbook
+  /** Memoised results keyed by the inputs that produced them. */
+  memo: Map<string, unknown>
+}
+
+export async function parsedUpload(userId: number, uploadId: string): Promise<ParsedUpload> {
+  return cache.getOrSet({
+    key: `upload:${userId}:${uploadId}`,
+    ttl: '15m',
+    factory: async () => {
+      const { info, bytes } = await readUpload(userId, uploadId)
+      return { uploadId, info, workbook: openWorkbook(bytes, info.fileName), memo: new Map() }
+    },
+  })
+}

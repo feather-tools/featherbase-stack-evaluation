@@ -1,0 +1,53 @@
+/**
+ * Uploaded files before Import is pressed: kept in Drive under a key the
+ * server builds from the signed-in person and a uuid [R12]. The client only
+ * ever holds the uuid. Nothing is written to the database for a preview.
+ */
+import { randomUUID } from 'node:crypto'
+import drive from '@adonisjs/drive/services/main'
+import type { MultipartFile } from '@adonisjs/core/bodyparser'
+import { FileTooLarge, UploadNotFound } from './exceptions.js'
+
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+export type UploadInfo = { fileName: string; size: number; contentType: string | null }
+
+export function pendingKey(userId: number, uploadId: string) {
+  if (!UUID.test(uploadId)) throw new UploadNotFound()
+  return `pending/${userId}/${uploadId}`
+}
+
+export async function storeUpload(userId: number, file: MultipartFile) {
+  if (file.size > MAX_UPLOAD_BYTES) throw new FileTooLarge()
+  const uploadId = randomUUID()
+  const key = pendingKey(userId, uploadId)
+  const info: UploadInfo = {
+    fileName: file.clientName,
+    size: file.size,
+    contentType: file.headers['content-type'] ?? null,
+  }
+  await file.moveToDisk(key)
+  await drive.use().put(`${key}.json`, JSON.stringify(info))
+  return { uploadId, fileName: info.fileName }
+}
+
+export async function readUpload(userId: number, uploadId: string) {
+  const key = pendingKey(userId, uploadId)
+  const disk = drive.use()
+  if (!(await disk.exists(key))) throw new UploadNotFound()
+  const info: UploadInfo = JSON.parse(await disk.get(`${key}.json`))
+  const bytes = Buffer.from(await disk.getBytes(key))
+  return { key, info, bytes }
+}
+
+/** Move the file to its permanent place once Import is pressed. */
+export async function keepUpload(userId: number, uploadId: string, importId: number) {
+  const key = pendingKey(userId, uploadId)
+  const permanent = `imports/${importId}/original`
+  const disk = drive.use()
+  await disk.move(key, permanent)
+  await disk.delete(`${key}.json`)
+  return permanent
+}

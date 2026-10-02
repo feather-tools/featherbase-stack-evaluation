@@ -1,0 +1,61 @@
+import vine, { SimpleMessagesProvider } from '@vinejs/vine'
+import { REVIEW_STEPS } from '#shared/review'
+import { COLUMN_TYPES } from '#shared/types'
+
+/**
+ * The upload: presence and size only. The format is decided from the bytes
+ * by the Workbook reader, because the body parser reports .xls and locked
+ * workbooks as "cfb" (FRAMEWORK-USAGE.md).
+ */
+export const uploadValidator = vine.create({
+  file: vine.file({ size: '50mb' }),
+})
+uploadValidator.messagesProvider = new SimpleMessagesProvider({
+  'file.required': 'Choose a file to upload.',
+  'file.file.size': 'This file is larger than 50 MB.',
+})
+
+const columnOverride = vine.object({
+  skip: vine.boolean().optional(),
+  name: vine.string().trim().minLength(1).maxLength(100).optional(),
+  type: vine.enum(COLUMN_TYPES).optional(),
+  required: vine.boolean().optional(),
+  unique: vine.boolean().optional(),
+  key: vine.boolean().optional(),
+  decimalPlaces: vine.number().withoutDecimals().min(0).max(10).optional(),
+  currency: vine.string().fixedLength(3).optional(),
+  dateOrder: vine.enum(['dmy', 'mdy', 'ymd'] as const).optional(),
+  timeZone: vine.string().maxLength(64).optional(),
+  phoneCountry: vine.string().fixedLength(2).optional(),
+  percentReading: vine.enum(['percentages', 'fractions'] as const).optional(),
+  keepAsWritten: vine
+    .array(vine.enum(['spaces', 'spellings', 'links', 'phones'] as const))
+    .optional(),
+})
+
+export const draft = vine.object({
+  uploadId: vine.string().uuid(),
+  revision: vine.number().withoutDecimals().min(0),
+  moduleId: vine.number().withoutDecimals(),
+  sheet: vine.string().maxLength(255).optional(),
+  headerRow: vine.number().withoutDecimals().min(1).nullable().optional(),
+  destination: vine
+    .object({
+      kind: vine.literal('new'),
+      moduleId: vine.number().withoutDecimals().optional(),
+      name: vine.string().trim().maxLength(100).optional(),
+    })
+    .optional(),
+  columns: vine.record(columnOverride).optional(),
+  browser: vine.object({
+    timeZone: vine.string().maxLength(64),
+    locale: vine.string().maxLength(35),
+  }),
+})
+
+export const reviewValidator = vine.create({
+  step: vine.enum(REVIEW_STEPS),
+  draft,
+})
+
+export const startValidator = vine.create({ draft })

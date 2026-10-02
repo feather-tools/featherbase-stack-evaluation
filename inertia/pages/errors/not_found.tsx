@@ -1,24 +1,14 @@
-import MarketingLayout from '~/layouts/marketing'
+import AppLayout from '~/layouts/app'
 
 export default function NotFound() {
   return (
-    <div className="home">
-      <article className="prose-card">
-        <div className="pc-top">
-          <span className="pc-status mono tag" style={{ color: 'var(--subtle)' }}>
-            <span className="dot" /> 404
-          </span>
-        </div>
-        <div className="pc-lead">
-          <span>Not found.</span>
-          <em>That route hasn&apos;t been built yet.</em>
-        </div>
-        <p className="pc-para">
-          The page you tried to reach doesn&apos;t exist. Check the URL or head back home.
-        </p>
-      </article>
+    <div className="py-16 text-center">
+      <h1 className="text-2xl font-semibold">Not found</h1>
+      <p className="mt-2 text-muted-foreground">
+        That page doesn&apos;t exist, or you can&apos;t see it.
+      </p>
     </div>
   )
 }
 
-NotFound.layout = [MarketingLayout]
+NotFound.layout = [AppLayout]

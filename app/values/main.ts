@@ -22,7 +22,7 @@ import { currency, currencyOf, number, wholeNumber } from './readers/numbers.js'
 import { date, dateTime } from './readers/dates.js'
 import { yesNo } from './readers/yes_no.js'
 import { parseFormat } from './number_format.js'
-import { writtenDecimals } from './numbers_text.js'
+import { fromExcelNumber, writtenDecimals } from './numbers_text.js'
 
 const READERS: Partial<Record<ColumnType, Reader>> = {
   text,
@@ -54,10 +54,37 @@ function isBlank(cell: SourceCell, type: ColumnType): boolean {
  */
 export function readCell(cell: SourceCell, column: ColumnShape, reading: ColumnReading): CellRead {
   if (isBlank(cell, column.type)) return blank
+  const read = readKnownCell(cell, column, reading)
+  return read.fits ? read : { ...read, written: writtenText(cell) }
+}
+
+function readKnownCell(cell: SourceCell, column: ColumnShape, reading: ColumnReading): CellRead {
   if (cell.kind === 'error') return misfit('excel_error')
   if (cell.kind === 'no-saved-value') return misfit('no_saved_value')
   if (cell.kind === 'text' && cell.text.includes('\u0000')) return misfit('unstorable_character')
   return readerFor(column.type).read(cell, column, reading)
+}
+
+/**
+ * A cell as people see it in the file: its text, the number it holds (the
+ * shown text for a date), TRUE/FALSE, the error; null when there is no value.
+ */
+export function writtenText(cell: SourceCell): string | null {
+  switch (cell.kind) {
+    case 'blank':
+    case 'no-saved-value':
+      return null
+    case 'text':
+      return cell.text
+    case 'number':
+      return parseFormat(cell.format).kind === 'date'
+        ? cell.shown
+        : fromExcelNumber(cell.value).toString()
+    case 'boolean':
+      return cell.value ? 'TRUE' : 'FALSE'
+    case 'error':
+      return cell.shown
+  }
 }
 
 /** The reading used to test fits while suggesting: my settings, nothing kept. */

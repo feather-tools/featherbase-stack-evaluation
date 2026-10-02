@@ -74,8 +74,14 @@ export type ColumnReading = {
 
 export type TidyKind = 'trimmed' | 'https_added' | 'phone_tidied' | 'spelling_merged'
 
+/**
+ * A cell read into a column. A misfit carries the value as written in the
+ * file (null for a blank cell), so a problem can quote it:
+ * Rating: “n/a” isn't a whole number.
+ */
 export type CellRead =
-  { fits: true; value: StoredValue; tidied?: TidyKind } | { fits: false; reason: Reason }
+  | { fits: true; value: StoredValue; tidied?: TidyKind }
+  | { fits: false; reason: Reason; written?: string | null }
 
 export const blank: CellRead = { fits: true, value: null }
 export const misfit = (code: Reason['code'], params?: Reason['params']): CellRead => ({

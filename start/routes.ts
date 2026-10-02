@@ -2,22 +2,14 @@
 |--------------------------------------------------------------------------
 | Routes file
 |--------------------------------------------------------------------------
-|
-| The routes file is used for defining the HTTP routes.
-|
 */
 
 import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
-router.on('/').renderInertia('home', {}).as('home')
-
 router
   .group(() => {
-    router.get('signup', [controllers.NewAccount, 'create'])
-    router.post('signup', [controllers.NewAccount, 'store'])
-
     router.get('login', [controllers.Session, 'create'])
     router.post('login', [controllers.Session, 'store'])
   })
@@ -25,7 +17,15 @@ router
 
 router
   .group(() => {
-    router.on('/dashboard').renderInertia('dashboard', {}).as('dashboard')
+    router.get('/', [controllers.Modules, 'index']).as('home')
     router.post('logout', [controllers.Session, 'destroy'])
+
+    router.get('modules/:id/import', [controllers.Imports, 'create']).as('imports.create')
+    router.post('imports/uploads', [controllers.Imports, 'upload']).as('imports.upload')
+    router.post('imports/review', [controllers.Imports, 'review']).as('imports.review')
+    router.post('imports', [controllers.Imports, 'store']).as('imports.store')
+    router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
+
+    router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
   })
   .use(middleware.auth())

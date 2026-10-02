@@ -2,7 +2,7 @@
  * Exact decimal arithmetic for stored numbers. Values never pass through
  * JavaScript floats once read; strings are always plain (no exponent).
  */
-import DecimalJs from 'decimal.js'
+import { Decimal as DecimalJs } from 'decimal.js'
 
 export const Decimal = DecimalJs.clone({
   precision: 100,

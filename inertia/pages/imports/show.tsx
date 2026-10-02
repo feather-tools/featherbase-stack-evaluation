@@ -1,0 +1,87 @@
+import { useEffect } from 'react'
+import { usePoll } from '@inertiajs/react'
+import { Link } from '@adonisjs/inertia/react'
+import AppLayout from '~/layouts/app'
+import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
+import { Progress } from '~/components/ui/progress'
+import { Button } from '~/components/ui/button'
+
+type Line = {
+  id: number
+  fileName: string
+  tableName: string
+  tableId: number | null
+  status: 'importing' | 'done' | 'interrupted' | 'undone'
+  totalRows: number
+  processedRows: number
+  added: number
+  sentToFix: number
+  moreToFix: number
+  stopReason: string | null
+  progressNote: string | null
+  createdBy: string
+  createdAt: string
+}
+
+const n = (value: number) => value.toLocaleString('en-US')
+
+/** An import while it runs ("<n> of 50,000 imported"), then its summary. */
+export default function ImportShow({ line }: { line: Line }) {
+  const running = line.status === 'importing'
+  const poll = usePoll(1000, { only: ['line'] }, { autoStart: running })
+  useEffect(() => {
+    if (!running) poll.stop()
+  }, [running, poll])
+
+  return (
+    <Card className="mx-auto max-w-2xl">
+      <CardHeader>
+        <CardTitle>
+          <h1 className="text-xl">
+            {running ? 'Importing' : line.status === 'done' ? 'Imported' : 'Interrupted'}{' '}
+            {line.fileName}
+          </h1>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {running && (
+          <div className="grid gap-2" role="status">
+            <Progress
+              value={line.totalRows ? (100 * line.processedRows) / line.totalRows : 0}
+              aria-label="Import progress"
+            />
+            <p>
+              {line.progressNote ?? `${n(line.processedRows)} of ${n(line.totalRows)} imported`}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              You can close this page; the import carries on and its summary will be in the history.
+            </p>
+          </div>
+        )}
+        {line.status === 'done' && (
+          <>
+            <p className="text-lg" role="status">
+              <strong>{n(line.added)} added</strong> to “{line.tableName}”
+            </p>
+            {line.tableId && (
+              <div>
+                <Button asChild>
+                  <Link route="tables.show" routeParams={{ id: line.tableId }}>
+                    Open table
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+        {line.status === 'interrupted' && (
+          <p role="alert" className="text-destructive">
+            {line.stopReason ?? 'The import stopped. Nothing was saved.'}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+ImportShow.layout = [AppLayout]

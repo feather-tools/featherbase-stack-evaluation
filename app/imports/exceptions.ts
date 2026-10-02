@@ -41,3 +41,12 @@ export class ImportBlocked extends Exception {
   static status = 422
   static code = 'E_IMPORT_BLOCKED'
 }
+
+/**
+ * The run stopped for a reason people can act on (Q12): the message is
+ * shown on the import's history line, and nothing was saved.
+ */
+export class ImportStopped extends Exception {
+  static status = 409
+  static code = 'E_IMPORT_STOPPED'
+}

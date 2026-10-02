@@ -6,24 +6,6 @@ import type { ApiDefinition } from './tree.d.ts'
 const placeholder: any = {}
 
 const routes = {
-  'home': {
-    methods: ["GET","HEAD"],
-    pattern: '/',
-    tokens: [{"old":"/","type":0,"val":"/","end":""}],
-    types: placeholder as Registry['home']['types'],
-  },
-  'new_account.create': {
-    methods: ["GET","HEAD"],
-    pattern: '/signup',
-    tokens: [{"old":"/signup","type":0,"val":"signup","end":""}],
-    types: placeholder as Registry['new_account.create']['types'],
-  },
-  'new_account.store': {
-    methods: ["POST"],
-    pattern: '/signup',
-    tokens: [{"old":"/signup","type":0,"val":"signup","end":""}],
-    types: placeholder as Registry['new_account.store']['types'],
-  },
   'session.create': {
     methods: ["GET","HEAD"],
     pattern: '/login',
@@ -36,17 +18,53 @@ const routes = {
     tokens: [{"old":"/login","type":0,"val":"login","end":""}],
     types: placeholder as Registry['session.store']['types'],
   },
-  'dashboard': {
+  'home': {
     methods: ["GET","HEAD"],
-    pattern: '/dashboard',
-    tokens: [{"old":"/dashboard","type":0,"val":"dashboard","end":""}],
-    types: placeholder as Registry['dashboard']['types'],
+    pattern: '/',
+    tokens: [{"old":"/","type":0,"val":"/","end":""}],
+    types: placeholder as Registry['home']['types'],
   },
   'session.destroy': {
     methods: ["POST"],
     pattern: '/logout',
     tokens: [{"old":"/logout","type":0,"val":"logout","end":""}],
     types: placeholder as Registry['session.destroy']['types'],
+  },
+  'imports.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/modules/:id/import',
+    tokens: [{"old":"/modules/:id/import","type":0,"val":"modules","end":""},{"old":"/modules/:id/import","type":1,"val":"id","end":""},{"old":"/modules/:id/import","type":0,"val":"import","end":""}],
+    types: placeholder as Registry['imports.create']['types'],
+  },
+  'imports.upload': {
+    methods: ["POST"],
+    pattern: '/imports/uploads',
+    tokens: [{"old":"/imports/uploads","type":0,"val":"imports","end":""},{"old":"/imports/uploads","type":0,"val":"uploads","end":""}],
+    types: placeholder as Registry['imports.upload']['types'],
+  },
+  'imports.review': {
+    methods: ["POST"],
+    pattern: '/imports/review',
+    tokens: [{"old":"/imports/review","type":0,"val":"imports","end":""},{"old":"/imports/review","type":0,"val":"review","end":""}],
+    types: placeholder as Registry['imports.review']['types'],
+  },
+  'imports.store': {
+    methods: ["POST"],
+    pattern: '/imports',
+    tokens: [{"old":"/imports","type":0,"val":"imports","end":""}],
+    types: placeholder as Registry['imports.store']['types'],
+  },
+  'imports.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/imports/:id',
+    tokens: [{"old":"/imports/:id","type":0,"val":"imports","end":""},{"old":"/imports/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['imports.show']['types'],
+  },
+  'tables.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/tables/:id',
+    tokens: [{"old":"/tables/:id","type":0,"val":"tables","end":""},{"old":"/tables/:id","type":1,"val":"id","end":""}],
+    types: placeholder as Registry['tables.show']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

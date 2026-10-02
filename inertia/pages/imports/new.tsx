@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { router } from '@inertiajs/react'
+import AppLayout from '~/layouts/app'
+import { client, urlFor } from '~/client'
+import { Button } from '~/components/ui/button'
+import { Card, CardContent } from '~/components/ui/card'
+import { FileStep } from '~/components/import/file_step'
+import { HeaderStep } from '~/components/import/header_step'
+import { DestinationStep } from '~/components/import/destination_step'
+import { ColumnsStep } from '~/components/import/columns_step'
+import { PreviewStep } from '~/components/import/preview_step'
+import { messageOf, useImportReview } from '~/components/import/use_import_review'
+import type { ReviewStep } from '@shared/review'
+
+const TITLES: Record<ReviewStep, string> = {
+  file: 'File',
+  header: 'Header row',
+  destination: 'Destination',
+  columns: 'Columns',
+  preview: 'Preview',
+}
+const ORDER: ReviewStep[] = ['file', 'header', 'destination', 'columns', 'preview']
+
+/** The import wizard, started from a module. */
+export default function ImportNew({ module }: { module: { id: number; name: string } }) {
+  const wizard = useImportReview(module.id)
+  const { review, step, loading, error } = wizard
+  const [starting, setStarting] = useState(false)
+  const shown = review && review.step === step ? review : null
+  const index = ORDER.indexOf(step)
+
+  async function startImport() {
+    if (!wizard.draftRef.current) return
+    setStarting(true)
+    try {
+      const { importId } = (await client.request('imports.store', {
+        body: { draft: wizard.draftRef.current },
+      } as any)) as unknown as { importId: number }
+      router.visit(urlFor('imports.show', { id: importId }))
+    } catch (e) {
+      wizard.setError((await messageOf(e)) ?? 'The import could not start. Try again.')
+      setStarting(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <ol className="flex flex-wrap gap-2 text-xs" aria-label="Steps">
+        {ORDER.map((s, i) => (
+          <li
+            key={s}
+            aria-current={s === step ? 'step' : undefined}
+            className={
+              s === step
+                ? 'rounded-full bg-primary px-3 py-1 text-primary-foreground'
+                : i < index
+                  ? 'rounded-full bg-secondary px-3 py-1'
+                  : 'rounded-full px-3 py-1 text-muted-foreground'
+            }
+          >
+            {i + 1} · {TITLES[s]}
+          </li>
+        ))}
+      </ol>
+      <Card>
+        <CardContent className="grid gap-6" aria-busy={loading}>
+          {step === 'file' && (
+            <FileStep moduleName={module.name} onUploaded={(uploadId) => wizard.start(uploadId)} />
+          )}
+          {step !== 'file' && !shown && !error && (
+            <p className="text-muted-foreground">Reading the file…</p>
+          )}
+          {shown && step === 'header' && (
+            <HeaderStep
+              review={shown}
+              onPick={(headerRow) => wizard.update((d) => ({ ...d, headerRow }))}
+            />
+          )}
+          {shown && step === 'destination' && (
+            <DestinationStep review={shown} update={wizard.update} />
+          )}
+          {shown && step === 'columns' && <ColumnsStep review={shown} update={wizard.update} />}
+          {shown && step === 'preview' && <PreviewStep review={shown} />}
+
+          {shown?.blockers.map((b) => (
+            <p key={b} role="alert" className="text-sm text-destructive">
+              {b}
+            </p>
+          ))}
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          {step !== 'file' && (
+            <div className="flex flex-wrap justify-between gap-2">
+              <Button variant="outline" onClick={() => wizard.goTo(ORDER[index - 1])}>
+                Back
+              </Button>
+              {step === 'preview' ? (
+                <Button
+                  disabled={!shown?.preview || shown.blockers.length > 0 || starting || loading}
+                  onClick={startImport}
+                >
+                  {starting ? 'Starting…' : (shown?.preview?.button ?? 'Import')}
+                </Button>
+              ) : (
+                <Button disabled={!shown || loading} onClick={() => wizard.goTo(ORDER[index + 1])}>
+                  {step === 'columns' ? 'Preview import' : 'Next'}
+                </Button>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+ImportNew.layout = [AppLayout]

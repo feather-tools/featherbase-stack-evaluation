@@ -83,6 +83,7 @@ export function buildWorkbook(sheets: SheetSpec[], bookType: 'xlsx' | 'xls' = 'x
     type: 'buffer',
     bookType: bookType === 'xls' ? 'biff8' : 'xlsx',
     cellStyles: true,
+    compression: true,
   }) as Buffer
 }
 

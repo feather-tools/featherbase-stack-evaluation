@@ -61,7 +61,12 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       ...config,
       ...{
         setup: runnerHooks.setup,
-        teardown: runnerHooks.teardown.concat([() => app.terminate(), () => testDatabase.drop()]),
+        teardown: runnerHooks.teardown.concat([
+          () => app.terminate(),
+          async () => {
+            await testDatabase.drop()
+          },
+        ]),
       },
     })
   })

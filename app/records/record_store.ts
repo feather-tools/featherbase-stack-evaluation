@@ -1,0 +1,153 @@
+/**
+ * RecordStore: the one row-write path (design.md §2.4). The importer and
+ * Rows to fix both call `check` and `save`; the table's rules, versions,
+ * history and batching stay in here.
+ */
+import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { DateTime } from 'luxon'
+import type User from '#models/user'
+import type { CellRead } from '#values/types'
+import type { Problem, StoredValue } from '#shared/types'
+import type { ShapeColumn, TableShape } from '#tables/types'
+import { DATA_SCHEMA } from '#tables/physical'
+
+export type RowWrite = {
+  /** The caller's name for the row: the spreadsheet row number for an import. */
+  ref: number
+  action: 'add' | 'update' | 'add-or-update'
+  matchOn?: string
+  /** Cells by column ref, already read by Values. */
+  cells: Map<string, CellRead>
+}
+
+export type RowOutcome =
+  | { ref: number; result: 'added' | 'updated' | 'unchanged'; recordId: number }
+  | {
+      ref: number
+      result: 'problems'
+      problems: Problem[]
+      action: 'add' | 'update'
+      matchedRecordId?: number
+    }
+
+/** Decided, not yet written: a row that fits, with its values by column ref. */
+type Decision =
+  | { ref: number; fits: true; action: 'add'; values: Map<string, StoredValue> }
+  | Extract<RowOutcome, { result: 'problems' }>
+
+/** Postgres allows 65,535 parameters per statement; stay well under it. */
+const MAX_PARAMETERS = 30_000
+
+export class RecordStore {
+  private constructor(
+    private readonly table: TableShape,
+    private readonly trx: TransactionClientContract | undefined
+  ) {}
+
+  /** A table that exists, or a planned one (id null, no rows yet). */
+  static for(table: TableShape, trx?: TransactionClientContract) {
+    return new RecordStore(table, trx)
+  }
+
+  /** Each row's outcome, without writing anything. Never touches a sequence. */
+  async check(rows: RowWrite[]): Promise<RowOutcome[]> {
+    const decisions = await this.decide(rows)
+    return decisions.map((d) =>
+      'fits' in d ? { ref: d.ref, result: 'added' as const, recordId: 0 } : d
+    )
+  }
+
+  /** Decide again, then write the rows that fit. */
+  async save(rows: RowWrite[], by: User, context: { importId?: number; note?: string } = {}) {
+    if (!this.table.id || !this.table.physical) throw new Error('save() needs a table that exists')
+    const decisions = await this.decide(rows)
+    const adds = decisions.filter((d): d is Extract<Decision, { fits: true }> => 'fits' in d)
+    const ids = await this.insert(adds, by, context)
+    return decisions.map((d): RowOutcome => {
+      if (!('fits' in d)) return d
+      return { ref: d.ref, result: 'added', recordId: ids.get(d.ref)! }
+    })
+  }
+
+  private async decide(rows: RowWrite[]): Promise<Decision[]> {
+    return rows.map((row) => {
+      const problems: Problem[] = []
+      const values = new Map<string, StoredValue>()
+      for (const column of this.table.columns) {
+        const read = row.cells.get(column.ref)
+        if (!read) continue
+        if (read.fits) values.set(column.ref, read.value)
+        else
+          problems.push({ column: column.name, value: read.written ?? null, reason: read.reason })
+      }
+      if (problems.length) return { ref: row.ref, result: 'problems', problems, action: 'add' }
+      return { ref: row.ref, fits: true, action: 'add', values }
+    })
+  }
+
+  private client() {
+    return this.trx ?? db.connection()
+  }
+
+  private async insert(
+    adds: Extract<Decision, { fits: true }>[],
+    by: User,
+    context: { importId?: number; note?: string }
+  ): Promise<Map<number, number>> {
+    const ids = new Map<number, number>()
+    if (adds.length === 0) return ids
+    const columns: ShapeColumn[] = this.table.columns.filter((c) => c.physical)
+    const now = DateTime.now().toUTC().toISO()!
+    const perRow = columns.length + 4
+    const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / perRow))
+    const client = this.client()
+
+    for (let i = 0; i < adds.length; i += chunkSize) {
+      const chunk = adds.slice(i, i + chunkSize)
+      const records = chunk.map((add) => {
+        const record: Record<string, unknown> = {
+          created_at: now,
+          created_by: by.id,
+          updated_at: now,
+          updated_by: by.id,
+        }
+        for (const column of columns) record[column.physical!] = add.values.get(column.ref) ?? null
+        return record
+      })
+      const inserted: { id: string | number }[] = await client
+        .insertQuery()
+        .table(`${DATA_SCHEMA}.${this.table.physical}`)
+        .multiInsert(records)
+        .returning('id')
+      inserted.forEach((row, index) => ids.set(chunk[index].ref, Number(row.id)))
+
+      await client
+        .insertQuery()
+        .table('record_history')
+        .multiInsert(
+          chunk.map((add) => ({
+            table_id: this.table.id,
+            record_id: ids.get(add.ref),
+            version: 1,
+            user_id: by.id,
+            at: now,
+            action: 'added',
+            changes: JSON.stringify(
+              Object.fromEntries(columns.map((c) => [c.id, add.values.get(c.ref) ?? null]))
+            ),
+            note: context.note ?? (context.importId ? 'imported' : null),
+          }))
+        )
+      if (context.importId) {
+        await client
+          .insertQuery()
+          .table('import_added_records')
+          .multiInsert(
+            chunk.map((add) => ({ import_id: context.importId, record_id: ids.get(add.ref) }))
+          )
+      }
+    }
+    return ids
+  }
+}

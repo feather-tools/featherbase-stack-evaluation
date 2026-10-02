@@ -1,0 +1,102 @@
+/**
+ * The import wizard's data: the draft the browser keeps (only what I chose)
+ * and the Review the server computes from it (design.md §2.3). Each wizard
+ * step renders a slice of one Review.
+ */
+import type { ColumnType, DateOrder, KeepKind } from './types.js'
+
+export const REVIEW_STEPS = ['file', 'header', 'destination', 'columns', 'preview'] as const
+export type ReviewStep = (typeof REVIEW_STEPS)[number]
+
+/** My choices for one file column; anything left out is the default. */
+export type ColumnOverride = {
+  skip?: boolean
+  name?: string
+  type?: ColumnType
+  required?: boolean
+  unique?: boolean
+  key?: boolean
+  decimalPlaces?: number
+  currency?: string
+  dateOrder?: DateOrder
+  timeZone?: string
+  phoneCountry?: string
+  percentReading?: 'percentages' | 'fractions'
+  keepAsWritten?: KeepKind[]
+}
+
+export type ImportDraft = {
+  uploadId: string
+  /** Monotonic; echoed in the Review so the page drops late replies [R6]. */
+  revision: number
+  /** The module the import was started from. */
+  moduleId: number
+  sheet?: string
+  /** A spreadsheet row number, or null for "my file has no header row". */
+  headerRow?: number | null
+  destination?: { kind: 'new'; moduleId?: number; name?: string }
+  /** Keyed by file column position (1 for the first column). */
+  columns?: Record<string, ColumnOverride>
+  browser: { timeZone: string; locale: string }
+}
+
+export type ReviewNote = {
+  kind: string
+  text: string
+  action?: { label: string; override: string; value?: unknown }
+}
+
+export type ColumnReview = {
+  position: number
+  header: string
+  skip: boolean
+  name: string
+  type: ColumnType
+  why: string
+  samples: string[]
+  /** "all 40 fit" or "2 of 40 don't fit". */
+  fit: string
+  misfitCount: number
+  /** "Row 17: n/a", at most 100, with the number left out [O7]. */
+  misfits: string[]
+  moreMisfits: number
+  notes: ReviewNote[]
+  required: boolean
+  unique: boolean
+  key: boolean
+  decimalPlaces: number | null
+  currency: string | null
+  timeZone: string
+}
+
+export type PreviewReview = {
+  added: number
+  updated: number
+  unchanged: number
+  toFix: number
+  /** "40 will be added". */
+  headline: string
+  /** "Rating: isn't a whole number (2)". */
+  groups: string[]
+  /** "Import 40 rows". */
+  button: string
+}
+
+export type Review = {
+  revision: number
+  step: ReviewStep
+  file: { uploadId: string; fileName: string; format: 'xlsx' | 'xls' | 'csv' }
+  sheets: { name: string; hidden: boolean; dataRows: number }[]
+  sheet: string
+  /** Show the sheet step only when there is a choice. */
+  askSheet: boolean
+  /** The first 10 rows, as the file shows them. */
+  firstRows: { rowNumber: number; cells: string[] }[]
+  headerRow: number | null
+  /** Things that stop the import; Import is disabled while there are any. */
+  blockers: string[]
+  modules: { id: number; name: string; canCreateTables: boolean }[]
+  destination?: { kind: 'new'; moduleId: number; moduleName: string; name: string }
+  columns?: ColumnReview[]
+  preview?: PreviewReview
+}

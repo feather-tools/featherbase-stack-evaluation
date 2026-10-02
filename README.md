@@ -1,0 +1,97 @@
+# Featherbase v2 on AdonisJS 7: Import from Excel or CSV
+
+The change being built is `openspec/changes/import-excel-or-csv/` (the spec is
+the authority on behaviour). How it is built:
+
+- `design.md`: the module map and how imports run;
+- `FRAMEWORK-USAGE.md`: framework choices and what is hand-rolled;
+- `docs/spec-questions.md`: questions and their answers;
+- `docs/progress.md`: a dated log with timings.
+
+**Stack:**
+- AdonisJS 7 (Inertia + React starter kit);
+- Lucid on PostgreSQL 17;
+- VineJS, the session guard and Bouncer;
+- Drive (local disk);
+- `@adonisjs/queue` on the database adapter;
+- SheetJS (vendored);
+- shadcn/ui and Tailwind CSS 4;
+- Japa with Playwright.
+
+## Setup from a fresh clone
+
+You need Node.js 24 (`mise` gives it here) and PostgreSQL 17 on localhost:5432,
+with a login that can create databases.
+
+```sh
+npm ci                       # SheetJS installs from vendor/, no network needed for it
+cp .env.example .env         # then fill in DB_USER, DB_PASSWORD, DB_DATABASE and TEST_DB_PREFIX
+node ace generate:key
+HOST=localhost node ace migration:run
+HOST=localhost node ace db:seed
+npx playwright install chromium   # once, for the browser tests
+```
+
+`TEST_DB_PREFIX` names the throwaway test databases (`<prefix><random>`). Each
+test run creates its own and drops it at the end.
+
+**The `HOST=localhost` prefix.** This machine's shell exports `HOST`, so the
+commands here set it to `localhost` explicitly. Leave it out where your shell
+doesn't set `HOST`.
+
+## Run it
+
+Two processes, each in its own terminal:
+
+```sh
+HOST=localhost PORT=8102 npm run dev     # web server with HMR: http://localhost:8102
+HOST=localhost npm run worker            # the queue worker that runs imports
+```
+
+The seeded people are Siraj (app admin), Sam and Asha, at
+`siraj@example.com`, `sam@example.com` and `asha@example.com`. Their shared
+development-only password is `DEV_PASSWORD` in
+`database/seeders/main_seeder.ts`. The modules are Purchasing and Sales; Asha
+may create tables in Purchasing.
+
+## Test
+
+```sh
+HOST=localhost npm test                         # unit, functional and browser suites
+HOST=localhost node ace test unit               # one suite
+HOST=localhost node ace test --files=tests/unit/reading_cell_values/text.spec.ts
+npm run typecheck && npm run lint
+npm run trace                                   # scenarios against test names, both directions
+```
+
+- Test names are the spec's scenario names.
+- Spreadsheets used by tests are written in code (`tests/support/workbook_builder.ts`).
+- Functional and browser tests run a real queue worker in the test process
+  (`tests/support/worker.ts`).
+
+## Try each slice
+
+Write the "Try it" spreadsheets into `tmp/try-it/`:
+
+```sh
+HOST=localhost npm run try-it
+```
+
+### Slice 1: a clean workbook becomes a table
+1. Sign in as Siraj. On **Modules**, choose **Import a file** on Purchasing.
+2. Choose `tmp/try-it/suppliers.xlsx` (40 rows: Name, Code, Rating, Active,
+   Since). You go straight to the header row; row 1 is the header.
+3. **Next**: the destination is a new table "Suppliers" in Purchasing.
+4. **Next**: each column shows its suggested type and why, its first three
+   values and "all 40 fit":
+
+   | Column | Suggested type |
+   |---|---|
+   | Name, Code | Text |
+   | Rating | Whole number |
+   | Active | Yes/No |
+   | Since | Date |
+
+5. **Preview import**: "40 will be added"; the button reads "Import 40 rows".
+6. Import. The page shows progress, then "40 added". **Open table** shows the 40
+   records.

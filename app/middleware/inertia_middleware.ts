@@ -29,6 +29,17 @@ export default class InertiaMiddleware extends BaseInertiaMiddleware {
       errors: ctx.inertia.always(this.getValidationErrors(ctx)),
       user: ctx.inertia.always(auth?.user ? UserTransformer.transform(auth.user) : undefined),
       preferences: ctx.inertia.always({ theme }),
+      /** My profile settings; blank ones fall back to the browser's (inertia/lib/viewer.ts). */
+      me: ctx.inertia.always(
+        auth?.user
+          ? {
+              timeZone: auth.user.timeZone,
+              dateOrder: auth.user.dateOrder,
+              country: auth.user.country,
+              isAdmin: auth.user.isAdmin,
+            }
+          : undefined
+      ),
     }
   }
 

@@ -33,7 +33,7 @@ export default defineConfig({
     () => import('@adonisjs/inertia/commands'),
     () => import('@adonisjs/bouncer/commands'),
     () => import('@adonisjs/cache/commands'),
-    () => import('@adonisjs/queue/commands')
+    () => import('@adonisjs/queue/commands'),
   ],
 
   /*
@@ -66,7 +66,7 @@ export default defineConfig({
     () => import('@adonisjs/bouncer/bouncer_provider'),
     () => import('@adonisjs/drive/drive_provider'),
     () => import('@adonisjs/cache/cache_provider'),
-    () => import('@adonisjs/queue/queue_provider')
+    () => import('@adonisjs/queue/queue_provider'),
   ],
 
   /*
@@ -78,13 +78,14 @@ export default defineConfig({
   |
   */
   preloads: [
+    () => import('#start/pg_types'),
     () => import('#start/routes'),
     () => import('#start/kernel'),
     () => import('#start/validator'),
     {
       file: () => import('#start/scheduler'),
       environment: ['web'],
-    }
+    },
   ],
 
   /*
@@ -144,7 +145,7 @@ export default defineConfig({
       }),
       indexPages({ framework: 'react' }),
       generateRegistry(),
-      indexPolicies()
+      indexPolicies(),
     ],
     buildStarting: [() => import('@adonisjs/vite/build_hook')],
   },

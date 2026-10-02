@@ -1,47 +1,37 @@
-import Logo from '~/components/logo'
 import { type ReactNode } from 'react'
-import { House, LogOut } from 'lucide-react'
-import { Form } from '@adonisjs/inertia/react'
+import { LogOut } from 'lucide-react'
+import { usePage } from '@inertiajs/react'
+import { Form, Link } from '@adonisjs/inertia/react'
 import FlashToasts from '~/components/flash_toasts'
 import ThemeToggle from '~/components/theme_toggle'
-import NavLink, { type NavItem } from '~/components/nav_link'
-
-/**
- * Top-level app navigation. Add an entry here for every new area of your
- * app, and it shows up in the navigation bar with its active state handled.
- */
-const nav: NavItem[] = [{ label: 'Dashboard', route: 'dashboard', icon: House }]
+import { Button } from '~/components/ui/button'
+import { TooltipProvider } from '~/components/ui/tooltip'
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  const { props } = usePage()
+  const user = props.user as { fullName: string | null; email: string } | undefined
   return (
-    <>
-      <header className="header header--bar">
-        <div className="header__inner">
-          <Logo size={28} />
-          <div className="header__right">
+    <TooltipProvider>
+      <header className="border-b bg-card">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
+          <Link route="home" className="font-semibold tracking-tight">
+            Featherbase
+          </Link>
+          <div className="flex items-center gap-2">
+            {user && (
+              <span className="text-sm text-muted-foreground">{user.fullName ?? user.email}</span>
+            )}
             <ThemeToggle />
             <Form route="session.destroy">
-              <button type="submit" className="btn btn--secondary btn--sm">
-                <LogOut size={15} /> Log out
-              </button>
+              <Button type="submit" variant="outline" size="sm">
+                <LogOut /> Log out
+              </Button>
             </Form>
           </div>
         </div>
       </header>
-
-      <nav className="subnav">
-        <div className="subnav__inner">
-          {nav.map(({ label, route, icon: Icon }) => (
-            <NavLink key={label} route={route} className="subnav__item">
-              {Icon && <Icon size={14} />}
-              {label}
-            </NavLink>
-          ))}
-        </div>
-      </nav>
-
-      <div className="app-main">{children}</div>
+      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
       <FlashToasts />
-    </>
+    </TooltipProvider>
   )
 }

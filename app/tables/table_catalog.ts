@@ -1,0 +1,145 @@
+/**
+ * TableCatalog: modules, tables and columns (design.md §2.5). Hides the
+ * metadata rows, physical names, DDL and schema versions. DDL runs through
+ * Lucid's schema builder bound to the caller's transaction, so a table and
+ * its metadata exist together or not at all.
+ */
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import DataTable from '#models/data_table'
+import DataColumn from '#models/data_column'
+import TableGrant from '#models/table_grant'
+import { ROLE_PRESETS } from '#models/table_grant'
+import { DATA_SCHEMA, addPhysicalColumn } from './physical.js'
+import type { ColumnSpec, ShapeColumn, TableShape } from './types.js'
+
+export class TableNameTaken extends Error {
+  constructor(
+    readonly moduleName: string,
+    readonly tableName: string
+  ) {
+    super(`${moduleName} already has a table called ${tableName}.`)
+  }
+}
+
+function toShapeColumn(column: DataColumn): ShapeColumn {
+  return {
+    ref: `c${column.id}`,
+    id: column.id,
+    position: column.position,
+    name: column.name,
+    type: column.type,
+    required: column.required,
+    unique: column.unique,
+    decimalPlaces: column.decimalPlaces,
+    currency: column.currency,
+    options: column.options,
+    linkTableId: column.linkTableId,
+    physical: column.physicalName,
+  }
+}
+
+export class TableCatalog {
+  /** The table's columns, key and display column, and physical names. */
+  static async shape(table: DataTable, client?: TransactionClientContract): Promise<TableShape> {
+    const columns = await DataColumn.query({ client })
+      .where('table_id', table.id)
+      .orderBy('position')
+    return {
+      id: table.id,
+      name: table.name,
+      moduleId: table.moduleId,
+      physical: table.physicalName,
+      columns: columns.map(toShapeColumn),
+      keyRef: table.keyColumnId ? `c${table.keyColumnId}` : null,
+      displayRef: table.displayColumnId ? `c${table.displayColumnId}` : null,
+    }
+  }
+
+  /**
+   * Create a table: its metadata, its runtime table data.t_<id>, and an
+   * owner grant for whoever creates it. Throws TableNameTaken when the module
+   * already has a table with that name (ignoring letter case).
+   */
+  static async createTable(
+    trx: TransactionClientContract,
+    spec: {
+      moduleId: number
+      moduleName: string
+      name: string
+      ownerId: number
+      columns: ColumnSpec[]
+      keyRef?: string | null
+    }
+  ): Promise<TableShape> {
+    let table: DataTable
+    try {
+      // A savepoint, so a taken name leaves the caller's transaction usable.
+      table = await trx.transaction((savepoint) =>
+        DataTable.create(
+          { moduleId: spec.moduleId, name: spec.name, ownerId: spec.ownerId, schemaVersion: 1 },
+          { client: savepoint }
+        )
+      )
+    } catch (error: any) {
+      if (error?.code === '23505' && String(error?.constraint).includes('data_tables_name')) {
+        throw new TableNameTaken(spec.moduleName, spec.name)
+      }
+      throw error
+    }
+
+    const created: { spec: ColumnSpec; column: DataColumn }[] = []
+    for (const [index, columnSpec] of spec.columns.entries()) {
+      const column = await DataColumn.create(
+        {
+          tableId: table.id,
+          position: index + 1,
+          name: columnSpec.name,
+          type: columnSpec.type,
+          required: columnSpec.required,
+          unique: columnSpec.unique,
+          decimalPlaces: columnSpec.decimalPlaces ?? null,
+          currency: columnSpec.currency ?? null,
+          options: columnSpec.options ?? null,
+          linkTableId: columnSpec.linkTableId ?? null,
+        },
+        { client: trx }
+      )
+      created.push({ spec: columnSpec, column })
+    }
+
+    await trx.schema.withSchema(DATA_SCHEMA).createTable(table.physicalName, (t) => {
+      t.bigIncrements('id').primary()
+      t.integer('version').notNullable().defaultTo(1)
+      t.timestamp('created_at', { useTz: true }).notNullable()
+      t.integer('created_by').notNullable()
+      t.timestamp('updated_at', { useTz: true }).notNullable()
+      t.integer('updated_by').notNullable()
+      for (const { column } of created) addPhysicalColumn(t, column.physicalName, column.type)
+    })
+
+    const byRef = new Map(created.map(({ spec: s, column }) => [s.ref, column]))
+    const key = spec.keyRef ? byRef.get(spec.keyRef) : undefined
+    const display =
+      created.find(({ column }) => column.type === 'text')?.column ?? created[0]?.column
+    table.keyColumnId = key?.id ?? null
+    table.displayColumnId = display?.id ?? null
+    table.useTransaction(trx)
+    await table.save()
+
+    await TableGrant.create(
+      { tableId: table.id, userId: spec.ownerId, ...ROLE_PRESETS.owner },
+      { client: trx }
+    )
+
+    const shape: TableShape = {
+      id: table.id,
+      name: table.name,
+      moduleId: table.moduleId,
+      physical: table.physicalName,
+      columns: created.map(({ spec: s, column }) => ({ ...toShapeColumn(column), ref: s.ref })),
+      keyRef: spec.keyRef ?? null,
+      displayRef: display ? (created.find((c) => c.column === display)?.spec.ref ?? null) : null,
+    }
+    return shape
+  }
+}

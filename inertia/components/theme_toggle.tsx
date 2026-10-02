@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { usePage } from '@inertiajs/react'
+import { Button } from '~/components/ui/button'
 
 const COOKIE = 'app_theme'
 const ONE_YEAR = 60 * 60 * 24 * 365
@@ -16,17 +17,10 @@ export default function ThemeToggle() {
     document.cookie = `${COOKIE}=${next}; path=/; max-age=${ONE_YEAR}; samesite=lax`
   }
 
-  const isDark = theme === 'dark'
+  const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
   return (
-    <button
-      type="button"
-      className="iconbtn"
-      onClick={toggle}
-      aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-    >
-      <Sun size={16} className={`themetoggle__icon ${isDark ? 'themetoggle__icon--on' : ''}`} />
-      <Moon size={16} className={`themetoggle__icon ${isDark ? '' : 'themetoggle__icon--on'}`} />
-    </button>
+    <Button variant="ghost" size="icon" onClick={toggle} aria-label={label} title={label}>
+      {theme === 'dark' ? <Sun /> : <Moon />}
+    </Button>
   )
 }

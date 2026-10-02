@@ -9,8 +9,8 @@
 {
   "extends": "./inertia/tsconfig.json",
   "compilerOptions": {
-    "rootDir": "./",
+    "rootDir": "./inertia",
     "composite": true
   },
-  "include": ["./inertia/**/*.ts", "./inertia/**/*.tsx", "./shared/**/*.ts"]
+  "include": ["./inertia/**/*.ts", "./inertia/**/*.tsx"]
 }

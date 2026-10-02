@@ -1,0 +1,72 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import { inject } from '@adonisjs/core'
+import Module from '#models/module'
+import Import from '#models/import'
+import DataTable from '#models/data_table'
+import ModulePolicy from '#policies/module_policy'
+import TablePolicy from '#policies/table_policy'
+import { Importer } from '#imports/importer'
+import { reviewValidator, startValidator, uploadValidator } from '#validators/import'
+import type { Actor } from '#access/actor'
+
+function actorOf(ctx: HttpContext): Actor {
+  return { user: ctx.auth.getUserOrFail(), bouncer: ctx.bouncer }
+}
+
+/** The import wizard and an import's page. Thin: validate, authorize, call the Importer. */
+@inject()
+export default class ImportsController {
+  constructor(private importer: Importer) {}
+
+  /** The wizard, started from a module. */
+  async create({ params, inertia }: HttpContext) {
+    const module = await Module.findOrFail(params.id)
+    return inertia.render('imports/new', { module: { id: module.id, name: module.name } })
+  }
+
+  async upload(ctx: HttpContext) {
+    const { file } = await ctx.request.validateUsing(uploadValidator)
+    return this.importer.upload(actorOf(ctx), file)
+  }
+
+  async review(ctx: HttpContext) {
+    const { step, draft } = await ctx.request.validateUsing(reviewValidator)
+    return this.importer.review(actorOf(ctx), draft, step)
+  }
+
+  async store(ctx: HttpContext) {
+    const { draft } = await ctx.request.validateUsing(startValidator)
+    const importId = await this.importer.start(actorOf(ctx), draft)
+    return { importId }
+  }
+
+  async show({ params, inertia, bouncer, auth }: HttpContext) {
+    const imp = await Import.query().where('id', params.id).preload('creator').firstOrFail()
+    const table = imp.tableId ? await DataTable.find(imp.tableId) : null
+    const allowed = table
+      ? await bouncer.with(TablePolicy).allows('view', table)
+      : imp.createdBy === auth.user!.id ||
+        (await bouncer
+          .with(ModulePolicy)
+          .allows('createTables', await Module.findOrFail(imp.moduleId)))
+    if (!allowed) return inertia.render('errors/not_found', {})
+    return inertia.render('imports/show', {
+      line: {
+        id: imp.id,
+        fileName: imp.fileName,
+        tableName: imp.tableName,
+        tableId: imp.tableId,
+        status: imp.status,
+        totalRows: imp.totalRows,
+        processedRows: imp.processedRows,
+        added: imp.added,
+        sentToFix: imp.sentToFix,
+        moreToFix: imp.moreToFix,
+        stopReason: imp.stopReason,
+        progressNote: imp.progressNote,
+        createdBy: imp.creator.displayName,
+        createdAt: imp.createdAt.toISO()!,
+      },
+    })
+  }
+}

@@ -252,9 +252,12 @@ class Importer {
   - The page keeps a monotonic `draftRevision`, sends it with every review
     request, and the server echoes it in `Review`.
   - The page renders a response only if its revision is the latest it sent, and
-    cancels the previous request with `useHttp().cancel()`. That function exists
-    in the shipped `@inertiajs/react` 3.7 (`UseHttpProps.cancel` in its types,
-    *checked*).
+    cancels the previous request through an `AbortSignal` passed to the Tuyau
+    client (`client.request('imports.review', { body, signal })`).
+  - Built in slice 1 with Tuyau rather than `useHttp`. `useHttp().cancel()`
+    exists in the shipped `@inertiajs/react` 3.7, but `useHttp` keeps the request
+    data as hook state, so a submit right after a change could send the
+    previous draft. That is the race this rule exists to prevent.
   - Inputs debounce at 250 ms; clicks send at once.
   - Cancelling alone could still render a reply that was already on the wire;
     the revision closes that gap.

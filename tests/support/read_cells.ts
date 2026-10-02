@@ -32,20 +32,20 @@ export type ReadResult =
  * currency is a new column: it takes them from its cells, as the review does.
  */
 export function readColumn(
-  column: ColumnShape,
+  shape: ColumnShape,
   values: ExcelCell[],
   options: { me?: PersonSettings; overrides?: ReadingOverrides } = {}
 ): { reading: ColumnReading; results: ReadResult[] } {
   const me = options.me ?? INDIA
   const cells = cellsOf(values)
-  const reading = decideReading(cells, column, me, options.overrides ?? {})
+  const reading = decideReading(cells, shape, me, options.overrides ?? {})
   const shownColumn = {
-    ...column,
+    ...shape,
     decimalPlaces: reading.decimalPlaces,
     currency: reading.currency,
   }
   const results = cells.map((cell): ReadResult => {
-    const read = readCell(cell, column, reading)
+    const read = readCell(cell, shape, reading)
     if (!read.fits) return { fits: false, reason: reasonText(read.reason) }
     return { fits: true, stored: read.value, shown: formatValue(read.value, shownColumn, me) }
   })
@@ -53,8 +53,8 @@ export function readColumn(
 }
 
 /** Read one cell into its own column (one case of a spec table). */
-export function readOne(column: ColumnShape, value: ExcelCell, me?: PersonSettings): ReadResult {
-  return readColumn(column, [value], { me }).results[0]
+export function readOne(shape: ColumnShape, value: ExcelCell, me?: PersonSettings): ReadResult {
+  return readColumn(shape, [value], { me }).results[0]
 }
 
 export function column(type: ColumnShape['type'], extra: Partial<ColumnShape> = {}): ColumnShape {
