@@ -572,7 +572,7 @@ Entry points and the right each needs (planned; updated as slices land):
 | `GET /api/modules`, `GET /api/modules/:moduleId/tables` | signed in; lists only tables with view |
 | `POST /api/imports/files`, `DELETE /api/imports/files/:fileId` | signed in; a staged file belongs to its uploader |
 | `POST /api/imports/plan`, `POST /api/imports` | signed in; by content: create tables in the module, add, edit, change columns |
-| `GET /api/import-destinations?q=` | signed in; lists only tables with add or edit |
+| `GET /api/imports/destinations?q=` | signed in; lists only tables with add or edit |
 | `GET /api/imports/:importId` (progress) | the importer, an admin, or view on its table |
 | `POST /api/imports/:importId/run-again` | the importer or an admin, plus the rights the import needs (re-checked) |
 | `GET /api/tables/:tableId`, `…/records`, `…/records/:recordId` | view |

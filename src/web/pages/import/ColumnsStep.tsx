@@ -27,7 +27,7 @@ export function ColumnsStep({ plan, choices, update }: StepProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Columns of the new table "{plan.destination.name}"</CardTitle>
+        <CardTitle>{plan.destination.kind === 'new' ? `Columns of the new table "${plan.destination.name}"` : `Columns going into "${plan.destination.tableName}"`}</CardTitle>
         <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -11,11 +11,12 @@ import { readColumn, suggestColumn, type ColumnReading, type ReadingDefaults, ty
 import { shownText } from '../cells'
 import type { Executor } from '../db/client'
 import { moduleGrants, modules } from '../db/schema'
-import { findLiveTableByName } from '../designs'
-import type { CheckTarget, RowIntent, RowOutcome } from '../records'
+import { findLiveTableByName, getDesign, type ColumnDesign, type TableDesign } from '../designs'
+import { targetOf, type CheckTarget, type RowIntent, type RowOutcome } from '../records'
 import type { ImportRowRef } from '../rows-to-fix'
 import type { SheetInfo } from '../spreadsheet'
 import type { ColumnChoice, ImportChoices } from './choices'
+import { importableTables, rank, type RankedOption } from './destinations'
 import { workbookOf } from './files'
 
 const BLANK: SourceCell = { kind: 'blank' }
@@ -23,7 +24,14 @@ const BLANK: SourceCell = { kind: 'blank' }
 export type ResolvedColumn = Required<Pick<ColumnChoice, 'skip' | 'name' | 'type' | 'required' | 'unique' | 'key'>> & {
   settings: NonNullable<ColumnChoice['settings']>
   reading: NonNullable<ColumnChoice['reading']>
+  /** for an existing table: the column it goes into */
+  columnId?: number
 }
+
+type Modules = { id: number; name: string }[]
+export type Destination =
+  | { kind: 'new'; moduleId: number; moduleName: string; name: string; problem?: string; offer?: { tableId: number; label: string }; options: RankedOption[]; modules: Modules }
+  | { kind: 'existing'; tableId: number; tableName: string; moduleId: number; moduleName: string; problem?: string; options: RankedOption[]; modules: Modules; design: TableDesign }
 
 export type PreparedColumn = {
   position: number
@@ -45,7 +53,7 @@ export type Prepared = {
   headerRow: number | null
   dataRows: { rowNumber: number; cells: SourceCell[] }[]
   emptyRows: number
-  destination: { kind: 'new'; moduleId: number; moduleName: string; name: string; problem?: string }
+  destination: Destination
   columns: PreparedColumn[]
   target: CheckTarget
   intents: RowIntent<ImportRowRef>[]
@@ -74,14 +82,22 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     else dataRows.push({ rowNumber: r + 1, cells })
   }
 
-  const destination = await chooseDestination(db, choices, actor, fileName)
+  const destination = await chooseDestination(db, choices, actor, fileName, names)
+  const existing = destination.kind === 'existing' ? destination.design : null
+  const mapped = existing ? mapByName(names, existing) : []
 
   const columns: PreparedColumn[] = headers.map((header, i) => {
     const position = i + 1
     const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
     const suggestion = suggestColumn(cells, defaults)
     const given = choices.columns?.[String(position)] ?? {}
-    const choice: ResolvedColumn = {
+    const target = existing ? mapped[i] : undefined
+    const choice: ResolvedColumn = existing ? {
+      // an existing table keeps its own columns and rules; only how the file is read is chosen here
+      skip: !target, name: target?.name ?? names[i], type: target?.type ?? 'text', required: target?.required ?? false,
+      unique: target?.unique ?? false, key: target ? target.id === existing.keyColumnId : false,
+      settings: target?.settings ?? {}, reading: given.reading ?? {}, ...(target ? { columnId: target.id } : {}),
+    } : {
       skip: given.skip ?? false,
       name: given.name ?? names[i],
       type: (given.type ?? suggestion.type) as ColumnType,
@@ -93,7 +109,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     }
     let reading: ColumnReading | null = null
     if (!choice.skip) {
-      reading = readColumn(cells, { type: choice.type, isNew: true, settings: choice.settings, reading: choice.reading }, { defaults })
+      reading = readColumn(cells, { type: choice.type, isNew: !existing, settings: choice.settings, reading: choice.reading }, { defaults })
       choice.settings = reading.settings as ResolvedColumn['settings']
       choice.reading = reading.reading
     }
@@ -101,9 +117,10 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
   })
 
   const kept = columns.filter((c) => !c.choice.skip)
-  const target: CheckTarget = {
-    tableName: destination.name,
-    columns: kept.map((c) => ({ key: `new:${c.position}`, name: c.choice.name, required: c.choice.required || c.choice.key, unique: c.choice.unique || c.choice.key })),
+  const keyOf = (c: PreparedColumn) => (existing ? String(c.choice.columnId) : `new:${c.position}`)
+  const target: CheckTarget = existing ? targetOf(existing) : {
+    tableName: destination.kind === 'new' ? destination.name : '',
+    columns: kept.map((c) => ({ key: keyOf(c), name: c.choice.name, required: c.choice.required || c.choice.key, unique: c.choice.unique || c.choice.key })),
   }
   const intents: RowIntent<ImportRowRef>[] = dataRows.map((row, r) => {
     const values: RowIntent['values'] = {}
@@ -113,8 +130,8 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
       const cell = row.cells[c.position - 1] ?? BLANK
       if (cell.kind !== 'blank') original[c.position] = cell
       if (!c.reading) return
-      values[`new:${c.position}`] = c.reading.values[r]
-      if (cell.kind !== 'blank') current[`new:${c.position}`] = cell
+      values[keyOf(c)] = c.reading.values[r]
+      if (cell.kind !== 'blank') current[keyOf(c)] = cell
     })
     return { ref: { original, current }, rowNumber: row.rowNumber, action: 'add', values }
   })
@@ -123,7 +140,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     fileId: choices.fileId,
     sheet,
     header: headerRow ? { row: headerRow } : { none: true },
-    destination: { kind: 'new', moduleId: destination.moduleId, name: destination.name },
+    destination: destination.kind === 'new' ? { kind: 'new', moduleId: destination.moduleId, name: destination.name } : { kind: 'existing', tableId: destination.tableId },
     startedFromModuleId: choices.startedFromModuleId,
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
   }
@@ -193,17 +210,38 @@ async function creatableModules(db: Executor, actor: Actor) {
   return all.filter((_, i) => allowed[i])
 }
 
-async function chooseDestination(db: Executor, choices: ImportChoices, actor: Actor, fileName: string): Promise<Prepared['destination']> {
-  const options = await creatableModules(db, actor)
-  const wanted = choices.destination?.kind === 'new' ? choices.destination : undefined
-  const moduleId = wanted?.moduleId ?? choices.startedFromModuleId
-  const mod = options.find((m) => m.id === moduleId) ?? options[0]
+/** The file's columns mapped to an existing table's by name, ignoring letter case and spaces. */
+function mapByName(names: string[], design: TableDesign): (ColumnDesign | undefined)[] {
+  const used = new Set<number>()
+  return names.map((n) => {
+    const col = design.columns.find((c) => !used.has(c.id) && normalise(c.name) === normalise(n))
+    if (col) used.add(col.id)
+    return col
+  })
+}
+
+async function chooseDestination(db: Executor, choices: ImportChoices, actor: Actor, fileName: string, columnNames: string[]): Promise<Destination> {
+  const mods = await creatableModules(db, actor)
+  const options = rank(await importableTables(db, actor), columnNames, fileName, choices.startedFromModuleId)
+  const wanted = choices.destination
+  const existingId = wanted?.kind === 'existing' ? wanted.tableId : wanted ? undefined : options[0]?.tableId
+  if (existingId !== undefined) {
+    const allowed = (await importableTables(db, actor)).find((t) => t.tableId === existingId)
+    if (!allowed) throw new PlanRefused("You can't import into this table.")
+    const design = await getDesign(db, existingId)
+    return { kind: 'existing', tableId: design.id, tableName: design.name, moduleId: allowed.moduleId, moduleName: allowed.moduleName, options, modules: mods, design }
+  }
+  const asked = wanted?.kind === 'new' ? wanted : undefined
+  const moduleId = asked?.moduleId ?? choices.startedFromModuleId
+  const mod = mods.find((m) => m.id === moduleId) ?? mods[0]
   if (!mod) throw new PlanRefused("You can't create tables in any module.")
-  const name = (wanted?.name ?? tableNameFromFile(fileName)).trim()
+  const name = (asked?.name ?? tableNameFromFile(fileName)).trim()
   const taken = await findLiveTableByName(db, mod.id, name)
+  const offer = taken && (await importableTables(db, actor)).some((t) => t.tableId === taken.id) ? { tableId: taken.id, label: `Import into ${taken.name}` } : undefined
   return {
-    kind: 'new', moduleId: mod.id, moduleName: mod.name, name,
+    kind: 'new', moduleId: mod.id, moduleName: mod.name, name, options, modules: mods,
     ...(taken ? { problem: `${mod.name} already has a table called ${taken.name}.` } : {}),
+    ...(offer ? { offer } : {}),
   }
 }
 

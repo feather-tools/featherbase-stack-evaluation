@@ -33,3 +33,8 @@ export const importRoutes = (deps: AppDeps) =>
       params: t.Object({ importId: t.Integer() }),
       detail: { summary: "An import's history line, with progress while it runs" },
     })
+    .get('/destinations', ({ query, actor }) => Imports.searchDestinations(deps.db, query.q, actor), {
+      signedIn: true,
+      query: t.Object({ q: t.String({ maxLength: 100 }) }),
+      detail: { summary: 'Search the tables I can import into, from every module', tags: ['Imports'] },
+    })

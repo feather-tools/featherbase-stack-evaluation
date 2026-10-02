@@ -12,7 +12,8 @@ import { FileRefused, openWorkbook } from '../spreadsheet'
 import type { ImportChoices, PreviewStamp } from './choices'
 import { forget, loadFile, storeUpload } from './files'
 import { groupOf, RUN_QUEUE, type JobDeps } from './job'
-import { columnReviews, PlanRefused, prepare, previewOf } from './pipeline'
+import { importableTables } from './destinations'
+import { columnReviews, PlanRefused, prepare, previewOf, type Prepared } from './pipeline'
 
 export { ImportChoices, PreviewStamp } from './choices'
 export { setUpQueues, startWorkers, type ImportFaults } from './job'
@@ -52,7 +53,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
       firstRows: p.grid.slice(0, 10).map((r) => r.map((c) => (c.kind === 'blank' || c.kind === 'no-saved-value' ? '' : c.kind === 'text' ? c.text : c.shown))),
       dataRows: p.dataRows.length,
     },
-    destination: p.destination,
+    destination: viewOfDestination(p.destination),
     columns: columnReviews(p, viewer),
     preview,
     stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
@@ -60,6 +61,19 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
 }
 
 export type ImportPlan = Awaited<ReturnType<typeof plan>>
+
+/** The destination as the wizard shows it (the existing table's design stays on the server). */
+function viewOfDestination(d: Prepared['destination']) {
+  if (d.kind === 'new') return d
+  const { design: _design, ...rest } = d
+  return rest
+}
+
+/** Tables I could import into whose names contain the search text, from every module. */
+export async function searchDestinations(db: Db, q: string, actor: Actor) {
+  const found = await importableTables(db, actor, { nameContains: q.trim() })
+  return found.map(({ tableId, name, moduleId, moduleName }) => ({ tableId, name, moduleId, moduleName }))
+}
 
 async function prepareOrRefuse(db: Db, choices: ImportChoices, actor: Actor, defaults: ReadingDefaults) {
   try {
@@ -80,13 +94,15 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
   if (p.problem) throw new Refused(p.problem)
   if (p.destination.problem) throw new Refused(p.destination.problem)
   if (!preview.canImport) throw new Refused('There is nothing to import.')
-  if (!(await canCreateTablesIn(db, actor, p.destination.moduleId))) throw new Refused("You can't create tables in this module.")
+  const d = p.destination
+  if (d.kind === 'existing') throw new Refused('Importing into an existing table arrives in slice 5.') // tasks.md 5.x
+  if (!(await canCreateTablesIn(db, actor, d.moduleId))) throw new Refused("You can't create tables in this module.")
   if (previewed.designVersion !== preview.designVersion) throw new Refused('The table changed since your preview; check the preview again.')
 
   return db.transaction(async (tx) => {
     await tx.update(storedFiles).set({ kept: true }).where(eq(storedFiles.id, choices.fileId))
     const [imp] = await tx.insert(imports).values({
-      destination: 'new', moduleId: p.destination.moduleId, tableName: p.destination.name, createdTable: true,
+      destination: 'new', moduleId: d.moduleId, tableName: d.name, createdTable: true,
       fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
       headerRow: p.headerRow, mode: 'add', status: 'importing', previewedDesignVersion: preview.designVersion,
       previewedToFix: preview.counts.toFix, startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
@@ -96,7 +112,7 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
     })))
     await tx.insert(importProgress).values({ importId: imp.id, done: 0, total: p.intents.length })
     await boss.send(RUN_QUEUE, { importId: imp.id }, {
-      db: fromDrizzle(tx, sql), group: { id: groupOf(p.destination.moduleId, p.destination.name) },
+      db: fromDrizzle(tx, sql), group: { id: groupOf(d.moduleId, d.name) },
     })
     return { importId: imp.id }
   })
