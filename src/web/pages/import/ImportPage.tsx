@@ -12,6 +12,7 @@ import { DestinationStep } from './DestinationStep'
 import { FileStep } from './FileStep'
 import { HeaderStep } from './HeaderStep'
 import { PreviewStep } from './PreviewStep'
+import { SheetStep } from './SheetStep'
 
 const route = getRouteApi('/modules/$moduleId/import')
 const TITLES: Record<string, string> = { file: 'File', sheet: 'Sheet', header: 'Header row', destination: 'Destination', columns: 'Columns', preview: 'Preview' }
@@ -70,6 +71,7 @@ export function ImportPage() {
           </li>
         ))}
       </ol>
+      {current === 'sheet' && <SheetStep {...props} />}
       {current === 'header' && <HeaderStep {...props} />}
       {current === 'destination' && <DestinationStep {...props} />}
       {current === 'columns' && <ColumnsStep {...props} />}
@@ -80,7 +82,7 @@ export function ImportPage() {
           <Button variant="ghost" onClick={() => cancel.mutate()}>Cancel</Button>
         </div>
         {current !== 'preview' && (
-          <Button onClick={() => go({ step: steps[index + 1] })} disabled={current === 'destination' && Boolean(plan.data.destination.problem)}>
+          <Button onClick={() => go({ step: steps[index + 1] })} disabled={Boolean(plan.data.file.problem) || (current === 'destination' && Boolean(plan.data.destination.problem))}>
             {steps[index + 1] === 'preview' ? 'Preview import' : 'Next'}
           </Button>
         )}

@@ -56,6 +56,15 @@ The API document is at `/api/openapi`.
    "Phones without a code read as India (+91)" (Siraj's profile country), each with its override.
 3. Import; the table shows 8.0%, ₹1,012.50, 25/12/2020, https://acme.in and +91 44 2345 6789.
 
+### Slice 3: messy files and the review
+1. Import `try-files/messy-suppliers.xlsx`. The sheet step picks "Suppliers" and lists "Archive" as hidden.
+2. The header step picks row 3 (a title is in row 1); click row 4 and back to row 3 to see the rows left out.
+3. Rename the table to Vendors. On the columns, tick **Key** on Code: "1 repeated key", and the preview says
+   "29 will be added · 1 will go to Rows to fix" with "Code: is also in row 8 (1)".
+4. Also try: a .jpg or a password-protected workbook (refused at upload), "My file has no header row",
+   a name already taken in the module ("Import into …" is offered), searching for a table, and setting
+   a column to "Link to <table>".
+
 Later slices are added here as they land.
 
 ## Layout

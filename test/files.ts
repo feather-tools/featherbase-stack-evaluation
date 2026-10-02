@@ -41,3 +41,15 @@ export function everyType(): WriteCell[][] {
     ])
   return rows
 }
+
+/** Slice 3's "Try it": a title row, a hidden sheet, and SUP-007 at spreadsheet rows 8 and 20. */
+export function messySuppliers(): WriteSheet[] {
+  const rows: WriteCell[][] = [['Supplier list 2026'], [], ['Supplier name', 'Code', 'City']]
+  for (let i = 1; i <= 30; i++) rows.push([`Supplier ${i}`, `SUP-${String(i + 100).padStart(3, '0')}`, ['Chennai', 'Mumbai', 'Pune'][i % 3]])
+  rows[7][1] = 'SUP-007'
+  rows[19][1] = 'SUP-007'
+  return [
+    { name: 'Suppliers', rows },
+    { name: 'Archive', rows: [['Old name', 'Old code'], ['Gone Traders', 'X-1']], hidden: true },
+  ]
+}

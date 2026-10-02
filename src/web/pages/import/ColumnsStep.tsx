@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { useModules } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import type { ColumnChoice } from '../../../server/imports/choices'
 import type { StepProps } from './ImportPage'
@@ -31,7 +32,10 @@ export function ColumnsStep({ plan, choices, update }: StepProps) {
         <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {plan.columns.map((c) => <ColumnCard key={c.position} column={c} set={(p) => setColumn(c.position, p)} />)}
+        {plan.destination.kind === 'existing' && (
+          <p className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">Columns are mapped to {plan.destination.tableName} by name. Changing the mapping and importing into an existing table arrive in slice 5.</p>
+        )}
+        {plan.columns.map((c) => <ColumnCard key={c.position} column={c} existing={plan.destination.kind === 'existing'} set={(p) => setColumn(c.position, p)} />)}
       </CardContent>
     </Card>
   )
@@ -39,16 +43,24 @@ export function ColumnsStep({ plan, choices, update }: StepProps) {
 
 type Column = StepProps['plan']['columns'][number]
 
-function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<ColumnChoice>) => void }) {
+function ColumnCard({ column: c, set, existing }: { column: Column; existing: boolean; set: (p: Partial<ColumnChoice>) => void }) {
+  const linkable = (useModules().data ?? []).flatMap((m) => m.tables)
   const [name, setName] = useState(c.name)
   const [showMisfits, setShowMisfits] = useState(false)
   return (
     <div className={cn('grid content-start gap-2 rounded-lg border p-3', c.skip && 'opacity-60')}>
       <Input aria-label={`Name of column ${c.header}`} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== c.name && set({ name: name.trim() })} />
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label={`Type of ${c.name}`} className="h-8 rounded-md border bg-background px-2 text-sm" value={c.type} disabled={c.skip}
-          onChange={(e) => set({ type: e.target.value as ColumnType, settings: undefined })}>
-          {[...new Set([c.type, ...TYPES])].map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+        <select aria-label={`Type of ${c.name}`} className="h-8 rounded-md border bg-background px-2 text-sm" disabled={c.skip || existing}
+          value={c.type === 'link' ? `link:${c.settings.linkTableId}` : c.type}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('link:')) set({ type: 'link', settings: { linkTableId: Number(v.slice(5)) } })
+            else set({ type: v as ColumnType, settings: undefined })
+          }}>
+          {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+          {c.type === 'link' && !linkable.some((t) => t.id === c.settings.linkTableId) && <option value={`link:${c.settings.linkTableId}`}>{c.typeLabel}</option>}
+          {linkable.length > 0 && <optgroup label="Link to…">{linkable.map((t) => <option key={t.id} value={`link:${t.id}`}>Link to {t.name}</option>)}</optgroup>}
         </select>
         {c.skip ? <Badge variant="secondary">skipped</Badge> : c.dontFit ? (
           <button type="button" onClick={() => setShowMisfits((v) => !v)} aria-expanded={showMisfits}
@@ -58,10 +70,11 @@ function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<Colum
       <p className="text-xs text-muted-foreground">{c.why}</p>
       {showMisfits && (
         <ul className="grid gap-0.5 rounded-md bg-muted p-2 text-xs">
-          {c.misfits.slice(0, 20).map((m) => <li key={m.row}>Row {m.row}: {m.value} <span className="text-muted-foreground">({m.reason})</span></li>)}
+          {c.misfits.slice(0, 20).map((m) => <li key={m.row}>{m.text} <span className="text-muted-foreground">({m.reason})</span></li>)}
           {c.misfits.length > 20 && <li className="text-muted-foreground">and {c.misfits.length - 20} more</li>}
         </ul>
       )}
+      {c.ruleNotes.map((r) => <p key={r} className="rounded-md bg-warn-bg px-2 py-1 text-xs text-warn">{r}</p>)}
       {!c.skip && <p className="truncate text-sm" title={c.samples.join(' · ')}>{c.samples.join(' · ') || <span className="text-muted-foreground">all blank</span>}</p>}
       {c.notes.map((n) => (
         <div key={n.kind} className="flex flex-wrap items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">
@@ -89,8 +102,18 @@ function ColumnCard({ column: c, set }: { column: Column; set: (p: Partial<Colum
           )}
         </div>
       )}
-      <div className="flex justify-end">
-        <Button size="xs" variant="ghost" onClick={() => set({ skip: !c.skip })}>{c.skip ? 'Include' : 'Skip'}</Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {!existing && !c.skip ? (
+          <div className="flex flex-wrap gap-3">
+            {(['required', 'unique', 'key'] as const).map((rule) => (
+              <label key={rule} className="flex items-center gap-1">
+                <input type="checkbox" checked={c[rule] || (rule !== 'key' && c.key)} disabled={rule !== 'key' && c.key}
+                  onChange={(e) => set({ [rule]: e.target.checked })} /> {rule === 'key' ? 'Key' : rule[0].toUpperCase() + rule.slice(1)}
+              </label>
+            ))}
+          </div>
+        ) : <span />}
+        {!existing && <Button size="xs" variant="ghost" onClick={() => set({ skip: !c.skip })}>{c.skip ? 'Include' : 'Skip'}</Button>}
       </div>
     </div>
   )

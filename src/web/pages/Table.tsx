@@ -45,7 +45,7 @@ export function TablePage() {
                 <TableCell className="text-muted-foreground">{r.id}</TableCell>
                 {table.data.columns.map((c) => (
                   <TableCell key={c.id} className={['whole_number', 'number', 'currency', 'percent'].includes(c.type) ? 'text-right tabular-nums' : ''}>
-                    {display(r.values[String(c.id)], c, viewer)}
+                    {c.type === 'link' ? (records.data.labels[String(c.id)]?.[r.values[String(c.id)] as number] ?? '') : display(r.values[String(c.id)], c, viewer)}
                   </TableCell>
                 ))}
               </TableRow>
