@@ -66,3 +66,7 @@ V4. Coordinator, under D85 (from AdonisJS):
 - Q18: links use ON DELETE RESTRICT; undo is blocked, with a warning naming the linking rows (same as V2).
 - The builder's wording for type reasons and format notes is accepted ("Only yes and no values", "Whole numbers", "Numbers", "Dates", "Dates with times", "Currency cells").
 - Numbers are displayed with thousands separators.
+V5. Coordinator, under D85 (Elysia Q30–Q32):
+- A new table's display column defaults to the first Text column that isn't the key.
+- A row's value problems are listed before table-rule problems, in the preview groups too.
+- "Add <value> as an option" doesn't arise in new-table imports; it is covered by an API test and checked in the browser in slice 5.
