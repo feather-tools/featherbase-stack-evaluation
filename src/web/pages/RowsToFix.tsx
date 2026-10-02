@@ -14,16 +14,24 @@ import { cn } from '@/lib/utils'
 const route = getRouteApi('/tables/$tableId')
 type View = Awaited<ReturnType<typeof load>>
 type Row = View['rows'][number]
-const load = (tableId: number, q: { importId?: number; problem?: string; status?: 'open' | 'discarded' }) =>
+const load = (tableId: number, q: { importId?: number; problem?: string; status?: 'open' | 'discarded'; assignee?: string }) =>
   unwrap(api.tables({ tableId })['rows-to-fix'].get({ query: q }))
 
 export function RowsToFix({ tableId }: { tableId: number }) {
   const search = route.useSearch()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const filter = { importId: search.importId, problem: search.problem, status: search.status === 'discarded' ? 'discarded' as const : undefined }
+  const filter = { importId: search.importId, problem: search.problem, status: search.status === 'discarded' ? 'discarded' as const : undefined, assignee: search.assignee }
   const view = useQuery({ queryKey: ['rows-to-fix', tableId, filter], queryFn: () => load(tableId, filter) })
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  const canFixAny = (view.data?.rows ?? []).some((r) => r.canFix)
+  // only people who can fix the rows can be assigned them, and only they see the list
+  const people = useQuery({ queryKey: ['assignees', tableId], queryFn: () => unwrap(api.tables({ tableId })['rows-to-fix'].assignees.get()), enabled: canFixAny })
+  const assign = useMutation({
+    mutationFn: (userId: string | null) => unwrap(api.tables({ tableId })['rows-to-fix'].assign.post({ rowIds: [...selected], userId })),
+    onSuccess: (r) => { toast.success(`${r.assigned} assigned.`); refresh() },
+    onError: (e) => toast.error(e.message),
+  })
   const setFilter = (patch: Partial<typeof search>) => navigate({ to: '/tables/$tableId', params: { tableId: String(tableId) }, search: { ...search, ...patch, tab: 'fix' } })
   const refresh = () => {
     setSelected(new Set())
@@ -47,6 +55,12 @@ export function RowsToFix({ tableId }: { tableId: number }) {
           <option value="">All problems</option>
           {v.problems.map((p) => <option key={p.label} value={p.label}>{p.label} ({p.count})</option>)}
         </select>
+        {people.data && (
+          <select aria-label="Filter by person" className={select} value={search.assignee ?? ''} onChange={(e) => setFilter({ assignee: e.target.value || undefined })}>
+            <option value="">Anyone</option>
+            {people.data.map((p) => <option key={p.id} value={p.id}>Assigned to {p.name}</option>)}
+          </select>
+        )}
         <select aria-label="Status" className={select} value={search.status === 'discarded' ? 'discarded' : 'open'} onChange={(e) => setFilter({ status: e.target.value === 'discarded' ? 'discarded' : undefined })}>
           <option value="open">Open</option>
           <option value="discarded">Discarded</option>
@@ -55,6 +69,16 @@ export function RowsToFix({ tableId }: { tableId: number }) {
           <a href={exportUrl} download><Download aria-hidden /> Export these rows</a>
         </Button>
       </div>
+      {selected.size > 0 && people.data && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{selected.size} selected:</span>
+          <select aria-label="Assign selected rows to" className={select} defaultValue="" onChange={(e) => { if (e.target.value) assign.mutate(e.target.value === 'nobody' ? null : e.target.value) }}>
+            <option value="" disabled>Assign to…</option>
+            {people.data.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="nobody">Nobody</option>
+          </select>
+        </div>
+      )}
       {v.fixes.length > 0 && (
         <div className="grid gap-2 rounded-lg border p-3">
           <p className="text-sm font-medium">Fix a group at once {selected.size > 0 && <span className="font-normal text-muted-foreground">(applies to the {selected.size} selected rows)</span>}</p>
@@ -112,6 +136,13 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
   const [discarding, setDiscarding] = useState(false)
   // one edit is one save: Enter and then the field losing focus must not send it twice
   const inFlight = useRef(false)
+  const [talking, setTalking] = useState(false)
+  const [note, setNote] = useState('')
+  const say = useMutation({
+    mutationFn: () => unwrap(api.tables({ tableId })['rows-to-fix']({ rowId: r.id }).comments.post({ body: note })),
+    onSuccess: () => { setNote(''); onChanged() },
+    onError: (e) => toast.error(e.message),
+  })
   const [reason, setReason] = useState('')
   const save = useMutation({
     mutationFn: (cells: Record<string, string>) => unwrap(api.tables({ tableId })['rows-to-fix']({ rowId: r.id }).patch({ cells, version: r.version })),
@@ -134,6 +165,7 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
     save.mutate({ [key]: draft[key] })
   }
   return (
+    <>
     <TableRow data-state={selected ? 'selected' : undefined}>
       {selectable && <TableCell><input type="checkbox" aria-label={`Select row ${r.rowNumber}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} /></TableCell>}
       <TableCell className="tabular-nums text-muted-foreground">{r.rowNumber}</TableCell>
@@ -160,9 +192,11 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
       <TableCell>
         <Badge variant="secondary" className={cn(r.status === 'open' && 'bg-warn-bg text-warn')}>{r.status}</Badge>
         <span className="ml-1 text-xs text-muted-foreground">to be {r.action === 'add' ? 'added' : 'updated'}</span>
+        {r.assignee && <span className="block text-xs text-muted-foreground">Assigned to {r.assignee}</span>}
         {r.discardedReason && <span className="block text-xs text-muted-foreground">{r.discardedReason}</span>}
       </TableCell>
       <TableCell className="whitespace-nowrap">
+        <Button size="xs" variant="ghost" aria-expanded={talking} onClick={() => setTalking((t) => !t)}>Comments ({r.comments.length})</Button>
         {r.status === 'open' && r.canFix && r.fitsNow && <Button size="xs" onClick={() => save.mutate({})}>Save</Button>}
         {r.status === 'open' && r.canFix && !discarding && <Button size="xs" variant="ghost" onClick={() => setDiscarding(true)}>Discard</Button>}
         {discarding && (
@@ -174,5 +208,20 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
         )}
       </TableCell>
     </TableRow>
+    {talking && (
+      <TableRow>
+        <TableCell colSpan={columns.length + 5} className="bg-muted/40">
+          <div className="grid max-w-xl gap-2 text-sm">
+            {r.comments.length === 0 && <p className="text-muted-foreground">No comments yet.</p>}
+            {r.comments.map((c, i) => <p key={i}><span className="font-medium">{c.by}</span> <span className="text-xs text-muted-foreground">{c.atText}</span><br />{c.body}</p>)}
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (note.trim()) say.mutate() }}>
+              <Input className="h-8" placeholder="Write a comment" aria-label={`Comment on row ${r.rowNumber}`} value={note} onChange={(e) => setNote(e.target.value)} />
+              <Button size="sm" type="submit" disabled={say.isPending || !note.trim()}>Comment</Button>
+            </form>
+          </div>
+        </TableCell>
+      </TableRow>
+    )}
+    </>
   )
 }

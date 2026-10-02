@@ -25,7 +25,12 @@ export const CLEANUP_QUEUE = 'staged-files-cleanup'
 export const INTERRUPTED_QUEUE = 'import-interrupted'
 
 /** Test and dev seam: a forced failure, and a pause after each batch (design.md §2.6). */
-export type ImportFaults = { failAfterRow?: number; afterBatch?: (done: number) => Promise<void> }
+export type ImportFaults = {
+  failAfterRow?: number
+  /** fail the first import that reaches this row, then disarm (for trying "Run again") */
+  failOnceAfterRow?: number
+  afterBatch?: (done: number) => Promise<void>
+}
 
 export type JobDeps = { db: Db; boss: PgBoss; faults: ImportFaults }
 
@@ -188,6 +193,10 @@ export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
           await db.update(importProgress).set({ done, updatedAt: new Date() }).where(eq(importProgress.importId, importId))
           if (faults.afterBatch) await faults.afterBatch(done)
           if (faults.failAfterRow !== undefined && done >= faults.failAfterRow) throw new Error(`Forced failure after row ${done}`)
+          if (faults.failOnceAfterRow !== undefined && done >= faults.failOnceAfterRow) {
+            faults.failOnceAfterRow = undefined
+            throw new Error(`Forced failure after row ${done} (once)`)
+          }
         },
       })
       for (const a of added)

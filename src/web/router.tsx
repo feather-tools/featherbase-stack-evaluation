@@ -13,6 +13,7 @@ import { TablePage } from './pages/Table'
 import { SettingsPage } from './pages/Settings'
 import { AdminImportsPage } from './pages/AdminImports'
 import { TrashPage } from './pages/Trash'
+import { AssignedToMePage } from './pages/AssignedToMe'
 
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({ component: Shell })
 
@@ -35,6 +36,7 @@ const signIn = createRoute({ getParentRoute: () => root, path: '/sign-in', compo
 const home = createRoute({ getParentRoute: () => root, path: '/', beforeLoad: requireSession, component: HomePage })
 const settings = createRoute({ getParentRoute: () => root, path: '/settings', beforeLoad: requireSession, component: SettingsPage })
 const adminImports = createRoute({ getParentRoute: () => root, path: '/imports', beforeLoad: requireSession, component: AdminImportsPage })
+const assigned = createRoute({ getParentRoute: () => root, path: '/assigned', beforeLoad: requireSession, component: AssignedToMePage })
 const trash = createRoute({ getParentRoute: () => root, path: '/trash', beforeLoad: requireSession, component: TrashPage })
 
 export type WizardSearch = { step?: string; choices?: ImportChoices }
@@ -49,7 +51,7 @@ const importWizard = createRoute({
   component: ImportPage,
 })
 const importLine = createRoute({ getParentRoute: () => root, path: '/imports/$importId', beforeLoad: requireSession, component: ImportLinePage })
-export type TableSearch = { tab?: 'fix' | 'imports'; page?: number; importId?: number; problem?: string; status?: 'discarded' }
+export type TableSearch = { tab?: 'fix' | 'imports'; page?: number; importId?: number; problem?: string; status?: 'discarded'; assignee?: string }
 const table = createRoute({
   getParentRoute: () => root,
   path: '/tables/$tableId',
@@ -60,11 +62,12 @@ const table = createRoute({
     importId: typeof s.importId === 'number' ? s.importId : undefined,
     problem: typeof s.problem === 'string' ? s.problem : undefined,
     status: s.status === 'discarded' ? 'discarded' : undefined,
+    assignee: typeof s.assignee === 'string' ? s.assignee : undefined,
   }),
   component: TablePage,
 })
 
-const routeTree = root.addChildren([signIn, home, settings, adminImports, trash, importWizard, importLine, table])
+const routeTree = root.addChildren([signIn, home, settings, adminImports, trash, assigned, importWizard, importLine, table])
 export const router = createRouter({ routeTree, context: { queryClient: undefined! } })
 export const routes = { importWizard, importLine, table }
 

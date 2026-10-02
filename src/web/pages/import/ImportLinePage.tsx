@@ -1,6 +1,6 @@
 // While an import runs: "<n> of <total> imported"; then its summary. The job is server-side,
 // so closing this page changes nothing; reopening it picks up where the import is.
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -20,6 +20,10 @@ export function ImportLinePage() {
     refetchIntervalInBackground: true, // a tab left behind still learns the import is done
   })
   const status = line.data?.status
+  const runAgain = useMutation({
+    mutationFn: () => unwrap(api.imports({ importId: Number(importId) })['run-again'].post()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['import', Number(importId)] }),
+  })
   useEffect(() => {
     if (status && status !== 'importing') {
       qc.invalidateQueries({ queryKey: ['modules'] })
@@ -59,7 +63,14 @@ export function ImportLinePage() {
             </div>
           </>
         )}
-        {l.status === 'interrupted' && <p role="alert" className="text-sm text-bad">{l.interruptedReason ?? 'The import stopped before it finished. Nothing was saved.'}</p>}
+        {l.status === 'interrupted' && (
+          <>
+            <p role="alert" className="text-sm text-bad">{l.interruptedReason ?? 'The import stopped before it finished. Nothing was saved.'}</p>
+            {l.canRunAgain && <Button className="justify-self-start" onClick={() => runAgain.mutate()} disabled={runAgain.isPending}>Run again</Button>}
+            {l.offer && <Button asChild variant="outline" className="justify-self-start"><Link to="/tables/$tableId" params={{ tableId: String(l.offer.tableId) }}>{l.offer.label}</Link></Button>}
+          </>
+        )}
+        {l.status === 'done' && l.changedSincePreview && <p className="text-sm text-warn">{l.changedSincePreview}</p>}
       </CardContent>
     </Card>
   )

@@ -26,6 +26,7 @@ export function Shell() {
               <Link to="/" className="rounded-md px-2 py-1 hover:bg-accent [&.active]:font-medium">Home</Link>
               {/* the app's Imports page is offered to admins only */}
               {me.data?.isAdmin && <Link to="/imports" className="rounded-md px-2 py-1 hover:bg-accent [&.active]:font-medium">Imports</Link>}
+              <Link to="/assigned" className="rounded-md px-2 py-1 hover:bg-accent [&.active]:font-medium">Assigned to me</Link>
               <Link to="/trash" className="rounded-md px-2 py-1 hover:bg-accent [&.active]:font-medium">Trash</Link>
               <Link to="/settings" className="rounded-md px-2 py-1 hover:bg-accent [&.active]:font-medium">Settings</Link>
             </nav>

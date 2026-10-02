@@ -9,7 +9,7 @@ const server = await createServer({
   authSecret: config.authSecret,
   baseURL: config.production ? `http://localhost:${config.port}` : config.webOrigin,
   trustedOrigins: [config.webOrigin, `http://localhost:${config.port}`],
-  faults: config.failImportAfterRow !== undefined ? { failAfterRow: config.failImportAfterRow } : {},
+  faults: { failAfterRow: config.failImportAfterRow, failOnceAfterRow: config.failImportOnceAfterRow },
 })
 
 let app = server.app

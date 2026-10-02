@@ -50,6 +50,11 @@ function Line({ line: l, showTable, onChanged }: { line: ImportLine; showTable?:
     onSuccess: () => { toast.success('Import undone.'); qc.invalidateQueries(); onChanged() },
     onError: (e) => toast.error(e.message),
   })
+  const runAgain = useMutation({
+    mutationFn: () => unwrap(api.imports({ importId: l.id })['run-again'].post()),
+    onSuccess: () => { qc.invalidateQueries(); onChanged() },
+    onError: (e) => toast.error(e.message),
+  })
   const fileUrl = showTable ? `/api/admin/imports/${l.id}/file` : `/api/tables/${l.tableId}/imports/${l.id}/file`
   return (
     <TableRow>
@@ -70,6 +75,7 @@ function Line({ line: l, showTable, onChanged }: { line: ImportLine; showTable?:
       </TableCell>
       <TableCell className="whitespace-nowrap">
         {l.canDownload && <Button asChild size="xs" variant="ghost"><a href={fileUrl} download>Download file</a></Button>}
+        {l.canRunAgain && <Button size="xs" variant="outline" onClick={() => runAgain.mutate()} disabled={runAgain.isPending}>Run again</Button>}
         {l.canUndo && <Button size="xs" variant="outline" onClick={() => setConfirming(true)}>Undo</Button>}
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
           <AlertDialogContent>

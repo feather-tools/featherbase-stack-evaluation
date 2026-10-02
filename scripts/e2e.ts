@@ -30,7 +30,8 @@ try {
   await run(['bunx', 'vite', 'build', '--logLevel', 'warn'])
   server = Bun.spawn(['bun', 'src/server/index.ts'], {
     stdout: 'inherit', stderr: 'inherit',
-    env: { ...process.env, ...env, NODE_ENV: 'production', PORT: String(port), WEB_ORIGIN: `http://localhost:${port}` },
+    // the first import that reaches row 5,000 fails once, for slice 7's "force a failure … then Run again"
+    env: { ...process.env, ...env, NODE_ENV: 'production', PORT: String(port), WEB_ORIGIN: `http://localhost:${port}`, FB_FAIL_IMPORT_ONCE_AFTER_ROW: '5000' },
   })
   for (let i = 0; i < 100; i++) {
     const ok = await fetch(`http://localhost:${port}/api/me`).then((r) => r.status === 401).catch(() => false)

@@ -8,6 +8,7 @@ const Env = t.Object({
   PORT: t.Numeric({ default: 8104 }),
   WEB_ORIGIN: t.String({ default: 'http://localhost:5204' }),
   FB_FAIL_IMPORT_AFTER_ROW: t.Optional(t.Numeric()),
+  FB_FAIL_IMPORT_ONCE_AFTER_ROW: t.Optional(t.Numeric()),
   NODE_ENV: t.String({ default: 'development' }),
 })
 
@@ -17,6 +18,7 @@ export type Config = {
   port: number
   webOrigin: string
   failImportAfterRow?: number
+  failImportOnceAfterRow?: number
   production: boolean
 }
 
@@ -34,6 +36,7 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): C
     port: e.PORT,
     webOrigin: e.WEB_ORIGIN,
     failImportAfterRow: e.FB_FAIL_IMPORT_AFTER_ROW,
+    failImportOnceAfterRow: e.FB_FAIL_IMPORT_ONCE_AFTER_ROW,
     production: e.NODE_ENV === 'production',
   }
 }
