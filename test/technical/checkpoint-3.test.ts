@@ -56,3 +56,38 @@ describe('[technical] Bad ids in a path', () => {
     expect([res.status, ((await res.json()) as { message: string }).message]).toEqual([422, 'Check the request: importId must be a whole number.'])
   })
 })
+
+describe('[technical] Undo and links', () => {
+  /** Suppliers with S-3 and S-4 added by an import, and Orders linking to S-3. */
+  async function linkedToAdded() {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const suppliers = await tableNamed(siraj, m.id, 'Suppliers', [{ name: 'Code', type: 'text', key: true }, { name: 'Name', type: 'text' }], [{ Code: 'S-1', Name: 'Acme' }])
+    const { importId } = await importInto(siraj, suppliers.id, [['Code', 'Name'], ['S-3', 'Chola'], ['S-4', 'Deccan']], { mode: 'add' })
+    const { data } = await siraj.api.api.tables({ tableId: suppliers.id }).records.get({ query: { limit: 10 } })
+    const s3 = data!.rows.find((r) => Object.values(r.values).includes('S-3'))!.id
+    const orders = await tableNamed(siraj, m.id, 'Orders', [{ name: 'Order', type: 'text', key: true }, { name: 'Supplier', type: 'link', settings: { linkTableId: suppliers.id } }],
+      [{ Order: 'O-1', Supplier: s3 }])
+    const warning = async () => (await siraj.api.api.tables({ tableId: suppliers.id }).imports({ importId }).undo.get()).data!
+    const undo = () => siraj.api.api.tables({ tableId: suppliers.id }).imports({ importId }).undo.post()
+    const total = async () => (await siraj.api.api.tables({ tableId: suppliers.id }).records.get({ query: { limit: 1 } })).data!.total
+    return { siraj, suppliers, orders, warning, undo, total }
+  }
+
+  test('S5: undo is refused while rows link to rows the import added, and removes nothing', async () => {
+    const { warning, undo, total } = await linkedToAdded()
+    expect(await warning()).toMatchObject({ canUndo: false, lines: ['This removes the 2 rows this import added.', '1 row of Orders links to rows this import added.'] })
+    const refused = await undo()
+    expect([refused.error?.status, message(refused.error)]).toEqual([422, '1 row of Orders links to rows this import added.'])
+    expect(await total()).toBe(3)
+  })
+
+  test('F24: a table in the trash that links to the added rows refuses the undo too, and is named', async () => {
+    const { siraj, orders, warning, undo, total } = await linkedToAdded()
+    expect((await siraj.api.api.tables({ tableId: orders.id }).remove.post()).error).toBeNull()
+    expect(await warning()).toMatchObject({ canUndo: false, lines: ['This removes the 2 rows this import added.', '1 row of Orders (in the trash) links to rows this import added.'] })
+    const refused = await undo()
+    expect([refused.error?.status, message(refused.error)]).toEqual([422, '1 row of Orders (in the trash) links to rows this import added.'])
+    expect(await total()).toBe(3)
+  })
+})

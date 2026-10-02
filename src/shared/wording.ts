@@ -132,7 +132,7 @@ export const UNDO = {
   updated: (rows: number) => `${n(rows)} rows were updated; undo can't restore their old values`,
   othersChanged: (names: string[], rows: number) => `${namesText(names)} changed ${n(rows)} ${rows === 1 ? 'row' : 'rows'} since.`,
   othersChangedAdded: (names: string[], changed: number, added: number) => `${namesText(names)} changed ${n(changed)} of the ${n(added)} added rows since.`,
-  links: (rows: number, table: string) => `${n(rows)} rows of ${table} link to rows this import added.`, // Q27
+  links: (rows: number, table: string, trashed = false) => `${n(rows)} ${rows === 1 ? 'row' : 'rows'} of ${table}${trashed ? ' (in the trash)' : ''} ${rows === 1 ? 'links' : 'link'} to rows this import added.`, // Q27
 }
 
 /** "1 Oct 10:42" in the viewer's time zone, with the year when it isn't this year (Q20). */

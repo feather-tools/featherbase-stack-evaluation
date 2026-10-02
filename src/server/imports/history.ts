@@ -132,15 +132,20 @@ async function changedSince(db: Executor, tableId: number, importerId: string, s
 }
 
 /** Rows of other tables that link to these records: undo would break them, so it is refused (Q27). */
+/**
+ * Rows of other tables that link to these rows (Q27). Tables in the trash count too: their rows still
+ * hold the links, and the foreign key would refuse the delete.
+ */
 async function linksTo(db: Executor, tableId: number, ids: number[]) {
   if (!ids.length) return null
-  const links = await db.select({ tableId: columns.tableId, columnId: columns.id, tableName: tables.name }).from(columns)
+  const links = await db.select({ tableId: columns.tableId, columnId: columns.id, tableName: tables.name, trashedAt: tables.trashedAt }).from(columns)
     .innerJoin(tables, eq(tables.id, columns.tableId))
-    .where(and(eq(columns.type, 'link'), sql`(${columns.settings}->>'linkTableId')::int = ${tableId}`, isNull(tables.trashedAt)))
+    .where(and(eq(columns.type, 'link'), sql`(${columns.settings}->>'linkTableId')::int = ${tableId}`))
+    .orderBy(tables.trashedAt, tables.name)
   for (const l of links) {
     const [{ count }] = (await db.execute<{ count: string }>(sql`select count(*) from ${sql.identifier(physicalName(l.tableId))}
       where ${sql.identifier(physicalColumn(l.columnId))} = any(${sql.param(ids)}::bigint[])`)).rows
-    if (Number(count)) return UNDO.links(Number(count), l.tableName)
+    if (Number(count)) return UNDO.links(Number(count), l.tableName, l.trashedAt !== null)
   }
   return null
 }
