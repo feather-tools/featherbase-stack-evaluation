@@ -140,4 +140,49 @@ test.group('Review the columns of a new table', (group) => {
     assert.equal(supplier.fit, "20 of 40 don't fit")
     assert.equal(supplier.misfits[0], 'Row 2: bharat metals')
   })
+
+  test('F3: required, unique and key are enforced, with a real unique index', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const rows: ExcelCell[][] = [
+      ['Name', 'Code', 'City'],
+      ['Acme', 'A1', 'Chennai'],
+      ['Bharat', 'a 1', 'Mumbai'],
+      [null, 'B2', null],
+      ['Kovai', 'C3', 'Pune'],
+    ]
+    const uploaded = await upload(client, siraj, 'f3.xlsx', buildSheet(rows))
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+      columns: { '2': { key: true }, '3': { required: true } },
+    }
+    const reviewed = await review(client, siraj, draft, 'preview')
+    assert.include(card(reviewed, 'Code').counts, '1 repeated key')
+    assert.include(card(reviewed, 'City').counts, '1 blank in a required column')
+    assert.equal(reviewed.preview!.added, 2)
+    assert.equal(reviewed.preview!.toFix, 2)
+
+    // A file whose keys are all different imports, and the key gets a unique index.
+    const clean = await upload(client, siraj, 'clean.xlsx', buildSheet([rows[0], rows[1], rows[4]]))
+    const cleanDraft = {
+      ...draft,
+      uploadId: clean.body().uploadId,
+      columns: { '2': { key: true } },
+    }
+    const imp = await finished(await start(client, siraj, cleanDraft))
+    assert.equal(imp.status, 'done')
+    const indexes = await db.rawQuery(
+      `SELECT indexdef FROM pg_indexes WHERE schemaname = 'data' AND tablename = ? AND indexdef LIKE '%UNIQUE%' AND indexname LIKE '%_unique'`,
+      [`t_${imp.tableId}`]
+    )
+    assert.lengthOf(indexes.rows, 1)
+    assert.include(indexes.rows[0].indexdef, 'regexp_replace')
+  })
 })
