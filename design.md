@@ -816,6 +816,8 @@ Things built that no scenario of this change describes, and why:
 | A seeded "Stock items" table that Sam can only view | Slice 7's Try it, without a members page |
 | `RecordStore`'s unique-index fallback (savepoint, then row by row) | §2.4; two saves of one key at the same moment give "already exists", never a 500 |
 | A test run that fails, not hangs, when a test leaves a transaction open | Found while diagnosing a hung run (idle_in_transaction_session_timeout, a bounded app close, an explicit exit) |
+| "Import into <table>" on a line interrupted because someone took the name first | The final spec's "Someone took the name first" names the action; it makes the stored file a new upload and opens the wizard into that table |
+| `config/imports.ts` `readXls` | .xls is optional in the final spec; on here, and off only to show the refusal |
 | Daily cleanup of uploads never imported | Uploads are kept in Drive until Import is pressed |
 | "Saved as “Code (2)”: another column is called Code" | F5 and Q20: a renamed column that clashes gets " (2)" and says why |
 | "(no saved value)" in the review | F9: a formula with no value has nothing to quote |

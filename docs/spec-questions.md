@@ -167,8 +167,9 @@ not how they combine, nor the button when no row fits an existing table.
 - The headline lists the non-zero counts in this order, joined by " · ":
   "2 will be added · 8 will be updated · 3 unchanged · 1 will go to Rows to
   fix". With nothing to import at all it reads "0 will be added".
-- The button counts every row that fits, unchanged ones included: "Import 13
-  rows".
+- ~~The button counts every row that fits, unchanged ones included.~~ The
+  final spec (80c8cec) decides it: the button counts the rows added or
+  updated ("Import 10 rows" for 2 added, 8 updated and 3 unchanged).
 - No row fits an existing table: the button reads "Send 10 rows to Rows to
   fix".
 - The summary after the run lists the same counts: "2 added · 8 updated · 3
@@ -211,7 +212,7 @@ checks their rights again, as any run does.
 against the table's columns with " (2)"), type and reading choices from the
 review, can be required or unique, and is never the table's key.
 
-## Q26. Two saves of one key at the same moment, in Rows to fix — **proposed, proceeding**
+## Q26. Two saves of one key at the same moment, in Rows to fix — **decided** (V11 accepts it)
 The coordinator asked for "a 409, not a 500" when two fixes race. **Proposed
 (built):** the second fix answers 200 with its row still waiting, "Code:
 “ZZ-1” already exists", and the typed value kept: exactly what the fixer sees
@@ -219,10 +220,15 @@ when fixing a second later. Nothing is lost, and the person can act on it. A
 409 would say "your change wasn't saved", which isn't true: the cell edit is
 saved on the waiting row. Easy to switch if the 409 is preferred.
 
-## Q27. Who can be assigned waiting rows — **proposed, proceeding**
+## Q27. Who can be assigned waiting rows — **decided** (V11 accepts it; the final spec adds that rows go only to people holding every right they need)
 "Only people who can fix". **Proposed:** people with the right to add or edit
 records in the table (owners included), and admins.
 
 ## Q28. Fixing while an import runs (V10) — **decided** (the coordinator)
 Added to the rows-to-fix spec by hand (the spec commit 80c8cec is on another
 branch) and to task 7.2. A fix waits for the table's import lock for up to 5 s.
+
+## The final spec (v2-rewrite 80c8cec), synced on 2026-10-03
+The spec folds V1–V7 and both builders' decided answers into named
+scenarios; where it words a question above differently, the spec wins.
+.xls stays on (config/imports.ts, readXls), as V9's revision allows.
