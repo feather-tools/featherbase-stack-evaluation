@@ -633,6 +633,8 @@ pub struct Filter {
     pub problem: Option<String>,
     /// "me", or a person's id.
     pub assigned: Option<String>,
+    /// The browser's time zone, for times when my profile has none.
+    pub tz: Option<String>,
 }
 
 async fn filtered(db: &DatabaseConnection, table_id: i64, filter: &Filter) -> Result<Vec<Model>> {
@@ -713,11 +715,17 @@ fn fix_offers(table: &TableDef, rows: &[Model], access: &Access) -> Vec<FixOffer
             .to_string()
     };
     let mut out = Vec::new();
+    // Several columns to round: each offer says which.
+    let several = round.len() > 1;
     for (column_id, count) in round {
         out.push(FixOffer {
             kind: "round".into(),
             column_id,
-            label: format!("Round all {count}"),
+            label: if several {
+                format!("Round all {count} in {}", name(column_id))
+            } else {
+                format!("Round all {count}")
+            },
             value: None,
             count,
         });
@@ -880,8 +888,9 @@ async fn save_if_fits(
     };
     let write = match &outcome {
         Outcome::Add => RowWrite::Add(values),
-        Outcome::Update { id, changes, .. } => RowWrite::Update {
+        Outcome::Update { id, version, changes } => RowWrite::Update {
             id: *id,
+            version: Some(*version),
             changes: changes.iter().map(|c| (*c, values[*c].clone())).collect(),
         },
         // Nothing to change: the row has done what it was for.

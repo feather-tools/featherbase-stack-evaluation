@@ -32,6 +32,9 @@ pub enum RowWrite {
     /// and the match column, stay as stored.
     Update {
         id: i64,
+        /// The version the change was decided on; another save since
+        /// refuses it ("was changed meanwhile").
+        version: Option<i32>,
         changes: Vec<(usize, Option<Value>)>,
     },
     /// Removes a record (undo), with a history entry holding its values.
@@ -329,8 +332,8 @@ pub async fn save(
         .collect();
     for (i, w) in writes.iter().enumerate() {
         match w {
-            RowWrite::Update { id, changes } => {
-                results[i] = Some(update_row(db, table, *id, changes, note).await?);
+            RowWrite::Update { id, version, changes } => {
+                results[i] = Some(update_row(db, table, *id, *version, changes, note).await?);
             }
             RowWrite::Remove { id } => results[i] = Some(remove_row(db, table, *id, note).await?),
             RowWrite::Add(_) => {}
@@ -403,6 +406,7 @@ async fn update_row(
     db: &DatabaseTransaction,
     table: &TableDef,
     id: i64,
+    version: Option<i32>,
     changes: &[(usize, Option<Value>)],
     note: &SaveNote,
 ) -> Result<SaveResult, DbErr> {
@@ -411,6 +415,9 @@ async fn update_row(
     };
     if changes.is_empty() {
         return Ok(SaveResult::Saved { id });
+    }
+    if version.is_some_and(|v| v != before.version) {
+        return Ok(SaveResult::Refused(vec![changed_meanwhile(table, changes)]));
     }
     let mut update = Query::update();
     update.table(table_ref(table.table.id));
@@ -428,8 +435,15 @@ async fn update_row(
     }
     update.values(values);
     update.and_where(Expr::col(Alias::new("id")).eq(id));
+    if let Some(v) = version {
+        update.and_where(Expr::col(Alias::new("version")).eq(v));
+    }
     let savepoint = db.begin().await?;
     match savepoint.execute(&update).await {
+        Ok(done) if done.rows_affected() == 0 => {
+            savepoint.rollback().await?;
+            return Ok(SaveResult::Refused(vec![changed_meanwhile(table, changes)]));
+        }
         Ok(_) => savepoint.commit().await?,
         Err(e) if is_unique_violation(&e) => {
             savepoint.rollback().await?;
@@ -471,6 +485,16 @@ async fn update_row(
     .insert(db)
     .await?;
     Ok(SaveResult::Saved { id })
+}
+
+/// "<column>: was changed by someone else meanwhile" on the first column
+/// the update would change.
+fn changed_meanwhile(table: &TableDef, changes: &[(usize, Option<Value>)]) -> Problem {
+    Problem {
+        column: changes.first().map_or_else(String::new, |(ci, _)| table.columns[*ci].name.clone()),
+        value: None,
+        reason: crate::spreadsheet::cell_values::Reason::ChangedMeanwhile,
+    }
 }
 
 /// Removes one record, writing its values to the history. A foreign key

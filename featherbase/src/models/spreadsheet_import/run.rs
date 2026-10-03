@@ -74,9 +74,6 @@ pub async fn start(
             resolved.module.name, t.name
         )
     });
-    if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
-        return Err(Error::BadRequest(reason.clone()));
-    }
     // Refused only for what can no longer be done: the table chosen is
     // gone or out of my reach, or a column the preview mapped to is gone.
     if let Some(crate::dtos::imports::DestinationChoice::Existing { table_id }) = &req.choices.destination {
@@ -84,10 +81,17 @@ pub async fn start(
             let chosen = crate::models::_entities::tables::Entity::find_by_id(*table_id).one(&ctx.db).await?;
             return Err(Error::BadRequest(match chosen {
                 Some(t) if t.deleted_at.is_some() => format!("{} has been removed; start a new import.", t.name),
-                Some(t) => format!("You can no longer add records to {} or edit them.", t.name),
+                Some(t) => match req.choices.mode.as_deref() {
+                    Some("add") => format!("You can no longer add records to {}.", t.name),
+                    Some("update") => format!("You can no longer edit records in {}.", t.name),
+                    _ => format!("You can no longer add records to {} or edit them.", t.name),
+                },
                 None => "That table no longer exists; start a new import.".into(),
             }));
         }
+    }
+    if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
+        return Err(Error::BadRequest(reason.clone()));
     }
     if let Some(table) = existing {
         if let Some(gone) = req.mapped.iter().find(|m| !table.columns.iter().any(|c| c.id == m.column_id)) {
@@ -632,8 +636,9 @@ async fn run_claimed(
             }
             match &row.outcome {
                 plan::Outcome::Add => writes.push(RowWrite::Add(row.values.clone())),
-                plan::Outcome::Update { id, changes, .. } => writes.push(RowWrite::Update {
+                plan::Outcome::Update { id, version, changes } => writes.push(RowWrite::Update {
                     id: *id,
+                    version: Some(*version),
                     changes: changes.iter().map(|c| (*c, row.values[*c].clone())).collect(),
                 }),
                 plan::Outcome::Unchanged { .. } => {

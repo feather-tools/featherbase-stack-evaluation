@@ -37,7 +37,11 @@ async fn list(
     Query(filter): Query<Filter>,
 ) -> Result<Response> {
     let access = Access::load(&ctx.db, &auth.user).await?;
-    let viewer = user_settings(&auth.user, &BrowserSettings::default()).time_zone;
+    let browser = BrowserSettings {
+        time_zone: filter.tz.clone(),
+        ..BrowserSettings::default()
+    };
+    let viewer = user_settings(&auth.user, &browser).time_zone;
     format::json(rows_to_fix::list(&ctx.db, &access, table, &filter, viewer).await?)
 }
 

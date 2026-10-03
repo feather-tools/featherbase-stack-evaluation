@@ -22,6 +22,10 @@ fn find<'a>(options: &'a [String], value: &str) -> Option<&'a String> {
 /// The parts of a cell, split on commas for Multiple choice.
 #[must_use]
 pub fn parts(cell: &Cell, kind: ColumnType) -> Vec<String> {
+    // An Excel error or a formula with no saved value is no option.
+    if matches!(cell.held, crate::spreadsheet::Held::Error(_) | crate::spreadsheet::Held::FormulaWithoutValue) {
+        return Vec::new();
+    }
     let shown = cell.shown();
     if kind == ColumnType::MultipleChoice {
         shown

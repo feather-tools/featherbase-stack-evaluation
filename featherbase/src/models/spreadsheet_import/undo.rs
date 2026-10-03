@@ -241,13 +241,24 @@ pub async fn warning(ctx: &AppContext, access: &Access, id: i64) -> Result<UndoV
                 sentences.push(s);
             }
         }
-        if line.updated > 0 {
-            sentences.push(if line.updated == 1 {
+        // The import's own updates and those made later from its Rows to fix.
+        use sea_orm::PaginatorTrait;
+        let fixed_updates = i64::try_from(
+            rows_to_fix::Entity::find()
+                .filter(rows_to_fix::Column::ImportId.eq(line.id))
+                .filter(rows_to_fix::Column::Status.eq("updated"))
+                .count(&ctx.db)
+                .await?,
+        )
+        .unwrap_or(0);
+        let updated = line.updated + fixed_updates;
+        if updated > 0 {
+            sentences.push(if updated == 1 {
                 "1 row was updated; undo can't restore its old values".into()
             } else {
                 format!(
                     "{} rows were updated; undo can't restore their old values",
-                    count(u32::try_from(line.updated).unwrap_or(0))
+                    count(u32::try_from(updated).unwrap_or(0))
                 )
             });
         }

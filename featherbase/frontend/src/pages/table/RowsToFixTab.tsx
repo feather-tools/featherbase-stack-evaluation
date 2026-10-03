@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, get, post, request } from "@/api/client";
 import { getToken } from "@/auth/token";
+import { browserTimeZone } from "@/lib/browser";
 import type { RowToFixView } from "@/bindings/RowToFixView";
 import type { RowsToFixView } from "@/bindings/RowsToFixView";
 import type { FixOffer } from "@/bindings/FixOffer";
@@ -40,7 +41,13 @@ function Comments({ row, onAdded }: { row: RowToFixView; onAdded: () => void }) 
             </div>
           ))}
           <div className="flex gap-1">
-            <Input aria-label={`Comment on row ${row.row_number}`} className="h-7" value={text} onChange={(e) => setText(e.target.value)} />
+            <Input
+              aria-label={`Comment on row ${row.row_number}`}
+              className="h-7"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && text.trim() !== "" && add.mutate()}
+            />
             <Button size="sm" variant="outline" disabled={text.trim() === "" || add.isPending} onClick={() => add.mutate()}>
               Add
             </Button>
@@ -210,6 +217,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
   if (importId) params.set("import", String(importId));
   if (problem) params.set("problem", problem);
   if (assigned) params.set("assigned", assigned);
+  params.set("tz", browserTimeZone());
   const query = `?${params}`;
   const list = useQuery({ queryKey: ["rows-to-fix", table, query], queryFn: () => get<RowsToFixView>(`/api/tables/${table}/rows-to-fix${query}`) });
   const refresh = () => {

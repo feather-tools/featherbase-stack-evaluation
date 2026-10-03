@@ -70,8 +70,9 @@ async fn waiting_rows_keep_their_held_values_through_fill_all() {
             .json();
         assert_eq!(table_view.total, 7, "nothing changed was saved");
         // Round all is offered for the held 3.5, and rounds it.
-        let offer = view.fixes.iter().find(|f| f.kind == "round").expect("Round all offered");
-        assert_eq!(offer.label, "Round all 1");
+        // VERIFY-3 K25: two Round all offers say which column each rounds.
+        let labels: Vec<&str> = view.fixes.iter().filter(|f| f.kind == "round").map(|f| f.label.as_str()).collect();
+        assert_eq!(labels, ["Round all 1 in Qty", "Round all 1 in Amount"]);
     })
     .await;
 }

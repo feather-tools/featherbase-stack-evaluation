@@ -252,12 +252,11 @@ pub async fn resolve(
         .await?;
     let module = choices
         .module_id
-        .and_then(|id| {
-            all_modules
-                .iter()
-                .find(|m| m.id == id && access.can_create_tables(m.id))
-        })
+        .and_then(|id| all_modules.iter().find(|m| m.id == id && access.can_create_tables(m.id)))
         .or_else(|| all_modules.iter().find(|m| access.can_create_tables(m.id)))
+        // Someone who can create tables nowhere: the module they started
+        // from, so the review names it.
+        .or_else(|| choices.module_id.and_then(|id| all_modules.iter().find(|m| m.id == id)))
         .or_else(|| all_modules.first())
         .cloned()
         .ok_or_else(|| Error::BadRequest("There is no module to import into.".into()))?;

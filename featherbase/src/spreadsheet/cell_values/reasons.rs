@@ -33,6 +33,8 @@ pub enum Reason {
     AlsoInRow { row: u32 },
     AlreadyExists,
     KeyNoMatch { table: String },
+    /// The record changed after the row was checked (another save won).
+    ChangedMeanwhile,
 }
 
 impl Reason {
@@ -42,7 +44,11 @@ impl Reason {
     pub fn is_table_rule(&self) -> bool {
         matches!(
             self,
-            Self::Blank | Self::AlsoInRow { .. } | Self::AlreadyExists | Self::KeyNoMatch { .. }
+            Self::Blank
+                | Self::AlsoInRow { .. }
+                | Self::AlreadyExists
+                | Self::KeyNoMatch { .. }
+                | Self::ChangedMeanwhile
         )
     }
 
@@ -88,6 +94,7 @@ impl fmt::Display for Reason {
             Self::Blank => write!(f, "is blank"),
             Self::AlsoInRow { row } => write!(f, "is also in row {row}"),
             Self::AlreadyExists => write!(f, "already exists"),
+            Self::ChangedMeanwhile => write!(f, "was changed by someone else meanwhile; check the row again"),
         }
     }
 }
