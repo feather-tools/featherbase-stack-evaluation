@@ -157,3 +157,29 @@
   both suites (279 pass; 11 pass).
 - Housekeeping: dropped my leftover test databases fb2_elysia_t_26863_muqugr7x and
   fb2_elysia_t_61133_murscvin, and the clone's database; only fb2_elysia remains.
+
+## 2026-10-03 — Spec sync to v2-rewrite 80c8cec, F32, F33 (09:22–10:15 IST, about 55 minutes)
+
+- Verifier: ACCEPT at 3f616d3 (runs/v2/elysia/VERIFY-4.md). This round holds the build to the final spec.
+- openspec/ from v2-rewrite 80c8cec (a0af1a6 onwards): 194 scenarios; trace found 44 without a test.
+- Built test-first: How precisely times are shown, I show seconds, Editing isn't enough to add, Someone else
+  changed the row, A file over 50 MB, Mostly numbers, Only formulas without values, A type I chose, Two
+  columns with one name, A column name that is too long, The display column is chosen, I choose another
+  display column, A mapped column is gone, Run again after a column is gone, Changing the table during an
+  import, Two people edited the rows, Three or more people edited the rows; plus changed THENs (the
+  "3 decimal places" note, null characters, reasons on every suggested type, the named conflict, the
+  summary without zero counts, thousands separators) and V11's assignment rule.
+- Named after scenarios, already behaving: Cells in General format, A column changed to Currency, Rs means
+  rupees, A row that starts to fit, Typed text is read as the import read it, Skipped columns in the
+  export, Only a one-column sheet, Empty rows don't count towards the limit, Samples as they will be stored,
+  A name written without spaces, A blank key when adding, Each left-out case, Several counts, Waiting for
+  another import, Adding isn't enough to download, A line from an earlier year, A restored table's
+  imports, I own the table I create.
+- Retagged: An .xls file → An .xls file, where .xls is read; F25 → Letter case and spaces in a key and The
+  stored spelling of the key stays; F11 → Someone took the name first; S5 → Other rows link to added rows.
+- Not applicable: An .xls file, where .xls isn't read (this build reads .xls); trace lists it with the reason.
+- F32: the sweep fails a dead line's pg-boss job (migration 0008); Run again left Queued in seconds, not ~61 s.
+- F33: a browser test keeps my edit after a 423; it fails when the keep-the-edit branch is removed.
+- Migrations 0006 (rows_to_fix.updated_by), 0007 (imports.display_column), 0008 (imports.job_id).
+- At df3317b: `bun test` 323 pass, 1 skip; e2e 12 pass; typecheck clean; trace 194 scenarios, 190 with a
+  test, 1 not applicable, 3 without (Automations), 0 naming none; a fresh clone passed both suites.
