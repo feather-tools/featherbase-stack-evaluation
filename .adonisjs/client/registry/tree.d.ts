@@ -14,10 +14,13 @@ export interface ApiDefinition {
     review: typeof routes['imports.review']
     tables: typeof routes['imports.tables']
     store: typeof routes['imports.store']
+    index: typeof routes['imports.index']
     show: typeof routes['imports.show']
+    file: typeof routes['imports.file']
   }
   tables: {
     show: typeof routes['tables.show']
+    remove: typeof routes['tables.remove']
   }
   rowsToFix: {
     fix: typeof routes['rows_to_fix.fix']

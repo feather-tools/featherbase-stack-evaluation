@@ -4,7 +4,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import * as XLSX from 'xlsx'
-import { ApiRequest } from '@japa/api-client'
 import { resetState } from '#tests/support/state'
 import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { makeTable } from '#tests/support/tables'
@@ -13,16 +12,6 @@ import { startWorker, stopWorker } from '#tests/support/worker'
 import { importSheet } from '#tests/support/api_import'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import type { RowsToFixPage } from '#shared/rows_to_fix'
-
-/** Read .xlsx downloads as Buffers. */
-ApiRequest.addParser(
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  (res, done) => {
-    const chunks: Buffer[] = []
-    res.on('data', (chunk: Buffer) => chunks.push(chunk))
-    res.on('end', () => done(null, Buffer.concat(chunks)))
-  }
-)
 
 async function suppliersTable() {
   const siraj = await makeUser('Siraj')

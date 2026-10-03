@@ -25,7 +25,7 @@ export const discardValidator = vine.create({
 
 /** The table page's query: which tab, which page of records, and Rows to fix's filters. */
 export const tablePageValidator = vine.create({
-  tab: vine.enum(['records', 'rows-to-fix'] as const).optional(),
+  tab: vine.enum(['records', 'imports', 'rows-to-fix'] as const).optional(),
   page: vine.number().withoutDecimals().min(1).optional(),
   import: vine.number().withoutDecimals().optional(),
   problem: vine.string().maxLength(200).optional(),

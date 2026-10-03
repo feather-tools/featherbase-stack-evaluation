@@ -143,6 +143,34 @@ export class TableCatalog {
     })
   }
 
+  /**
+   * Send a table to the trash: hidden everywhere, its records and history
+   * kept, its imports still listed. Its name is free again while it is there.
+   */
+  static async trash(table: DataTable, byUserId: number, trx?: TransactionClientContract) {
+    await (trx ?? db)
+      .from('data_tables')
+      .where('id', table.id)
+      .whereNull('deleted_at')
+      .update({ deleted_at: new Date(), deleted_by: byUserId, updated_at: new Date() })
+  }
+
+  /** Bring a table back from the trash; refused while another table has its name. */
+  static async restore(table: DataTable) {
+    try {
+      await db
+        .from('data_tables')
+        .where('id', table.id)
+        .update({ deleted_at: null, deleted_by: null, updated_at: new Date() })
+    } catch (error: any) {
+      if (error?.code === '23505') {
+        const module = await db.from('modules').where('id', table.moduleId).first()
+        throw new TableNameTaken(module.name, table.name)
+      }
+      throw error
+    }
+  }
+
   /** The table's columns, key and display column, and physical names. */
   static async shape(table: DataTable, client?: TransactionClientContract): Promise<TableShape> {
     const columns = await DataColumn.query({ client })

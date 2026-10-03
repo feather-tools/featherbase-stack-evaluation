@@ -6,6 +6,7 @@ import { listRecords } from '#records/record_reader'
 import RowToFix from '#models/row_to_fix'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { tablePageValidator } from '#validators/rows_to_fix'
+import { ImportHistory } from '#imports/import_history'
 
 const PER_PAGE = 100
 
@@ -36,6 +37,7 @@ export default class TablesController {
               status: query.status,
             })
           : null,
+      imports: tab === 'imports' ? await ImportHistory.lines(actor, { tableId: table.id }) : null,
       rowsToFixCount: Number(openRows[0].$extras.n),
       table: { id: table.id, name: table.name, moduleId: table.moduleId },
       columns: shape.columns.map((c) => ({
@@ -49,6 +51,20 @@ export default class TablesController {
       total,
       page,
       perPage: PER_PAGE,
+      canRemove: await bouncer.with(TablePolicy).allows('own', table),
     })
+  }
+
+  /** Remove a table: it goes to the trash, with its records and its import history kept. */
+  async remove({ params, bouncer, auth, request, response, session }: HttpContext) {
+    const table = await DataTable.query()
+      .where('id', params.id)
+      .whereNull('deleted_at')
+      .firstOrFail()
+    await bouncer.with(TablePolicy).authorize('own', table)
+    await TableCatalog.trash(table, auth.getUserOrFail().id)
+    if (request.accepts(['html', 'json']) === 'json') return { removed: true }
+    session.flash('success', `${table.name} is in the trash.`)
+    return response.redirect().toRoute('home')
   }
 }

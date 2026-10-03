@@ -5,7 +5,7 @@ import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import testUtils from '@adonisjs/core/services/test_utils'
 import { browserClient } from '@japa/browser-client'
-import { apiClient } from '@japa/api-client'
+import { apiClient, ApiRequest } from '@japa/api-client'
 import { authApiClient } from '@adonisjs/auth/plugins/api_client'
 import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
 import { shieldApiClient } from '@adonisjs/shield/plugins/api_client'
@@ -16,6 +16,19 @@ import { sessionBrowserClient } from '@adonisjs/session/plugins/browser_client'
 /**
  * This file is imported by the "bin/test.ts" entrypoint file
  */
+
+/** Downloads (.xlsx exports, original files) come back as their bytes. */
+for (const type of [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/octet-stream',
+  'text/csv',
+]) {
+  ApiRequest.addParser(type, (res, done) => {
+    const chunks: Buffer[] = []
+    res.on('data', (chunk: Buffer) => chunks.push(chunk))
+    res.on('end', () => done(null, Buffer.concat(chunks)))
+  })
+}
 
 /**
  * Configure Japa plugins in the plugins array.

@@ -10,6 +10,7 @@ import { TooltipProvider } from '~/components/ui/tooltip'
 export default function AppLayout({ children }: { children: ReactNode }) {
   const { props } = usePage()
   const user = props.user as { fullName: string | null; email: string } | undefined
+  const isAdmin = Boolean((props as any).me?.isAdmin)
   return (
     <TooltipProvider>
       <header className="border-b bg-card">
@@ -18,6 +19,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Featherbase
           </Link>
           <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Button asChild variant="ghost" size="sm">
+                <Link route="imports.index">Imports</Link>
+              </Button>
+            )}
             {user && (
               <span className="text-sm text-muted-foreground">{user.fullName ?? user.email}</span>
             )}

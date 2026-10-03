@@ -115,6 +115,18 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'imports.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/imports'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['index']>>>
+    }
+  }
   'imports.show': {
     methods: ["GET","HEAD"]
     pattern: '/imports/:id'
@@ -127,6 +139,18 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['show']>>>
     }
   }
+  'imports.file': {
+    methods: ["GET","HEAD"]
+    pattern: '/imports/:id/file'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['file']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['file']>>>
+    }
+  }
   'tables.show': {
     methods: ["GET","HEAD"]
     pattern: '/tables/:id'
@@ -137,6 +161,18 @@ export interface Registry {
       query: ExtractQueryForGet<InferInput<(typeof import('#validators/rows_to_fix').tablePageValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['show']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'tables.remove': {
+    methods: ["POST"]
+    pattern: '/tables/:id/remove'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['remove']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['remove']>>>
     }
   }
   'rows_to_fix.fix': {

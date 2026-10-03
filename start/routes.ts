@@ -31,9 +31,12 @@ router
     router.post('imports/review', [controllers.Imports, 'review']).as('imports.review')
     router.get('imports/tables', [controllers.Imports, 'tables']).as('imports.tables')
     router.post('imports', [controllers.Imports, 'store']).as('imports.store')
+    router.get('imports', [controllers.Imports, 'index']).as('imports.index')
     router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
+    router.get('imports/:id/file', [controllers.Imports, 'file']).as('imports.file')
 
     router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
+    router.post('tables/:id/remove', [controllers.Tables, 'remove']).as('tables.remove')
     router.post('tables/:id/rows-to-fix/fix', [controllers.RowsToFix, 'fix']).as('rows_to_fix.fix')
     router
       .post('tables/:id/rows-to-fix/discard', [controllers.RowsToFix, 'discard'])

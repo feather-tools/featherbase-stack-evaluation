@@ -1,0 +1,35 @@
+/**
+ * An import's history line, as the table's Imports tab and the app's
+ * Imports page show it ("See past imports").
+ */
+import { DateTime } from 'luxon'
+
+export type ImportLine = {
+  id: number
+  fileName: string
+  /** The table's name at the time, kept after the table is removed. */
+  tableName: string
+  tableId: number | null
+  /** The table is in the trash, or gone. */
+  tableRemoved: boolean
+  createdBy: string
+  /** ISO instant. */
+  createdAt: string
+  status: 'Importing' | 'Done' | 'Interrupted' | 'Undone'
+  /** "2 added · 8 updated · 1 sent to Rows to fix"; blank until the import is done. */
+  counts: string
+  /** Why an interrupted import stopped. */
+  stopReason: string | null
+  undone: { by: string; at: string } | null
+  can: { download: boolean; undo: boolean }
+}
+
+/** "1 Oct 10:42", in the viewer's time zone. */
+export function formatWhen(iso: string, timeZone: string): string {
+  return DateTime.fromISO(iso).setZone(timeZone).toFormat('d LLL HH:mm')
+}
+
+/** "Undone by Siraj, 1 Oct 10:42". */
+export function undoneText(undone: { by: string; at: string }, timeZone: string): string {
+  return `Undone by ${undone.by}, ${formatWhen(undone.at, timeZone)}`
+}

@@ -7,6 +7,8 @@ import ModulePolicy from '#policies/module_policy'
 import TablePolicy from '#policies/table_policy'
 import { Importer } from '#imports/importer'
 import { stalledLine } from '#imports/sweep'
+import { ImportHistory } from '#imports/import_history'
+import ImportPolicy from '#policies/import_policy'
 import {
   reviewValidator,
   startValidator,
@@ -23,6 +25,25 @@ function actorOf(ctx: HttpContext): Actor {
 @inject()
 export default class ImportsController {
   constructor(private importer: Importer) {}
+
+  /** The app's Imports page: every import, for admins. */
+  async index(ctx: HttpContext) {
+    await ctx.bouncer.with(ImportPolicy).authorize('viewAll')
+    return ctx.inertia.render('imports/index', {
+      imports: await ImportHistory.lines(actorOf(ctx), 'all'),
+    })
+  }
+
+  /** The original file, exactly as uploaded. */
+  async file(ctx: HttpContext) {
+    const { bytes, fileName, contentType } = await ImportHistory.download(
+      actorOf(ctx),
+      ctx.params.id
+    )
+    ctx.response.header('content-type', contentType ?? 'application/octet-stream')
+    ctx.response.attachment(fileName)
+    return ctx.response.send(bytes)
+  }
 
   /** The wizard, started from a module. */
   async create({ params, inertia }: HttpContext) {

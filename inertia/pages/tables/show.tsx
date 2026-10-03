@@ -1,8 +1,11 @@
 import AppLayout from '~/layouts/app'
-import { Link } from '@adonisjs/inertia/react'
+import { Form, Link } from '@adonisjs/inertia/react'
+import { Button } from '~/components/ui/button'
 import { router } from '@inertiajs/react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { RowsToFixTab } from '~/components/rows_to_fix/rows_to_fix_tab'
+import { ImportLines } from '~/components/import_history/import_lines'
+import type { ImportLine } from '@shared/history'
 import type { RowsToFixPage } from '@shared/rows_to_fix'
 import { formatValue } from '@shared/display'
 import type { ColumnType, StoredValue } from '@shared/types'
@@ -17,8 +20,9 @@ import {
 } from '~/components/ui/table'
 
 type Props = {
-  tab: 'records' | 'rows-to-fix'
+  tab: 'records' | 'imports' | 'rows-to-fix'
   rowsToFix: RowsToFixPage | null
+  imports: ImportLine[] | null
   rowsToFixCount: number
   table: { id: number; name: string; moduleId: number }
   columns: {
@@ -37,6 +41,8 @@ type Props = {
   total: number
   page: number
   perPage: number
+  /** The table's owner (or an admin) can remove it: it goes to the trash. */
+  canRemove: boolean
 }
 
 const NUMERIC: ColumnType[] = ['whole_number', 'number', 'currency', 'percent']
@@ -44,21 +50,34 @@ const NUMERIC: ColumnType[] = ['whole_number', 'number', 'currency', 'percent']
 export default function TableShow(props: Props) {
   const { table, tab, rowsToFixCount } = props
   const go = (next: string) =>
-    router.visit(`/tables/${table.id}${next === 'rows-to-fix' ? '?tab=rows-to-fix' : ''}`, {
+    router.visit(`/tables/${table.id}${next === 'records' ? '' : `?tab=${next}`}`, {
       preserveScroll: true,
     })
   return (
     <div className="grid gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">{table.name}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{table.name}</h1>
+        {props.canRemove && (
+          <Form route="tables.remove" routeParams={{ id: table.id }}>
+            <Button type="submit" variant="outline" size="sm">
+              Remove table
+            </Button>
+          </Form>
+        )}
+      </div>
       <Tabs value={tab} onValueChange={go}>
         <TabsList>
           <TabsTrigger value="records">Records</TabsTrigger>
+          <TabsTrigger value="imports">Imports</TabsTrigger>
           <TabsTrigger value="rows-to-fix">
             Rows to fix ({rowsToFixCount.toLocaleString('en-US')})
           </TabsTrigger>
         </TabsList>
         <TabsContent value="records">
           <RecordsTab {...props} />
+        </TabsContent>
+        <TabsContent value="imports">
+          {props.imports && <ImportLines lines={props.imports} />}
         </TabsContent>
         <TabsContent value="rows-to-fix">
           {props.rowsToFix && <RowsToFixTab tableId={table.id} page={props.rowsToFix} />}

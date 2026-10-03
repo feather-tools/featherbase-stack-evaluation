@@ -60,17 +60,35 @@ const routes = {
     tokens: [{"old":"/imports","type":0,"val":"imports","end":""}],
     types: placeholder as Registry['imports.store']['types'],
   },
+  'imports.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/imports',
+    tokens: [{"old":"/imports","type":0,"val":"imports","end":""}],
+    types: placeholder as Registry['imports.index']['types'],
+  },
   'imports.show': {
     methods: ["GET","HEAD"],
     pattern: '/imports/:id',
     tokens: [{"old":"/imports/:id","type":0,"val":"imports","end":""},{"old":"/imports/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['imports.show']['types'],
   },
+  'imports.file': {
+    methods: ["GET","HEAD"],
+    pattern: '/imports/:id/file',
+    tokens: [{"old":"/imports/:id/file","type":0,"val":"imports","end":""},{"old":"/imports/:id/file","type":1,"val":"id","end":""},{"old":"/imports/:id/file","type":0,"val":"file","end":""}],
+    types: placeholder as Registry['imports.file']['types'],
+  },
   'tables.show': {
     methods: ["GET","HEAD"],
     pattern: '/tables/:id',
     tokens: [{"old":"/tables/:id","type":0,"val":"tables","end":""},{"old":"/tables/:id","type":1,"val":"id","end":""}],
     types: placeholder as Registry['tables.show']['types'],
+  },
+  'tables.remove': {
+    methods: ["POST"],
+    pattern: '/tables/:id/remove',
+    tokens: [{"old":"/tables/:id/remove","type":0,"val":"tables","end":""},{"old":"/tables/:id/remove","type":1,"val":"id","end":""},{"old":"/tables/:id/remove","type":0,"val":"remove","end":""}],
+    types: placeholder as Registry['tables.remove']['types'],
   },
   'rows_to_fix.fix': {
     methods: ["POST"],

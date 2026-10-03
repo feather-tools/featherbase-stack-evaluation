@@ -31,4 +31,7 @@ export default class Import extends ImportSchema {
 
   @belongsTo(() => User, { foreignKey: 'createdBy' })
   declare creator: BelongsTo<typeof User>
+
+  @belongsTo(() => User, { foreignKey: 'undoneBy' })
+  declare undoer: BelongsTo<typeof User>
 }
