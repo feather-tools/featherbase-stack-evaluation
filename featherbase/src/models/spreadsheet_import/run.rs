@@ -560,6 +560,34 @@ async fn run_claimed(
     // In the background a busy table isn't waited for inside a worker
     // (review item 23): the locks are tried, and the job is queued again.
     let try_only = waiting == Waiting::GiveWorkerBack;
+    // One table's imports run in the order they were started (K27): while
+    // an earlier line for the same destination is still waiting or running,
+    // this one waits its turn.
+    if try_only {
+        let earlier = txn
+            .query_one_raw(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                // A claimed line counts only while its worker is alive (holds
+                // its session lock), so a dead one can't block the table.
+                "SELECT count(*) FROM imports WHERE id < $1 AND status IN ('queued', 'importing') \
+                 AND (claimed_at IS NULL OR EXISTS (SELECT 1 FROM pg_locks l WHERE l.locktype = 'advisory' \
+                      AND l.classid = 1 AND l.objid = imports.id AND l.objsubid = 2 AND l.granted)) \
+                 AND ((destination = 'existing' AND table_id = $2) \
+                   OR (destination = 'new' AND $2 IS NULL AND module_id = $3 AND lower(table_name) = lower($4)))",
+                [
+                    import_id.into(),
+                    destination.into(),
+                    module.id.into(),
+                    line.table_name.clone().into(),
+                ],
+            ))
+            .await?
+            .and_then(|r| r.try_get_by_index::<i64>(0).ok())
+            .unwrap_or(0);
+        if earlier > 0 {
+            return Ok(Ran::WaitsForTable);
+        }
+    }
     for (table_id, exclusive) in &tables {
         let sql = match (*exclusive, try_only) {
             (true, false) => "SELECT pg_advisory_xact_lock($1, $2)::text",

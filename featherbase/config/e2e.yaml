@@ -56,8 +56,9 @@ workers:
 # Queue Configuration
 queue:
   kind: Postgres
-  # An import waiting for another into the same table holds a worker, so
-  # four keep imports into other tables moving (head-of-line trade-off).
+  # An import whose table another import holds gives its worker back and is
+  # queued again 2 s later, in start order per table; four workers run
+  # imports into different tables side by side.
   num_workers: 4
   
   # Postgres connection URI

@@ -120,11 +120,49 @@ async fn an_import_waiting_for_its_table_gives_its_worker_back() {
         assert!(started.elapsed() < std::time::Duration::from_secs(2), "didn't wait in the worker");
         let waiting = support::line(&request, &auth, line.id).await;
         assert_eq!((waiting.status.as_str(), waiting.progress_text.as_deref()), ("queued", Some("Queued")));
-        let later = scalar(&ctx, "SELECT count(*) FROM pg_loco_queue WHERE run_at > now()").await;
+        let later = scalar(&ctx, &format!("SELECT count(*) FROM pg_loco_queue WHERE run_at > now() AND task_data->>'import_id' = '{}'", line.id)).await;
         assert_eq!(later, Some(1), "queued again for a moment later");
         sqlx::query("SELECT pg_advisory_unlock_all()").execute(&mut *other).await.unwrap();
         run::run_with(&ctx, line.id, Waiting::GiveWorkerBack).await.unwrap();
         assert_eq!(support::line(&request, &auth, line.id).await.status, "done");
+    })
+    .await;
+}
+
+/// VERIFY-4 K27: queued imports into one table run in the order they were
+/// started, however their jobs come round: the last one started wins.
+#[tokio::test]
+#[serial]
+async fn queued_imports_into_one_table_run_in_order() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        loco_rs::bgworker::pg::initialize_database(ctx.db.get_postgres_connection_pool()).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = existing::products(&request, &auth).await;
+        let mut lines = Vec::new();
+        for price in 1..=5 {
+            let file = existing::price_list(&[("P-101", Some(f64::from(price))), ("P-102", Some(f64::from(price * 10)))]);
+            lines.push(existing::import(&request, &auth, &format!("prices-{price}.xlsx"), file, &into(table, vec![])).await.1.id);
+        }
+        // All five queued again, as if started one after the other while
+        // another import held the table; the records back to their old prices.
+        sql(&ctx, &format!("UPDATE imports SET status = 'queued', claimed_at = NULL WHERE id IN ({})", lines.iter().map(ToString::to_string).collect::<Vec<_>>().join(","))).await;
+        let products = scalar(&ctx, &format!("SELECT id FROM columns WHERE table_id = {table} AND name = 'Price'")).await.unwrap();
+        sql(&ctx, &format!("UPDATE data.t_{table} SET c_{products} = 0")).await;
+        // Their jobs come round last-started first, again and again.
+        for _ in 0..6 {
+            for id in lines.iter().rev() {
+                tokio::time::timeout(std::time::Duration::from_secs(10), run::run_with(&ctx, *id, Waiting::GiveWorkerBack))
+                    .await
+                    .expect("a job waited in its worker")
+                    .unwrap();
+            }
+        }
+        for id in &lines {
+            assert_eq!(support::line(&request, &auth, *id).await.status, "done");
+        }
+        let (_, rows) = existing::records(&request, &auth, table).await;
+        assert_eq!((rows[0][2].as_str(), rows[1][2].as_str()), ("5", "50"), "the values of the last import started");
     })
     .await;
 }
