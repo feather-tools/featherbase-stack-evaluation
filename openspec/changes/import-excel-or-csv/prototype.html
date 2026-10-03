@@ -63,7 +63,7 @@ let S={step:0,sheet:"Suppliers",header:3,noHeader:false,dest:"new",name:"Supplie
 const TITLES=["File","Header row","Destination","Columns","Preview","Done","Rows to fix"];
 function steps(){$("#steps").innerHTML=TITLES.map((t,i)=>`<span class="${i===S.step?"on":i<S.step?"done":""}">${i+1} · ${i===3&&S.dest==="existing"?"Map and mode":t}</span>`).join("")}
 function nav(next,label){return `<div class="nav"><button data-go="${S.step-1}" ${S.step===0?"hidden":""}>Back</button>${next===null?"":`<button class="bp" data-go="${next}">${label||"Next"}</button>`}</div>`}
-function file(){return `<div class="card"><h2>suppliers-2026.xlsx</h2><p class="muted">Excel workbook · 3 sheets. Also accepted: .xls and .csv.</p>
+function file(){return `<div class="card"><h2>suppliers-2026.xlsx</h2><p class="muted">Excel workbook · 3 sheets. Also accepted: .csv.</p>
 <p><b>Which sheet?</b> <span class="muted">The first visible sheet with data is chosen. Choose another if you need to.</span></p>
 ${[["Read me","2 rows"],["Suppliers","40 rows"],["Archive","12,004 rows"]].map(([n,d])=>`<div class="opt ${S.sheet===n?"on":""}" data-sheet="${n}"><input type="radio" name="sheet" ${S.sheet===n?"checked":""} aria-label="${n}"><div><b>${n}</b>${n==="Archive"?' <span class="chip">hidden</span>':""}<div class="muted">${d}</div></div></div>`).join("")}
 ${S.sheet?nav(1):`<div class="note">Choose a sheet to continue.</div>`}</div>`}

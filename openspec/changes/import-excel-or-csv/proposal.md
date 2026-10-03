@@ -10,7 +10,7 @@ them can take days and other people; they must wait safely until then.
 
 ## What changes
 
-- Upload an .xlsx, .xls or .csv file; the sheet, header row, destination,
+- Upload an .xlsx or .csv file (not old-format .xls); the sheet, header row, destination,
   column types and match column are chosen for me, shown, and changeable.
 - Import into a new table or an existing one: add rows, update rows that
   match on the key column, or both.
