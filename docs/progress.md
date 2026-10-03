@@ -183,3 +183,18 @@
 - Migrations 0006 (rows_to_fix.updated_by), 0007 (imports.display_column), 0008 (imports.job_id).
 - At df3317b: `bun test` 323 pass, 1 skip; e2e 12 pass; typecheck clean; trace 194 scenarios, 190 with a
   test, 1 not applicable, 3 without (Automations), 0 naming none; a fresh clone passed both suites.
+
+## 2026-10-03 — VERIFY-5 findings F35–F38 (10:20–11:02 IST, about 40 minutes)
+
+- Verifier: ACCEPT at 486b12e (runs/v2/elysia/VERIFY-5.md). Each finding test-first:
+  - F38 (eddc604): "Letter case and spaces in a key" again asserts the update's history holds only Price;
+    the verifier's sabotage I fails it.
+  - F36 (f5b9fc3): every waiting-row write goes through `changeWaitingRows`, which records who changed it
+    (edit, group fix, re-check, assign, discard, undo); four tests; the undo case was checked by sabotage.
+  - F37 (391b116): slice 4 counts the saves per Enter and blur and matches the named conflict; removing the
+    in-flight guard fails it (2 saves for 1).
+  - F35 (3b4263e): the file step refuses over 50 MB before uploading; the server raises Bun's body limit to
+    1 GB and answers an oversized upload with 413 and the sentence, draining the body so a kept-alive
+    connection still works (found on the way: answering before reading broke the next request).
+- At 3b4263e: `bun test` 328 pass, 1 skip; e2e 13 pass; typecheck clean; trace 194 scenarios, 190 with a
+  test, 1 not applicable, 3 without (Automations), 0 naming none.
