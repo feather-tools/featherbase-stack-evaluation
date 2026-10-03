@@ -177,3 +177,20 @@ has a value the table's City options lack into that table (slice 5).
    P-104, whose Discount was blank in the file, keeps its 5%.
 6. More than 1,000 updates ask you to type their number before the import
    starts.
+
+### Slice 6: history and undo
+1. Import `tmp/try-it/suppliers.xlsx` into Purchasing as a new table. Open
+   the table's **Imports** tab: the line shows the file, who, when, "40
+   added" and "Done", with **Download file** (the file as uploaded) and
+   **Undo**.
+2. **Undo**: the dialog says "This removes Suppliers and its 40 rows."
+   (and who changed rows since, if anyone did). **Undo import** sends the
+   table to the **Trash**; **Restore** brings it back, and its Imports tab now
+   says "Undone by Siraj, <date and time>".
+3. Undo the price-list import from slice 5 instead: "This removes the rows it
+   added" and "7 rows were updated; undo can't restore their old values."
+   Rows it updated, and columns it added, stay.
+4. **Remove table** on a table's page, then open **Imports** in the header
+   (admins only): the import is listed "into Suppliers (table removed)".
+5. A line whose import sent rows to Rows to fix says "4 of 18 left to fix"
+   until they are all fixed or discarded.

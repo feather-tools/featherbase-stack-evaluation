@@ -19,6 +19,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             Featherbase
           </Link>
           <div className="flex items-center gap-2">
+            {user && (
+              <Button asChild variant="ghost" size="sm">
+                <Link route="trash">Trash</Link>
+              </Button>
+            )}
             {isAdmin && (
               <Button asChild variant="ghost" size="sm">
                 <Link route="imports.index">Imports</Link>

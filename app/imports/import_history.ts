@@ -129,9 +129,9 @@ export class ImportHistory {
    * them, Q18), its open waiting rows discarded with "import undone", and
    * the Import marked undone. Rows it updated and columns it added stay.
    */
-  static async undo(actor: Actor, importId: number) {
+  static async undo(actor: Actor, importId: number): Promise<{ tableRemoved: boolean }> {
     const { table } = await ImportHistory.undoable(actor, importId)
-    await db.transaction(async (trx) => {
+    return db.transaction(async (trx) => {
       const imp = await Import.query({ client: trx })
         .where('id', importId)
         .forUpdate()
@@ -160,6 +160,7 @@ export class ImportHistory {
         undone_at: new Date(),
         updated_at: new Date(),
       })
+      return { tableRemoved: imp.createdTable }
     })
   }
 

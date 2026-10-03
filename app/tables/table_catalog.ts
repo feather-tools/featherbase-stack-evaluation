@@ -13,7 +13,7 @@ import { ROLE_PRESETS } from '#models/table_grant'
 import { DATA_SCHEMA, addPhysicalColumn } from './physical.js'
 import type { ColumnSpec, ShapeColumn, TableShape } from './types.js'
 import { uniqueIndexExpression } from '#shared/keys'
-import { TableBusy } from './exceptions.js'
+import { RestoreRefused, TableBusy } from './exceptions.js'
 
 export class TableNameTaken extends Error {
   constructor(
@@ -167,7 +167,7 @@ export class TableCatalog {
     } catch (error: any) {
       if (error?.code === '23505') {
         const module = await db.from('modules').where('id', table.moduleId).first()
-        throw new TableNameTaken(module.name, table.name)
+        throw new RestoreRefused(module.name, table.name)
       }
       throw error
     }

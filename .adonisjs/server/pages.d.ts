@@ -21,5 +21,6 @@ declare module '@adonisjs/inertia/types' {
     'modules/index': ExtractProps<(typeof import('../../inertia/pages/modules/index.tsx'))['default']>
     'settings/profile': ExtractProps<(typeof import('../../inertia/pages/settings/profile.tsx'))['default']>
     'tables/show': ExtractProps<(typeof import('../../inertia/pages/tables/show.tsx'))['default']>
+    'trash/index': ExtractProps<(typeof import('../../inertia/pages/trash/index.tsx'))['default']>
   }
 }

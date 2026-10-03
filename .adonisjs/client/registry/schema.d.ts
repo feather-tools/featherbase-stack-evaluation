@@ -199,6 +199,30 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['remove']>>>
     }
   }
+  'tables.restore': {
+    methods: ["POST"]
+    pattern: '/tables/:id/restore'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['restore']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['restore']>>>
+    }
+  }
+  'trash': {
+    methods: ["GET","HEAD"]
+    pattern: '/trash'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['trash']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tables_controller').default['trash']>>>
+    }
+  }
   'rows_to_fix.fix': {
     methods: ["POST"]
     pattern: '/tables/:id/rows-to-fix/fix'

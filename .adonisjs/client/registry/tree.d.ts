@@ -23,7 +23,9 @@ export interface ApiDefinition {
   tables: {
     show: typeof routes['tables.show']
     remove: typeof routes['tables.remove']
+    restore: typeof routes['tables.restore']
   }
+  trash: typeof routes['trash']
   rowsToFix: {
     fix: typeof routes['rows_to_fix.fix']
     discard: typeof routes['rows_to_fix.discard']

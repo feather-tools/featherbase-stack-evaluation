@@ -128,9 +128,13 @@ function UndoDialog({ line, onClose }: { line: ImportLine; onClose: () => void }
   async function confirm() {
     setBusy(true)
     try {
-      await client.request('imports.undo', { params: { id: line.id } } as any)
+      const result = (await client.request('imports.undo', {
+        params: { id: line.id },
+      } as any)) as unknown as { tableRemoved: boolean }
       onClose()
-      router.reload()
+      // A table the import created is in the trash now; its page is gone.
+      if (result.tableRemoved) router.visit('/trash')
+      else router.reload()
     } catch (e) {
       setError((await messageOf(e)) ?? 'The import could not be undone. Try again.')
       setBusy(false)

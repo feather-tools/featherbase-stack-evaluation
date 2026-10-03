@@ -51,8 +51,8 @@ export default class ImportsController {
   }
 
   async undo(ctx: HttpContext) {
-    await ImportHistory.undo(actorOf(ctx), ctx.params.id)
-    return { undone: true }
+    const { tableRemoved } = await ImportHistory.undo(actorOf(ctx), ctx.params.id)
+    return { undone: true, tableRemoved }
   }
 
   /** The wizard, started from a module. */

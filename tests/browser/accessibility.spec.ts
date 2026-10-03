@@ -163,4 +163,47 @@ test.group('Accessibility (WCAG 2.2 AA)', (group) => {
       assert.deepEqual(found, [])
     })
   }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`history, undo and the trash, ${theme}`, async ({
+      client,
+      visit,
+      browserContext,
+      assert,
+    }) => {
+      const siraj = await makeUser('Siraj', { admin: true })
+      const purchasing = await makeModule('Purchasing')
+      await letCreateTables(siraj, purchasing)
+      const rows = [['Name'], ['Acme'], ['Kovai']]
+      const imp = await importSheet(
+        client,
+        siraj,
+        purchasing.id,
+        'suppliers.xlsx',
+        buildSheet(rows)
+      )
+      await browserContext.loginAs(siraj)
+      await browserContext.addCookies([
+        { name: 'app_theme', value: theme, domain: 'localhost', path: '/' },
+      ])
+      const page = await visit(`/tables/${imp.tableId}?tab=imports`)
+      const found: string[] = []
+      const scan = async (where: string) => {
+        const list = await violations(page)
+        found.push(...list.map((v) => `${where}: ${v}`))
+      }
+      await page.getByRole('button', { name: 'Undo' }).waitFor()
+      await scan('imports tab')
+      await page.getByRole('button', { name: 'Undo' }).click()
+      await page.getByRole('dialog').getByText('This removes Suppliers and its 2 rows.').waitFor()
+      await scan('undo dialog')
+      await page.getByRole('button', { name: 'Undo import' }).click()
+      await page.getByRole('heading', { name: 'Trash' }).waitFor()
+      await scan('trash')
+      await page.getByRole('link', { name: 'Imports' }).click()
+      await page.getByRole('heading', { name: 'Imports' }).waitFor()
+      await scan("the app's imports page")
+      assert.deepEqual(found, [])
+    })
+  }
 })

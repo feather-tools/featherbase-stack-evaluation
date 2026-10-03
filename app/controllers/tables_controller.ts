@@ -68,4 +68,37 @@ export default class TablesController {
     session.flash('success', `${table.name} is in the trash.`)
     return response.redirect().toRoute('home')
   }
+
+  /** The trash: tables I own (all of them for an admin) that were removed, newest first. */
+  async trash({ inertia, bouncer }: HttpContext) {
+    const removed = await DataTable.query()
+      .whereNotNull('deleted_at')
+      .preload('module')
+      .orderBy('deleted_at', 'desc')
+    const tables = []
+    for (const table of removed) {
+      if (await bouncer.with(TablePolicy).allows('own', table)) {
+        tables.push({
+          id: table.id,
+          name: table.name,
+          moduleName: table.module.name,
+          removedAt: table.deletedAt!.toISO()!,
+        })
+      }
+    }
+    return inertia.render('trash/index', { tables })
+  }
+
+  /** Bring a table back from the trash. */
+  async restore({ params, bouncer, request, response, session }: HttpContext) {
+    const table = await DataTable.query()
+      .where('id', params.id)
+      .whereNotNull('deleted_at')
+      .firstOrFail()
+    await bouncer.with(TablePolicy).authorize('own', table)
+    await TableCatalog.restore(table)
+    if (request.accepts(['html', 'json']) === 'json') return { restored: true }
+    session.flash('success', `${table.name} is back.`)
+    return response.redirect().toRoute('tables.show', { id: table.id })
+  }
 }

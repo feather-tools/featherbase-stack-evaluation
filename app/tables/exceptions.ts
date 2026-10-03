@@ -11,3 +11,12 @@ export class TableBusy extends UserFacingException {
     super(`An import into ${tableName} is running; try again in a moment.`)
   }
 }
+
+/** A table can't come back from the trash while another table in its module has its name. */
+export class RestoreRefused extends UserFacingException {
+  static status = 409
+  static code = 'E_RESTORE_REFUSED'
+  constructor(moduleName: string, tableName: string) {
+    super(`${moduleName} already has a table called ${tableName}. Rename that one first.`)
+  }
+}

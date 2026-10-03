@@ -39,6 +39,8 @@ router
 
     router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
     router.post('tables/:id/remove', [controllers.Tables, 'remove']).as('tables.remove')
+    router.post('tables/:id/restore', [controllers.Tables, 'restore']).as('tables.restore')
+    router.get('trash', [controllers.Tables, 'trash']).as('trash')
     router.post('tables/:id/rows-to-fix/fix', [controllers.RowsToFix, 'fix']).as('rows_to_fix.fix')
     router
       .post('tables/:id/rows-to-fix/discard', [controllers.RowsToFix, 'discard'])

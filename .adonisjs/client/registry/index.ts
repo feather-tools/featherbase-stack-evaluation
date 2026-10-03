@@ -102,6 +102,18 @@ const routes = {
     tokens: [{"old":"/tables/:id/remove","type":0,"val":"tables","end":""},{"old":"/tables/:id/remove","type":1,"val":"id","end":""},{"old":"/tables/:id/remove","type":0,"val":"remove","end":""}],
     types: placeholder as Registry['tables.remove']['types'],
   },
+  'tables.restore': {
+    methods: ["POST"],
+    pattern: '/tables/:id/restore',
+    tokens: [{"old":"/tables/:id/restore","type":0,"val":"tables","end":""},{"old":"/tables/:id/restore","type":1,"val":"id","end":""},{"old":"/tables/:id/restore","type":0,"val":"restore","end":""}],
+    types: placeholder as Registry['tables.restore']['types'],
+  },
+  'trash': {
+    methods: ["GET","HEAD"],
+    pattern: '/trash',
+    tokens: [{"old":"/trash","type":0,"val":"trash","end":""}],
+    types: placeholder as Registry['trash']['types'],
+  },
   'rows_to_fix.fix': {
     methods: ["POST"],
     pattern: '/tables/:id/rows-to-fix/fix',
