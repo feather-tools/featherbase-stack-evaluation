@@ -20,6 +20,22 @@ use quick_xml::{events::Event, Reader};
 
 use super::formats::CellFormat;
 
+#[cfg(test)]
+thread_local! {
+    static ROWS_SEEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// How many `<row>`s the last sidecar read on this thread visited.
+#[cfg(test)]
+pub fn last_rows_seen() -> u32 {
+    ROWS_SEEN.with(std::cell::Cell::get)
+}
+
+#[cfg(test)]
+pub fn reset_rows_seen() {
+    ROWS_SEEN.with(|c| c.set(0));
+}
+
 pub struct FormatSidecar {
     /// Format per cellXfs index.
     xfs: Vec<Arc<CellFormat>>,
@@ -28,15 +44,17 @@ pub struct FormatSidecar {
 }
 
 impl FormatSidecar {
-    /// Reads the formats of one sheet; `None` when anything is unexpected,
-    /// in which case formats are General and values are still right.
+    /// Reads the formats of one sheet down to `last_row` (zero-based; all
+    /// rows when `None`), streaming the sheet's XML from the zip; `None` when
+    /// anything is unexpected, in which case formats are General and values
+    /// are still right.
     #[must_use]
-    pub fn read(bytes: &[u8], sheet_name: &str, row_cap: Option<usize>) -> Option<Self> {
+    pub fn read(bytes: &[u8], sheet_name: &str, last_row: Option<u32>) -> Option<Self> {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
         let xfs = read_styles(&mut zip).unwrap_or_default();
         let path = sheet_path(&mut zip, sheet_name)?;
-        let xml = read_part(&mut zip, &path)?;
-        let cells = read_cell_styles(&xml, row_cap.unwrap_or(usize::MAX))?;
+        let part = zip.by_name(&path).ok()?;
+        let cells = read_cell_styles(std::io::BufReader::new(part), last_row.unwrap_or(u32::MAX))?;
         Some(Self { xfs, cells })
     }
 
@@ -200,31 +218,32 @@ fn parse_ref(r: &str) -> Option<(u32, u32)> {
     Some((row.checked_sub(1)?, col.checked_sub(1)?))
 }
 
-/// Style index per cell that holds something (`<v>`, `<is>` or `<f>`), up to
-/// `row_cap` rows holding something. Styled empty cells, which formatting
-/// down a sheet produces by the hundred thousand, are skipped.
-fn read_cell_styles(xml: &str, row_cap: usize) -> Option<HashMap<(u32, u32), u32>> {
-    let mut reader = Reader::from_str(xml);
+/// Style index per cell that holds something (`<v>`, `<is>` or `<f>`), down
+/// to row `last_row`. Styled empty cells, which formatting down a sheet
+/// produces by the hundred thousand, are skipped.
+fn read_cell_styles<R: std::io::BufRead>(xml: R, last_row: u32) -> Option<HashMap<(u32, u32), u32>> {
+    #[cfg(test)]
+    reset_rows_seen();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
     let mut cells = HashMap::new();
     let mut row: Option<u32> = None;
     let mut next_col = 0u32;
     let mut open: Option<((u32, u32), u32, bool)> = None;
-    let mut filled_rows = 0usize;
-    let mut row_filled = false;
     loop {
-        match reader.read_event().ok()? {
+        buf.clear();
+        match reader.read_event_into(&mut buf).ok()? {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"row" => {
-                if row_filled {
-                    filled_rows += 1;
-                    row_filled = false;
-                }
-                if filled_rows >= row_cap {
-                    break;
-                }
-                row = Some(match attr(&e, b"r").and_then(|r| r.parse::<u32>().ok()) {
+                let r = match attr(&e, b"r").and_then(|r| r.parse::<u32>().ok()) {
                     Some(r) => r.checked_sub(1)?,
                     None => row.map_or(0, |r| r + 1),
-                });
+                };
+                if r > last_row {
+                    break;
+                }
+                #[cfg(test)]
+                ROWS_SEEN.with(|c| c.set(c.get() + 1));
+                row = Some(r);
                 next_col = 0;
             }
             Event::Start(e) if e.local_name().as_ref() == b"c" => {
@@ -254,7 +273,6 @@ fn read_cell_styles(xml: &str, row_cap: usize) -> Option<HashMap<(u32, u32), u32
             Event::End(e) if e.local_name().as_ref() == b"c" => {
                 if let Some((pos, s, true)) = open.take() {
                     cells.insert(pos, s);
-                    row_filled = true;
                 }
             }
             Event::Eof => break,
@@ -284,17 +302,17 @@ mod tests {
         assert_eq!(sidecar.cells.len(), 1);
     }
 
-    /// The sidecar stops at the same row cap as the cell reader.
+    /// The sidecar stops after the last row asked for.
     #[test]
-    fn the_sidecar_stops_at_the_row_cap() {
+    fn the_sidecar_stops_after_the_last_row_asked_for() {
         let mut wb = rust_xlsxwriter::Workbook::new();
         let ws = wb.add_worksheet();
         for r in 0..100 {
             ws.write_number(r, 0, f64::from(r)).unwrap();
         }
         let bytes = wb.save_to_buffer().unwrap();
-        let sidecar = FormatSidecar::read(&bytes, "Sheet1", Some(10)).unwrap();
-        assert!(sidecar.cells.len() <= 11, "{}", sidecar.cells.len());
+        let sidecar = FormatSidecar::read(&bytes, "Sheet1", Some(9)).unwrap();
+        assert_eq!(sidecar.cells.len(), 10);
     }
 
     #[test]

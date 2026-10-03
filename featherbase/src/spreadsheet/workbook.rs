@@ -297,7 +297,8 @@ impl Workbook {
 
     fn probe(&self, name: &str) -> Result<Probe, FileProblem> {
         let sheet = match self.kind {
-            Kind::Xlsx => read_xlsx(&self.bytes, name, Some(64), Formats::Read)?,
+            // Finding data and a header needs no formats.
+            Kind::Xlsx => read_xlsx(&self.bytes, name, Some(64), Formats::Off)?,
             Kind::Csv => read_csv(&self.bytes, Some(64))?,
         };
         let header = sheet.rows.iter().position(|r| r.filled() >= 2);
@@ -345,58 +346,25 @@ fn read_xlsx(
     let mut xlsx: Xlsx<_> =
         Xlsx::new(Cursor::new(bytes)).map_err(|_| FileProblem::NotASpreadsheet)?;
     let is_1904 = xlsx.has_1904_epoch();
-    let sidecar = match formats {
-        // The sidecar stops a little after the rows kept here (a margin for
-        // rows it counts as filled that calamine skips, such as empty strings).
-        Formats::Read => {
-            FormatSidecar::read(bytes, name, Some(row_cap.unwrap_or(ROWS_KEPT) + 1_000))
-        }
-        Formats::Off => None,
-        #[cfg(test)]
-        Formats::Given(s) => Some(s),
-    };
     let mut reader = xlsx
         .worksheet_cells_reader(name)
         .map_err(|_| FileProblem::Unreadable)?;
 
+    // 1. The values, every cell General for now.
     let mut rows: Vec<SheetRow> = Vec::new();
     let mut filled_rows = 0usize;
     let mut width = 0u32;
-    let mut mismatched = false;
     let mut current: Option<SheetRow> = None;
     let keep = row_cap.unwrap_or(ROWS_KEPT);
-    let mut formats_seen: HashMap<u32, Arc<CellFormat>> = HashMap::new();
-
+    let general_format = general();
     loop {
         let next = reader
             .next_cell_with_formula()
             .map_err(|_| FileProblem::Unreadable)?;
         let Some(cell) = next else { break };
         let (r, c) = cell.pos;
-        let held = match held_from(&cell.value, cell.formula.is_some()) {
-            Some(h) => h,
-            None => continue,
-        };
-        // Rows past those kept need no format (they are only counted).
-        let kept = rows.len() < keep;
-        let xf = match sidecar.as_ref().filter(|_| kept) {
-            Some(s) => match s.xf_at(r, c) {
-                Some(xf) => xf,
-                None => {
-                    mismatched = true;
-                    0
-                }
-            },
-            None => 0,
-        };
-        let format = formats_seen
-            .entry(xf)
-            .or_insert_with(|| sidecar.as_ref().map_or_else(general, |s| s.format(xf)))
-            .clone();
-        let held = match (&held, &format.kind) {
-            // calamine and the code may disagree on date-ness; the code wins.
-            (Held::Number(n), super::formats::FormatKind::Date { .. }) => Held::DateTime(*n),
-            _ => held,
+        let Some(held) = held_from(&cell.value, cell.formula.is_some()) else {
+            continue;
         };
         if current.as_ref().is_some_and(|row| row.number != r + 1) {
             let done = current.take().expect("checked above");
@@ -412,14 +380,17 @@ fn read_xlsx(
             cells: Vec::new(),
         });
         width = width.max(c + 1);
-        row.cells.push((
-            c,
-            Cell {
-                held,
-                format,
-                is_1904,
-            },
-        ));
+        // Rows past those kept are only counted.
+        if rows.len() < keep {
+            row.cells.push((
+                c,
+                Cell {
+                    held,
+                    format: general_format.clone(),
+                    is_1904,
+                },
+            ));
+        }
     }
     if let Some(done) = current.take() {
         filled_rows += 1;
@@ -427,12 +398,18 @@ fn read_xlsx(
             rows.push(done);
         }
     }
-    if mismatched {
-        tracing::warn!(
-            sheet = name,
-            "cell positions from the format sidecar disagree with calamine; reading with General formats"
-        );
-        return read_xlsx(bytes, name, row_cap, Formats::Off);
+
+    // 2. The formats of the kept cells, read only down to the last kept row:
+    // styled empty rows below the data cost nothing.
+    let last_row = rows.last().map(|r| r.number - 1);
+    let sidecar = match (formats, last_row) {
+        (_, None) | (Formats::Off, _) => None,
+        (Formats::Read, Some(last)) => FormatSidecar::read(bytes, name, Some(last)),
+        #[cfg(test)]
+        (Formats::Given(s), _) => Some(s),
+    };
+    if let Some(sidecar) = sidecar {
+        apply_formats(&mut rows, &sidecar, name);
     }
     for row in &mut rows {
         row.cells.sort_by_key(|(c, _)| *c);
@@ -589,6 +566,40 @@ fn read_csv(bytes: &[u8], row_cap: Option<usize>) -> Result<Sheet, FileProblem> 
     })
 }
 
+/// Gives each kept cell its format from the sidecar. When any position
+/// disagrees with calamine's, every cell stays General instead (values are
+/// right either way).
+fn apply_formats(rows: &mut [SheetRow], sidecar: &FormatSidecar, name: &str) {
+    let mut xfs = Vec::new();
+    for row in rows.iter() {
+        for (c, _) in &row.cells {
+            match sidecar.xf_at(row.number - 1, *c) {
+                Some(xf) => xfs.push(xf),
+                None => {
+                    tracing::warn!(
+                        sheet = name,
+                        "cell positions from the format sidecar disagree with calamine; reading with General formats"
+                    );
+                    return;
+                }
+            }
+        }
+    }
+    let mut formats_seen: HashMap<u32, Arc<CellFormat>> = HashMap::new();
+    let mut xfs = xfs.into_iter();
+    for row in rows.iter_mut() {
+        for (_, cell) in &mut row.cells {
+            let xf = xfs.next().expect("one per cell");
+            let format = formats_seen.entry(xf).or_insert_with(|| sidecar.format(xf)).clone();
+            // calamine and the code may disagree on date-ness; the code wins.
+            if let (Held::Number(n), super::formats::FormatKind::Date { .. }) = (&cell.held, &format.kind) {
+                cell.held = Held::DateTime(*n);
+            }
+            cell.format = format;
+        }
+    }
+}
+
 fn held_from(value: &DataRef<'_>, has_formula: bool) -> Option<Held> {
     Some(match value {
         DataRef::Empty if has_formula => Held::FormulaWithoutValue,
@@ -613,6 +624,43 @@ fn held_from(value: &DataRef<'_>, has_formula: bool) -> Option<Held> {
 mod tests {
     use super::*;
     use crate::spreadsheet::formats::FormatKind;
+
+    fn with_styled_empty_rows(rows: u32, empty: u32) -> Vec<u8> {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        let pct = rust_xlsxwriter::Format::new().set_num_format("0.0%");
+        for r in 0..rows {
+            ws.write_number_with_format(r, 0, 0.125, &pct).unwrap();
+        }
+        for r in rows..rows + empty {
+            ws.write_blank(r, 0, &pct).unwrap();
+            ws.write_blank(r, 1, &pct).unwrap();
+        }
+        wb.save_to_buffer().unwrap()
+    }
+
+    /// VERIFY-2 K9: styled empty rows below the data (formatting down a
+    /// sheet) cost the format sidecar nothing: it stops after the last row
+    /// the reader kept. Formats are still right.
+    #[test]
+    fn the_sidecar_stops_after_the_last_row_kept() {
+        let bytes = with_styled_empty_rows(40, 20_000);
+        let sheet = read_xlsx(&bytes, "Sheet1", None, Formats::Read).unwrap();
+        assert_eq!(sheet.filled_rows, 40);
+        assert_eq!(sheet.rows[39].cell(0).unwrap().format.kind, FormatKind::Percent { decimals: 1 });
+        let seen = super::super::xlsx_formats::last_rows_seen();
+        assert!(seen <= 41, "the sidecar scanned {seen} rows");
+    }
+
+    /// VERIFY-2 K9: the upload's probe needs no formats.
+    #[test]
+    fn the_probe_reads_no_formats() {
+        let bytes = with_styled_empty_rows(5, 2_000);
+        super::super::xlsx_formats::reset_rows_seen();
+        let wb = Workbook::open("styled.xlsx", Arc::new(bytes)).unwrap();
+        wb.chosen_sheet().unwrap();
+        assert_eq!(super::super::xlsx_formats::last_rows_seen(), 0, "the probe read formats");
+    }
 
     /// Design review item 16: when the sidecar's positions disagree with
     /// calamine's, the sheet reads with General formats rather than giving a
