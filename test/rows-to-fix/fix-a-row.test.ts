@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { harness, waitForImport } from '../harness'
 import { recordsByName } from '../imports'
+import { planInto } from '../spreadsheet-import/existing-table'
 import { columnId, importSuppliers, supplierRows, waitingRow } from './helpers'
 
 describe('Fix a row', () => {
@@ -55,4 +57,41 @@ describe('Fix a row', () => {
     expect(data!.row.status).toBe('updated')
     expect((await byCode(siraj, table.id)).rows['P-104'].Price).toBe('55')
   })
+})
+
+describe('Fix a row', () => {
+  test('Fixing while an import runs', async () => {
+    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const s = await harness()
+    // another import into Suppliers holds the table until it's let go
+    let letGo = () => {}
+    let holding = false
+    s.faults.afterBatch = () => new Promise<void>((resolve) => { holding = true; letGo = resolve })
+    const more = [['Supplier name', 'Code', 'Rating'], ['Supplier 99', 'SUP-099', 2]]
+    const started = planInto(siraj, tableId, more, { mode: 'add' }).then(({ fileId, plan }) =>
+      siraj.api.api.imports.post({ choices: { fileId, destination: { kind: 'existing', tableId }, mode: 'add' }, previewed: plan.stamp }))
+    try {
+      const { importId } = (await started).data!
+      for (let i = 0; i < 200 && !holding; i++) await Bun.sleep(25)
+      const { row, view } = await waitingRow(siraj, tableId, 17)
+      const rating = columnId(view, 'Rating')
+      const fix = (version: number) => siraj.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: '3' }, version })
+      // the import doesn't let go within a few seconds: I'm told, and nothing is saved
+      const refused = await fix(row.version)
+      expect([refused.error?.status as number, (refused.error?.value as { message: string }).message]).toEqual([423, 'An import into Suppliers is running; try again in a moment.'])
+      expect((await waitingRow(siraj, tableId, 17)).row.status).toBe('open')
+      // the import lets go a moment after I fix the row: the fix is saved as soon as it does
+      const pending = fix(row.version)
+      await Bun.sleep(500)
+      s.faults.afterBatch = undefined
+      letGo()
+      const { data, error } = await pending
+      expect(error).toBeNull()
+      expect(data!.row.status).toBe('added')
+      await waitForImport(siraj, importId)
+    } finally {
+      s.faults.afterBatch = undefined
+      letGo()
+    }
+  }, 30_000)
 })

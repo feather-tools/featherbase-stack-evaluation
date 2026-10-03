@@ -1,6 +1,6 @@
 // Technical checks from the final checkpoint (F22-F31), no scenario.
 import { describe, expect, test } from 'bun:test'
-import { baseUrl, grant, harness, moduleNamed, person, tableNamed } from '../harness'
+import { baseUrl, grant, harness, moduleNamed, person, tableNamed, waitForImport } from '../harness'
 import { planFor, recordsByName, runImport } from '../imports'
 import { excelDate, xlsx } from '../files'
 import { and, eq } from 'drizzle-orm'
@@ -162,4 +162,29 @@ describe('[technical] A date is shown as its cell shows it (V8, decision 1f)', (
     const asAsha = { timeZone: 'Asia/Kolkata', dateOrder: 'day/month' as const }
     expect(shown('2024-07-02', data!.columns[1], asAsha)).toBe('07/02/2024')
   })
+})
+
+describe('[technical] Undo while an import runs', () => {
+  test('undo waits briefly for a running import, then says so (Q27), never a 500', async () => {
+    const { siraj, table } = await products()
+    const { importId } = await importInto(siraj, table.id, [['Code', 'Name'], ['P-801', 'Pin']], { mode: 'add' })
+    const s = await harness()
+    let letGo = () => {}
+    let holding = false
+    s.faults.afterBatch = () => new Promise<void>((resolve) => { holding = true; letGo = resolve })
+    try {
+      const { fileId, plan } = await planInto(siraj, table.id, [['Code', 'Name'], ['P-802', 'Peg']], { mode: 'add' })
+      const started = await siraj.api.api.imports.post({ choices: { fileId, destination: { kind: 'existing', tableId: table.id }, mode: 'add' }, previewed: plan.stamp })
+      for (let i = 0; i < 200 && !holding; i++) await Bun.sleep(25)
+      const res = await siraj.api.api.tables({ tableId: table.id }).imports({ importId }).undo.post()
+      expect([res.error?.status as number, message(res.error)]).toEqual([423, 'An import into Products is running; try again in a moment.'])
+      s.faults.afterBatch = undefined
+      letGo()
+      await waitForImport(siraj, started.data!.importId)
+      expect((await siraj.api.api.tables({ tableId: table.id }).imports({ importId }).undo.post()).error).toBeNull()
+    } finally {
+      s.faults.afterBatch = undefined
+      letGo()
+    }
+  }, 30_000)
 })

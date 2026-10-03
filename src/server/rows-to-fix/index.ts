@@ -12,7 +12,7 @@ import { readColumn, shownText, type LinkIndex, type ReadingChoices, type Readin
 import { Decimal, fromExcel, parseNumberText } from '../cells/numbers'
 import type { Executor, Tx } from '../db/client'
 import { addedRecords, comments, importColumns, imports, rowsToFix, tableGrants, tables, user } from '../db/schema'
-import { changeColumn, getDesign, lockTable, type TableDesign } from '../designs'
+import { changeColumn, getDesign, inTableTransaction, type TableDesign } from '../designs'
 import { Conflict, Forbidden, NotFound, Refused } from '../errors'
 import { checkRows, linkIndexFor, saveRows, targetOf, type RowIntent, type SavedOutcome } from '../records'
 import { writeWorkbook } from '../spreadsheet'
@@ -274,7 +274,7 @@ function fixesFor(design: TableDesign, rows: WaitingRow[], rights: Rights) {
 
 export async function applyFix(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, fix: Fix, rowIds: number[] | undefined, actorId: string) {
   if (CHANGES_COLUMN.has(fix.kind) && !rights.change_columns) throw new Forbidden()
-  return requestTx(db, tableId, async (tx) => {
+  return inTableTransaction(db, tableId, async (tx) => {
     let design = await getDesign(tx, tableId)
     const col = design.columns.find((c) => c.id === fix.columnId)
     if (!col) throw new NotFound()
@@ -312,7 +312,7 @@ export async function applyFix(db: Executor & { transaction: Tx['transaction'] }
 // ---- one row ----
 
 export async function editRow(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, rowId: number, input: { cells: Record<string, string>; version: number }, actorId: string) {
-  return requestTx(db, tableId, async (tx) => {
+  return inTableTransaction(db, tableId, async (tx) => {
     const design = await getDesign(tx, tableId)
     const [row] = await tx.select().from(rowsToFix).where(and(eq(rowsToFix.id, rowId), eq(rowsToFix.tableId, tableId)))
     if (!row) throw new NotFound()
@@ -332,29 +332,11 @@ export async function editRow(db: Executor & { transaction: Tx['transaction'] },
 export async function discard(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, rowIds: number[], reason: string) {
   if (!(rights.add || rights.edit)) throw new Forbidden()
   if (!reason.trim()) throw new Refused('Say why the row is discarded.')
-  return requestTx(db, tableId, async (tx) => {
+  return inTableTransaction(db, tableId, async (tx) => {
     const res = await tx.update(rowsToFix).set({ status: 'discarded', discardedReason: reason.trim(), version: sql`${rowsToFix.version} + 1` })
       .where(and(eq(rowsToFix.tableId, tableId), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds))).returning({ id: rowsToFix.id })
     return { discarded: res.length }
   })
-}
-
-/** Every request that saves into a table waits briefly for its lock; a running import makes it a Conflict (design.md §5). */
-async function requestTx<T>(db: { transaction: Tx['transaction'] }, tableId: number, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  try {
-    return await db.transaction(async (tx) => {
-      await tx.execute(sql`set local lock_timeout = '3s'`)
-      await lockTable(tx, tableId)
-      return fn(tx)
-    })
-  } catch (e) {
-    const code = (e as { cause?: { code?: string }; code?: string }).cause?.code ?? (e as { code?: string }).code
-    if (code === '55P03') {
-      const design = await getDesign(db as unknown as Executor, tableId)
-      throw new Conflict(`An import into ${design.name} is running; try again in a moment.`)
-    }
-    throw e
-  }
 }
 
 // ---- assign and discuss ----

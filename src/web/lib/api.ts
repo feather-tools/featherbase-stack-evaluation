@@ -14,11 +14,18 @@ export const api = treaty<App>(window.location.origin, {
 export const authClient = createAuthClient({ baseURL: window.location.origin })
 
 /** Unwrap an Eden reply, throwing the server's message for the UI to show. */
-export async function unwrap<T>(p: Promise<{ data: T | null; error: { value: unknown } | null }>): Promise<T> {
+/** An answer that wasn't a success: its sentence, and its status for the pages that act on it. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+export async function unwrap<T>(p: Promise<{ data: T | null; error: { status: unknown; value: unknown } | null }>): Promise<T> {
   const { data, error } = await p
   if (error) {
     const v = error.value as { message?: string } | string
-    throw new Error(typeof v === 'string' ? v : v?.message ?? 'Something went wrong.')
+    throw new ApiError(typeof v === 'string' ? v : v?.message ?? 'Something went wrong.', Number(error.status))
   }
   return data as T
 }

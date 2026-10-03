@@ -944,3 +944,8 @@ Each with a test that failed first (`test/technical/checkpoint-3.test.ts` unless
   (day/month, month/day, year/month/day); a new date column keeps the most common as
   `dateShownAs`, and text dates the order they were read in. Display falls back to the
   viewer's order only for a column with none.
+- **V10 (scenario "Fixing while an import runs"):** a Rows-to-fix save waits up to 3 s for
+  the table's lock and is saved as soon as the import lets go; after that it answers 423
+  "An import into <table> is running; try again in a moment.", and the page keeps the
+  edit (a stale row's 409 still shows the row as it now is). The wait lives once in
+  `designs.inTableTransaction`. Undo uses it too: undo during an import was a 500.

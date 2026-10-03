@@ -44,7 +44,7 @@ export type ColumnSpec = {
 export type NewTableSpec = { moduleId: number; name: string; columns: ColumnSpec[] }
 
 export { NotFound } from '../errors'
-import { NotFound, Refused } from '../errors'
+import { Busy, NotFound, Refused } from '../errors'
 
 export async function getDesign(db: Executor, tableId: number): Promise<TableDesign> {
   const [t] = await db.select().from(tables).where(eq(tables.id, tableId))
@@ -84,6 +84,25 @@ export const physicalColumn = (columnId: number) => `c_${columnId}`
 /** Serialise every writer to one table: imports, undo, fixes, design changes (design.md §6). */
 export async function lockTable(tx: Tx, tableId: number) {
   await tx.execute(sql`select pg_advisory_xact_lock(1, ${tableId})`)
+}
+
+/**
+ * A request's transaction that saves into a table: it waits up to 3 s for the table's lock, and a
+ * running import that holds it longer is a Busy with the Q27 sentence, never a 500 (design.md §5, V10).
+ */
+export async function inTableTransaction<T>(db: { transaction: Tx['transaction'] }, tableId: number, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.execute(sql`set local lock_timeout = '3s'`)
+      await lockTable(tx, tableId)
+      return fn(tx)
+    })
+  } catch (e) {
+    const code = (e as { cause?: { code?: string }; code?: string }).cause?.code ?? (e as { code?: string }).code
+    if (code !== '55P03') throw e
+    const [t] = await (db as unknown as Executor).select({ name: tables.name }).from(tables).where(eq(tables.id, tableId))
+    throw new Busy(`An import into ${t?.name ?? 'this table'} is running; try again in a moment.`)
+  }
 }
 
 /** Serialise creating a table of this name in this module (design.md §6, Q14). */

@@ -7,7 +7,7 @@ import {
 import { rightsOn, type Actor } from '../access'
 import type { Db, Executor } from '../db/client'
 import { addedRecords, columns, importProgress, imports, recordHistory, rowsToFix, storedFiles, tables, user } from '../db/schema'
-import { findLiveTableByName, getDesign, lockTable, physicalColumn, physicalName, trashTable } from '../designs'
+import { findLiveTableByName, getDesign, inTableTransaction, physicalColumn, physicalName, trashTable } from '../designs'
 import { Forbidden, NotFound, Refused } from '../errors'
 import { importableTables } from './destinations'
 import { mayDownload, mayRunAgain, mayUndo } from './rules'
@@ -175,9 +175,7 @@ export async function undoWarning(db: Db, tableId: number, importId: number, act
  * rows are discarded with "import undone". Updated rows and added columns stay.
  */
 export async function undo(db: Db, tableId: number, importId: number, actor: Actor) {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`set local lock_timeout = '3s'`)
-    await lockTable(tx, tableId)
+  return inTableTransaction(db, tableId, async (tx) => {
     const { imp, added } = await undoContext(tx, importId, tableId, actor)
     if (imp.createdTable) await trashTable(tx, tableId, actor.id)
     else {

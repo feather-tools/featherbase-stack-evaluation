@@ -2,7 +2,7 @@
 // instance per feature (design.md §2.9). `type App` is what Eden Treaty types against.
 import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
-import { Conflict, Forbidden, NotFound, Refused } from '../errors'
+import { Busy, Conflict, Forbidden, NotFound, Refused } from '../errors'
 import { CHECK_THE_REQUEST, INTERNAL, validationMessage } from './errors'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
@@ -13,12 +13,12 @@ import { tableRoutes } from './tables'
 
 export function createApp(deps: AppDeps) {
   return new Elysia()
-    .error({ Refused, NotFound, Forbidden, Conflict })
+    .error({ Refused, NotFound, Forbidden, Conflict, Busy })
     // the one mapping from errors to answers; it must never throw itself, or Elysia answers a bare 500
     .onError(({ code, error, status, params, query }) => {
       try {
         switch (code) {
-          case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict':
+          case 'Refused': case 'NotFound': case 'Forbidden': case 'Conflict': case 'Busy':
             return status(error.status, { message: error.message })
           case 'VALIDATION':
             return status(422, { message: validationMessage(error, { params: params as Record<string, string>, query: query as Record<string, string> }) })

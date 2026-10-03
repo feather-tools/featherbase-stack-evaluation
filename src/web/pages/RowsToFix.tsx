@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api, unwrap } from '@/lib/api'
+import { api, ApiError, unwrap } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const route = getRouteApi('/tables/$tableId')
@@ -152,7 +152,9 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
       if (res.row.status !== 'open') toast.success(`Row ${r.rowNumber} ${res.row.status === 'added' ? 'added' : 'updated'}.`)
       onChanged()
     },
-    onError: (e) => { toast.error(e.message); setDraft({}); onChanged() },
+    // an import holding the table (423): my edit stays, to save again in a moment (V10);
+    // anything else, such as someone else's change (409), shows the row as it now is
+    onError: (e) => { toast.error(e.message); if (!(e instanceof ApiError && e.status === 423)) { setDraft({}); onChanged() } },
   })
   const discard = useMutation({
     mutationFn: () => unwrap(api.tables({ tableId })['rows-to-fix'].discard.post({ rowIds: [r.id], reason })),

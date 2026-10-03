@@ -18,3 +18,7 @@ export class Forbidden extends Error {
 export class Conflict extends Error {
   status = 409
 }
+/** A running import holds the table longer than a request waits: try again in a moment (Q27, V10). */
+export class Busy extends Error {
+  status = 423
+}
