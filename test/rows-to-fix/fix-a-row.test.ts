@@ -138,3 +138,51 @@ describe('Fix a row', () => {
     expect((await waitingRow(siraj, tableId, 17)).row.cells[rating].shown).toBe('x') // the row as it is now
   })
 })
+
+describe('[technical] The conflict names whoever last changed the row (F36)', () => {
+  async function editedBySiraj() {
+    const t = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const ravi = await person('Ravi')
+    await grant(t.tableId, ravi, ['view', 'add', 'edit'])
+    const { row, view } = await waitingRow(t.siraj, t.tableId, 17)
+    const rating = columnId(view, 'Rating')
+    // my own edit, which leaves the row open; my page now holds its new version
+    const mine = (await t.siraj.api.api.tables({ tableId: t.tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: '3.5' }, version: row.version })).data!.row
+    const save = () => t.siraj.api.api.tables({ tableId: t.tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: '3' }, version: mine.version })
+    const said = async () => ((await save()).error?.value as { message: string }).message
+    return { ...t, ravi, row, view, said }
+  }
+  const byRavi = "Ravi changed this row while you were editing it. Your change wasn't saved."
+
+  test('an assignment', async () => {
+    const { ravi, tableId, row, said } = await editedBySiraj()
+    await ravi.api.api.tables({ tableId })['rows-to-fix'].assign.post({ rowIds: [row.id], userId: ravi.id })
+    expect(await said()).toBe(byRavi)
+  })
+
+  test('a discard', async () => {
+    const { ravi, tableId, row, said } = await editedBySiraj()
+    await ravi.api.api.tables({ tableId })['rows-to-fix'].discard.post({ rowIds: [row.id], reason: 'duplicate' })
+    expect(await said()).toBe(byRavi)
+  })
+
+  test('a group fix', async () => {
+    const { ravi, tableId, said } = await editedBySiraj()
+    const fix = (await rowsToFix(ravi, tableId)).fixes.find((f) => f.kind === 'round')! // my 3.5 has decimals: "Round all"
+    expect((await ravi.api.api.tables({ tableId })['rows-to-fix'].fixes.post({ fix: { kind: 'round', columnId: fix.columnId, code: fix.code } })).error).toBeNull()
+    expect(await said()).toBe(byRavi)
+  })
+
+  test('an undo', async () => {
+    // an import into an existing table: undo discards its waiting rows
+    const { siraj, table } = await products()
+    const { importId } = await importInto(siraj, table.id, [['Code', 'Price'], ['P-801', 'abc']], { mode: 'add' })
+    const row = (await rowsToFix(siraj, table.id)).rows[0]
+    const price = String(table.columns.find((c) => c.name === 'Price')!.id)
+    const mine = (await siraj.api.api.tables({ tableId: table.id })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [price]: 'x' }, version: row.version })).data!.row
+    const ravi = await person('Ravi', { admin: true })
+    expect((await ravi.api.api.tables({ tableId: table.id }).imports({ importId }).undo.post()).error).toBeNull()
+    const res = await siraj.api.api.tables({ tableId: table.id })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [price]: '5' }, version: mine.version })
+    expect((res.error?.value as { message: string }).message).toBe(byRavi)
+  })
+})

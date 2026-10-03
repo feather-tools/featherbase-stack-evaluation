@@ -11,6 +11,7 @@ import { findLiveTableByName, getDesign, inTableTransaction, physicalColumn, phy
 import { Forbidden, NotFound, Refused } from '../errors'
 import { importableTables } from './destinations'
 import { mayDownload, mayRunAgain, mayUndo } from './rules'
+import { changeWaitingRows } from '../rows-to-fix'
 
 const undoer = aliasedTable(user, 'undoer')
 
@@ -184,8 +185,7 @@ export async function undo(db: Db, tableId: number, importId: number, actor: Act
       if (blocked) throw new Refused(blocked)
       if (added.length) await tx.execute(sql`delete from ${sql.identifier(physicalName(tableId))} where id = any(${sql.param(added)}::bigint[])`)
     }
-    await tx.update(rowsToFix).set({ status: 'discarded', discardedReason: 'import undone', version: sql`${rowsToFix.version} + 1` })
-      .where(and(eq(rowsToFix.importId, importId), eq(rowsToFix.status, 'open')))
+    await changeWaitingRows(tx, and(eq(rowsToFix.importId, importId), eq(rowsToFix.status, 'open')), { status: 'discarded', discardedReason: 'import undone' }, actor.id)
     await tx.update(imports).set({ status: 'undone', undoneBy: actor.id, undoneAt: new Date() }).where(eq(imports.id, importId))
     return { undone: true, removed: imp.createdTable ? null : added.length }
   })

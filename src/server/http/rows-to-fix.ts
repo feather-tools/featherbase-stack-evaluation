@@ -49,7 +49,7 @@ export const rowsToFixRoutes = (deps: AppDeps) =>
       body: t.Object({ fix: Fix, rowIds: t.Optional(t.Array(Id)) }),
       detail: { summary: 'Fix a group at once, for all the rows with that problem or only the selected ones' },
     })
-    .post('/discard', ({ table, rights, body }) => RowsToFix.discard(deps.db, table.id, rights, body.rowIds, body.reason), {
+    .post('/discard', ({ table, rights, body, actor }) => RowsToFix.discard(deps.db, table.id, rights, body.rowIds, body.reason, actor.id), {
       table: 'view',
       body: t.Object({ rowIds: t.Array(Id, { minItems: 1 }), reason: t.String({ maxLength: 1000 }) }),
       detail: { summary: 'Discard waiting rows with a reason' },
@@ -58,7 +58,7 @@ export const rowsToFixRoutes = (deps: AppDeps) =>
       if (!(rights.add || rights.edit)) throw new Forbidden()
       return RowsToFix.assignees(deps.db, table)
     }, { table: 'view', detail: { summary: 'People who can be assigned waiting rows: those who can fix them' } })
-    .post('/assign', ({ table, rights, body }) => RowsToFix.assign(deps.db, table, rights, body.rowIds, body.userId), {
+    .post('/assign', ({ table, rights, body, actor }) => RowsToFix.assign(deps.db, table, rights, body.rowIds, body.userId, actor.id), {
       table: 'view',
       body: t.Object({ rowIds: t.Array(Id, { minItems: 1 }), userId: t.Union([t.String({ minLength: 1, maxLength: 64 }), t.Null()]) }),
       detail: { summary: 'Assign waiting rows to someone who can fix them' },

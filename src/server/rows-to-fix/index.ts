@@ -2,7 +2,7 @@
 // saveIntoTable is the one save path into a table, for imports and fixes alike (design.md §2.7).
 // A waiting row keeps a SourceCell per table column; every check re-reads all of them with its
 // import's settled reading settings, so typed and file values are read by the same code.
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { normalise } from '../../shared/normalise'
 import type { Right } from '../../shared/types'
 import { problemsText, problemText, reasonText, valueProblemsFirst, whenText, type Problem, type ReasonCode } from '../../shared/wording'
@@ -52,15 +52,24 @@ export async function saveIntoTable(
       tableId: design.id, importId: meta.importId, rowNumber: o.rowNumber,
       originalCells: o.ref.original, currentCells: o.ref.current,
       action: intents[o.index].action, resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null,
-      problems: o.problems, status: 'open',
+      problems: o.problems, status: 'open', updatedBy: actorId,
     })))
   // the import's own rows arrive with their reasons ("is also in row 3"); other waiting rows are re-checked
-  await recheckAffected(tx, design, outcomes, new Set(), meta.importId)
+  await recheckAffected(tx, design, outcomes, new Set(), actorId, meta.importId)
   return {
     added: added.length, held: misfits.length,
     updated: outcomes.filter((o) => o.kind === 'update').length,
     unchanged: outcomes.filter((o) => o.kind === 'unchanged').length,
   }
+}
+
+/**
+ * The one way a waiting row changes once it exists: a new version, and who made it, so a stale save
+ * names whoever got in the way (F36). Edits, group fixes, re-checks, assignments, discards and undo
+ * all come through here.
+ */
+export async function changeWaitingRows(tx: Executor, where: SQL | undefined, set: Partial<typeof rowsToFix.$inferInsert>, by: string) {
+  return tx.update(rowsToFix).set({ ...set, updatedBy: by, version: sql`${rowsToFix.version} + 1` }).where(where).returning({ id: rowsToFix.id })
 }
 
 /** Save waiting rows that are being fixed; the ones that still don't fit stay open with fresh problems. */
@@ -84,27 +93,24 @@ async function saveWaiting(
   const kept = fresh.filter((r) => !held.some((h) => h.row.id === r.id))
   const outcomes = await saveRows(tx, design, intents, actorId, {})
   for (const { o, row } of held)
-    await tx.update(rowsToFix).set({
-      currentCells: row.currentCells, problems: [], resolvedAction: o.resolvedAction, updatedBy: actorId,
-      matchedRecord: o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
-    }).where(eq(rowsToFix.id, row.id))
+    await changeWaitingRows(tx, eq(rowsToFix.id, row.id), {
+      currentCells: row.currentCells, problems: [], resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null,
+    }, actorId)
   for (const o of outcomes) {
     const row = kept[o.index]
     if (o.kind === 'fix') {
-      await tx.update(rowsToFix).set({
-        currentCells: row.currentCells, problems: o.problems, resolvedAction: o.resolvedAction, updatedBy: actorId,
-        matchedRecord: o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
-      }).where(eq(rowsToFix.id, row.id))
+      await changeWaitingRows(tx, eq(rowsToFix.id, row.id), {
+        currentCells: row.currentCells, problems: o.problems, resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null,
+      }, actorId)
     } else {
-      await tx.update(rowsToFix).set({
-        currentCells: row.currentCells, problems: [], status: o.kind === 'add' ? 'added' : 'updated', updatedBy: actorId,
-        recordId: o.recordId ?? o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
-      }).where(eq(rowsToFix.id, row.id))
+      await changeWaitingRows(tx, eq(rowsToFix.id, row.id), {
+        currentCells: row.currentCells, problems: [], status: o.kind === 'add' ? 'added' : 'updated', recordId: o.recordId ?? o.matchedRecordId ?? null,
+      }, actorId)
       // a row later added from an import's Rows to fix is that import's too, so undo removes it
       if (o.kind === 'add') await tx.insert(addedRecords).values({ importId: row.importId, tableId: design.id, recordId: o.recordId! })
     }
   }
-  await recheckAffected(tx, design, outcomes, new Set(rows.map((r) => r.id)))
+  await recheckAffected(tx, design, outcomes, new Set(rows.map((r) => r.id)), actorId)
   return outcomes
 }
 
@@ -112,7 +118,7 @@ async function saveWaiting(
  * After a save, re-check the open waiting rows whose problems depend on other rows and that hold
  * a key or unique value the save just stored (Q12). They are re-checked, not saved (Q11).
  */
-async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<unknown>[], except: Set<number>, exceptImportId?: number) {
+async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<unknown>[], except: Set<number>, by: string, exceptImportId?: number) {
   const unique = design.columns.filter((c) => c.unique).map((c) => String(c.id))
   if (!unique.length) return
   const stored = new Map(unique.map((k) => [k, new Set<string>()]))
@@ -132,9 +138,9 @@ async function recheckAffected(tx: Tx, design: TableDesign, saved: SavedOutcome<
   const intents = await intentsFor(tx, design, affected)
   const outcomes = await checkRows(tx, targetOf(design), intents)
   for (const o of outcomes)
-    await tx.update(rowsToFix).set({
-      problems: o.problems, resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
-    }).where(eq(rowsToFix.id, affected[o.index].id))
+    await changeWaitingRows(tx, eq(rowsToFix.id, affected[o.index].id), {
+      problems: o.problems, resolvedAction: o.resolvedAction, matchedRecord: o.matchedRecordId ?? null,
+    }, by)
 }
 
 /** Re-read waiting rows' cells with each row's import settings and the table's current design. */
@@ -352,12 +358,12 @@ export async function editRow(db: Executor & { transaction: Tx['transaction'] },
   })
 }
 
-export async function discard(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, rowIds: number[], reason: string) {
+export async function discard(db: Executor & { transaction: Tx['transaction'] }, tableId: number, rights: Rights, rowIds: number[], reason: string, actorId: string) {
   if (!(rights.add || rights.edit)) throw new Forbidden()
   if (!reason.trim()) throw new Refused('Say why the row is discarded.')
   return inTableTransaction(db, tableId, async (tx) => {
-    const res = await tx.update(rowsToFix).set({ status: 'discarded', discardedReason: reason.trim(), version: sql`${rowsToFix.version} + 1` })
-      .where(and(eq(rowsToFix.tableId, tableId), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds))).returning({ id: rowsToFix.id })
+    const res = await changeWaitingRows(tx, and(eq(rowsToFix.tableId, tableId), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds)),
+      { status: 'discarded', discardedReason: reason.trim() }, actorId)
     return { discarded: res.length }
   })
 }
@@ -374,7 +380,7 @@ export async function assignees(db: Executor, design: TableDesign) {
 }
 
 /** Assign waiting rows, only to someone who can fix them (Assign and discuss; Q3). */
-export async function assign(db: Executor & { transaction: Tx['transaction'] }, design: TableDesign, rights: Rights, rowIds: number[], userId: string | null) {
+export async function assign(db: Executor & { transaction: Tx['transaction'] }, design: TableDesign, rights: Rights, rowIds: number[], userId: string | null, actorId: string) {
   if (!(rights.add || rights.edit)) throw new Forbidden()
   if (userId !== null) {
     const [u] = await db.select().from(user).where(eq(user.id, userId))
@@ -387,8 +393,8 @@ export async function assign(db: Executor & { transaction: Tx['transaction'] }, 
     if (needs.has('add') && !theirs.add) throw new Refused(`${u.name} can't add rows to ${design.name}, and these rows are to be added.`)
     if (needs.has('edit') && !theirs.edit) throw new Refused(`${u.name} can't edit rows in ${design.name}, and these rows are to be updated.`)
   }
-  const res = await db.update(rowsToFix).set({ assignedTo: userId, version: sql`${rowsToFix.version} + 1` })
-    .where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds))).returning({ id: rowsToFix.id })
+  const res = await changeWaitingRows(db, and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds)),
+    { assignedTo: userId }, actorId)
   return { assigned: res.length }
 }
 
