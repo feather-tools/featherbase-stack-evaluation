@@ -283,63 +283,193 @@ async fn set_status(
     Ok(res.rows_affected() > 0)
 }
 
-/// The job: runs one import to the end, or leaves nothing and says why.
-///
-/// # Errors
-/// Only when the line can't even be read; any other failure is recorded on
-/// the line as Interrupted.
-pub async fn run(ctx: &AppContext, import_id: i64) -> Result<()> {
-    // Proof of life: a session lock on a dedicated connection, held until
-    // after the final status write. A crash drops it with the connection;
-    // the guard closes it on every other way out, panics included, so it
-    // never goes back to the pool still holding the lock.
-    let mut guard = SessionLock(Some(lock_connection(ctx).await?));
-    if let Some(conn) = guard.0.as_mut() {
-        sqlx::query("SELECT pg_advisory_lock($1, $2)")
-            .bind(LOCK_IMPORT)
-            .bind(as_i32(import_id))
-            .execute(&mut **conn)
-            .await?;
-    }
-    let claimed = ctx
-        .db
+/// A status write of one attempt: it changes the line only while the line
+/// is still this attempt's (its `claimed_at`), so a stale worker that wakes
+/// up can never overwrite a newer attempt.
+async fn set_attempt_status(
+    db: &DatabaseConnection,
+    import_id: i64,
+    attempt: &Attempt,
+    status: &str,
+    from: &str,
+    reason: Option<&str>,
+) -> std::result::Result<bool, DbErr> {
+    let res = db
         .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE imports SET claimed_at = now() WHERE id = $1 AND status = 'queued'",
+            "UPDATE imports SET status = $1, stopped_because = COALESCE($2, stopped_because), updated_at = now() WHERE id = $3 AND status = $4 AND claimed_at = $5",
+            [
+                status.into(),
+                reason.map(ToString::to_string).into(),
+                import_id.into(),
+                from.into(),
+                attempt.0.into(),
+            ],
+        ))
+        .await?;
+    Ok(res.rows_affected() > 0)
+}
+
+/// One attempt at a line: the `claimed_at` it wrote when it claimed it.
+#[derive(Clone, Copy, Debug)]
+pub struct Attempt(chrono::DateTime<chrono::FixedOffset>);
+
+/// How long a job may go without a sign of life before Postgres ends its
+/// transaction and session (a frozen worker), so its line becomes
+/// Interrupted and Run again is offered. IMPORT_STALL_SECONDS overrides it.
+fn stall_seconds() -> u64 {
+    std::env::var("IMPORT_STALL_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120)
+}
+
+/// How a job waits for a table another import holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waiting {
+    /// Wait in place (jobs run inside the request, as in tests).
+    Block,
+    /// Give the worker back and be queued again a moment later.
+    GiveWorkerBack,
+}
+
+/// Runs an import job to the end, or leaves nothing and says why on the
+/// line, waiting for a busy table as given.
+///
+/// # Errors
+/// Only when the line can't even be read.
+pub async fn run_with(ctx: &AppContext, import_id: i64, waiting: Waiting) -> Result<()> {
+    // Proof of life: a session lock on a dedicated connection, held until
+    // after the final status write. A crash drops it with the connection; a
+    // frozen worker stops its heartbeat, so Postgres ends the idle session
+    // (idle_session_timeout) and frees the lock. The guard closes it on
+    // every other way out, panics included.
+    let mut conn = lock_connection(ctx).await?;
+    sqlx::query("SELECT set_config('idle_session_timeout', $1, false)")
+        .bind(format!("{}s", stall_seconds()))
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("SELECT pg_advisory_lock($1, $2)")
+        .bind(LOCK_IMPORT)
+        .bind(as_i32(import_id))
+        .execute(&mut *conn)
+        .await?;
+    let guard = SessionLock::new(conn);
+    let token: Option<chrono::DateTime<chrono::FixedOffset>> = ctx
+        .db
+        .query_one_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE imports SET claimed_at = clock_timestamp() WHERE id = $1 AND status = 'queued' RETURNING claimed_at",
             [import_id.into()],
         ))
         .await?
-        .rows_affected()
-        > 0;
-    if claimed {
+        .and_then(|r| r.try_get_by_index(0).ok());
+    if let Some(token) = token {
+        let attempt = Attempt(token);
         set_phase(&ctx.db, import_id, "reading").await?;
-        if let Err(Stop(reason)) = run_claimed(ctx, import_id).await {
-            tracing::warn!(import_id, reason, "import interrupted");
-            set_status(
-                &ctx.db,
-                import_id,
-                "interrupted",
-                &["queued", "importing"],
-                Some(&reason),
-            )
-            .await?;
+        match run_claimed(ctx, import_id, attempt, waiting).await {
+            Ok(Ran::Done | Ran::Superseded) => {}
+            Ok(Ran::WaitsForTable) => {
+                // Give the worker back: unclaim, and be queued again shortly.
+                ctx.db
+                    .execute_raw(Statement::from_sql_and_values(
+                        DatabaseBackend::Postgres,
+                        "UPDATE imports SET claimed_at = NULL WHERE id = $1 AND status = 'queued' AND claimed_at = $2",
+                        [import_id.into(), attempt.0.into()],
+                    ))
+                    .await?;
+                requeue_later(ctx, import_id).await?;
+            }
+            Err(Stop(reason)) => {
+                tracing::warn!(import_id, reason, "import interrupted");
+                for from in ["queued", "importing"] {
+                    set_attempt_status(&ctx.db, import_id, &attempt, "interrupted", from, Some(&reason)).await?;
+                }
+            }
         }
     }
-    // Closing the connection releases the session lock for certain.
-    if let Some(conn) = guard.0.take() {
-        conn.detach().close().await.ok();
-    }
+    guard.close().await;
     Ok(())
 }
 
-/// Owns the session-lock connection; dropping it without the graceful close
-/// still detaches the connection from the pool, which closes it.
-struct SessionLock(Option<sqlx::pool::PoolConnection<sqlx::Postgres>>);
+/// The job: waits in place when jobs run inside the request (tests), and
+/// gives its worker back when they run in the background.
+///
+/// # Errors
+/// Only when the line can't even be read.
+pub async fn run(ctx: &AppContext, import_id: i64) -> Result<()> {
+    let waiting = match ctx.config.workers.mode {
+        loco_rs::config::WorkerMode::BackgroundQueue => Waiting::GiveWorkerBack,
+        _ => Waiting::Block,
+    };
+    run_with(ctx, import_id, waiting).await
+}
+
+/// Queues the job again a couple of seconds from now (review item 23).
+async fn requeue_later(ctx: &AppContext, import_id: i64) -> Result<()> {
+    use loco_rs::bgworker::BackgroundWorker;
+    let pool = ctx.db.get_postgres_connection_pool();
+    loco_rs::bgworker::pg::enqueue(
+        pool,
+        &<ImportWorker as BackgroundWorker<WorkerArgs>>::class_name(),
+        serde_json::to_value(WorkerArgs { import_id })?,
+        Utc::now() + chrono::Duration::seconds(2),
+        None,
+        None,
+        None,
+    )
+    .await
+    .map_err(|e| Error::Message(e.to_string()))?;
+    Ok(())
+}
+
+/// How a claimed attempt ended without an error.
+enum Ran {
+    Done,
+    /// Another import holds a table this one needs.
+    WaitsForTable,
+    /// Someone else's attempt took over the line.
+    Superseded,
+}
+
+/// Owns the session-lock connection and its heartbeat. Closing it (or
+/// dropping it, panics included) detaches the connection from the pool,
+/// which closes it and frees the lock.
+struct SessionLock {
+    conn: std::sync::Arc<tokio::sync::Mutex<Option<sqlx::pool::PoolConnection<sqlx::Postgres>>>>,
+    heartbeat: tokio::task::JoinHandle<()>,
+}
+
+impl SessionLock {
+    fn new(conn: sqlx::pool::PoolConnection<sqlx::Postgres>) -> Self {
+        let conn = std::sync::Arc::new(tokio::sync::Mutex::new(Some(conn)));
+        let beat = conn.clone();
+        let every = std::time::Duration::from_secs((stall_seconds() / 4).max(1));
+        let heartbeat = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(every).await;
+                let mut held = beat.lock().await;
+                let Some(c) = held.as_mut() else { break };
+                if sqlx::query("SELECT 1").execute(&mut **c).await.is_err() {
+                    break;
+                }
+            }
+        });
+        Self { conn, heartbeat }
+    }
+
+    async fn close(self) {
+        self.heartbeat.abort();
+        if let Some(c) = self.conn.lock().await.take() {
+            c.detach().close().await.ok();
+        }
+    }
+}
 
 impl Drop for SessionLock {
     fn drop(&mut self) {
-        if let Some(conn) = self.0.take() {
-            drop(conn.detach());
+        self.heartbeat.abort();
+        if let Ok(mut held) = self.conn.try_lock() {
+            if let Some(c) = held.take() {
+                drop(c.detach());
+            }
         }
     }
 }
@@ -361,7 +491,12 @@ fn is_lock_timeout(e: &DbErr) -> bool {
     text.contains("55P03") || text.contains("lock timeout")
 }
 
-async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<(), Stop> {
+async fn run_claimed(
+    ctx: &AppContext,
+    import_id: i64,
+    attempt: Attempt,
+    waiting: Waiting,
+) -> std::result::Result<Ran, Stop> {
     let line = imports::Entity::find_by_id(import_id)
         .one(&ctx.db)
         .await?
@@ -398,6 +533,12 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
 
     set_phase(&ctx.db, import_id, "waiting").await?;
     let txn = ctx.db.begin().await?;
+    // A frozen worker's transaction is ended by Postgres, freeing the table.
+    txn.execute_unprepared(&format!(
+        "SET LOCAL idle_in_transaction_session_timeout = '{}s'",
+        stall_seconds()
+    ))
+    .await?;
     // Locks in the one order (design 6.1): tables in ascending id (link
     // targets shared, an existing destination exclusive), then a new
     // table's name.
@@ -412,31 +553,35 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         .collect();
     tables.sort_unstable();
     tables.dedup();
+    // In the background a busy table isn't waited for inside a worker
+    // (review item 23): the locks are tried, and the job is queued again.
+    let try_only = waiting == Waiting::GiveWorkerBack;
     for (table_id, exclusive) in &tables {
-        let sql = if *exclusive {
-            "SELECT pg_advisory_xact_lock($1, $2)"
-        } else {
-            "SELECT pg_advisory_xact_lock_shared($1, $2)"
+        let sql = match (*exclusive, try_only) {
+            (true, false) => "SELECT pg_advisory_xact_lock($1, $2)::text",
+            (false, false) => "SELECT pg_advisory_xact_lock_shared($1, $2)::text",
+            (true, true) => "SELECT pg_try_advisory_xact_lock($1, $2)::text",
+            (false, true) => "SELECT pg_try_advisory_xact_lock_shared($1, $2)::text",
         };
-        txn.execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            sql,
-            [LOCK_TABLE.into(), as_i32(*table_id).into()],
-        ))
-        .await?;
+        if !got_lock(&txn, sql, [LOCK_TABLE.into(), as_i32(*table_id).into()]).await? {
+            return Ok(Ran::WaitsForTable);
+        }
     }
     if destination.is_none() {
-        txn.execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock($1, hashtext($2))",
-            [
-                LOCK_NEW_TABLE_NAME.into(),
-                format!("{}:{}", module.id, line.table_name.to_lowercase()).into(),
-            ],
-        ))
-        .await?;
+        let sql = if try_only {
+            "SELECT pg_try_advisory_xact_lock($1, hashtext($2))::text"
+        } else {
+            "SELECT pg_advisory_xact_lock($1, hashtext($2))::text"
+        };
+        let name = format!("{}:{}", module.id, line.table_name.to_lowercase());
+        if !got_lock(&txn, sql, [LOCK_NEW_TABLE_NAME.into(), name.into()]).await? {
+            return Ok(Ran::WaitsForTable);
+        }
     }
-    set_status(&ctx.db, import_id, "importing", &["queued"], None).await?;
+    if !set_attempt_status(&ctx.db, import_id, &attempt, "importing", "queued", None).await? {
+        // Another attempt took the line over while this one waited.
+        return Ok(Ran::Superseded);
+    }
     set_phase(&ctx.db, import_id, "writing").await?;
 
     let access = Access::load(&txn, &user).await?;
@@ -565,7 +710,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     let finished = txn
         .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE imports SET status = 'done', table_id = $1, added = $2, updated = $3, unchanged = $4, sent_to_fix = $5, more_to_fix = $6, updated_at = now() WHERE id = $7 AND status = 'importing'",
+            "UPDATE imports SET status = 'done', table_id = $1, added = $2, updated = $3, unchanged = $4, sent_to_fix = $5, more_to_fix = $6, updated_at = now() WHERE id = $7 AND status = 'importing' AND claimed_at = $8",
             [
                 table.table.id.into(),
                 added.into(),
@@ -574,12 +719,15 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
                 sent_to_fix.into(),
                 more_to_fix.into(),
                 import_id.into(),
+                attempt.0.into(),
             ],
         ))
         .await?
         .rows_affected();
     if finished == 0 {
-        return Err(Stop("The import line changed while it ran.".into()));
+        // Another attempt owns the line now: commit nothing, say nothing.
+        txn.rollback().await?;
+        return Ok(Ran::Superseded);
     }
     txn.commit().await?;
     // After commit, in its own transaction: waiting rows re-checked against
@@ -590,7 +738,20 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     if added + updated + sent_to_fix > 0 {
         rows_to_fix::recheck_table(&ctx.db, table.table.id).await?;
     }
-    Ok(())
+    Ok(Ran::Done)
+}
+
+/// Runs a lock query that answers true or false (a blocking lock answers
+/// '' and always succeeds).
+async fn got_lock<const N: usize>(
+    txn: &sea_orm::DatabaseTransaction,
+    sql: &str,
+    values: [sea_orm::Value; N],
+) -> std::result::Result<bool, DbErr> {
+    let row = txn
+        .query_one_raw(Statement::from_sql_and_values(DatabaseBackend::Postgres, sql, values))
+        .await?;
+    Ok(row.and_then(|r| r.try_get_by_index::<Option<String>>(0).ok().flatten()).as_deref() != Some("false"))
 }
 
 /// A new table: re-check the right to create it, plan, then create it late.
