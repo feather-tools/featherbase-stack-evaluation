@@ -127,7 +127,7 @@ describe('[technical] Bad input', () => {
     const winner = lines.find((l) => l.status === 'done')!
     expect(loser.interruptedReason).toBe('Purchasing already has a table called Same name.')
     expect(loser.offer).toEqual({ tableId: winner.tableId!, label: 'Import into Same name' })
-  })
+  }, 30_000) // two real jobs, run one after the other by the queue's group
 
   test('F12: a preview writes no Import line, record, file or id', async () => {
     const { siraj, m } = await setUp()
