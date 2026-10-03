@@ -499,7 +499,9 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     // After commit, in its own transaction: waiting rows re-checked against
     // the table as it now is (a repeated key whose first row went in now
     // "already exists"). Rows someone is fixing are skipped.
-    if sent_to_fix > 0 {
+    // Rows this import saved can make others' waiting rows fit (a key
+    // that now matches) or stop fitting (one now taken).
+    if added + updated + sent_to_fix > 0 {
         rows_to_fix::recheck_table(&ctx.db, table.table.id).await?;
     }
     Ok(())
