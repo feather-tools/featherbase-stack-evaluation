@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Form, Link } from '@adonisjs/inertia/react'
+import { Link } from '@adonisjs/inertia/react'
 import { Download, Undo2 } from 'lucide-react'
 import { client } from '~/client'
+import { RequestButton } from '~/components/request_button'
 import { messageOf } from '~/components/import/use_import_review'
 import {
   Dialog,
@@ -95,11 +96,15 @@ export function ImportLines({
               </Button>
             )}
             {line.can.runAgain && (
-              <Form route="imports.run_again" routeParams={{ id: line.id }}>
-                <Button type="submit" variant="outline" size="sm">
-                  Run again
-                </Button>
-              </Form>
+              <RequestButton
+                route="imports.run_again"
+                id={line.id}
+                variant="outline"
+                size="sm"
+                onDone={() => router.visit(`/imports/${line.id}`)}
+              >
+                Run again
+              </RequestButton>
             )}
             {line.can.undo && (
               <Button variant="outline" size="sm" onClick={() => setUndoing(line)}>
@@ -122,7 +127,7 @@ export function ImportLines({
 }
 
 /** "Import into <table>": the file again, into the table that took its name. */
-async function importInto(importId: number) {
+export async function importInto(importId: number) {
   const { url } = (await client.request('imports.import_into', {
     params: { id: importId },
   } as any)) as unknown as { url: string }

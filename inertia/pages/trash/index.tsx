@@ -1,8 +1,8 @@
 import AppLayout from '~/layouts/app'
-import { Form } from '@adonisjs/inertia/react'
+import { router } from '@inertiajs/react'
+import { RequestButton } from '~/components/request_button'
 import { formatWhen } from '@shared/history'
 import { useViewer } from '~/lib/viewer'
-import { Button } from '~/components/ui/button'
 
 type Props = { tables: { id: number; name: string; moduleName: string; removedAt: string }[] }
 
@@ -28,11 +28,15 @@ export default function TrashIndex({ tables }: Props) {
                   {table.moduleName} · removed {formatWhen(table.removedAt, viewer.timeZone)}
                 </p>
               </div>
-              <Form route="tables.restore" routeParams={{ id: table.id }}>
-                <Button type="submit" variant="outline" size="sm">
-                  Restore
-                </Button>
-              </Form>
+              <RequestButton
+                route="tables.restore"
+                id={table.id}
+                variant="outline"
+                size="sm"
+                onDone={() => router.visit(`/tables/${table.id}`)}
+              >
+                Restore
+              </RequestButton>
             </li>
           ))}
         </ul>

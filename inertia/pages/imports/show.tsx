@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
-import { usePoll } from '@inertiajs/react'
-import { Form, Link } from '@adonisjs/inertia/react'
+import { router, usePoll } from '@inertiajs/react'
+import { Link } from '@adonisjs/inertia/react'
 import AppLayout from '~/layouts/app'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { Progress } from '~/components/ui/progress'
 import { Button } from '~/components/ui/button'
+import { RequestButton } from '~/components/request_button'
+import { importInto } from '~/components/import_history/import_lines'
 import { useViewer } from '~/lib/viewer'
 import { undoneText } from '@shared/history'
 
@@ -26,6 +28,8 @@ type Line = {
   /** "No progress since 2 Oct 10:42." when the worker seems gone. */
   stalled: string | null
   canRunAgain: boolean
+  /** "Someone took the name first": the table to import into instead (V13). */
+  importInto: { tableId: number; name: string } | null
   /** Not started by a worker yet, or waiting for another import into its table. */
   queued: boolean
   /** Undone: by whom and when (H2). */
@@ -145,9 +149,14 @@ export default function ImportShow({ line }: { line: Line }) {
               {line.stopReason ?? 'The import stopped. Nothing was saved.'}
             </p>
             {line.canRunAgain && (
-              <Form route="imports.run_again" routeParams={{ id: line.id }}>
-                <Button type="submit">Run again</Button>
-              </Form>
+              <RequestButton route="imports.run_again" id={line.id} onDone={() => router.reload()}>
+                Run again
+              </RequestButton>
+            )}
+            {line.importInto && (
+              <Button variant="outline" className="w-fit" onClick={() => importInto(line.id)}>
+                Import into {line.importInto.name}
+              </Button>
             )}
           </div>
         )}
