@@ -277,10 +277,11 @@ class Importer {
 here, used everywhere):
 
 1. **Claim the run.** This is an autocommit statement, outside any transaction:
-   `UPDATE imports SET started_at = now() WHERE id = ? AND status = 'importing' AND started_at IS NULL RETURNING id`.
-   If no row comes back, this is a second delivery: run
-   `UPDATE imports SET status = 'interrupted', stop_reason = … WHERE id = ? AND status = 'importing'`
-   (autocommit) and return **[R1b]**.
+   `UPDATE imports SET started_at = now(), heartbeat_at = now() WHERE id = ? AND status = 'importing' AND attempt = ? AND started_at IS NULL RETURNING id`.
+   The job carries its attempt (1, or the next one after Run again). If no row
+   comes back, this is a second delivery: mark this attempt Interrupted (only
+   while it is still the current one) and return **[R1b]**. While it runs, the
+   worker writes `heartbeat_at` every 5 s (§5).
 2. **Open the transaction**, and take the per-table advisory lock
    (`pg_advisory_xact_lock(<imports key>, table id)`), the blocking form
    **[O1]**. Before blocking, an autocommit progress write sets "Waiting for
@@ -303,8 +304,10 @@ here, used everywhere):
    rows that don't fit with `RowsToFix.hold`. After each batch, an autocommit
    progress write.
 8. **Final statement in the transaction:** `UPDATE imports SET status='done',
-   counts…`. This is the only time the transaction touches the `imports` row
-   **[R1]**.
+   counts… WHERE id = ? AND status = 'importing' AND attempt = ?`. This is the
+   only time the transaction touches the `imports` row **[R1]**. When it finds
+   nothing to update (the import was marked Interrupted, or run again, while
+   this worker was away), the run throws and everything rolls back.
 9. **Commit.**
 
 **Lock order for every path:** advisory lock, then `imports` row, then
@@ -314,7 +317,7 @@ here, used everywhere):
 |---|---|
 | Run | advisory lock; metadata row `FOR SHARE`; DDL; rows. The `imports` row only in the final statement |
 | Undo | `imports` row `FOR UPDATE`, refused while `importing` **[R8]**; rows to fix `FOR UPDATE`; records |
-| Fix | `imports` row `FOR KEY SHARE`, with a status check, refused if `undone`; the row to fix `FOR UPDATE`; the record **[R8]** |
+| Fix | the table's advisory lock, with a 5 s `lock_timeout` (V10: it waits for an import into the table, then says "An import into Suppliers is running; try again in a moment."); `imports` row `FOR KEY SHARE`, with a status check, refused if `undone`; the row to fix `FOR UPDATE`; the record **[R8]** |
 | Column change (group fix "Add as an option", "Make Long text") | metadata row `FOR UPDATE` *before* any DDL **[R2]** |
 
 ### 2.4 RecordStore: the one row-write path (`app/records/record_store.ts`)
@@ -443,9 +446,13 @@ ImportHistory.download(me, importId): Promise<{ stream; fileName; contentType }>
      open rows to fix with "import undone", and set `undone`. All in one
      transaction.
 - **[R1a] Run again:**
-  `UPDATE imports SET status = 'importing', started_at = NULL, stop_reason = NULL, processed_rows = 0 WHERE id = ? AND status = 'interrupted' RETURNING id`,
-  in autocommit. It dispatches a job only when a row came back, so a double
-  click can't start two runs.
+  `UPDATE imports SET status = 'importing', attempt = attempt + 1, started_at = NULL, heartbeat_at = NULL, stop_reason = NULL, processed_rows = 0 WHERE id = ? AND status = 'interrupted' RETURNING attempt`,
+  in autocommit. It dispatches a job for that attempt only when a row came
+  back, so a double click can't start two runs, and an older attempt's worker
+  can't write to the new one.
+- **Lines** (`ImportHistory.lines`) are plain objects built by the module; each
+  line's rights (download, undo, run again) come from `ImportPolicy`. Reading
+  lines, or an import's page, first runs the stalled-import sweep (§5).
 
 ### 2.8 Access: permissions (`app/policies/`, `app/access/`)
 
@@ -577,16 +584,23 @@ A NUL character can only arrive through CSV; Postgres text can't hold it (Q3).
   - *A crashed or killed worker:* stall recovery re-queues the job once. The
     redelivered run finds `started_at` already set and marks the import
     Interrupted (§2.3 step 1). It is never re-run behind anyone's back.
-  - *A job deleted silently:* this happens when a job stalls a second time, and
-    an import whose worker never comes back is never recovered either **[R1d]**.
-    The scheduled job `SweepStalledImports` runs every minute (the
-    `@adonisjs/queue` scheduler). It marks as Interrupted every import that is
-    `importing`, has a `started_at`, has no progress write for 2 minutes, and
-    has no `pending` or `active` job in `queue_jobs` for it. The reason is "The
-    import stopped: no progress since <time>."
-  - Until a worker runs the sweep, the history line itself shows "no progress
-    since <time>" once `progress_at` is older than 2 minutes, so a line never
-    claims a dead import is running.
+  - *A worker that dies or goes quiet* (asked for after checkpoint 2): a
+    running worker writes `heartbeat_at` every 5 s, even inside a slow batch.
+    `sweepStalledImports` marks as Interrupted every import that is
+    `importing`, has a `started_at` and no heartbeat for 30 s: "The import
+    stopped: its worker stopped responding at <time>. Nothing was saved." It
+    runs every minute (the scheduler) and whenever an import's page or the
+    history is read, so a dead worker shows as stopped well under a minute
+    after it died. An import still waiting for a worker (not claimed) is left
+    alone. A job that stalls a second time is deleted without `failed()` **[R1d]**;
+    the heartbeat makes that safe too.
+  - *A worker that wakes up late:* its claim, progress, heartbeat and final
+    statement all require `status = 'importing'` and its own attempt, so after
+    the import was marked Interrupted (or run again) it changes nothing, and
+    its transaction rolls back (§2.3 step 8).
+  - The import page shows "No progress since <time>" when a live worker has
+    written no batch for 2 minutes (for example while it waits behind another
+    import, which it also says).
 - **The forced failure in tests:** an internal seam, `ImportCheckpoints`, a
   container binding the runner calls after each batch. Tests swap it with
   `app.container.swap` for one that throws after row 5,000. Production binds a
@@ -797,7 +811,11 @@ Things built that no scenario of this change describes, and why:
 | The axe scan of every screen, light and dark | Contrast failures sank the earlier builds |
 | `npm run trace` | CONVENTIONS.md §5 traceability, both directions |
 | `node ace try-it:files` | Writes each slice's "Try it" spreadsheets |
-| `SweepStalledImports` and the "No progress since …" line | design [R1d]: an import whose worker is gone must not claim to run |
+| `SweepStalledImports`, the worker heartbeat and attempt numbers, and the "No progress since …" line | design [R1d], and the coordinator after checkpoint 2: a dead worker's import shows as stopped within 30 s, and a late worker can't commit |
+| Remove table, and the Trash page with Restore | "Undo a new table" sends the table to the trash; slice 6's Try it restores it and removes a table. The table designer would own these |
+| A seeded "Stock items" table that Sam can only view | Slice 7's Try it, without a members page |
+| `RecordStore`'s unique-index fallback (savepoint, then row by row) | §2.4; two saves of one key at the same moment give "already exists", never a 500 |
+| A test run that fails, not hangs, when a test leaves a transaction open | Found while diagnosing a hung run (idle_in_transaction_session_timeout, a bounded app close, an explicit exit) |
 | Daily cleanup of uploads never imported | Uploads are kept in Drive until Import is pressed |
 | "Saved as “Code (2)”: another column is called Code" | F5 and Q20: a renamed column that clashes gets " (2)" and says why |
 | "(no saved value)" in the review | F9: a formula with no value has nothing to quote |

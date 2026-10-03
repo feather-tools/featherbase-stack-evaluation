@@ -187,3 +187,42 @@ of the 17 numbers fit.
   don't fit, and their rows go to Rows to fix.
 - Formulas without a saved value and Excel errors don't count towards a
   choice: a column of only those is Text, "No saved values" (G6).
+
+## Q23. Undo wording beyond the spec's examples — **proposed, proceeding**
+**Where:** "Undo an import". The spec quotes the new-table line, "Sam changed 3
+rows since.", "Sam changed 1 of the 2 added rows since." and "8 rows were
+updated; undo can't restore their old values".
+
+**Proposed:**
+- An import into an existing table: "This removes the 2 rows it added."; with
+  none added, "It added no rows, so nothing is removed."
+- Waiting rows: "3 rows waiting in Rows to fix are discarded."
+- Q18's block, per linking table: "1 row in Orders links to these rows.
+  Remove or change those links first."
+- "Changed since" counts the records anyone other than the importer added or
+  updated after the import started, per person.
+
+## Q24. Who may run an interrupted import again — **proposed, proceeding**
+The spec doesn't say. **Proposed:** the person who ran it, and admins. The run
+checks their rights again, as any run does.
+
+## Q25. A column added to an existing table — **proposed, proceeding**
+"I add a column" suggests a type. **Proposed:** it takes its name (made unique
+against the table's columns with " (2)"), type and reading choices from the
+review, can be required or unique, and is never the table's key.
+
+## Q26. Two saves of one key at the same moment, in Rows to fix — **proposed, proceeding**
+The coordinator asked for "a 409, not a 500" when two fixes race. **Proposed
+(built):** the second fix answers 200 with its row still waiting, "Code:
+“ZZ-1” already exists", and the typed value kept: exactly what the fixer sees
+when fixing a second later. Nothing is lost, and the person can act on it. A
+409 would say "your change wasn't saved", which isn't true: the cell edit is
+saved on the waiting row. Easy to switch if the 409 is preferred.
+
+## Q27. Who can be assigned waiting rows — **proposed, proceeding**
+"Only people who can fix". **Proposed:** people with the right to add or edit
+records in the table (owners included), and admins.
+
+## Q28. Fixing while an import runs (V10) — **decided** (the coordinator)
+Added to the rows-to-fix spec by hand (the spec commit 80c8cec is on another
+branch) and to task 7.2. A fix waits for the table's import lock for up to 5 s.
