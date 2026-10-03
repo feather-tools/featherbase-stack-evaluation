@@ -110,16 +110,6 @@ pub struct Original {
     pub held: Option<HeldCell>,
 }
 
-impl Original {
-    #[must_use]
-    pub fn text(&self) -> String {
-        self.held
-            .as_ref()
-            .map(|h| Cell::from_held(h).written())
-            .unwrap_or_default()
-    }
-}
-
 /// One problem of a waiting row, with its column.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StoredProblem {

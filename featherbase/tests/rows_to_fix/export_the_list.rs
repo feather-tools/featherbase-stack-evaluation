@@ -212,3 +212,39 @@ async fn skipped_columns_in_the_export() {
     })
     .await;
 }
+
+/// VERIFY-2 K18: numbers export as numbers (Excel doesn't flag "numbers
+/// stored as text"), and an export with no matching rows still has the
+/// columns.
+#[tokio::test]
+#[serial]
+async fn numbers_export_as_numbers_and_an_empty_export_keeps_the_columns() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let rows = vec![
+            vec![C::Blank, C::Num(3.0), C::Num(12.5)],
+            vec![t("S3"), C::Num(4.0), C::Num(3.5)],
+        ];
+        let columns = vec![
+            ColumnChoice { position: 0, required: Some(true), ..Default::default() },
+            ColumnChoice { position: 2, col_type: Some("Whole number".into()), ..Default::default() },
+        ];
+        let line = import(&request, &auth, "parts.xlsx", workbooks::table(&["Name", "Rating", "Qty"], rows), columns).await;
+        let table = line.table_id.unwrap();
+        let response = request
+            .get(&format!("/api/tables/{table}/rows-to-fix/export?import={}", line.id))
+            .add_header(auth.0.clone(), auth.1.clone())
+            .await;
+        let mut book: Xlsx<_> = Xlsx::new(std::io::Cursor::new(response.as_bytes().to_vec())).unwrap();
+        let range = book.worksheet_range("Rows to fix").unwrap();
+        let row3: Vec<Data> = range.rows().find(|r| r[0] == Data::Float(3.0)).expect("row 3").to_vec();
+        assert_eq!(row3[2], Data::String("S3".into()));
+        assert_eq!(row3[3], Data::Float(4.0), "Rating as a number");
+        assert_eq!(row3[4], Data::Float(3.5), "Qty as the number the file holds");
+
+        let empty = export(&request, &auth, table, "?problem=nothing").await;
+        assert_eq!(empty, vec![vec!["Row", "File", "Reason", "Name", "Rating", "Qty"]]);
+    })
+    .await;
+}

@@ -185,17 +185,25 @@ pub fn resolve_new_columns(
     let mut order: Vec<usize> = (0..plans.len()).filter(|i| !plans[*i].skipped).collect();
     order.sort_by_key(|i| renamed(&plans[*i]));
     let mut taken: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     for i in order {
         let plan = &mut plans[i];
         let unique = header::unique_name(&plan.name, &taken);
         if unique != plan.name {
+            // Named as the other column is, not as I typed it.
+            let lower = plan.name.to_lowercase();
+            let other = names
+                .iter()
+                .find(|n| n.to_lowercase() == lower)
+                .cloned()
+                .unwrap_or_else(|| plan.name.clone());
             plan.name_note = Some(format!(
-                "Saved as “{unique}”: another column is called {}.",
-                plan.name
+                "Saved as “{unique}”: another column is called {other}."
             ));
             plan.name = unique;
         }
         taken.push(plan.name.to_lowercase());
+        names.push(plan.name.clone());
     }
 
     // The display column: my choice, else the first Text column that isn't

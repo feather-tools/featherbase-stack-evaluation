@@ -782,7 +782,16 @@ pub async fn edit(
     txn.commit().await?;
 
     // 2. Check it, and save it if it fits.
-    let txn = begin_fix(db, &table.table).await?;
+    let txn = match begin_fix(db, &table.table).await {
+        Ok(txn) => txn,
+        Err(e) => {
+            // An import holds the table: the kept edit still shows its own
+            // problems (it is saved when fixed again or re-checked after the
+            // import).
+            recheck_kept(db, &table, &kept, &cells, mine).await?;
+            return Err(e);
+        }
+    };
     let result = check_and_save(
         &txn,
         &table,
@@ -808,6 +817,25 @@ pub async fn edit(
         names.get(&saved.import_id).map_or("", String::as_str),
         access,
     ))
+}
+
+/// Re-checks a kept edit without saving it.
+async fn recheck_kept(
+    db: &DatabaseConnection,
+    table: &TableDef,
+    row: &Model,
+    cells: &Cells,
+    mine: &ReadingChoices,
+) -> std::result::Result<(), DbErr> {
+    let txn = db.begin().await?;
+    let readings = readings(&txn, table, row.import_id, mine).await?;
+    let links = link_indexes(&txn, table, &[cells]).await?;
+    let (_, problems) = evaluate(&txn, table, cells, &readings, &links).await?;
+    let mut active: ActiveModel = row.clone().into();
+    active.fits_now = Set(problems.is_empty());
+    active.problems = Set(problems_json(&problems));
+    active.update(&txn).await?;
+    txn.commit().await
 }
 
 async fn check_and_save(
@@ -1142,8 +1170,11 @@ pub async fn export(
     let mut imports_seen: Vec<i64> = rows.iter().map(|r| r.import_id).collect();
     imports_seen.sort_unstable();
     imports_seen.dedup();
-    let mut sheet: Vec<Vec<String>> = Vec::new();
-    if imports_seen.len() <= 1 {
+    let mut sheet: Vec<Vec<Out>> = Vec::new();
+    let text = |s: String| Out::Text(s);
+    // With no rows and no import to take the file's columns from, the
+    // table's columns.
+    if imports_seen.len() == 1 || (imports_seen.is_empty() && filter.import.is_some()) {
         let import_id = imports_seen
             .first()
             .copied()
@@ -1160,34 +1191,34 @@ pub async fn export(
                 .iter()
                 .map(|c| c.name.clone().unwrap_or_else(|| c.header.clone())),
         );
-        sheet.push(header);
+        sheet.push(header.into_iter().map(text).collect());
         for row in &rows {
             let current = currents(row);
             let originals = originals(row);
-            let mut line = vec![row.row_number.to_string(), reason_text(&problems_of(row))];
+            let mut line = vec![Out::Number(f64::from(u32::try_from(row.row_number).unwrap_or(u32::MAX))), text(reason_text(&problems_of(row)))];
             for c in &file_columns {
                 let position = u32::try_from(c.position).unwrap_or(u32::MAX);
-                let text = match c.column_id {
-                    Some(id) if c.action != "skipped" => current.get(&id).map(Current::text),
-                    _ => originals.get(&position).map(cells::Original::text),
+                let value = match c.column_id {
+                    Some(id) if c.action != "skipped" => current.get(&id).map(Out::of_current),
+                    _ => originals.get(&position).map(|o| Out::of_held(o.held.as_ref())),
                 };
-                line.push(text.unwrap_or_default());
+                line.push(value.unwrap_or_else(|| text(String::new())));
             }
             sheet.push(line);
         }
     } else {
         let mut header = vec!["Row".to_string(), "File".to_string(), "Reason".to_string()];
         header.extend(table.columns.iter().map(|c| c.name.clone()));
-        sheet.push(header);
+        sheet.push(header.into_iter().map(text).collect());
         for row in &rows {
             let current = currents(row);
             let mut line = vec![
-                row.row_number.to_string(),
-                names.get(&row.import_id).cloned().unwrap_or_default(),
-                reason_text(&problems_of(row)),
+                Out::Number(f64::from(u32::try_from(row.row_number).unwrap_or(u32::MAX))),
+                text(names.get(&row.import_id).cloned().unwrap_or_default()),
+                text(reason_text(&problems_of(row))),
             ];
             line.extend(table.columns.iter().map(|c| {
-                current.get(&c.id).map(Current::text).unwrap_or_default()
+                current.get(&c.id).map_or_else(|| text(String::new()), Out::of_current)
             }));
             sheet.push(line);
         }
@@ -1197,22 +1228,48 @@ pub async fn export(
     ws.set_name("Rows to fix")
         .map_err(|e| Error::Message(e.to_string()))?;
     for (r, line) in sheet.iter().enumerate() {
-        for (c, text) in line.iter().enumerate() {
+        for (c, value) in line.iter().enumerate() {
             let (r, c) = (
                 u32::try_from(r).unwrap_or(u32::MAX),
                 u16::try_from(c).unwrap_or(u16::MAX),
             );
-            if r > 0 && c == 0 {
-                if let Ok(n) = text.parse::<f64>() {
-                    ws.write_number(r, c, n)
-                        .map_err(|e| Error::Message(e.to_string()))?;
-                    continue;
-                }
+            match value {
+                Out::Number(n) => ws.write_number(r, c, *n).map(|_| ()),
+                Out::Text(t) if t.is_empty() => Ok(()),
+                Out::Text(t) => ws.write_string(r, c, t).map(|_| ()),
             }
-            ws.write_string(r, c, text)
-                .map_err(|e| Error::Message(e.to_string()))?;
+            .map_err(|e| Error::Message(e.to_string()))?;
         }
     }
     book.save_to_buffer()
         .map_err(|e| Error::Message(e.to_string()))
+}
+
+/// One exported cell: a number the file holds stays a number; typed text
+/// and everything else is written as the file shows it.
+enum Out {
+    Text(String),
+    Number(f64),
+}
+
+impl Out {
+    fn of_held(held: Option<&crate::spreadsheet::HeldCell>) -> Self {
+        let Some(h) = held else { return Self::Text(String::new()) };
+        let cell = crate::spreadsheet::Cell::from_held(h);
+        match (&cell.held, &cell.format.kind) {
+            (crate::spreadsheet::Held::Number(n), kind)
+                if !matches!(kind, crate::spreadsheet::formats::FormatKind::Date { .. }) =>
+            {
+                Self::Number(*n)
+            }
+            _ => Self::Text(cell.written()),
+        }
+    }
+
+    fn of_current(current: &Current) -> Self {
+        match &current.typed {
+            Some(t) => Self::Text(t.clone()),
+            None => Self::of_held(current.held.as_ref()),
+        }
+    }
 }

@@ -135,3 +135,56 @@ async fn i_keep_the_spaces() {
     })
     .await;
 }
+
+/// VERIFY-2 K18 (policy P: every choice is shown and can be overridden):
+/// after "Keep them", "Keep them apart" or "Keep as written" the column
+/// still says what was chosen and offers the way back.
+#[tokio::test]
+#[serial]
+async fn every_keep_choice_can_be_undone() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let cases: Vec<(&str, Vec<u8>, &str, &str, &str)> = vec![
+            ("spaces.xlsx", spaced_names(), "Text", "Spaces around values kept", "Trim them"),
+            (
+                "cities.xlsx",
+                workbooks::table(&["City"], ["Chennai", "chennai", "Mumbai", "Chennai", "Pune", "Mumbai"].iter().map(|c| vec![t(c)]).collect()),
+                "Single choice",
+                "Spellings kept apart",
+                "Merge them",
+            ),
+            (
+                "sites.xlsx",
+                workbooks::table(&["Website"], vec![vec![t("acme.in")], vec![t("https://kovai.in")]]),
+                "URL",
+                "Links kept as written",
+                "Add https://",
+            ),
+            (
+                "phones.xlsx",
+                workbooks::table(&["Phone"], vec![vec![t("044-2345 6789")], vec![t("+91 98000 40001")]]),
+                "Phone",
+                "Phone numbers kept as written",
+                "Tidy them",
+            ),
+        ];
+        for (name, bytes, col_type, text, label) in cases {
+            let up = support::upload(&request, &auth, name, bytes).await.unwrap();
+            let keep = ColumnChoice {
+                position: 0,
+                col_type: Some(col_type.into()),
+                keep_spaces: (col_type == "Text").then_some(true),
+                keep_as_written: (col_type != "Text").then_some(true),
+                ..Default::default()
+            };
+            let review = support::review(&request, &auth, &up.id, &ImportChoices { columns: vec![keep], ..Default::default() }).await;
+            let notes = &review.columns[0].notes;
+            assert!(
+                notes.iter().any(|n| n.text == text && n.action_label.as_deref() == Some(label)),
+                "{name}: {notes:?}"
+            );
+        }
+    })
+    .await;
+}

@@ -173,6 +173,8 @@ async fn fixing_while_an_import_runs() {
                 .text,
             "3"
         );
+        // VERIFY-2 K18: its problems are those of the kept edit, not the old ones.
+        assert_eq!((r17.reason.as_str(), r17.fits_now), ("", true));
     })
     .await;
 }

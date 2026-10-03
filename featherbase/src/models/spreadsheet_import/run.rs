@@ -531,7 +531,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     // the table as it now is (a repeated key whose first row went in now
     // "already exists"). Rows someone is fixing are skipped.
     if sent_to_fix > 0 {
-        rows_to_fix::recheck_import(&ctx.db, table.table.id, import_id).await?;
+        rows_to_fix::recheck_table(&ctx.db, table.table.id).await?;
     }
     Ok(())
 }

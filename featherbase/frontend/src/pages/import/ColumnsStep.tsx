@@ -129,7 +129,7 @@ function ColumnCard({ column, types, targets, changeColumn, makeDisplay }: { col
                     onClick={() =>
                       changeColumn(
                         n.action === "keep_spaces"
-                          ? { keep_spaces: true }
+                          ? { keep_spaces: !column.keep_spaces }
                           : n.action === "keep_as_written"
                             ? { keep_as_written: !column.keep_as_written }
                             : { percent_fractions: !column.percent_fractions },

@@ -242,6 +242,34 @@ fn column_view(plan: &ColumnPlan, stats: &ColumnStats) -> ColumnView {
     };
     let mut notes = Vec::new();
     let kind = plan.spec.kind;
+    // A keep choice stays shown with the way back (policy P).
+    if kind == ColumnType::Text && plan.reading.keep_spaces {
+        notes.push(Note {
+            text: "Spaces around values kept".into(),
+            action: Some("keep_spaces".into()),
+            action_label: Some("Trim them".into()),
+        });
+    }
+    if plan.reading.keep_as_written {
+        match kind {
+            ColumnType::SingleChoice | ColumnType::MultipleChoice => notes.push(Note {
+            text: "Spellings kept apart".into(),
+            action: Some("keep_as_written".into()),
+            action_label: Some("Merge them".into()),
+        }),
+            ColumnType::Url => notes.push(Note {
+            text: "Links kept as written".into(),
+            action: Some("keep_as_written".into()),
+            action_label: Some("Add https://".into()),
+        }),
+            ColumnType::Phone => notes.push(Note {
+            text: "Phone numbers kept as written".into(),
+            action: Some("keep_as_written".into()),
+            action_label: Some("Tidy them".into()),
+        }),
+            _ => {}
+        }
+    }
     if kind == ColumnType::Text && stats.trimmed > 0 {
         notes.push(Note {
             text: if stats.trimmed == 1 {

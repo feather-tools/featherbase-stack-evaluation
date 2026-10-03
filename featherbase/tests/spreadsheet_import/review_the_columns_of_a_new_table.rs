@@ -167,6 +167,17 @@ async fn two_columns_with_one_name() {
             Some("Saved as “Code (2)”: another column is called Code.")
         );
         assert_eq!(review.columns[1].name, "Code");
+        // VERIFY-2 K18: the note names the other column as it is.
+        let lower = ColumnChoice {
+            name: Some("code".into()),
+            ..col(0)
+        };
+        let bytes = workbooks::table(&["Supplier name", "Code"], vec![vec![t("Acme"), t("SUP-1")]]);
+        let review = review_of(&request, bytes, vec![lower]).await;
+        assert_eq!(
+            review.columns[0].name_note.as_deref(),
+            Some("Saved as “code (2)”: another column is called Code.")
+        );
     })
     .await;
 }
