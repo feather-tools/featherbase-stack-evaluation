@@ -24,5 +24,9 @@ fn main() {
             vec![name, t(&format!("SUP-{row:03}")), rating, t(["Chennai", "Mumbai"][row as usize % 2])]
         })
         .collect();
+    // VERIFY-2 K16: Excel's CSV on Windows in a comma-decimal locale:
+    // Windows-1252, separated by semicolons.
+    let csv = "Name;Code;City\r\nCafé Noir;00042;Chennai\r\nBharat Metals;SUP-007;Pune\r\n";
+    write("windows.csv", csv.chars().map(|c| if c == 'é' { 0xE9 } else { c as u8 }).collect());
     write("problems.xlsx", workbooks::table(&["Supplier name", "Code", "Rating", "City"], rows));
 }
