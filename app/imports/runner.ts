@@ -75,6 +75,7 @@ function overridesFrom(imp: Import): Record<string, ColumnOverride> {
         phoneCountry: c.phoneCountry ?? undefined,
         percentReading: c.percentReading ?? undefined,
         keepAsWritten: c.keptAsWritten,
+        timePrecision: (c.timePrecision as ColumnOverride['timePrecision']) ?? undefined,
       } satisfies ColumnOverride,
     ])
   )

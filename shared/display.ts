@@ -69,6 +69,10 @@ function showDate(isoDate: string, pattern: string | null | undefined, viewer: V
 
 export function formatDateTime(iso: string, viewer: Viewer, pattern?: string | null): string {
   const local = DateTime.fromISO(iso, { zone: 'utc' }).setZone(viewer.timeZone)
+  // A column's whole pattern, its time part included (to the minute, second or millisecond).
+  if (pattern && /H/.test(pattern.replace(/'[^']*'/g, ''))) {
+    return local.toFormat(pattern, { locale: 'en-GB' })
+  }
   return `${showDate(local.toISODate()!, pattern, viewer)} ${local.toFormat('HH:mm')}`
 }
 

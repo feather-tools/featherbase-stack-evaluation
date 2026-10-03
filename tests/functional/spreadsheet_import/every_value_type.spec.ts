@@ -112,4 +112,26 @@ test.group('Try it: every value type', (group) => {
       .first()
     assert.equal(placed.date_format, 'd LLL yyyy')
   })
+
+  test('I show seconds', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const imp = await importSheet(
+      client,
+      siraj,
+      purchasing.id,
+      'deliveries.xlsx',
+      buildSheet([
+        ['Order', 'Delivered at'],
+        ['A-1', { t: 'n', v: 45457.40633391204, z: 'dd/mm/yyyy hh:mm' }],
+      ]),
+      { 2: { timePrecision: 'second' } }
+    )
+    const column = await db
+      .from('data_columns')
+      .where({ table_id: imp.tableId!, name: 'Delivered at' })
+      .first()
+    assert.equal(column.date_format, 'dd/MM/yyyy HH:mm:ss')
+  })
 })

@@ -266,6 +266,7 @@ export class Importer {
           phoneCountry: c.reading.phoneCountry,
           percentReading: c.reading.percentReading,
           keptAsWritten: c.reading.keepAsWritten,
+          timePrecision: draft.columns?.[String(c.position)]?.timePrecision ?? null,
         })),
         { client: trx }
       )

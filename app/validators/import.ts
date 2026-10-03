@@ -41,6 +41,7 @@ const columnOverride = vine.object({
   timeZone: vine.string().maxLength(64).optional(),
   phoneCountry: vine.enum(COUNTRY_CODES).optional(),
   percentReading: vine.enum(['percentages', 'fractions'] as const).optional(),
+  timePrecision: vine.enum(['minute', 'second', 'millisecond'] as const).optional(),
   keepAsWritten: vine
     .array(vine.enum(['spaces', 'spellings', 'links', 'phones'] as const))
     .optional(),

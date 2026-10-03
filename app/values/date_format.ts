@@ -54,6 +54,21 @@ export function datePattern(excelFormat: string): string | null {
   return /[yMLdc]/.test(pattern.replace(/'[^']*'/g, '')) ? pattern : null
 }
 
+const TIME_PATTERNS = { minute: 'HH:mm', second: 'HH:mm:ss', millisecond: 'HH:mm:ss.SSS' } as const
+
+/** How finely an Excel date-and-time format shows its times. */
+export function timePrecisionOf(excelFormat: string): 'minute' | 'second' | 'millisecond' {
+  const code = excelFormat.split(';')[0].replace(/"[^"]*"|\[[^\]]*\]/g, '')
+  if (/ss\.0/i.test(code)) return 'millisecond'
+  if (/ss/i.test(code)) return 'second'
+  return 'minute'
+}
+
+/** A Date & time column's whole display pattern: its date part, then its time to that precision. */
+export function dateTimePattern(datePart: string, precision: keyof typeof TIME_PATTERNS) {
+  return `${datePart} ${TIME_PATTERNS[precision]}`
+}
+
 /** The pattern for dates written as text, in the order they were read. */
 export function orderPattern(order: DateOrder): string {
   if (order === 'mdy') return 'MM/dd/yyyy'

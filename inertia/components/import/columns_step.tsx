@@ -330,6 +330,29 @@ export function NoteLine({
         </NativeSelect>
       )
     }
+    if (action.override === 'timePrecision') {
+      const current = /millisecond/.test(note.text)
+        ? 'millisecond'
+        : /second/.test(note.text)
+          ? 'second'
+          : 'minute'
+      return (
+        <NativeSelect
+          aria-label="Show times to the"
+          className="h-7 w-36"
+          value={current}
+          onChange={(e) =>
+            setOverride(update, column.position, {
+              timePrecision: e.target.value as ColumnOverride['timePrecision'],
+            })
+          }
+        >
+          <option value="minute">minute</option>
+          <option value="second">second</option>
+          <option value="millisecond">millisecond</option>
+        </NativeSelect>
+      )
+    }
     if (action.override === 'timeZone') {
       return (
         <NativeSelect

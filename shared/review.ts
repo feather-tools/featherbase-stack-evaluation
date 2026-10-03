@@ -36,6 +36,8 @@ export type ColumnOverride = {
   phoneCountry?: string
   percentReading?: 'percentages' | 'fractions'
   keepAsWritten?: KeepKind[]
+  /** A Date & time column's times, to the minute, second or millisecond. */
+  timePrecision?: 'minute' | 'second' | 'millisecond'
 }
 
 export type ImportDraft = {

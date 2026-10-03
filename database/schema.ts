@@ -81,7 +81,7 @@ export class ImportAddedRecordSchema extends BaseModel {
 }
 
 export class ImportColumnSchema extends BaseModel {
-  static $columns = ['action', 'columnId', 'currency', 'dateOrder', 'decimalPlaces', 'header', 'id', 'importId', 'keptAsWritten', 'key', 'linkToTableId', 'name', 'percentReading', 'phoneCountry', 'position', 'required', 'timeZone', 'type', 'unique'] as const
+  static $columns = ['action', 'columnId', 'currency', 'dateOrder', 'decimalPlaces', 'header', 'id', 'importId', 'keptAsWritten', 'key', 'linkToTableId', 'name', 'percentReading', 'phoneCountry', 'position', 'required', 'timePrecision', 'timeZone', 'type', 'unique'] as const
   $columns = ImportColumnSchema.$columns
   @column()
   declare action: string
@@ -115,6 +115,8 @@ export class ImportColumnSchema extends BaseModel {
   declare position: number
   @column()
   declare required: boolean
+  @column()
+  declare timePrecision: string | null
   @column()
   declare timeZone: string | null
   @column()

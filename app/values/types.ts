@@ -37,7 +37,11 @@ export type ReadingOverrides = {
   phoneCountry?: string
   percentReading?: PercentReading
   keepAsWritten?: KeepKind[]
+  timePrecision?: TimePrecision
 }
+
+/** How finely a Date & time column shows its times; seconds and milliseconds are always kept. */
+export type TimePrecision = 'minute' | 'second' | 'millisecond'
 
 export type NoteKind =
   | 'trimmed'
@@ -50,6 +54,7 @@ export type NoteKind =
   | 'phones_tidied'
   | 'phone_country'
   | 'merged_spellings'
+  | 'time_precision'
 
 /**
  * A default the app chose for this column, as the review shows it, with the

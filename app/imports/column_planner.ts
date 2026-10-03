@@ -61,6 +61,7 @@ function readingOverrides(o: ColumnOverride): ReadingOverrides {
     phoneCountry: o.phoneCountry,
     percentReading: o.percentReading,
     keepAsWritten: o.keepAsWritten,
+    timePrecision: o.timePrecision,
   }
 }
 

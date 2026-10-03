@@ -28,13 +28,33 @@ test.group('Reading cell values: Dates and times', () => {
         stored: '2026-03-01T03:45:00.000Z',
         shown: '01/03/2026 09:15',
       },
-    ])
+      {
+        // A date with a time doesn't fit a Date column...
+        type: 'date' as const,
+        cell: { t: 'n' as const, v: excelDate(2024, 6, 14, 9, 45), z: 'dd/mm/yyyy hh:mm' },
+        reason: "isn't a date",
+      },
+      {
+        // ...unless the time is midnight.
+        type: 'date' as const,
+        cell: { t: 'n' as const, v: excelDate(2024, 6, 14), z: 'dd/mm/yyyy hh:mm' },
+        stored: '2024-06-14',
+        shown: '14/06/2024',
+      },
+    ] as {
+      type: 'date' | 'date_time'
+      cell: any
+      stored?: string
+      shown?: string
+      reason?: string
+    }[])
     .run(({ assert }, c) => {
-      assert.deepEqual(readOne(column(c.type), c.cell), {
-        fits: true,
-        stored: c.stored,
-        shown: c.shown,
-      })
+      assert.deepEqual(
+        readOne(column(c.type), c.cell),
+        c.reason
+          ? { fits: false, reason: c.reason }
+          : { fits: true, stored: c.stored, shown: c.shown }
+      )
     })
 
   test('I see my time zone', ({ assert }) => {
@@ -89,4 +109,27 @@ test.group('Reading cell values: Dates and times', () => {
       const { results } = readColumn(column(c.type), [c.cell], { me: c.me, viewer: c.viewer })
       assert.equal(results[0].fits && results[0].shown, c.shown)
     })
+
+  test('How precisely times are shown', ({ assert }) => {
+    const { reading } = readColumn(column('date_time'), [
+      { t: 'n', v: excelDate(2024, 6, 14, 9, 45, 7, 250), z: 'dd/mm/yyyy hh:mm' },
+      { t: 'n', v: excelDate(2024, 6, 15, 10, 5), z: 'dd/mm/yyyy hh:mm' },
+      { t: 'n', v: excelDate(2024, 6, 16, 11, 0, 30), z: 'dd/mm/yyyy hh:mm:ss' },
+    ])
+    const note = reading.notes.find((n) => n.kind === 'time_precision')
+    assert.equal(note?.text, 'Shown to the minute, as most cells show')
+    assert.equal(note?.action?.label, 'Change')
+  })
+
+  test('I show seconds', ({ assert }) => {
+    const { reading, results } = readColumn(
+      column('date_time'),
+      [{ t: 'n', v: excelDate(2024, 6, 14, 9, 45, 7, 250), z: 'dd/mm/yyyy hh:mm' }],
+      { overrides: { timePrecision: 'second' } }
+    )
+    assert.equal(results[0].fits && results[0].shown, '14/06/2024 09:45:07')
+    assert.equal(results[0].fits && results[0].stored, '2024-06-14T04:15:07.250Z')
+    const note = reading.notes.find((n) => n.kind === 'time_precision')
+    assert.equal(note?.text, 'Shown to the second')
+  })
 })

@@ -15,7 +15,7 @@ import { parseFormat } from './number_format.js'
 import { writtenDecimals } from './numbers_text.js'
 import { decideTextDateOrder, hasTextDates } from './text_dates.js'
 import { readerFor } from './registry.js'
-import { datePattern, orderPattern } from './date_format.js'
+import { datePattern, dateTimePattern, orderPattern, timePrecisionOf } from './date_format.js'
 
 const COUNTRY_CURRENCY: Record<string, string> = { IN: 'INR', US: 'USD', GB: 'GBP', JP: 'JPY' }
 
@@ -209,7 +209,7 @@ export function decideReading(
         })
       }
       // V8: dates are shown as the cells show them, not in the viewer's order.
-      reading.dateFormat = isNew
+      const datePart = isNew
         ? (mostCommon(
             cells
               .map((c) =>
@@ -222,6 +222,25 @@ export function decideReading(
               .filter((p): p is string => p !== null)
           ) ?? null)
         : (column.dateFormat ?? null)
+      reading.dateFormat = datePart
+      if (column.type === 'date_time' && isNew) {
+        // Times shown to the minute, second or millisecond, as most cells show.
+        const voted = mostCommon(
+          cells
+            .filter((c) => c.kind === 'number')
+            .map((c) => timePrecisionOf((c as { format: string }).format))
+        )
+        const precision = overrides.timePrecision ?? voted ?? 'minute'
+        reading.dateFormat = dateTimePattern(datePart ?? orderPattern(reading.dateOrder), precision)
+        notes.push({
+          kind: 'time_precision',
+          text:
+            overrides.timePrecision || !voted
+              ? `Shown to the ${precision}`
+              : `Shown to the ${precision}, as most cells show`,
+          action: { label: 'Change', override: 'timePrecision' },
+        })
+      }
       if (column.type === 'date_time') {
         notes.push({
           kind: 'time_zone',
