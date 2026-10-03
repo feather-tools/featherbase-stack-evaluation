@@ -101,7 +101,10 @@ function DiscardDialog({ row, onClose, onDiscarded }: { row: RowToFixView | null
  * refused by the server ("Asha changed this row…") with the typed text kept.
  */
 function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: ColumnHeader[]; onDone: () => void }) {
-  const [opened] = useState(row);
+  // The row as this editor last saw it: a refetch never replaces it, but
+  // the editor's own save that leaves the row open does (its new version
+  // and cells become the base for the next Enter).
+  const [opened, setOpened] = useState(row);
   const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(opened.cells.map((c) => [String(c.column_id), c.text])));
   const [message, setMessage] = useState<string | null>(null);
   const [now, setNow] = useState<RowToFixView | null>(null);
@@ -112,8 +115,11 @@ function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: Colum
         cells: opened.cells.filter((c) => texts[String(c.column_id)] !== c.text).map((c) => ({ column_id: c.column_id, text: texts[String(c.column_id)] })),
       }),
     onSuccess: (r) => {
-      if (r.status === "open" && r.reason) setMessage(r.reason);
-      else onDone();
+      if (r.status === "open") {
+        setOpened(r);
+        setNow(null);
+        setMessage(r.reason || (r.fits_now ? "Fits now; saving it needs a right you don't have." : null));
+      } else onDone();
     },
     onError: (e) => {
       setMessage(e instanceof ApiClientError ? e.message : "The change wasn't saved.");
