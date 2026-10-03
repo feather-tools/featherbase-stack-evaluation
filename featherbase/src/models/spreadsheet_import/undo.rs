@@ -247,6 +247,8 @@ pub async fn warning(ctx: &AppContext, access: &Access, id: i64) -> Result<UndoV
             rows_to_fix::Entity::find()
                 .filter(rows_to_fix::Column::ImportId.eq(line.id))
                 .filter(rows_to_fix::Column::Status.eq("updated"))
+                // Only those that changed their record (V16).
+                .filter(rows_to_fix::Column::RecordId.is_not_null())
                 .count(&ctx.db)
                 .await?,
         )

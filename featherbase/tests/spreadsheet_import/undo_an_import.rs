@@ -360,3 +360,29 @@ async fn an_undo_racing_a_linking_import_waits_and_refuses() {
     })
     .await;
 }
+
+/// V16: an undo while an import into the same table runs keeps the spec's
+/// sentence; while an import that only links to the table runs, it says so.
+#[tokio::test]
+#[serial]
+async fn an_undo_names_the_running_import() {
+    use featherbase::models::spreadsheet_import::run::LOCK_TABLE;
+    use sea_orm::sqlx;
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let products = existing::products(&request, &auth).await;
+        let new = workbooks::table(&["Code", "Name"], vec![vec![t("P-1"), t("New")]]);
+        let (_, line) = existing::import(&request, &auth, "new.xlsx", new, &mode(products, "add")).await;
+        for (sql, said) in [
+            ("SELECT pg_advisory_lock($1, $2)", "An import into Products is running; try again in a moment."),
+            ("SELECT pg_advisory_lock_shared($1, $2)", "An import linking to Products is running; try again in a moment."),
+        ] {
+            let mut import = ctx.db.get_postgres_connection_pool().acquire().await.unwrap();
+            sqlx::query(sql).bind(LOCK_TABLE).bind(i32::try_from(products).unwrap()).execute(&mut *import).await.unwrap();
+            assert_eq!(undo(&request, &auth, line.id).await, (409, said.to_string()));
+            sqlx::query("SELECT pg_advisory_unlock_all()").execute(&mut *import).await.unwrap();
+        }
+    })
+    .await;
+}

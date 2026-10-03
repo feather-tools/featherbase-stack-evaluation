@@ -684,12 +684,31 @@ pub async fn begin_undo(
     if let Err(e) = locked {
         let text = e.to_string();
         if text.contains("55P03") || text.contains("lock timeout") {
+            drop(txn);
+            // V16: an import into the table holds its lock exclusively; one
+            // that links to it holds it shared.
+            let into = db
+                .query_one_raw(sea_orm::Statement::from_sql_and_values(
+                    sea_orm::DatabaseBackend::Postgres,
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = $1 AND objid = $2 \
+                     AND objsubid = 2 AND granted AND mode = 'ExclusiveLock'",
+                    [
+                        i64::from(crate::models::spreadsheet_import::run::LOCK_TABLE).into(),
+                        table.id.into(),
+                    ],
+                ))
+                .await?
+                .and_then(|r| r.try_get_by_index::<i64>(0).ok())
+                .unwrap_or(0)
+                > 0;
+            let said = if into {
+                format!("An import into {} is running; try again in a moment.", table.name)
+            } else {
+                format!("An import linking to {} is running; try again in a moment.", table.name)
+            };
             return Err(loco_rs::Error::CustomError(
                 axum::http::StatusCode::CONFLICT,
-                loco_rs::controller::ErrorDetail::new(
-                    "conflict",
-                    format!("An import into or linking to {} is running; try again in a moment.", table.name),
-                ),
+                loco_rs::controller::ErrorDetail::new("conflict", said),
             ));
         }
         return Err(e.into());

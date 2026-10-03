@@ -972,13 +972,15 @@ async fn save_if_fits(
             version: Some(*version),
             changes: changes.iter().map(|c| (*c, values[*c].clone())).collect(),
         },
-        // Nothing to change: the record already holds these values (V7),
-        // so the row is done as "unchanged", not "updated".
+        // Nothing to change: the record already holds these values (V7).
+        // The row is done as "updated" (V16: four statuses), but names no
+        // changed record, so undo doesn't count it among the updates.
         Outcome::Unchanged { id } => {
             active.version = Set(row.version + 1);
             active.updated_by = Set(Some(actor));
-            active.status = Set("unchanged".into());
-            active.record_id = Set(Some(*id));
+            active.status = Set("updated".into());
+            active.matched_record_id = Set(Some(*id));
+            active.record_id = Set(None);
             active.problems = Set(json!([]));
             active.fits_now = Set(false);
             return active.update(txn).await;

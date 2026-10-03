@@ -259,7 +259,6 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
           <option value="open">Open</option>
           <option value="added">Added</option>
           <option value="updated">Updated</option>
-          <option value="unchanged">Unchanged</option>
           <option value="discarded">Discarded</option>
         </select>
         <select aria-label="Import" className={select} value={importId ?? ""} onChange={(e) => setImportId(e.target.value ? Number(e.target.value) : undefined)}>
