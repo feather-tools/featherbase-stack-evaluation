@@ -17,10 +17,11 @@ why. Kept current as slices land; the design is in
 | Runtime tables and columns | sea-query 1.0 builders (SeaORM's query layer), identifiers from ids only |
 | Sign-in | Loco auth: users model, `hash`, JWT, `auth::JWTWithUser` extractor |
 | Validation | `Validatable` / `validator` (Loco's), including email |
-| Background import | `BackgroundWorker` + `perform_later` on the Postgres queue (`queue-postgres`): durable, no extra service, no automatic retry, reaper off |
+| Background import | `BackgroundWorker` + `perform_later` on the Postgres queue (`queue-postgres`): durable, no extra service, no automatic retry, reaper off; enqueued only after the line's transaction commits; `num_workers: 4` so an import waiting for another into the same table doesn't block imports into other tables (head-of-line trade-off); run with `cargo loco start --all` |
+| Connection pool | Loco `database` config: `max_connections` ≥ 3 × workers + 10 in every environment (the template's 1 deadlocks a worker that needs a second connection), short acquire timeout |
 | Job waiting and progress | queue status + `import_progress` polled by the SPA |
 | Original files | `ctx.storage` (local disk driver in dev, memory in tests) |
-| Caching parsed sheets | `ctx.cache` (in-memory driver) |
+| Caching parsed sheets | an LRU of `Arc<Sheet>` in `ctx.shared_store` (Loco's typed app-state slot), not `ctx.cache`, which serialises every value to a string and caps entries, not bytes |
 | Scheduled cleanup | Loco `Task` + scheduler entry (`prune_uploads`) |
 | Settings, failure injection | `config/<env>.yaml` → `ctx.config.settings` |
 | Seeds | Loco fixtures + `cargo loco db seed` |
@@ -32,7 +33,7 @@ why. Kept current as slices land; the design is in
 ## Crates added, and why Loco doesn't cover them
 | Crate | For |
 |---|---|
-| calamine | reading .xlsx / .xls values, formulas, errors, hidden sheets |
+| calamine | reading .xlsx values, formulas, errors, hidden sheets, streamed cell by cell into sparse rows. .xls is refused (V9 revised): calamine gives no number formats for it |
 | ssfmt | Excel number-format codes: the text Excel shows, and parsing a code into decimals / percent / currency / date order |
 | csv | reading .csv |
 | rust_xlsxwriter | exporting Rows to fix; writing test workbooks |
@@ -40,12 +41,13 @@ why. Kept current as slices land; the design is in
 | strsim | Levenshtein for suggesting an existing table |
 | bigdecimal | exact numeric values (Postgres `numeric`) |
 | chrono-tz | reading times in a person's time zone |
-| zip, quick-xml, cfb | the format sidecar (already calamine dependencies) |
+| zip, quick-xml | the xlsx format sidecar (already calamine dependencies) |
+| cfb | only to tell a password-protected .xlsx (`EncryptedPackage`) from an old .xls; no BIFF parsing |
 
 ## Hand-rolled, and why
 | What | Why |
 |---|---|
-| Number-format sidecar (xlsx styles, xls BIFF XF records) | calamine keeps only "date or not" per cell; the spec needs percent, currency, decimals and `00000` |
+| xlsx number-format sidecar (styles.xml + each cell's style index) | calamine keeps only "date or not" per cell; the spec needs percent, currency, decimals and `00000`. Checked against calamine's positions, falls back to General |
+| `normalise_key` and the hidden `k_<id>` key columns | one normalisation in Rust instead of a second, collation-dependent one in SQL |
 | Rights (`access`) | Loco has authentication but no authorization layer |
-| Per-table import lock and crash liveness | Postgres advisory locks; Loco's queue has no per-key serialisation |
-| Minimal .xls writer (tests only) | no Rust crate writes .xls; tests must generate their files |
+| Per-table import lock, lock order and crash liveness | Postgres advisory locks (session lock per import, two-key table locks); Loco's queue has no per-key serialisation, and its job status can't tell a crash from a dequeue in progress |
