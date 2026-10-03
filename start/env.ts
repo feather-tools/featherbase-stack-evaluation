@@ -35,6 +35,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   DRIVE_ROOT: Env.schema.string.optional(),
   /** How long a transaction may sit idle before Postgres ends it (H8); 60 s by default. */
   DB_IDLE_TX_TIMEOUT_MS: Env.schema.number.optional(),
+  /** How long a fix, undo or column change waits for an import holding the table; 5 s by default. */
+  TABLE_LOCK_TIMEOUT_MS: Env.schema.number.optional(),
+  /** How often a running import's worker says it is alive; 5 s by default. */
+  IMPORT_HEARTBEAT_MS: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------

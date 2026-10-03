@@ -273,8 +273,9 @@ test.group('Import the rows: a worker that dies', (group) => {
     let heartbeats: Date[] = []
     afterBatch(async (importId, processed) => {
       if (processed !== 1000) return
-      for (let i = 0; i < 4; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 3000))
+      // The heartbeat is 1 s under the test runner (5 s in the app).
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
         const row = await db.from('imports').where('id', importId).first()
         heartbeats.push(row.heartbeat_at)
       }

@@ -194,7 +194,7 @@ test.group('Rows to fix: Fix a row', (group) => {
       await lockTable(shortRun, imp.tableId!)
       fixing = edit(client, siraj, row.id, { [rating.id]: '3' }, row.version)
       fixing.catch(() => {})
-      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await new Promise((resolve) => setTimeout(resolve, 300))
       const meanwhile = await db.from('rows_to_fix').where('id', row.id).first()
       assert.equal(meanwhile.status, 'open')
     } finally {

@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { RecordStore } from '#records/record_store'
 import { TableCatalog } from '#tables/table_catalog'
-import { lockTable } from '#tables/table_lock'
+import { lockTable, waitBriefly } from '#tables/table_lock'
 import { TableBusy } from '#tables/exceptions'
 import { columnGone, plural } from '#shared/messages'
 import { RunAgainRefused, UndoRefused } from './exceptions.js'
@@ -179,7 +179,7 @@ export class ImportHistory {
       // First in the lock order: the table's import lock. While an import into
       // the table runs, undo waits a few seconds, then says so.
       if (table) {
-        await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+        await waitBriefly(trx)
         try {
           await lockTable(trx, table.id)
         } catch (error: any) {

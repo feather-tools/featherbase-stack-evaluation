@@ -5,6 +5,18 @@
  * same table (V10). A new table's import locks its module and name instead.
  */
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import env from '#start/env'
+
+/**
+ * Wait at most a few seconds (5 by default) for a lock in this transaction:
+ * how long a fix, an undo or a column change waits for an import holding
+ * the table before saying so (V10).
+ */
+export async function waitBriefly(trx: QueryClientContract) {
+  const ms = Math.trunc(env.get('TABLE_LOCK_TIMEOUT_MS') ?? 5000)
+  // SET can't take a parameter; the value is a whole number from the environment.
+  await trx.rawQuery(`SET LOCAL lock_timeout = '${ms}ms'`)
+}
 
 const EXISTING_TABLE = 1
 const NEW_TABLE = 2

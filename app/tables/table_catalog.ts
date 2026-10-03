@@ -14,6 +14,7 @@ import { DATA_SCHEMA, addPhysicalColumn } from './physical.js'
 import type { ColumnSpec, ShapeColumn, TableShape } from './types.js'
 import { uniqueIndexExpression } from '#shared/keys'
 import { RestoreRefused, TableBusy } from './exceptions.js'
+import { waitBriefly } from './table_lock.js'
 
 export class TableNameTaken extends Error {
   constructor(
@@ -125,7 +126,7 @@ export class TableCatalog {
     change: { addOption: string } | { type: 'long_text' }
   ) {
     await db.transaction(async (trx) => {
-      await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+      await waitBriefly(trx)
       await trx.from('data_tables').where('id', table.id).forUpdate().first()
       const column = await DataColumn.query({ client: trx })
         .where({ id: columnId, table_id: table.id })

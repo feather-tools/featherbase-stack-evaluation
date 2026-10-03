@@ -13,6 +13,7 @@
  * Anything thrown rolls everything back; the job marks the import Interrupted.
  */
 import { inject } from '@adonisjs/core'
+import env from '#start/env'
 import drive from '@adonisjs/drive/services/main'
 import db from '@adonisjs/lucid/services/db'
 import Import from '#models/import'
@@ -49,7 +50,7 @@ import {
 
 export const BATCH_SIZE = 1000
 /** How often a running worker says it is alive (the sweep waits 30 s). */
-export const HEARTBEAT_EVERY_MS = 5000
+export const HEARTBEAT_EVERY_MS = env.get('IMPORT_HEARTBEAT_MS') ?? 5000
 
 /** My choices for each file column, as the Import columns kept them. */
 function overridesFrom(imp: Import): Record<string, ColumnOverride> {

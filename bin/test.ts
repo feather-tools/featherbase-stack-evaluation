@@ -45,6 +45,9 @@ const testDatabase = await createThrowawayDatabase(new URL('.env', APP_ROOT))
 process.env.DB_DATABASE = testDatabase.name
 // A test that dies with a transaction open fails the run in seconds, not a minute.
 process.env.DB_IDLE_TX_TIMEOUT_MS = '25000'
+// Shorter waits in tests: the rules are the same, the suite is faster.
+process.env.TABLE_LOCK_TIMEOUT_MS = '1500'
+process.env.IMPORT_HEARTBEAT_MS = '1000'
 process.env.PORT = String(await freePort())
 /** Files too: a run never writes into the app's storage/ (import ids restart per database). */
 const driveRoot = fileURLToPath(new URL(`tmp/test-storage/${testDatabase.name}`, APP_ROOT))

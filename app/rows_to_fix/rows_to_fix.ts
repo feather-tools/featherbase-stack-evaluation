@@ -17,7 +17,7 @@ import RowToFixPolicy from '#policies/row_to_fix_policy'
 import { RecordStore, type RowOutcome, type RowWrite } from '#records/record_store'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog } from '#tables/table_catalog'
-import { lockTable } from '#tables/table_lock'
+import { lockTable, waitBriefly } from '#tables/table_lock'
 import { TableBusy } from '#tables/exceptions'
 import type { TableShape } from '#tables/types'
 import { decideReading, readCell, shownText } from '#values/main'
@@ -704,7 +704,7 @@ export class RowsToFix {
       const head = await RowToFix.findOrFail(rowId, { client: trx })
       // V10: first in the lock order, the table's import lock: a fix waits for
       // a running import into the table, and gives up after a few seconds.
-      await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+      await waitBriefly(trx)
       try {
         await lockTable(trx, head.tableId)
       } catch (error: any) {
