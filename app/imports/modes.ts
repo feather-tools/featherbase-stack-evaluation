@@ -5,6 +5,7 @@
 import type { ImportDraft, ImportMode, Review } from '#shared/review'
 import type { ShapeColumn, TableShape } from '#tables/types'
 import type { PlannedColumn } from './column_planner.js'
+import { allows, rightsForMode } from '#access/write_rights'
 
 export type ModeChoice = {
   modes: NonNullable<Review['modes']>
@@ -38,7 +39,7 @@ export function chooseMode(
   // updating the right to edit them ("Who can import").
   const offered = (
     matchColumns.length ? (['add', 'update', 'update_and_add'] as const) : (['add'] as const)
-  ).filter((m) => (m === 'update' || rights.add) && (m === 'add' || rights.edit)) as ImportMode[]
+  ).filter((m) => allows(rights, m)) as ImportMode[]
   const inFile = (column: ShapeColumn) => columns.some((c) => c.mapTo === column.id)
   const chosen = matchColumns.find((c) => c.id === draft.matchColumnId)
   const wouldMatch = chosen ?? key
@@ -53,9 +54,9 @@ export function chooseMode(
   // The review shows the fallback; pressing Import with a mode I may not use is refused.
   const refused =
     draft.mode && draft.mode !== mode
-      ? draft.mode !== 'update' && !rights.add
+      ? rightsForMode(draft.mode).add && !rights.add
         ? `You can’t add records in ${table.name}.`
-        : draft.mode !== 'add' && !rights.edit
+        : rightsForMode(draft.mode).edit && !rights.edit
           ? `You can’t edit records in ${table.name}.`
           : undefined
       : undefined

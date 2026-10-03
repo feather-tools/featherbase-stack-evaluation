@@ -118,11 +118,13 @@ export class ImportHistory {
   /** The table that took a new-table import's name since it was started, if one has it now. */
   private static async nameTakenBy(imp: Import) {
     if (imp.status !== 'interrupted' || imp.destination !== 'new') return null
-    return DataTable.query()
+    const query = DataTable.query()
       .where('module_id', imp.moduleId)
       .whereNull('deleted_at')
       .whereRaw('lower(name) = lower(?)', [imp.tableName])
-      .first()
+    // The import's own table doesn't take its name.
+    if (imp.tableId) query.whereNot('id', imp.tableId)
+    return query.first()
   }
 
   /**

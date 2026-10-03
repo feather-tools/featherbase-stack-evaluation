@@ -2,6 +2,7 @@ import { BasePolicy } from '@adonisjs/bouncer'
 import type { AuthorizerResponse } from '@adonisjs/bouncer/types'
 import type User from '#models/user'
 import { tableRights } from '#access/rights'
+import { allows } from '#access/write_rights'
 
 type WaitingRow = { tableId: number; action: 'add' | 'update' }
 
@@ -18,7 +19,7 @@ export default class RowToFixPolicy extends BasePolicy {
 
   async fix(user: User, row: WaitingRow): Promise<AuthorizerResponse> {
     const rights = await tableRights(user, row.tableId)
-    return row.action === 'add' ? rights.add : rights.edit
+    return allows(rights, row.action)
   }
 
   /** Changing a waiting row's cells: the right to add or edit records. Saving it needs fix(). */

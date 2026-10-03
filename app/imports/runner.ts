@@ -30,6 +30,7 @@ import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
 import { planColumns, planMapping, rowWrites, type PlannedColumn } from './column_planner.js'
 import TablePolicy from '#policies/table_policy'
+import { allows } from '#access/write_rights'
 import type { SheetRow } from './workbook.js'
 import DataTable from '#models/data_table'
 import type { TableShape } from '#tables/types'
@@ -305,7 +306,7 @@ export class ImportRunner {
     const tables = actor.bouncer.with(TablePolicy)
     const canAdd = await tables.allows('addRecords', table)
     const canEdit = await tables.allows('editRecords', table)
-    if ((imp.mode !== 'update' && !canAdd) || (imp.mode !== 'add' && !canEdit)) {
+    if (!allows({ add: canAdd, edit: canEdit }, imp.mode)) {
       throw new ImportStopped(
         `Stopped: you can no longer ${imp.mode === 'add' ? 'add' : 'edit'} records in ${table.name}.`
       )
