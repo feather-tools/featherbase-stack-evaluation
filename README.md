@@ -32,6 +32,10 @@ and **ravi@example.com** (no rights yet). Add more with
 Sales.
 
 To try an interrupted import by hand: start with `FAIL_IMPORT_AFTER_ROW=5000`.
+A worker that stops responding is given up on after `IMPORT_STALL_SECONDS`
+(default 120): its line becomes Interrupted and Run again is offered. An
+import whose table another import holds goes back to the queue instead of
+holding a worker.
 
 ## Tests
 

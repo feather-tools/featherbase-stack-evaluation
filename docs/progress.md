@@ -96,3 +96,17 @@
   added" and the line on the Imports page).
 - `./scripts/test.sh`: 49 unit + 220 integration tests (~110 s).
 - Next: the final check.
+
+## 2026-10-03 — VERIFY-3 fixes
+- K19: edit, re-check and save in one transaction locking the waiting row
+  (version and open checked); deadlocks answer 409; races.rs.
+- K20: a trashed table's rows refuse fixes. K21: links show the linked
+  record. K22: attempt-guarded status writes; idle timeouts and a heartbeat
+  (IMPORT_STALL_SECONDS, default 120) so a frozen worker's line becomes
+  Interrupted; checked by hand with SIGSTOP. K23: background jobs try their
+  table locks and are queued again 2 s later. K24: X2 and X4 fail named
+  tests; reason sentences asserted. K25 rough edges; V15 (repeated key in an
+  update file keeps its reason); updates check the record's version.
+- Built with CARGO_INCREMENTAL=0 and no debug info to keep target/ small
+  (about 2.5 GB).
+- `./scripts/test.sh`: 49 unit + 234 integration; e2e 10; clippy clean.
