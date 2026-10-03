@@ -62,6 +62,11 @@ type Plan = {
   mode: ImportMode
   /** The column rows match on, for an update. */
   matchOn: ShapeColumn | null
+  /**
+   * What Import refuses with although the review could fall back: a mode or
+   * an added column that needs a right I no longer have (H1, V6).
+   */
+  refusals: string[]
   outcomes?: RowOutcome[]
 }
 
@@ -190,6 +195,7 @@ export class Importer {
     const plan = await this.plan(actor, draft, 'preview')
     const { review } = plan
     if (review.blockers.length) throw new ImportBlocked(review.blockers[0])
+    if (plan.refusals.length) throw new ImportBlocked(plan.refusals[0])
     const mustType = review.preview!.confirmUpdates
     if (mustType !== undefined && confirmUpdates?.replaceAll(',', '').trim() !== String(mustType)) {
       throw new ImportBlocked(`Type ${mustType} to update ${n(mustType)} rows.`)
@@ -414,6 +420,7 @@ export class Importer {
       dataRows: data.length,
       mode: 'add',
       matchOn: null,
+      refusals: [],
     }
     if (!atLeast(step, 'destination')) return plan
 
@@ -491,6 +498,9 @@ export class Importer {
       blockers.push(...choice.blockers)
       plan.mode = choice.mode
       plan.matchOn = choice.matchOn
+      if (choice.refused) plan.refusals.push(choice.refused)
+      const addsRefused = Object.values(overrides).some((o) => o.mapTo === 'add') && !canAddColumns
+      if (addsRefused) plan.refusals.push(`You can’t change the columns of ${shape.name}.`)
       checkKey = `existing|${shape.id}|${dataTable.schemaVersion}|${choice.matchOn?.ref}`
     } else {
       const { name, moduleId } = destination

@@ -12,6 +12,8 @@ export type ModeChoice = {
   /** The column rows match on; none when adding every row. */
   matchOn: ShapeColumn | null
   blockers: string[]
+  /** The mode I asked for needs a right I don't have: what Import refuses with (H1, V6). */
+  refused?: string
 }
 
 /**
@@ -48,6 +50,15 @@ export function chooseMode(
         ? preferred
         : (offered[0] ?? 'add')
   const matchOn = mode === 'add' ? null : (wouldMatch ?? null)
+  // The review shows the fallback; pressing Import with a mode I may not use is refused.
+  const refused =
+    draft.mode && draft.mode !== mode
+      ? draft.mode !== 'update' && !rights.add
+        ? `You can’t add records in ${table.name}.`
+        : draft.mode !== 'add' && !rights.edit
+          ? `You can’t edit records in ${table.name}.`
+          : undefined
+      : undefined
   const blockers: string[] = []
   if (mode !== 'add' && !matchOn) blockers.push('Choose the column to match rows on.')
   if (matchOn && !inFile(matchOn)) {
@@ -57,6 +68,7 @@ export function chooseMode(
     mode,
     matchOn,
     blockers,
+    ...(refused ? { refused } : {}),
     modes: {
       offered,
       mode,

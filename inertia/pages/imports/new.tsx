@@ -48,7 +48,17 @@ function shownByStep(review: Review, step: ReviewStep, blocker: string) {
  */
 function pinnedMapping(draft: ImportDraft, review: Review | null): ImportDraft {
   if (!review?.table || !review.columns) return draft
-  const columns = { ...draft.columns }
+  // The mode and match column the preview showed, so a right lost since is refused (H1).
+  const pinned: ImportDraft = {
+    ...draft,
+    ...(review.modes
+      ? {
+          mode: review.modes.mode,
+          ...(review.modes.matchColumnId ? { matchColumnId: review.modes.matchColumnId } : {}),
+        }
+      : {}),
+  }
+  const columns = { ...pinned.columns }
   for (const c of review.columns) {
     if (typeof c.mapTo !== 'number') continue
     columns[String(c.position)] = {
@@ -57,7 +67,13 @@ function pinnedMapping(draft: ImportDraft, review: Review | null): ImportDraft {
       mapToName: c.name,
     }
   }
-  return { ...draft, columns }
+  // Columns the preview showed being added stay asked for, so a lost column right is refused.
+  for (const c of review.columns) {
+    if (c.mapTo === 'add') {
+      columns[String(c.position)] = { ...columns[String(c.position)], mapTo: 'add' }
+    }
+  }
+  return { ...pinned, columns }
 }
 
 /** The import wizard, started from a module. */
