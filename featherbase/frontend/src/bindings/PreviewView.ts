@@ -6,6 +6,10 @@ export type PreviewView = { will_add: number, will_update: number, unchanged: nu
  */
 counts_text: string, groups: Array<string>, left_out?: string, warning?: string, button_label: string, 
 /**
+ * More than 1,000 updates: the number I must type before it starts.
+ */
+confirm_count?: number, 
+/**
  * The rows the preview sends to Rows to fix (sent back on Import).
  */
 to_fix_rows: Array<number>, };

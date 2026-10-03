@@ -265,6 +265,9 @@ pub struct PreviewView {
     #[ts(optional)]
     pub warning: Option<String>,
     pub button_label: String,
+    /// More than 1,000 updates: the number I must type before it starts.
+    #[ts(optional)]
+    pub confirm_count: Option<u32>,
     /// The rows the preview sends to Rows to fix (sent back on Import).
     pub to_fix_rows: Vec<u32>,
 }

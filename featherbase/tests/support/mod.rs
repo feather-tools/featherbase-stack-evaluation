@@ -221,3 +221,29 @@ pub async fn grant(
     .await
     .unwrap();
 }
+
+/// Presses Import having typed a number to confirm a large update.
+pub async fn start_typed(
+    request: &TestServer,
+    auth: &(HeaderName, HeaderValue),
+    upload: &str,
+    choices: &ImportChoices,
+    typed_count: Option<u32>,
+) -> Result<ImportLineView, (u16, String)> {
+    let response = request
+        .post("/api/imports")
+        .add_header(auth.0.clone(), auth.1.clone())
+        .json(&json!({
+            "upload": upload,
+            "choices": choices,
+            "browser": { "time_zone": INDIA },
+            "previewed_to_fix_rows": [],
+            "typed_count": typed_count,
+        }))
+        .await;
+    if response.status_code() == 200 {
+        Ok(response.json())
+    } else {
+        Err((response.status_code().as_u16(), error_text(&response.text())))
+    }
+}

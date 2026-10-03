@@ -671,6 +671,9 @@ pub fn count(n: u32) -> String {
     cell_values::display::group(&n.to_string())
 }
 
+/// More updates than this need the count typed before the import starts.
+pub const CONFIRM_ABOVE: u32 = 1_000;
+
 /// The preview's counts line, Import button and update warning.
 #[must_use]
 pub fn preview(
@@ -744,6 +747,7 @@ pub fn preview(
         left_out: None,
         warning,
         button_label,
+        confirm_count: (will_update > CONFIRM_ABOVE).then_some(will_update),
         to_fix_rows,
     }
 }

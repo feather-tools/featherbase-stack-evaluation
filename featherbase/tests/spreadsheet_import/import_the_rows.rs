@@ -105,3 +105,55 @@ async fn rows_that_dont_fit_wait() {
     })
     .await;
 }
+
+/// Products P-1 to P-<n>, and a price list updating every one of them.
+async fn products_and_prices(request: &loco_rs::TestServer, auth: &super::existing::Auth, n: u32) -> (i64, Vec<u8>) {
+    use featherbase::dtos::imports::ColumnChoice;
+    let rows = (1..=n).map(|i| vec![t(&format!("P-{i}")), C::Num(f64::from(i))]).collect();
+    let columns = vec![
+        ColumnChoice { position: 0, key: Some(true), ..Default::default() },
+        ColumnChoice { position: 1, col_type: Some("Number".into()), ..Default::default() },
+    ];
+    let table = super::existing::new_table(request, auth, "products.xlsx", workbooks::table(&["Code", "Price"], rows), columns).await;
+    let prices = (1..=n).map(|i| vec![t(&format!("P-{i}")), C::Num(f64::from(i) + 0.5)]).collect();
+    (table, workbooks::table(&["Code", "Price"], prices))
+}
+
+/// Scenario: A large update needs typing
+#[tokio::test]
+#[serial]
+async fn a_large_update_needs_typing() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let (table, prices) = products_and_prices(&request, &auth, 1_200).await;
+        let choices = super::existing::into(table, vec![]);
+        let (upload, review) = super::existing::review(&request, &auth, "prices.xlsx", prices, &choices).await;
+        assert_eq!(review.preview.counts_text, "1,200 will be updated");
+        assert_eq!(review.preview.confirm_count, Some(1_200));
+        for typed in [None, Some(1_199)] {
+            let refused = support::start_typed(&request, &auth, &upload, &choices, typed).await.unwrap_err();
+            assert_eq!(refused, (400, "Type 1200 to confirm updating 1,200 rows.".to_string()));
+        }
+        let line = support::start_typed(&request, &auth, &upload, &choices, Some(1_200)).await.unwrap();
+        assert_eq!((line.status.as_str(), line.summary.as_str()), ("done", "1,200 updated"));
+    })
+    .await;
+}
+
+/// Scenario: A smaller update needs no typing
+#[tokio::test]
+#[serial]
+async fn a_smaller_update_needs_no_typing() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let (table, prices) = products_and_prices(&request, &auth, 1_000).await;
+        let choices = super::existing::into(table, vec![]);
+        let (upload, review) = super::existing::review(&request, &auth, "prices.xlsx", prices, &choices).await;
+        assert_eq!(review.preview.confirm_count, None);
+        let line = support::start_typed(&request, &auth, &upload, &choices, None).await.unwrap();
+        assert_eq!((line.status.as_str(), line.summary.as_str()), ("done", "1,000 updated"));
+    })
+    .await;
+}

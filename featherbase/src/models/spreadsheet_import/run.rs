@@ -77,6 +77,25 @@ pub async fn start(
     if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
         return Err(Error::BadRequest(reason.clone()));
     }
+    // A large update starts only once its count is typed (checked here, on
+    // the server, against the update count as it is now).
+    if existing.is_some() && resolved.mode.mode != plan::Mode::Add {
+        let analysis = review::analyse(&ctx.db, &resolved).await?;
+        let updates = u32::try_from(
+            analysis
+                .rows
+                .iter()
+                .filter(|r| r.fits() && matches!(r.outcome, plan::Outcome::Update { .. }))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+        if updates > plan::CONFIRM_ABOVE && req.typed_count != Some(updates) {
+            return Err(Error::BadRequest(format!(
+                "Type {updates} to confirm updating {} rows.",
+                count(updates)
+            )));
+        }
+    }
     let total = review::rows_below_header(&resolved.sheet, resolved.header_row);
 
     let txn = ctx.db.begin().await?;
