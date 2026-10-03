@@ -15,6 +15,7 @@ A Text or Long text column MUST store the cell's text as it is. The one exceptio
 | Text | "  Acme Traders " | "Acme Traders" |
 | Text | a number cell 42 formatted as 00042 | "00042" |
 | Text | 300 characters | doesn't fit |
+| Text | a value holding a null character | doesn't fit |
 | Long text | "  Main road " | "  Main road " |
 | Long text | two lines, "Main road" and "Chennai" | the two lines |
 
@@ -31,7 +32,7 @@ A Text or Long text column MUST store the cell's text as it is. The one exceptio
 - **THEN** those 12 values are stored with their spaces, and other columns are still trimmed
 
 ### Requirement: Numbers and currency
-A Whole number, Number or Currency column MUST store the number the cell holds, or the number a text cell spells. A new column takes its decimal places, and for Currency its currency, from the format most of its cells have, shown and changeable; an existing column keeps its own.
+A Whole number, Number or Currency column MUST store the number the cell holds, or the number a text cell spells. A new column takes its decimal places, and for Currency its currency, from the format most of its cells have, shown and changeable; an existing column keeps its own. When most cells are in Excel's General format, the column has no fixed decimal places and shows values as General does: up to 15 significant digits, in scientific notation when very small or very large. A column I change to Currency whose cells have no currency format gets my country's currency with its usual decimal places. The currencies recognised are ₹ and Rs (Indian rupee), $ (US dollar), € (euro), £ (pound) and ¥ (yen); messages use the symbol. Numbers, currency and percentages are shown with thousands separators. Once I change a format, its note no longer says "as most cells show".
 
 | Column | The cell holds | Its format shows | Stored | Shown |
 |---|---|---|---|---|
@@ -64,7 +65,19 @@ A Whole number, Number or Currency column MUST store the number the cell holds, 
 
 #### Scenario: I change the decimal places
 - **WHEN** I change the new Number column's decimal places from 2 to 3
-- **THEN** 12.345 is shown as 12.345
+- **THEN** 12.345 is shown as 12.345, and the note reads "3 decimal places"
+
+#### Scenario: Cells in General format
+- **WHEN** a new Number column's cells are mostly in Excel's General format
+- **THEN** the column has no fixed decimal places, and 12.5 is shown as 12.5 and 1.23E-16 as 1.23E-16
+
+#### Scenario: A column changed to Currency
+- **WHEN** my country is India and I change a column of plain numbers to Currency
+- **THEN** it gets ₹ with 2 decimal places, and I can change both
+
+#### Scenario: Rs means rupees
+- **WHEN** a Currency (₹) cell holds the text "Rs 1,200"
+- **THEN** 1200.00 is stored, shown as ₹1,200.00
 
 ### Requirement: Percent
 A Percent column MUST store the cell's value as a percentage (an Excel percent cell holding 0.125 is stored as 12.5); a plain number or a text number is read as the percentage itself (12.5 is 12.5%), shown on the review and changeable to "Read as fractions". A new column takes its decimal places from the format most of its cells have.
@@ -91,19 +104,29 @@ A Percent column MUST store the cell's value as a percentage (an Excel percent c
 - **THEN** 12.5 is stored, shown as 12.5%
 
 ### Requirement: Dates and times
-A Date or Date & time column MUST store the date and time the cell holds, taking only its display from the cell's format; a date and time with no time zone is read in my time zone.
+A Date or Date & time column MUST store the date and time the cell holds, taking only its display from the cell's format; a date and time with no time zone is read in my time zone. A date with a time fits a Date column only when the time is midnight. A new Date & time column shows times to the minute, second or millisecond, as most of its cells do, shown and changeable; seconds and milliseconds are always kept.
 
 | Column | The cell holds | Its format shows | Stored | Shown |
 |---|---|---|---|---|
 | Date | 14 June 2024 | 14/06/2024 | 14 June 2024 | 14/06/2024 |
 | Date & time | 14 June 2024 09:45:07.250 | 14/06/2024 09:45 | 14 June 2024 09:45:07.250 | 14/06/2024 09:45 |
 | Date & time | 1 March 2026 09:14:59.9999 | 01/03/2026 09:15 | 1 March 2026 09:15:00.000 | 01/03/2026 09:15 |
+| Date | 14 June 2024 09:45 | 14/06/2024 09:45 | doesn't fit | — |
+| Date | 14 June 2024 00:00 | 14/06/2024 00:00 | 14 June 2024 | 14/06/2024 |
 
 My time zone, date order and country are my profile settings, or my browser's when I have none.
 
 #### Scenario: Each date and time case
 - **WHEN** a case above is read into its column
-- **THEN** it is stored and shown as that case says
+- **THEN** it is stored and shown as that case says, or doesn't fit when it says so
+
+#### Scenario: How precisely times are shown
+- **WHEN** most cells of a new Date & time column show minutes
+- **THEN** the review says "Shown to the minute, as most cells show" with "Change"
+
+#### Scenario: I show seconds
+- **WHEN** I change that column to show seconds
+- **THEN** 14 June 2024 09:45:07.250 is shown as 14/06/2024 09:45:07
 
 #### Scenario: I see my time zone
 - **WHEN** my time zone is India Standard Time and I import a Date & time column
@@ -171,7 +194,7 @@ A Single or Multiple choice column MUST match a value to its option ignoring let
 - **THEN** "Chennai" and "chennai" are two options
 
 ### Requirement: Email, URL and Phone
-An Email, URL or Phone column MUST store the cell's text. A web address missing https:// gets it, a phone number is rewritten in international form using my country when it has no country code, and the review counts both.
+An Email, URL or Phone column MUST store the cell's text. A web address missing https:// gets it, a phone number is rewritten in international form using my country when it has no country code, and the review counts both. A number that is valid for the country takes that country's international layout; one that isn't is written as "+<code> " and its digits as grouped in the file, with one leading 0 dropped and dashes, dots and brackets turned into single spaces. A number starting with + is kept as written.
 
 | Column | The cell holds | Stored |
 |---|---|---|
@@ -181,6 +204,7 @@ An Email, URL or Phone column MUST store the cell's text. A web address missing 
 | URL | acme.in | https://acme.in |
 | Phone | +91 98000 40001 | +91 98000 40001 |
 | Phone | 044-2345 6789 | +91 44 2345 6789, when my country is India |
+| Phone | 9800040001 | +91 98000 40001, when my country is India |
 | Phone | 12 | doesn't fit |
 
 #### Scenario: Each email, URL and phone case
@@ -237,7 +261,7 @@ A formula cell MUST be read as the value it shows; a formula saved with no value
 - **THEN** it is stored as that case says, or doesn't fit when it says so
 
 ### Requirement: Reasons a value doesn't fit
-A value that doesn't fit MUST be reported as "<column>: “<value>” <reason>", or "<column>: <reason>" when the cell is blank, and grouped in the preview as "<column>: <reason> (<count>)". The reasons are:
+A value that doesn't fit MUST be reported as "<column>: “<value>” <reason>", or "<column>: <reason>" when the cell is blank, and grouped in the preview as "<column>: <reason> (<count>)". A row's value problems come before its table-rule problems (the last four cases below), each in column order, and the preview's groups follow the same order. The reasons are:
 
 | Case | Reason |
 |---|---|
@@ -259,6 +283,7 @@ A value that doesn't fit MUST be reported as "<column>: “<value>” <reason>",
 | Formula | has no saved value |
 | Excel error | is an Excel error |
 | Currency in another currency | is in <currency>, not <currency> |
+| A character that can't be stored, such as a null character | has a character that can't be stored |
 | Required, blank | is blank |
 | Key or unique, repeated in the file | is also in row <n> |
 | Key or unique, already in the table | already exists |

@@ -1,7 +1,11 @@
 # Data model: import
 
 Uses the table designer's modules, tables and columns, and adds **decimal
-places** (integer) to Number, Percent and Currency columns. Adds four tables.
+places** (integer; blank means as stored, shown as Excel's General format) to
+Number, Percent and Currency columns, and **time shown to** (minutes, seconds
+or milliseconds) to Date & time columns. Key and unique values are unique
+ignoring letter case and all spaces. Whoever creates a table is its owner.
+Adds four tables.
 
 ## Import
 
@@ -10,7 +14,7 @@ One upload brought into one table. Kept forever as the audit trail.
 | Field | Type | Notes |
 |---|---|---|
 | id | integer | |
-| table | links to Tables | Blank once the table is removed |
+| table | links to Tables | Kept while the table is in the trash, when the line shows "table removed"; blank once it is deleted for good |
 | destination | new table or existing table | |
 | module | links to Modules | For a new table, where it is created |
 | table name | text | The table's name at the time, or the intended name of a new table, so the line survives the table's removal |
@@ -23,7 +27,8 @@ One upload brought into one table. Kept forever as the audit trail.
 | match column | links to Columns | Blank when adding every row |
 | automations off | boolean | True when an admin turned them off for this import |
 | added, updated, unchanged, sent to fix | integer | |
-| status | importing, done, interrupted or undone | |
+| status | queued, importing, done, interrupted or undone | |
+| stopped because | text | Why an interrupted import stopped, such as "Purchasing already has a table called Suppliers." |
 | created by, created at | links to Users; timestamp with time zone | |
 | undone by, undone at | links to Users; timestamp with time zone | Blank until undone |
 
@@ -41,10 +46,11 @@ What I chose for one file column, kept so "Run again" can repeat it.
 | action | mapped, skipped or added | |
 | column | links to Columns | The column it went into; blank when skipped, or until an added column exists |
 | name, type | text | For an added or new-table column |
-| required, unique, key | boolean | For an added or new-table column |
+| required, unique, key, display column | boolean | For an added or new-table column |
 | link to | links to Tables | When the column is a link |
 | decimal places, currency | integer; text | For Number, Percent and Currency |
 | date order, time zone | day/month or month/day; text | For dates |
+| time shown to | minutes, seconds or milliseconds | For Date & time |
 | phone country | text | For Phone |
 | percent reading | percentages or fractions | For plain numbers into Percent |
 | kept as written | spaces, spellings, links or phone numbers | The overrides I chose for this column |
