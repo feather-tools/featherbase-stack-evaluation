@@ -153,6 +153,17 @@ async function linksTo(db: Executor, tableId: number, ids: number[]) {
   return null
 }
 
+/**
+ * What stops an undo: other rows linking to the rows it would take away (Q27). For an import that
+ * created its table that is every row of the table, though undo only sends it to the trash (V14).
+ */
+async function undoBlockedBy(db: Executor, tableId: number, createdTable: boolean, added: number[]) {
+  const ids = createdTable
+    ? (await db.execute<{ id: string }>(sql`select id from ${sql.identifier(physicalName(tableId))}`)).rows.map((r) => Number(r.id))
+    : added
+  return linksTo(db, tableId, ids)
+}
+
 export async function undoWarning(db: Db, tableId: number, importId: number, actor: Actor) {
   const { imp, design, added } = await undoContext(db, importId, tableId, actor)
   const lines: string[] = []
@@ -167,7 +178,7 @@ export async function undoWarning(db: Db, tableId: number, importId: number, act
     const others = await changedSince(db, tableId, imp.createdBy, imp.createdAt, added)
     if (others.rows) lines.push(UNDO.othersChangedAdded(others.names, others.rows, added.length))
   }
-  const blocked = imp.createdTable ? null : await linksTo(db, tableId, added)
+  const blocked = await undoBlockedBy(db, tableId, imp.createdTable, added)
   return { lines: blocked ? [...lines, blocked] : lines, canUndo: !blocked }
 }
 
@@ -179,10 +190,10 @@ export async function undoWarning(db: Db, tableId: number, importId: number, act
 export async function undo(db: Db, tableId: number, importId: number, actor: Actor) {
   return inTableTransaction(db, tableId, async (tx) => {
     const { imp, added } = await undoContext(tx, importId, tableId, actor)
+    const blocked = await undoBlockedBy(tx, tableId, imp.createdTable, added)
+    if (blocked) throw new Refused(blocked)
     if (imp.createdTable) await trashTable(tx, tableId, actor.id)
     else {
-      const blocked = await linksTo(tx, tableId, added)
-      if (blocked) throw new Refused(blocked)
       if (added.length) await tx.execute(sql`delete from ${sql.identifier(physicalName(tableId))} where id = any(${sql.param(added)}::bigint[])`)
     }
     await changeWaitingRows(tx, and(eq(rowsToFix.importId, importId), eq(rowsToFix.status, 'open')), { status: 'discarded', discardedReason: 'import undone' }, actor.id)

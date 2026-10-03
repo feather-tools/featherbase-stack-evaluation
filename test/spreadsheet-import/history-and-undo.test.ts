@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
 import { imports } from '../../src/server/db/schema'
-import { fetchAs, grant, harness, person } from '../harness'
-import { recordsByName } from '../imports'
+import { fetchAs, grant, harness, moduleNamed, person, tableNamed } from '../harness'
+import { recordsByName, runImport } from '../imports'
 import { suppliers, xlsx } from '../files'
 import { columnId, importSuppliers, rowsToFix, supplierRows, waitingRow } from '../rows-to-fix/helpers'
 import { byCode, importInto, products } from './existing-table'
@@ -172,6 +172,22 @@ describe('Undo an import', () => {
     await grant(table.id, sam, ['view', 'edit'])
     await importInto(sam, table.id, [['Code', 'Price'], ['P-801', 50]], { mode: 'update' })
     expect((await warningOf(siraj, table.id, importId)).lines).toEqual(['This removes the 2 rows this import added.', 'Sam changed 1 of the 2 added rows since.'])
+  })
+
+  test('Other rows link to a table the import created', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const { line, importId } = await runImport(siraj, 'products.xlsx', xlsx([['Code', 'Name'], ['P-1', 'Bolt'], ['P-2', 'Nut']]),
+      { startedFromModuleId: m.id, destination: { kind: 'new', name: 'Products' }, columns: { '1': { key: true } } })
+    const productsId = line.tableId!
+    const { data } = await siraj.api.api.tables({ tableId: productsId }).records.get({ query: { limit: 10 } })
+    const [p1, p2] = data!.rows.map((r) => r.id)
+    await tableNamed(siraj, m.id, 'Orders', [{ name: 'Order', type: 'text', key: true }, { name: 'Product', type: 'link', settings: { linkTableId: productsId } }],
+      [{ Order: 'O-1', Product: p1 }, { Order: 'O-2', Product: p2 }, { Order: 'O-3', Product: p1 }])
+    expect(await warningOf(siraj, productsId, importId)).toMatchObject({ canUndo: false, lines: ['This removes Products and its 2 rows.', '3 rows of Orders link to rows this import added.'] })
+    const refused = await undo(siraj, productsId, importId)
+    expect([refused.error?.status, (refused.error?.value as { message: string }).message]).toEqual([422, '3 rows of Orders link to rows this import added.'])
+    expect((await siraj.api.api.tables({ tableId: productsId }).get()).error).toBeNull() // Products stays where it is
   })
 
   test('Rows from Rows to fix', async () => {
