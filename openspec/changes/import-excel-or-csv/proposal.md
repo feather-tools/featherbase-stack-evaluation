@@ -10,7 +10,7 @@ them can take days and other people; they must wait safely until then.
 
 ## What changes
 
-- Upload an .xlsx, .xls or .csv file; the sheet, header row, destination,
+- Upload an .xlsx or .csv file (old-format .xls where the library reads it well); the sheet, header row, destination,
   column types and match column are chosen for me, shown, and changeable.
 - Import into a new table or an existing one: add rows, update rows that
   match on the key column, or both.
@@ -48,9 +48,11 @@ them can take days and other people; they must wait safely until then.
   Number, Percent and Currency columns.
 - The table's owner and each column's default.
 - The trash, for undoing an import that created a table.
-- Record versions and comments, as the grid uses them.
-- Permissions: who can create tables, change a table's columns, add records
-  and edit records.
+- Record versions and comments, as the grid uses them. Until the grid exists,
+  a read-only record panel shows a record's values, history and comments.
+- Permissions: per-table rights to view, add records, edit records, change
+  columns and own; a per-module right to create tables; an app admin. Viewer,
+  Editor, Owner and Admin are presets of these rights.
 - Profile settings: time zone, date order and country, falling back to the
   browser's.
 - Automations, when they exist: imported rows run them like typed rows.
