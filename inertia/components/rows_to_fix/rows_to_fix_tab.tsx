@@ -18,6 +18,8 @@ import {
 } from '~/components/ui/dialog'
 import type { GroupFixOffer, RowsToFixPage, RowToFixView } from '@shared/rows_to_fix'
 import { messageOf } from '~/components/import/use_import_review'
+import { useViewer } from '~/lib/viewer'
+import { formatWhen } from '@shared/history'
 
 /**
  * The open editor, held outside the list [R5]: it keeps the version it
@@ -40,6 +42,7 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<number[] | null>(null)
+  const [discussing, setDiscussing] = useState<RowToFixView | null>(null)
   const { filters } = page
 
   const filter = (change: Record<string, string | undefined>) => {
@@ -48,6 +51,7 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
       import: filters.importId?.toString(),
       problem: filters.problem,
       status: filters.status,
+      assignee: filters.assignee?.toString(),
       ...change,
     }
     const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as [string, string][])
@@ -77,6 +81,21 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
       // Anything else (an import running into the table, V10): nothing was saved;
       // the editor stays open with what I typed.
       setError((await messageOf(failure)) ?? 'The row could not be saved. Try again.')
+    }
+  }
+
+  /** Assign the selected rows to someone who can fix them, or to nobody. */
+  async function assign(to: string) {
+    setError(null)
+    try {
+      await client.request('rows_to_fix.assign', {
+        params: { id: tableId },
+        body: { rowIds: selected, assigneeId: to === 'nobody' ? null : Number(to) },
+      } as any)
+      setSelected([])
+      reload()
+    } catch (failure) {
+      setError((await messageOf(failure)) ?? 'The rows could not be assigned. Try again.')
     }
   }
 
@@ -157,6 +176,22 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
             <option value="discarded">Discarded</option>
           </NativeSelect>
         </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="filter-assignee">Assigned to</Label>
+          <NativeSelect
+            id="filter-assignee"
+            value={filters.assignee?.toString() ?? ''}
+            onChange={(e) => filter({ assignee: e.target.value || undefined })}
+          >
+            <option value="">Anyone</option>
+            <option value="me">Assigned to me</option>
+            {page.assignees.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
         <Button asChild variant="outline" className="ml-auto">
           <a href={exportUrl}>Export these rows</a>
         </Button>
@@ -176,6 +211,29 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
             />
           ))}
         </section>
+      )}
+
+      {page.can.assign && selected.length > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="assign-to">
+              Assign {selected.length} selected {selected.length === 1 ? 'row' : 'rows'} to
+            </Label>
+            <NativeSelect
+              id="assign-to"
+              value=""
+              onChange={(e) => e.target.value && assign(e.target.value)}
+            >
+              <option value="">Choose a person…</option>
+              {page.assignees.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="nobody">Nobody</option>
+            </NativeSelect>
+          </div>
+        </div>
       )}
 
       {error && (
@@ -261,8 +319,14 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
                 <td className="px-2 py-2 whitespace-nowrap">
                   {row.status}
                   <div className="text-xs text-muted-foreground">{ACTION[row.action]}</div>
+                  {row.assignedTo && (
+                    <div className="text-xs">Assigned to {row.assignedTo.name}</div>
+                  )}
                 </td>
-                <td className="px-2 py-2">
+                <td className="px-2 py-2 whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => setDiscussing(row)}>
+                    Comments ({row.comments.length})
+                  </Button>
                   {row.status === 'open' && page.can.fix && (
                     <Button variant="ghost" size="sm" onClick={() => setDiscarding([row.id])}>
                       Discard
@@ -281,6 +345,13 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
         <p role="alert" className="text-sm text-warning">
           {editor.notice}
         </p>
+      )}
+      {discussing && (
+        <CommentsDialog
+          row={page.rows.find((r) => r.id === discussing.id) ?? discussing}
+          canComment={page.can.comment}
+          onClose={() => setDiscussing(null)}
+        />
       )}
       <DiscardDialog
         tableId={tableId}
@@ -447,6 +518,79 @@ function DiscardDialog({
           >
             Discard
           </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** A waiting row's comments, oldest first, and a box to add one. */
+function CommentsDialog({
+  row,
+  canComment,
+  onClose,
+}: {
+  row: RowToFixView
+  canComment: boolean
+  onClose: () => void
+}) {
+  const viewer = useViewer()
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  async function send() {
+    try {
+      await client.request('rows_to_fix.comment', {
+        params: { id: row.id },
+        body: { body: text },
+      } as any)
+      setText('')
+      router.reload({ only: ['rowsToFix'] })
+    } catch (failure) {
+      setError((await messageOf(failure)) ?? 'The comment could not be saved. Try again.')
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Comments on row {row.rowNumber}</DialogTitle>
+          <DialogDescription>{row.fileName}</DialogDescription>
+        </DialogHeader>
+        {row.comments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No comments yet.</p>
+        ) : (
+          <ul className="grid gap-2" aria-label="Comments">
+            {row.comments.map((c, i) => (
+              <li key={i} className="text-sm">
+                <p>
+                  <span className="font-medium">{c.by}</span>{' '}
+                  <span className="text-muted-foreground">{formatWhen(c.at, viewer.timeZone)}</span>
+                </p>
+                <p className="whitespace-pre-wrap">{c.body}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        {canComment && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="comment-body">Your comment</Label>
+            <Input id="comment-body" value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+          {canComment && (
+            <Button disabled={!text.trim()} onClick={send}>
+              Comment
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

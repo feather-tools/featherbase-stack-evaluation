@@ -311,6 +311,21 @@ export class RecordHistorySchema extends BaseModel {
   declare version: number
 }
 
+export class RowToFixCommentSchema extends BaseModel {
+  static $columns = ['body', 'createdAt', 'id', 'rowToFixId', 'userId'] as const
+  $columns = RowToFixCommentSchema.$columns
+  @column()
+  declare body: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: bigint | number
+  @column()
+  declare rowToFixId: bigint | number
+  @column()
+  declare userId: number
+}
+
 export class RowsToFixSchema extends BaseModel {
   static $columns = ['action', 'assignedTo', 'createdAt', 'currentCells', 'discardedReason', 'id', 'importId', 'matchedRecord', 'originalCells', 'problems', 'recordId', 'rowNumber', 'status', 'tableId', 'updatedAt', 'updatedBy', 'version'] as const
   $columns = RowsToFixSchema.$columns

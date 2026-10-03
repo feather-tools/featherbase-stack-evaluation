@@ -5,7 +5,7 @@ import { TableCatalog } from '#tables/table_catalog'
 import { listRecords } from '#records/record_reader'
 import RowToFix from '#models/row_to_fix'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
-import { tablePageValidator } from '#validators/rows_to_fix'
+import { assigneeOf, tablePageValidator } from '#validators/rows_to_fix'
 import { ImportHistory } from '#imports/import_history'
 
 const PER_PAGE = 100
@@ -35,6 +35,7 @@ export default class TablesController {
               importId: query.import,
               problem: query.problem,
               status: query.status,
+              assignee: assigneeOf(query.assignee),
             })
           : null,
       imports: tab === 'imports' ? await ImportHistory.lines(actor, { tableId: table.id }) : null,

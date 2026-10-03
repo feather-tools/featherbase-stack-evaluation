@@ -46,6 +46,12 @@ router
       .post('tables/:id/rows-to-fix/discard', [controllers.RowsToFix, 'discard'])
       .as('rows_to_fix.discard')
     router
+      .post('tables/:id/rows-to-fix/assign', [controllers.RowsToFix, 'assign'])
+      .as('rows_to_fix.assign')
+    router
+      .post('rows-to-fix/:id/comments', [controllers.RowsToFix, 'comment'])
+      .as('rows_to_fix.comment')
+    router
       .get('tables/:id/rows-to-fix/export', [controllers.RowsToFix, 'export'])
       .as('rows_to_fix.export')
     router.patch('rows-to-fix/:id', [controllers.RowsToFix, 'update']).as('rows_to_fix.update')

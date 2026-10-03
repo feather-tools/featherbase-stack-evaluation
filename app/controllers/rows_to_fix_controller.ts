@@ -4,6 +4,9 @@ import RowToFix from '#models/row_to_fix'
 import TablePolicy from '#policies/table_policy'
 import { RowsToFix, type GroupFix } from '#rows_to_fix/rows_to_fix'
 import {
+  assigneeOf,
+  assignValidator,
+  commentValidator,
   discardValidator,
   editRowValidator,
   groupFixValidator,
@@ -49,6 +52,17 @@ export default class RowsToFixController {
     return RowsToFix.discard(actorOf(ctx), table, rowIds, reason)
   }
 
+  async assign(ctx: HttpContext) {
+    const table = await tableOf(ctx)
+    const { rowIds, assigneeId } = await ctx.request.validateUsing(assignValidator)
+    return RowsToFix.assign(actorOf(ctx), table, rowIds, assigneeId)
+  }
+
+  async comment(ctx: HttpContext) {
+    const { body } = await ctx.request.validateUsing(commentValidator)
+    return RowsToFix.comment(actorOf(ctx), ctx.params.id, body)
+  }
+
   async export(ctx: HttpContext) {
     const table = await tableOf(ctx)
     const filters = await ctx.request.validateUsing(rowsToFixFiltersValidator, {
@@ -58,6 +72,7 @@ export default class RowsToFixController {
       importId: filters.import,
       problem: filters.problem,
       status: filters.status,
+      assignee: assigneeOf(filters.assignee),
     })
     ctx.response.header(
       'content-type',

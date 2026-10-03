@@ -29,6 +29,8 @@ export interface ApiDefinition {
   rowsToFix: {
     fix: typeof routes['rows_to_fix.fix']
     discard: typeof routes['rows_to_fix.discard']
+    assign: typeof routes['rows_to_fix.assign']
+    comment: typeof routes['rows_to_fix.comment']
     export: typeof routes['rows_to_fix.export']
     update: typeof routes['rows_to_fix.update']
   }

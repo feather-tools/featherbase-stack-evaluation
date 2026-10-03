@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx'
 import type { Actor } from '#access/actor'
 import DataTable from '#models/data_table'
 import RowToFix from '#models/row_to_fix'
+import User from '#models/user'
 import TablePolicy from '#policies/table_policy'
 import RowToFixPolicy from '#policies/row_to_fix_policy'
 import { RecordStore, type RowOutcome, type RowWrite } from '#records/record_store'
@@ -219,7 +220,63 @@ function view(row: RowToFix, ctx: ReadContext): RowToFixView {
       row.status === 'open' ? row.problems.map((p) => p.columnId!).filter(Boolean) : [],
     problems: row.status === 'open' ? describeProblems(row.problems) : '',
     discardedReason: row.discardedReason,
+    assignedTo: row.$extras.assignee ?? null,
+    comments: row.$extras.comments ?? [],
   }
+}
+
+/** Who each row is assigned to, and its comments, for showing it. */
+async function attachPeople(rows: RowToFix[], client?: TransactionClientContract) {
+  if (!rows.length) return
+  const q = client ?? db
+  const userIds = [...new Set(rows.map((r) => r.assignedTo).filter((id) => id !== null))]
+  const users = userIds.length
+    ? await q
+        .from('users')
+        .whereIn('id', userIds as number[])
+        .select('id', 'full_name', 'email')
+    : []
+  const names = new Map(users.map((u) => [u.id, u.full_name ?? u.email]))
+  const comments = await q
+    .from('row_to_fix_comments')
+    .join('users', 'users.id', 'row_to_fix_comments.user_id')
+    .whereIn(
+      'row_to_fix_id',
+      rows.map((r) => r.id)
+    )
+    .orderBy('row_to_fix_comments.id')
+    .select('row_to_fix_id', 'body', 'row_to_fix_comments.created_at', 'full_name', 'email')
+  for (const row of rows) {
+    row.$extras.assignee = row.assignedTo
+      ? { id: row.assignedTo, name: names.get(row.assignedTo) ?? 'Someone' }
+      : null
+    row.$extras.comments = comments
+      .filter((c) => Number(c.row_to_fix_id) === row.id)
+      .map((c) => ({
+        by: c.full_name ?? c.email,
+        at: new Date(c.created_at).toISOString(),
+        body: c.body,
+      }))
+  }
+}
+
+/** People who can fix the table's rows: an add or edit right, or an admin. */
+async function fixersOf(table: DataTable) {
+  const people = await db
+    .from('users')
+    .leftJoin('table_grants', (j) =>
+      j.on('table_grants.user_id', 'users.id').andOnVal('table_grants.table_id', table.id)
+    )
+    .where((q) =>
+      q
+        .where('users.is_admin', true)
+        .orWhere('table_grants.can_add', true)
+        .orWhere('table_grants.can_edit', true)
+        .orWhere('table_grants.is_owner', true)
+    )
+    .orderBy('users.full_name')
+    .select('users.id', 'users.full_name', 'users.email')
+  return people.map((p) => ({ id: p.id as number, name: (p.full_name ?? p.email) as string }))
 }
 
 /** The file's own value for a column, from the row's original cells. */
@@ -304,6 +361,9 @@ export class RowsToFix {
     const status = filters.status ?? 'open'
     const query = RowToFix.query().where({ table_id: table.id, status })
     if (filters.importId) query.where('import_id', filters.importId)
+    if (filters.assignee) {
+      query.where('assigned_to', filters.assignee === 'me' ? actor.user.id : filters.assignee)
+    }
     const reasons = await RowsToFix.reasonsOf(table.id)
     if (filters.problem) {
       const matching = reasons.filter((r) => reasonText(r) === filters.problem)
@@ -324,6 +384,7 @@ export class RowsToFix {
       rows.map((r) => r.importId)
     )
     await attachPositions(rows)
+    await attachPeople(rows)
 
     if (status === 'open' && rows.length) {
       const open = await RowToFix.query()
@@ -371,7 +432,13 @@ export class RowsToFix {
       imports: imports.map((i) => ({ id: i.id, fileName: i.file_name })),
       problems: [...new Set(reasons.map(reasonText))],
       fixes: canFix ? await RowsToFix.offers(table, ctx.shape, canChangeColumns) : [],
-      can: { fix: canFix, changeColumns: canChangeColumns },
+      assignees: canFix ? await fixersOf(table) : [],
+      can: {
+        fix: canFix,
+        changeColumns: canChangeColumns,
+        assign: canFix,
+        comment: await tablePolicy.allows('view', table),
+      },
     }
     return result
   }
@@ -551,6 +618,40 @@ export class RowsToFix {
   }
 
   /**
+   * Assign waiting rows to someone who can fix them ("Assign and discuss"),
+   * or to nobody. Assigning needs the right to fix the rows too.
+   */
+  static async assign(actor: Actor, table: DataTable, rowIds: number[], assigneeId: number | null) {
+    await actor.bouncer.with(RowToFixPolicy).authorize('assign', { tableId: table.id })
+    if (assigneeId !== null) {
+      const assignee = await User.findOrFail(assigneeId)
+      const fixers = await fixersOf(table)
+      if (!fixers.some((p) => p.id === assignee.id)) {
+        throw new FixNotPossible(`${assignee.displayName} can't fix rows in ${table.name}.`)
+      }
+    }
+    const assigned = await db
+      .from('rows_to_fix')
+      .where({ table_id: table.id, status: 'open' })
+      .whereIn('id', rowIds)
+      .update({ assigned_to: assigneeId, updated_at: new Date() })
+    return { assigned: Array.isArray(assigned) ? assigned.length : Number(assigned) }
+  }
+
+  /** Comment on a waiting row: anyone who can view the table may. */
+  static async comment(actor: Actor, rowId: number, body: string) {
+    const row = await RowToFix.findOrFail(rowId)
+    await actor.bouncer.with(RowToFixPolicy).authorize('comment', { tableId: row.tableId })
+    await db.table('row_to_fix_comments').insert({
+      row_to_fix_id: row.id,
+      user_id: actor.user.id,
+      body,
+      created_at: new Date(),
+    })
+    return { commented: true }
+  }
+
+  /**
    * The one path a fix takes: the table's import lock (V10), then the
    * import (KEY SHARE, refused once undone) and the row (FOR UPDATE) [R8], refuse a stale edit [R5], apply
    * the change, check the row with RecordStore, and save it once it fits.
@@ -631,6 +732,7 @@ export class RowsToFix {
       }
       row.useTransaction(trx)
       await row.save()
+      await attachPeople([row], trx)
       return view(row, ctx)
     })
   }

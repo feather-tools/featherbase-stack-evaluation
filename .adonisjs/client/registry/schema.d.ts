@@ -247,6 +247,30 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['discard']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'rows_to_fix.assign': {
+    methods: ["POST"]
+    pattern: '/tables/:id/rows-to-fix/assign'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/rows_to_fix').assignValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/rows_to_fix').assignValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['assign']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['assign']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'rows_to_fix.comment': {
+    methods: ["POST"]
+    pattern: '/rows-to-fix/:id/comments'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/rows_to_fix').commentValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/rows_to_fix').commentValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['comment']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/rows_to_fix_controller').default['comment']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'rows_to_fix.export': {
     methods: ["GET","HEAD"]
     pattern: '/tables/:id/rows-to-fix/export'

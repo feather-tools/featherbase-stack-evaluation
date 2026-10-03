@@ -1,7 +1,14 @@
 import vine from '@vinejs/vine'
 
+/** "me", or a person's id. */
+const assignee = vine
+  .string()
+  .regex(/^(me|[1-9]\d{0,8})$/)
+  .optional()
+
 export const rowsToFixFiltersValidator = vine.create({
   import: vine.number().withoutDecimals().optional(),
+  assignee,
   problem: vine.string().maxLength(200).optional(),
   status: vine.enum(['open', 'added', 'updated', 'discarded'] as const).optional(),
 })
@@ -28,6 +35,23 @@ export const tablePageValidator = vine.create({
   tab: vine.enum(['records', 'imports', 'rows-to-fix'] as const).optional(),
   page: vine.number().withoutDecimals().min(1).optional(),
   import: vine.number().withoutDecimals().optional(),
+  assignee,
   problem: vine.string().maxLength(200).optional(),
   status: vine.enum(['open', 'added', 'updated', 'discarded'] as const).optional(),
 })
+
+export const assignValidator = vine.create({
+  rowIds: vine.array(vine.number().withoutDecimals()).minLength(1),
+  /** null takes the rows off whoever had them. */
+  assigneeId: vine.number().withoutDecimals().nullable(),
+})
+
+export const commentValidator = vine.create({
+  body: vine.string().trim().minLength(1).maxLength(2000),
+})
+
+/** The assignee filter as RowsToFix takes it: "me", or a person's id. */
+export function assigneeOf(value: string | undefined): 'me' | number | undefined {
+  if (!value) return undefined
+  return value === 'me' ? 'me' : Number(value)
+}

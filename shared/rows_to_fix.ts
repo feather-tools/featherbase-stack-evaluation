@@ -10,6 +10,8 @@ export type RowsToFixFilters = {
   /** A reason's text, such as "isn't a whole number". */
   problem?: string
   status?: RowStatus
+  /** "me", or a person's id: rows assigned to them. */
+  assignee?: 'me' | number
 }
 
 export type RowToFixView = {
@@ -29,6 +31,9 @@ export type RowToFixView = {
   /** "Rating: “n/a” isn't a whole number; Supplier name: is blank". */
   problems: string
   discardedReason: string | null
+  assignedTo: { id: number; name: string } | null
+  /** Oldest first; `at` is an ISO instant. */
+  comments: { by: string; at: string; body: string }[]
 }
 
 /** A fix for a kind of problem ("Fix a group at once"), as offered. */
@@ -46,5 +51,7 @@ export type RowsToFixPage = {
   imports: { id: number; fileName: string }[]
   problems: string[]
   fixes: GroupFixOffer[]
-  can: { fix: boolean; changeColumns: boolean }
+  /** People rows can be assigned to: those who can fix them. */
+  assignees: { id: number; name: string }[]
+  can: { fix: boolean; changeColumns: boolean; assign: boolean; comment: boolean }
 }

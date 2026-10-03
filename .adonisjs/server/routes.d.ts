@@ -24,6 +24,8 @@ export type ScannedRoutes = {
     'trash': { paramsTuple?: []; params?: {} }
     'rows_to_fix.fix': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'rows_to_fix.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'rows_to_fix.assign': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'rows_to_fix.comment': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'rows_to_fix.export': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'rows_to_fix.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'settings.profile': { paramsTuple?: []; params?: {} }
@@ -68,6 +70,8 @@ export type ScannedRoutes = {
     'tables.restore': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'rows_to_fix.fix': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'rows_to_fix.discard': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'rows_to_fix.assign': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'rows_to_fix.comment': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PATCH: {
     'rows_to_fix.update': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

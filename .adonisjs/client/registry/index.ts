@@ -126,6 +126,18 @@ const routes = {
     tokens: [{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"tables","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":1,"val":"id","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"rows-to-fix","end":""},{"old":"/tables/:id/rows-to-fix/discard","type":0,"val":"discard","end":""}],
     types: placeholder as Registry['rows_to_fix.discard']['types'],
   },
+  'rows_to_fix.assign': {
+    methods: ["POST"],
+    pattern: '/tables/:id/rows-to-fix/assign',
+    tokens: [{"old":"/tables/:id/rows-to-fix/assign","type":0,"val":"tables","end":""},{"old":"/tables/:id/rows-to-fix/assign","type":1,"val":"id","end":""},{"old":"/tables/:id/rows-to-fix/assign","type":0,"val":"rows-to-fix","end":""},{"old":"/tables/:id/rows-to-fix/assign","type":0,"val":"assign","end":""}],
+    types: placeholder as Registry['rows_to_fix.assign']['types'],
+  },
+  'rows_to_fix.comment': {
+    methods: ["POST"],
+    pattern: '/rows-to-fix/:id/comments',
+    tokens: [{"old":"/rows-to-fix/:id/comments","type":0,"val":"rows-to-fix","end":""},{"old":"/rows-to-fix/:id/comments","type":1,"val":"id","end":""},{"old":"/rows-to-fix/:id/comments","type":0,"val":"comments","end":""}],
+    types: placeholder as Registry['rows_to_fix.comment']['types'],
+  },
   'rows_to_fix.export': {
     methods: ["GET","HEAD"],
     pattern: '/tables/:id/rows-to-fix/export',
