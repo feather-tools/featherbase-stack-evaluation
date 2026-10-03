@@ -220,6 +220,8 @@ function view(row: RowToFix, ctx: ReadContext): RowToFixView {
       row.status === 'open' ? row.problems.map((p) => p.columnId!).filter(Boolean) : [],
     problems: row.status === 'open' ? describeProblems(row.problems) : '',
     discardedReason: row.discardedReason,
+    fitsNow: row.status === 'open' && row.problems.length === 0,
+    canSave: row.$extras.canSave ?? false,
     assignedTo: row.$extras.assignee ?? null,
     comments: row.$extras.comments ?? [],
   }
@@ -260,8 +262,12 @@ async function attachPeople(rows: RowToFix[], client?: TransactionClientContract
   }
 }
 
-/** People who can fix the table's rows: an add or edit right, or an admin. */
-async function fixersOf(table: DataTable) {
+/**
+ * People who can fix the table's rows: an add or edit right, or an admin.
+ * With `needs`, only those holding every right those rows need (adding for
+ * rows to be added, editing for updates).
+ */
+async function fixersOf(table: DataTable, needs: { add?: boolean; edit?: boolean } = {}) {
   const people = await db
     .from('users')
     .leftJoin('table_grants', (j) =>
@@ -270,9 +276,15 @@ async function fixersOf(table: DataTable) {
     .where((q) =>
       q
         .where('users.is_admin', true)
-        .orWhere('table_grants.can_add', true)
-        .orWhere('table_grants.can_edit', true)
         .orWhere('table_grants.is_owner', true)
+        .orWhere((rights) => {
+          if (needs.add) rights.where('table_grants.can_add', true)
+          if (needs.edit) rights.where('table_grants.can_edit', true)
+          if (!needs.add && !needs.edit)
+            rights.where((any) =>
+              any.where('table_grants.can_add', true).orWhere('table_grants.can_edit', true)
+            )
+        })
     )
     .orderBy('users.full_name')
     .select('users.id', 'users.full_name', 'users.email')
@@ -415,6 +427,9 @@ export class RowsToFix {
     }
 
     const tablePolicy = actor.bouncer.with(TablePolicy)
+    const mayAdd = await tablePolicy.allows('addRecords', table)
+    const mayEdit = await tablePolicy.allows('editRecords', table)
+    for (const row of rows) row.$extras.canSave = row.action === 'add' ? mayAdd : mayEdit
     const canChangeColumns = await tablePolicy.allows('changeColumns', table)
     const canFix =
       (await tablePolicy.allows('addRecords', table)) ||
@@ -625,7 +640,15 @@ export class RowsToFix {
     await actor.bouncer.with(RowToFixPolicy).authorize('assign', { tableId: table.id })
     if (assigneeId !== null) {
       const assignee = await User.findOrFail(assigneeId)
-      const fixers = await fixersOf(table)
+      const actions = await db
+        .from('rows_to_fix')
+        .where({ table_id: table.id, status: 'open' })
+        .whereIn('id', rowIds)
+        .distinct('action')
+      const fixers = await fixersOf(table, {
+        add: actions.some((a) => a.action === 'add'),
+        edit: actions.some((a) => a.action === 'update'),
+      })
       if (!fixers.some((p) => p.id === assignee.id)) {
         throw new FixNotPossible(`${assignee.displayName} can't fix rows in ${table.name}.`)
       }
@@ -687,9 +710,11 @@ export class RowsToFix {
       const imp = locked.rows[0] as { status: string } | undefined
       if (imp?.status === 'undone') throw new WaitingRowClosed('This row’s import was undone.')
       const row = await RowToFix.query({ client: trx }).where('id', rowId).forUpdate().firstOrFail()
+      // Changing a waiting row's cells needs the right to add or edit records;
+      // saving it as a record needs the right its action needs (below).
       await actor.bouncer
         .with(RowToFixPolicy)
-        .authorize('fix', { tableId: row.tableId, action: row.action })
+        .authorize('edit', { tableId: row.tableId, action: row.action })
       const table = await DataTable.findOrFail(row.tableId, { client: trx })
       const ctx = await readContext(table, [row.importId], trx)
       if (options.columnIds?.some((id) => !ctx.shape.columns.some((c) => String(c.id) === id))) {
@@ -714,7 +739,11 @@ export class RowsToFix {
       row.updatedBy = actor.user.id
       row.action = action
       row.matchedRecord = matchedRecordId
-      if (problems.length === 0) {
+      const maySave = await actor.bouncer
+        .with(RowToFixPolicy)
+        .allows('fix', { tableId: row.tableId, action })
+      row.$extras.canSave = maySave
+      if (problems.length === 0 && maySave) {
         const [saved] = await RecordStore.for(ctx.shape, trx).save([write], actor.user, {
           importId: row.importId,
           note: options.note,
@@ -728,6 +757,7 @@ export class RowsToFix {
           row.problems = []
         }
       } else {
+        // Still doesn't fit, or fits but I may not save it: the row stays open.
         row.problems = problems
       }
       row.useTransaction(trx)

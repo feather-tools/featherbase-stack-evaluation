@@ -31,6 +31,10 @@ export type RowToFixView = {
   /** "Rating: “n/a” isn't a whole number; Supplier name: is blank". */
   problems: string
   discardedReason: string | null
+  /** Open, and every problem gone (after an edit, or a change to the table): "Fits now" with Save. */
+  fitsNow: boolean
+  /** I have the right this row's action needs (adding, or editing for an update). */
+  canSave: boolean
   assignedTo: { id: number; name: string } | null
   /** Oldest first; `at` is an ISO instant. */
   comments: { by: string; at: string; body: string }[]

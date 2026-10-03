@@ -204,6 +204,64 @@ test.group('Rows to fix: Fix a row', (group) => {
     saved.assertStatus(200)
     assert.equal(saved.body().row.status, 'added')
   }).timeout(30_000)
+
+  test('A row that starts to fit', async ({ client, assert }) => {
+    const { siraj, table, code, imp } = await priceImport(client, [
+      ['Code', 'Price'],
+      ['P-900', 130],
+    ])
+    // Someone adds P-900 to Products.
+    await db.table(`data.t_${table.id}`).insert({
+      [`c_${code.id}`]: 'P-900',
+      created_at: new Date(),
+      created_by: siraj.id,
+      updated_at: new Date(),
+      updated_by: siraj.id,
+    })
+    const waiting = await waitingRows(client, siraj, table.id)
+    const [row] = waiting.rows
+    assert.isTrue(row.fitsNow)
+    assert.equal(row.status, 'open')
+    const stored = await db.from('rows_to_fix').where('import_id', imp.id).first()
+    assert.equal(stored.status, 'open')
+    // Saved only when someone chooses Save.
+    const saved = await edit(client, siraj, row.id, {}, row.version)
+    saved.assertStatus(200)
+    assert.equal(saved.body().row.status, 'updated')
+  })
+
+  test("Editing isn't enough to add", async ({ client, assert }) => {
+    const { siraj, imp, rating } = await ratingsImport(client)
+    const asha = await makeUser('Asha')
+    await grantTable(asha, imp.tableId!, { canView: true, canEdit: true })
+    const waiting = await waitingRows(client, asha, imp.tableId!)
+    const [row] = waiting.rows
+    assert.isFalse(row.canSave)
+    const response = await edit(client, asha, row.id, { [rating.id]: '3' }, row.version)
+    response.assertStatus(200)
+    assert.equal(response.body().row.status, 'open')
+    assert.equal(response.body().row.cells[rating.id], '3')
+    assert.isTrue(response.body().row.fitsNow)
+    assert.lengthOf(await db.from(`data.t_${imp.tableId}`), 19)
+    // Rows to be added can't be assigned to someone who can't add.
+    const ravi = await makeUser('Ravi')
+    await grantTable(ravi, imp.tableId!, { canView: true, canEdit: true })
+    const assigned = await client
+      .post(`/tables/${imp.tableId}/rows-to-fix/assign`)
+      .accept('json')
+      .json({ rowIds: [row.id], assigneeId: ravi.id })
+      .withCsrfToken()
+      .loginAs(siraj)
+    assigned.assertStatus(422)
+    assert.equal(assigned.body().message, "Ravi can't fix rows in Suppliers.")
+    const discarded = await client
+      .post(`/tables/${imp.tableId}/rows-to-fix/discard`)
+      .accept('json')
+      .json({ rowIds: [row.id], reason: 'duplicate' })
+      .withCsrfToken()
+      .loginAs(asha)
+    discarded.assertStatus(200)
+  })
 })
 
 /** "Products" P-101 … P-105 at ₹100, and an "Update matching rows" import of `rows` into it. */

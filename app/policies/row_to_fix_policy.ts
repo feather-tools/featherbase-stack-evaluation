@@ -21,6 +21,12 @@ export default class RowToFixPolicy extends BasePolicy {
     return row.action === 'add' ? rights.add : rights.edit
   }
 
+  /** Changing a waiting row's cells: the right to add or edit records. Saving it needs fix(). */
+  async edit(user: User, row: WaitingRow): Promise<AuthorizerResponse> {
+    const rights = await tableRights(user, row.tableId)
+    return rights.add || rights.edit
+  }
+
   async discard(user: User, row: WaitingRow): Promise<AuthorizerResponse> {
     const rights = await tableRights(user, row.tableId)
     return rights.add || rights.edit

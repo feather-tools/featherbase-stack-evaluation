@@ -61,17 +61,22 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
     })
   }
 
-  async function save(e: Editor) {
+  async function save(e: Editor, asItIs = false) {
     setError(null)
     try {
       await client.request('rows_to_fix.update', {
         params: { id: e.rowId },
-        body: { cells: { [e.columnId]: e.text }, version: e.version },
+        body: { cells: asItIs ? {} : { [e.columnId]: e.text }, version: e.version },
       } as any)
       setEditor(null)
       reload()
     } catch (failure: any) {
       const body = failure?.response ?? null
+      if (body?.code === 'E_STALE_ROW_TO_FIX' && asItIs) {
+        setError(body?.message)
+        reload()
+        return
+      }
       if (body?.code === 'E_STALE_ROW_TO_FIX') {
         // Keep what I typed; show the row as it is now [R5].
         setEditor({ ...e, version: body?.row?.version ?? e.version, notice: body?.message })
@@ -82,6 +87,11 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
       // the editor stays open with what I typed.
       setError((await messageOf(failure)) ?? 'The row could not be saved. Try again.')
     }
+  }
+
+  /** "Fits now": save the row as it is, as the action it remembers. */
+  function saveRow(row: RowToFixView) {
+    return save({ rowId: row.id, columnId: 0, version: row.version, text: '' }, true)
   }
 
   /** Assign the selected rows to someone who can fix them, or to nobody. */
@@ -290,6 +300,15 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
                 >
                   {row.status === 'discarded' ? (
                     <span className="text-muted-foreground">Discarded: {row.discardedReason}</span>
+                  ) : row.fitsNow ? (
+                    <span className="flex flex-wrap items-center gap-2 text-foreground">
+                      Fits now
+                      {row.canSave && (
+                        <Button size="sm" onClick={() => saveRow(row)}>
+                          Save
+                        </Button>
+                      )}
+                    </span>
                   ) : (
                     row.problems
                   )}
