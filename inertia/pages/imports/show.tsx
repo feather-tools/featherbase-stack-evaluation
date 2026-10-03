@@ -5,6 +5,8 @@ import AppLayout from '~/layouts/app'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { Progress } from '~/components/ui/progress'
 import { Button } from '~/components/ui/button'
+import { useViewer } from '~/lib/viewer'
+import { undoneText } from '@shared/history'
 
 type Line = {
   id: number
@@ -26,6 +28,8 @@ type Line = {
   canRunAgain: boolean
   /** Not started by a worker yet, or waiting for another import into its table. */
   queued: boolean
+  /** Undone: by whom and when (H2). */
+  undone: { by: string; at: string } | null
   createdBy: string
   createdAt: string
 }
@@ -34,6 +38,7 @@ const n = (value: number) => value.toLocaleString('en-US')
 
 /** An import while it runs ("<n> of 50,000 imported"), then its summary. */
 export default function ImportShow({ line }: { line: Line }) {
+  const viewer = useViewer()
   const running = line.status === 'importing'
   const poll = usePoll(1000, { only: ['line'] }, { autoStart: running })
   useEffect(() => {
@@ -123,6 +128,16 @@ export default function ImportShow({ line }: { line: Line }) {
               </p>
             )}
           </>
+        )}
+        {line.status === 'undone' && line.undone && (
+          <div className="grid gap-1" role="status">
+            <p>{undoneText(line.undone, viewer.timeZone)}</p>
+            <p className="text-sm text-muted-foreground">
+              It had {line.added.toLocaleString('en-US')} added
+              {line.updated ? ` and ${line.updated.toLocaleString('en-US')} updated` : ''} in “
+              {line.tableName}”.
+            </p>
+          </div>
         )}
         {line.status === 'interrupted' && (
           <div className="grid gap-3">

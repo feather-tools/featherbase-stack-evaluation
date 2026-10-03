@@ -105,7 +105,11 @@ export default class ImportsController {
   async show({ params, inertia, bouncer, auth }: HttpContext) {
     // An import whose worker died shows as stopped as soon as anyone looks.
     await sweepStalledImports()
-    const imp = await Import.query().where('id', params.id).preload('creator').firstOrFail()
+    const imp = await Import.query()
+      .where('id', params.id)
+      .preload('creator')
+      .preload('undoer')
+      .firstOrFail()
     const table = imp.tableId ? await DataTable.find(imp.tableId) : null
     const allowed = table
       ? await bouncer.with(TablePolicy).allows('view', table)
@@ -132,6 +136,10 @@ export default class ImportsController {
         progressNote: imp.progressNote,
         stalled: stalledLine(imp),
         queued: isQueued(imp),
+        undone:
+          imp.status === 'undone' && imp.undoneAt
+            ? { by: imp.undoer?.displayName ?? 'Someone', at: imp.undoneAt.toISO()! }
+            : null,
         canRunAgain:
           imp.status === 'interrupted' &&
           (await bouncer.with(ImportPolicy).allows('runAgain', imp)),

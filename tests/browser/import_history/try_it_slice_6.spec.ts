@@ -55,6 +55,13 @@ test.group('Try it: history and undo', (group) => {
     await page.getByText(/^Undone by Siraj, \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/).waitFor()
     assert.isFalse(await line.getByRole('button', { name: 'Undo' }).isVisible())
 
+    // H2: the undone import's own page says so, by whom and when.
+    await line.getByRole('link', { name: 'suppliers.xlsx' }).click()
+    await page.getByRole('heading', { name: 'Undone suppliers.xlsx' }).waitFor()
+    await page.getByText(/^Undone by Siraj, \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}$/).waitFor()
+    assert.isFalse(await page.getByText('Interrupted').isVisible())
+    await page.goBack()
+
     // Remove the table, and find its import on the app's Imports page.
     await page.getByRole('button', { name: 'Remove table' }).click()
     await page.getByRole('heading', { name: 'Modules' }).waitFor()
