@@ -53,6 +53,9 @@ workers:
 # Queue Configuration
 queue:
   kind: Postgres
+  # An import waiting for another into the same table holds a worker, so
+  # four keep imports into other tables moving (head-of-line trade-off).
+  num_workers: 4
   
   # Postgres connection URI
   uri: <%= get_env(name="DATABASE_URL", default="postgres://loco:loco@localhost:5432/loco_development") %>
@@ -139,3 +142,12 @@ settings:
   imports:
     # Set FAIL_IMPORT_AFTER_ROW to try an interrupted import by hand.
     fail_after_row: <%= get_env(name="FAIL_IMPORT_AFTER_ROW", default="null") %>
+
+# Scheduler: runs tasks on a clock (`cargo loco start --all` runs it).
+scheduler:
+  output: stdout
+  jobs:
+    prune_uploads:
+      run: "prune_uploads"
+      schedule: "at 03:00 am"
+      tags: ["maintenance"]

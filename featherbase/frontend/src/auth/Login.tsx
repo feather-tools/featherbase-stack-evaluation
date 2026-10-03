@@ -1,80 +1,61 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
-import { ApiClientError, post } from "../api/client";
+import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiClientError, post } from "@/api/client";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { setToken } from "./token";
-
-interface LoginResponse {
-  token: string;
-  pid: string;
-  name: string;
-  is_verified: boolean;
-}
 
 export function Login() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isPending, setIsPending] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setIsPending(true);
+    setPending(true);
     try {
-      const res = await post<LoginResponse>("/api/auth/login", {
-        email,
-        password,
-      });
+      const res = await post<{ token: string }>("/api/auth/login", { email, password });
       setToken(res.token);
+      queryClient.clear();
       navigate("/");
     } catch (err) {
-      setError(
-        err instanceof ApiClientError ? err.message : "Failed to log in",
-      );
+      setError(err instanceof ApiClientError ? err.message : "Sign-in failed.");
     } finally {
-      setIsPending(false);
+      setPending(false);
     }
   }
 
   return (
-    <div>
-      <h1>Log in</h1>
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div>
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
-        <button type="submit" disabled={isPending}>
-          {isPending ? "Logging in…" : "Log in"}
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        Don&apos;t have an account? <Link to="/register">Sign up</Link>. You
-        will need to verify your email before you can log in.
-      </p>
+    <div className="mx-auto mt-16 max-w-sm">
+      <Card>
+        <CardHeader>
+          <CardTitle>Sign in</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-1">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <Button type="submit" disabled={pending} className="w-full">
+              {pending ? "Signing in…" : "Sign in"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

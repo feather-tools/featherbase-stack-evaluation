@@ -5,9 +5,12 @@ why. Kept current as slices land; the design is in
 `openspec/changes/import-excel-or-csv/design.md`.
 
 ## Generated with
-`loco new --name featherbase --db postgres --bg queue-postgres --assets clientside`
-(planned; slice 1). The app ships its version-matched agent skill in
-`.claude/skills/loco/`.
+`loco new --name featherbase --db postgres --bg queue-postgres --assets clientside --allow-in-git-repo --os macos`
+(loco CLI 1.2.0). The app ships its version-matched agent skill in
+`featherbase/.claude/skills/loco/`. Every model, the worker, the controllers
+and the `prune_uploads` task were made with `cargo loco generate …`, then
+edited; entities come from `cargo loco db entities` (needs `sea-orm-cli` 2.x
+and the `rustfmt` component — see Friction).
 
 ## From the framework
 | Need | Loco / stack facility |
@@ -22,11 +25,11 @@ why. Kept current as slices land; the design is in
 | Job waiting and progress | queue status + `import_progress` polled by the SPA |
 | Original files | `ctx.storage` (local disk driver in dev, memory in tests) |
 | Caching parsed sheets | an LRU of `Arc<Sheet>` in `ctx.shared_store` (Loco's typed app-state slot), not `ctx.cache`, which serialises every value to a string and caps entries, not bytes |
-| Scheduled cleanup | Loco `Task` + scheduler entry (`prune_uploads`) |
+| Scheduled cleanup | Loco `Task` (`prune_uploads`) + a `scheduler:` block in `config/<env>.yaml`, run by `cargo loco start --all` |
 | Settings, failure injection | `config/<env>.yaml` → `ctx.config.settings` |
 | Seeds | Loco fixtures + `cargo loco db seed` |
-| Tests | `loco_rs::testing` (`request::<App>`, `boot_test`), `serial_test`, `ForegroundBlocking` workers |
-| Request size limit | Loco `limit` middleware in config |
+| Tests | `loco_rs::testing` (`request::<App>`, `boot_test`, `seed`), `serial_test`, `ForegroundBlocking` workers; one throwaway database per run, cleaned by `Hooks::truncate` (which also drops the `data` schema) instead of `dangerously_recreate` |
+| Request size limit | Loco `limit_payload` middleware (64 MB cap; the app's own 50 MB check gives the spec's message) |
 | Frontend | Loco's clientside template: React 19, Vite, react-router, TanStack Query, `ts-rs` bindings |
 | UI kit | Tailwind CSS v4 + shadcn/ui, added to that frontend |
 
@@ -51,3 +54,18 @@ why. Kept current as slices land; the design is in
 | `normalise_key` and the hidden `k_<id>` key columns | one normalisation in Rust instead of a second, collation-dependent one in SQL |
 | Rights (`access`) | Loco has authentication but no authorization layer |
 | Per-table import lock, lock order and crash liveness | Postgres advisory locks (session lock per import, two-key table locks); Loco's queue has no per-key serialisation, and its job status can't tell a crash from a dequeue in progress |
+
+## Friction met (Loco 1.2.0 / Rust)
+- `cargo loco db entities` fails with "Fail to format file" and a duplicate
+  `ActiveModelBehavior` impl when the `rustfmt` component isn't installed:
+  Loco strips sea-orm-cli's empty impl by matching the *formatted* text.
+  Fix: `rustup component add rustfmt`. Loco also refuses sea-orm-cli 1.x.
+- The template sets `max_connections: 1`; raised to 30 (design review item 1).
+- `cargo loco generate scheduler` writes `config/scheduler.yaml`, but
+  `start --all` reads the `scheduler:` block of the environment config and
+  fails with `Scheduler(Empty)` otherwise; the block lives in
+  `config/development.yaml` / `production.yaml`.
+- The template's SPA API client expects `{code, message}` errors; Loco renders
+  `{error, description}`. The client reads `description`.
+- An error from `cargo loco db entities` prints the database URL, password
+  included; run it with output filtered.

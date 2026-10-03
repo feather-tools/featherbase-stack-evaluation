@@ -66,6 +66,9 @@ workers:
 # Queue Configuration
 queue:
   kind: Postgres
+  # An import waiting for another into the same table holds a worker, so
+  # four keep imports into other tables moving (head-of-line trade-off).
+  num_workers: 4
   
   # Postgres connection URI. Commonly the same value as DATABASE_URL.
   uri: <%= get_env(name="QUEUE_URL") %>
@@ -133,3 +136,12 @@ auth:
     secret: <%= get_env(name="JWT_SECRET") %>
     # Token expiration time in seconds
     expiration: 604800 # 7 days
+
+# Scheduler: runs tasks on a clock (`cargo loco start --all` runs it).
+scheduler:
+  output: stdout
+  jobs:
+    prune_uploads:
+      run: "prune_uploads"
+      schedule: "at 03:00 am"
+      tags: ["maintenance"]
