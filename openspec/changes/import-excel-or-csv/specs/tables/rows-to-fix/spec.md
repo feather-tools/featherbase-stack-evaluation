@@ -30,7 +30,7 @@ Each table MUST have its own Rows to fix, showing every waiting row in the table
 - **THEN** only rows with that problem are shown
 
 ### Requirement: Fix a row
-The app MUST let me edit a waiting row's cells, check it again after each edit, and, as soon as it fits, save it through a normal save as the action it remembers: add it, or update its matched record.
+The app MUST let me edit a waiting row's cells, check it again after each edit, and, as soon as it fits, save it through a normal save as the action it remembers: add it, or update its matched record. Text I type is read with the choices the import made for that column (date order, time zone, percent reading, phone country, kept as written), or with my own settings for a column the import didn't fill. Waiting rows are also checked again after any save into the table that involves the same key, unique or linked value, and after a group fix changes a column; a row that starts to fit this way shows "Fits now" with "Save" and is never saved by itself. When someone else saved the row while I was editing it, my save is refused and the row is shown as it is now.
 
 #### Scenario: A fixed row joins the table
 - **WHEN** I change row 17's Rating from "n/a" to 3
@@ -48,13 +48,25 @@ The app MUST let me edit a waiting row's cells, check it again after each edit, 
 - **WHEN** row 9 of an "Add every row" import failed with "Code: “P-101” is also in row 3", and row 3 has since been added
 - **THEN** row 9 now shows "Code: “P-101” already exists"
 
+#### Scenario: A row that starts to fit
+- **WHEN** a waiting row failed with "Code: “P-900” matches no row in Products", and someone then adds P-900
+- **THEN** the row shows "Fits now" with "Save", and is not saved until someone chooses Save
+
+#### Scenario: Typed text is read as the import read it
+- **WHEN** the import read Since in day/month order, and I type "11/02/2021" into a waiting row's Since
+- **THEN** it is read as 11 February 2021
+
+#### Scenario: Someone else changed the row
+- **WHEN** Asha saves row 17 while I am editing it, and then I save
+- **THEN** I see "Asha changed this row while you were editing it. Your change wasn't saved." with the row as it is now
+
 #### Scenario: Still doesn't fit
 - **WHEN** I change row 17's Rating to "three"
 - **THEN** the row stays open with "Rating: “three” isn't a whole number"
 
 #### Scenario: Fixing while an import runs
 - **WHEN** an import into "Suppliers" is running and I fix row 17
-- **THEN** the fix is saved as soon as the import lets it; if that takes more than a few seconds, I see "An import into Suppliers is running; try again in a moment." and my edit is kept
+- **THEN** the fix is saved as soon as the import lets it, or, if that takes more than a few seconds, I see "An import into Suppliers is running; try again in a moment." and my edit is kept
 
 ### Requirement: Fix a group at once
 The app MUST offer a fix for each kind of problem that has one, applied to all the rows with that problem or only to the rows I select; a fix that changes a column is offered only to people who can change the table's columns.
@@ -124,7 +136,7 @@ The app MUST show on each import's history line how many of the rows it sent her
 - **THEN** that import's history line says "4 of 18 left to fix"
 
 ### Requirement: Export the list
-The app MUST export the rows I see as an .xlsx with each row's current values: from one import, as Row, Reason, then that file's columns in order; from several imports, as Row, File, Reason, then the table's columns in table order.
+The app MUST export the rows I see as an .xlsx with each row's current values: from one import, as Row, Reason, then every column of that file in order, with the file's original values for columns the import skipped; from several imports, as Row, File, Reason, then the table's columns in table order.
 
 #### Scenario: Export rows from one import
 - **WHEN** I export the open rows from "suppliers.xlsx"
@@ -132,11 +144,19 @@ The app MUST export the rows I see as an .xlsx with each row's current values: f
 
 #### Scenario: Export rows from several imports
 - **WHEN** I export open rows that came from "suppliers.xlsx" and "vendors.csv"
-- **THEN** the columns are Row, File, Reason, then the table's columns in table order"
+- **THEN** the columns are Row, File, Reason, then the table's columns in table order
+
+#### Scenario: Skipped columns in the export
+- **WHEN** the import of "suppliers.xlsx" skipped the file's column Notes, and I export its open rows
+- **THEN** the export includes Notes, with the file's original values
 
 ### Requirement: Who can fix
-The app MUST let only people who can add or edit records in the table fix, discard or be assigned its waiting rows.
+The app MUST let only people who can add or edit records in the table fix, discard or be assigned its waiting rows. Saving a fixed row also needs the right for its action, adding for a row to be added and editing for an update, so rows can be assigned only to people holding every right those rows need.
 
 #### Scenario: A viewer can't fix
 - **WHEN** Sam can only view "Suppliers"
 - **THEN** Sam sees Rows to fix and can comment, but can't fix, discard or be assigned a row
+
+#### Scenario: Editing isn't enough to add
+- **WHEN** Asha can edit records in "Suppliers" but not add them, and changes a cell of row 17, which is to be added
+- **THEN** the change is kept and she can discard the row, but "Save" isn't offered to her and the row stays open
