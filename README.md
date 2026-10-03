@@ -194,3 +194,27 @@ has a value the table's City options lack into that table (slice 5).
    (admins only): the import is listed "into Suppliers (table removed)".
 5. A line whose import sent rows to Rows to fix says "4 of 18 left to fix"
    until they are all fixed or discarded.
+
+### Slice 7: people, rules and size
+1. As Siraj, import `tmp/try-it/products.xlsx` (slice 5) so Products exists,
+   and on its **Imports** tab nothing else is needed. Give Sam view-only
+   access to it (there is no members page; run
+   `HOST=localhost node ace repl` and grant it, or use the functional tests).
+   Sign in as Sam and start an import from Purchasing: Products is not
+   offered as a destination, and "A new table" is blocked because Sam can't
+   create tables there.
+2. Import a big file (`HOST=localhost npm run try-it` writes none that
+   large; any 50,000-row .xlsx works): the import page counts "<n> of
+   50,000 imported" and you can close it; the summary is in the history.
+3. Stop the worker (Ctrl+C in its terminal) while a large import runs.
+   Within about 30 s the import page says "Interrupted": "The import
+   stopped: its worker stopped responding at …". Start the worker again
+   and press **Run again**: the line goes Importing, then Done.
+4. On a table's **Rows to fix**: tick rows, **Assign … to** someone who can
+   fix them (people who can only view aren't listed), filter **Assigned
+   to**, and open **Comments** on a row; a viewer can comment but not fix.
+5. While an import into a table runs, fixing one of its waiting rows waits
+   for it; after 5 s it says "An import into <table> is running; try again
+   in a moment." and keeps what you typed.
+
+Automations during an import (7.3) wait until automations exist.

@@ -12,6 +12,9 @@ import { supplierRows, uploadFile } from '#tests/support/imports'
 import { buildSheet } from '#tests/support/workbook_builder'
 import { importSheet } from '#tests/support/api_import'
 import { productsAndPrices } from '#tests/support/products'
+import { grantTable } from '#tests/support/people'
+import { markInterrupted } from '#imports/status'
+import db from '@adonisjs/lucid/services/db'
 
 async function violations(page: Page) {
   // Scan a settled page: nothing loading, no transition half-way (a button
@@ -203,6 +206,71 @@ test.group('Accessibility (WCAG 2.2 AA)', (group) => {
       await page.getByRole('link', { name: 'Imports' }).click()
       await page.getByRole('heading', { name: 'Imports' }).waitFor()
       await scan("the app's imports page")
+      assert.deepEqual(found, [])
+    })
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`an interrupted import, assigning and comments, ${theme}`, async ({
+      client,
+      visit,
+      browserContext,
+      assert,
+    }) => {
+      const siraj = await makeUser('Siraj')
+      const asha = await makeUser('Asha')
+      const purchasing = await makeModule('Purchasing')
+      await letCreateTables(siraj, purchasing)
+      const rows = [
+        ['Name', 'Rating'],
+        ['Acme', 'n/a'],
+        ['Kovai', 4],
+        ['Zen', 'n/a'],
+      ]
+      const imp = await importSheet(
+        client,
+        siraj,
+        purchasing.id,
+        'suppliers.xlsx',
+        buildSheet(rows as any),
+        {
+          '2': { type: 'whole_number' },
+        }
+      )
+      await grantTable(asha, imp.tableId!, 'editor')
+      await browserContext.loginAs(siraj)
+      await browserContext.addCookies([
+        { name: 'app_theme', value: theme, domain: 'localhost', path: '/' },
+      ])
+      const found: string[] = []
+      let page = await visit(`/tables/${imp.tableId}?tab=rows-to-fix`)
+      const scan = async (where: string) => {
+        const list = await violations(page)
+        found.push(...list.map((v) => `${where}: ${v}`))
+      }
+      await page.getByLabel('Select row 2').check()
+      await page.getByLabel('Assign 1 selected row to').waitFor()
+      await scan('assigning')
+      await page
+        .getByRole('row', { name: /^Row 2/ })
+        .getByRole('button', { name: 'Comments (0)' })
+        .click()
+      await page.getByLabel('Your comment').waitFor()
+      await scan('comments dialog')
+
+      // An interrupted import, with Run again.
+      const second = await importSheet(
+        client,
+        siraj,
+        purchasing.id,
+        'more.xlsx',
+        buildSheet([['Code'], ['A']])
+      )
+      await db.from('imports').where('id', second.id).update({ status: 'importing' })
+      await markInterrupted(second.id, 'The import failed. Nothing was saved.')
+      page = await visit(`/imports/${second.id}`)
+      await page.getByRole('button', { name: 'Run again' }).waitFor()
+      await scan('interrupted import')
       assert.deepEqual(found, [])
     })
   }
