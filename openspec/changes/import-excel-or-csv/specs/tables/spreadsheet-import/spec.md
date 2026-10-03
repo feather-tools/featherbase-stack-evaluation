@@ -7,15 +7,19 @@ Bring rows from an Excel or CSV file into a new or existing table, seeing what w
 ## ADDED Requirements
 
 ### Requirement: Choose a file
-The app MUST accept an .xlsx, .xls or .csv file of up to 50 MB and, when a workbook has several sheets, choose the first visible sheet whose header row has at least two filled cells and at least one row below it (failing that, the first visible sheet with any data), show it, and let me choose another. Only rows that hold something count towards the limit of 50,000 rows per import.
+The app MUST accept an .xlsx or .csv file of up to 50 MB. Old-format .xls is optional: accepted when the app's spreadsheet library reads it as reliably as .xlsx, otherwise refused with a way forward and, when a workbook has several sheets, choose the first visible sheet whose header row has at least two filled cells and at least one row below it (failing that, the first visible sheet with any data), show it, and let me choose another. Only rows that hold something count towards the limit of 50,000 rows per import.
 
 #### Scenario: A workbook with one sheet
 - **WHEN** I upload "suppliers.xlsx", which has one sheet
 - **THEN** I go straight to choosing the header row
 
-#### Scenario: An .xls file
+#### Scenario: An .xls file, where .xls is read
 - **WHEN** I upload the same supplier list as "suppliers.xls"
 - **THEN** I go straight to choosing the header row, with the same columns and values as the .xlsx
+
+#### Scenario: An .xls file, where .xls isn't read
+- **WHEN** I upload "suppliers.xls"
+- **THEN** I see "suppliers.xls is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that."
 
 #### Scenario: A .csv file
 - **WHEN** I upload the same supplier list as "suppliers.csv"
@@ -35,7 +39,7 @@ The app MUST accept an .xlsx, .xls or .csv file of up to 50 MB and, when a workb
 
 #### Scenario: Not a spreadsheet
 - **WHEN** I upload "photo.jpg"
-- **THEN** I see "This file isn't a spreadsheet. Upload an .xlsx, .xls or .csv file."
+- **THEN** I see "This file isn't a spreadsheet. Upload an <accepted types> file." (".xlsx, .xls or .csv", or ".xlsx or .csv")
 
 #### Scenario: A password-protected workbook
 - **WHEN** I upload a workbook protected by a password

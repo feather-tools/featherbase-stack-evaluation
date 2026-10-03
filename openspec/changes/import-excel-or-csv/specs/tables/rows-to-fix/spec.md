@@ -64,6 +64,10 @@ The app MUST let me edit a waiting row's cells, check it again after each edit, 
 - **WHEN** I change row 17's Rating to "three"
 - **THEN** the row stays open with "Rating: “three” isn't a whole number"
 
+#### Scenario: Fixing while an import runs
+- **WHEN** an import into "Suppliers" is running and I fix row 17
+- **THEN** the fix is saved as soon as the import lets it, or, if that takes more than a few seconds, I see "An import into Suppliers is running; try again in a moment." and my edit is kept
+
 ### Requirement: Fix a group at once
 The app MUST offer a fix for each kind of problem that has one, applied to all the rows with that problem or only to the rows I select; a fix that changes a column is offered only to people who can change the table's columns.
 
