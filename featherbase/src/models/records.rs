@@ -603,11 +603,17 @@ pub struct StoredRecord {
 
 fn read_value(row: &sea_orm::QueryResult, idx: usize, kind: ColumnType) -> Option<Value> {
     match kind {
-        ColumnType::WholeNumber | ColumnType::Link => row
+        ColumnType::WholeNumber => row
             .try_get_by_index::<Option<i64>>(idx)
             .ok()
             .flatten()
             .map(Value::Whole),
+        // A link reads back as the record it points at.
+        ColumnType::Link => row
+            .try_get_by_index::<Option<i64>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Link),
         ColumnType::Number | ColumnType::Currency | ColumnType::Percent => row
             .try_get_by_index::<Option<bigdecimal::BigDecimal>>(idx)
             .ok()

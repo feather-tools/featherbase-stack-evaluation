@@ -106,3 +106,23 @@ async fn links_into_an_existing_link_column() {
     })
     .await;
 }
+
+/// VERIFY-3 K21 (L7): a Link column shows the linked record's display
+/// column in the table view, not its id.
+#[tokio::test]
+#[serial]
+async fn a_link_shows_as_the_linked_record() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let products = workbooks::table(&["Code", "Name"], vec![vec![t("P-1"), t("Bolt")], vec![t("P-2"), t("Gear")]]);
+        let key = ColumnChoice { position: 0, key: Some(true), ..Default::default() };
+        let products = import(&request, &auth, "products.xlsx", products, vec![key]).await.table_id.unwrap();
+        let orders = workbooks::table(&["Order", "Product"], vec![vec![t("O-1"), t("P-2")], vec![t("O-2"), t("p-1")]]);
+        let link = ColumnChoice { position: 1, col_type: Some("Link".into()), link_to: Some(products), ..Default::default() };
+        let orders = import(&request, &auth, "orders.xlsx", orders, vec![link]).await.table_id.unwrap();
+        let (_, rows) = crate::spreadsheet_import::existing::records(&request, &auth, orders).await;
+        assert_eq!(rows, [["O-1", "Gear"], ["O-2", "Bolt"]]);
+    })
+    .await;
+}
