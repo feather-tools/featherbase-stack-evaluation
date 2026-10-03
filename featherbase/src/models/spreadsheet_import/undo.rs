@@ -284,7 +284,7 @@ async fn all_ids<C: ConnectionTrait>(db: &C, table_id: i64) -> Result<Vec<i64>> 
 /// running, or it isn't a finished import; 403 when I may not undo it.
 pub async fn undo(ctx: &AppContext, access: &Access, user: &users::Model, id: i64) -> Result<imports::Model> {
     let (_, table) = load(ctx, access, id).await?;
-    let txn = table_design::begin_change(&ctx.db, &table).await?;
+    let txn = table_design::begin_undo(&ctx.db, &table).await?;
     let line = imports::Entity::find_by_id(id)
         .lock_exclusive()
         .one(&txn)

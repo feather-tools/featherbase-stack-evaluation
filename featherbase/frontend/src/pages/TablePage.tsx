@@ -31,6 +31,7 @@ export function TablePage() {
     queryKey: ["table-imports", id],
     queryFn: () => get<ImportLineView[]>(`/api/tables/${id}/imports?tz=${encodeURIComponent(browserTimeZone())}`),
     enabled: tab === "imports",
+    refetchInterval: (q) => (q.state.data?.some((l) => !l.finished) ? 1000 : false),
   });
   const qc = useQueryClient();
   const navigate = useNavigate();

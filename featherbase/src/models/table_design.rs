@@ -655,3 +655,50 @@ pub async fn set_required<C: ConnectionTrait>(db: &C, table_id: i64, column_id: 
     active.update(db).await?;
     Ok(())
 }
+
+/// Begins an undo's transaction: the table's lock taken exclusively,
+/// waiting up to 3 s, so an import into the table or one linking to it
+/// (which hold it) finishes first and its links are counted; then the
+/// `tables` row.
+///
+/// # Errors
+/// 409 "An import into or linking to <table> is running; try again in a
+/// moment." when the wait runs out.
+pub async fn begin_undo(
+    db: &sea_orm::DatabaseConnection,
+    table: &tables::Model,
+) -> loco_rs::Result<sea_orm::DatabaseTransaction> {
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    txn.execute_unprepared("SET LOCAL lock_timeout = '3s'").await?;
+    let locked = txn
+        .execute_raw(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT pg_advisory_xact_lock($1, $2)",
+            [
+                crate::models::spreadsheet_import::run::LOCK_TABLE.into(),
+                i32::try_from(table.id).unwrap_or(i32::MAX).into(),
+            ],
+        ))
+        .await;
+    if let Err(e) = locked {
+        let text = e.to_string();
+        if text.contains("55P03") || text.contains("lock timeout") {
+            return Err(loco_rs::Error::CustomError(
+                axum::http::StatusCode::CONFLICT,
+                loco_rs::controller::ErrorDetail::new(
+                    "conflict",
+                    format!("An import into or linking to {} is running; try again in a moment.", table.name),
+                ),
+            ));
+        }
+        return Err(e.into());
+    }
+    txn.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "SELECT id FROM tables WHERE id = $1 FOR UPDATE",
+        [table.id.into()],
+    ))
+    .await?;
+    Ok(txn)
+}

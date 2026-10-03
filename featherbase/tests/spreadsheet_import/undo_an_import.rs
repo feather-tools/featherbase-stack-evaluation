@@ -320,3 +320,43 @@ async fn a_fix_after_the_undo_is_refused() {
     })
     .await;
 }
+
+/// VERIFY-4 K30: an undo racing an import that links to the rows it would
+/// remove waits for that import and then refuses with the spec's sentence
+/// (rather than the import ending in "a database error").
+#[tokio::test]
+#[serial]
+async fn an_undo_racing_a_linking_import_waits_and_refuses() {
+    use featherbase::models::spreadsheet_import::run::LOCK_TABLE;
+    use sea_orm::{sqlx, ConnectionTrait, DatabaseBackend, Statement};
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let products = existing::products(&request, &auth).await;
+        let new = workbooks::table(&["Code", "Name"], vec![vec![t("P-1"), t("New")]]);
+        let (_, line) = existing::import(&request, &auth, "new.xlsx", new, &mode(products, "add")).await;
+        let rows = vec![vec![t("O-1"), t("P-101")]];
+        let link = ColumnChoice { position: 1, col_type: Some("Link".into()), link_to: Some(products), ..Default::default() };
+        let orders = existing::new_table(&request, &auth, "orders.xlsx", workbooks::table(&["Order", "Product"], rows), vec![link]).await;
+        let q = |sql: String| async { ctx.db.query_one_raw(Statement::from_string(DatabaseBackend::Postgres, sql)).await.unwrap().unwrap().try_get_by_index::<i64>(0).unwrap() };
+        let product_column = q(format!("SELECT id FROM columns WHERE table_id = {orders} AND name = 'Product'")).await;
+        let p1 = q(format!("SELECT record_id FROM added_records WHERE import_id = {}", line.id)).await;
+        // An import into Orders that has planned its rows (it holds Products
+        // shared) and is about to write one linking to P-1.
+        let mut importer = ctx.db.get_postgres_connection_pool().acquire().await.unwrap();
+        sqlx::query("BEGIN").execute(&mut *importer).await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock_shared($1, $2)").bind(LOCK_TABLE).bind(i32::try_from(products).unwrap()).execute(&mut *importer).await.unwrap();
+        let undoing = undo(&request, &auth, line.id);
+        let writing = async {
+            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+            let insert = format!("INSERT INTO data.t_{orders} (c_{product_column}) VALUES ({p1})");
+            let inserted = sqlx::query(sqlx::AssertSqlSafe(insert)).execute(&mut *importer).await;
+            sqlx::query("COMMIT").execute(&mut *importer).await.unwrap();
+            inserted.is_ok()
+        };
+        let (undone, inserted) = tokio::join!(undoing, writing);
+        assert!(inserted, "the linking import's row was written");
+        assert_eq!(undone, (409, "1 row of Orders links to rows this import added.".to_string()));
+    })
+    .await;
+}
