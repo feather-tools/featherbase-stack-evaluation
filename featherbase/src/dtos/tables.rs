@@ -18,6 +18,9 @@ pub struct ModuleView {
     pub id: i64,
     pub name: String,
     pub can_create_tables: bool,
+    /// "Import a file…" is offered: I can create tables here, or add to or
+    /// edit one of its tables.
+    pub can_import: bool,
     pub tables: Vec<TableSummary>,
 }
 

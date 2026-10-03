@@ -6,6 +6,7 @@ import type { ImportLineView } from "@/bindings/ImportLineView";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { browserTimeZone } from "@/lib/browser";
+import { LineActions } from "@/components/imports/LineActions";
 
 export function DoneStep({ lineId }: { lineId: number }) {
   const qc = useQueryClient();
@@ -13,7 +14,10 @@ export function DoneStep({ lineId }: { lineId: number }) {
     queryKey: ["import", lineId],
     queryFn: () => get<ImportLineView>(`/api/imports/${lineId}?tz=${encodeURIComponent(browserTimeZone())}`),
     // Keep asking until the line is finished and Run again agrees with it.
-    refetchInterval: (q) => (q.state.data?.finished ? false : 700),
+    refetchInterval: (q) => {
+      const l = q.state.data;
+      return l?.finished && (l.status === "interrupted") === l.can_run_again ? false : 700;
+    },
   });
   const l = line.data;
   useEffect(() => {
@@ -46,10 +50,12 @@ export function DoneStep({ lineId }: { lineId: number }) {
             )}
           </>
         )}
+        {l.more_to_fix_text && <p className="text-sm text-amber-700">{l.more_to_fix_text}</p>}
         {l.status === "interrupted" && (
-          <div className="space-y-1">
+          <div className="space-y-2">
             <p className="font-medium text-destructive">Interrupted</p>
             <p className="text-sm">{l.stopped_because}</p>
+            <LineActions line={l} />
           </div>
         )}
       </CardContent>

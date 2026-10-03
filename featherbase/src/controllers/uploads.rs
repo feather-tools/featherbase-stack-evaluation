@@ -38,9 +38,18 @@ async fn create(
         return bad_request(FileProblem::TooLarge.to_string());
     }
     let upload = uploads::Model::create(&ctx, auth.user.id, &file_name, bytes).await?;
-    let content = upload.bytes(&ctx).await?;
-    let summary = sheets::summarise(&ctx, &upload.storage_key, &file_name, content).await?;
-    format::json(UploadView {
+    format::json(upload_view(&ctx, &upload).await?)
+}
+
+/// What the upload screen shows for a stored upload.
+///
+/// # Errors
+/// When the file can't be read.
+pub async fn upload_view(ctx: &AppContext, upload: &uploads::Model) -> Result<UploadView> {
+    let file_name = upload.file_name.clone();
+    let content = upload.bytes(ctx).await?;
+    let summary = sheets::summarise(ctx, &upload.storage_key, &file_name, content).await?;
+    Ok(UploadView {
         id: upload.pid.to_string(),
         file_name,
         sheets: summary

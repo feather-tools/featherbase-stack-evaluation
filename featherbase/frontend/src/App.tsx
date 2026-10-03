@@ -28,7 +28,7 @@ function Sidebar() {
               </li>
             ))}
           </ul>
-          {m.can_create_tables && (
+          {m.can_import && (
             <Link to={`/import?module=${m.id}`} className="mt-1 block px-2 py-1 text-primary hover:underline">
               Import a file…
             </Link>

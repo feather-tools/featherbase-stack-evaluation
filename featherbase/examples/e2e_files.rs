@@ -16,6 +16,8 @@ fn main() {
     };
     // Slice 1: a clean 40-row suppliers list.
     write("suppliers.xlsx", workbooks::suppliers(40));
+    // Slice 7: 50,000 rows.
+    write("big.xlsx", workbooks::suppliers(50_000));
     // Slice 4: "n/a" ratings in rows 17 and 31 and a blank name in row 25.
     let rows = (2..=41)
         .map(|row: u32| {

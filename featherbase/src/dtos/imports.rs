@@ -142,6 +142,18 @@ pub struct StartRequest {
     /// The number typed to confirm a large update.
     #[ts(optional)]
     pub typed_count: Option<u32>,
+    /// Into an existing table: the table columns the preview mapped to.
+    #[serde(default)]
+    pub mapped: Vec<MappedColumn>,
+}
+
+/// A table column the preview mapped a file column to.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct MappedColumn {
+    #[ts(type = "number")]
+    pub column_id: i64,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -409,6 +421,12 @@ pub struct ImportLineView {
     /// "4 of 18 left to fix"
     #[ts(optional)]
     pub left_to_fix: Option<String>,
+    /// "2 more rows went to Rows to fix because the table changed after the preview"
+    #[ts(optional)]
+    pub more_to_fix_text: Option<String>,
+    /// Someone took the new table's name first: "Import into Suppliers".
+    #[ts(optional)]
+    pub import_into: Option<NamedRef>,
 }
 
 /// What undoing an import would do.

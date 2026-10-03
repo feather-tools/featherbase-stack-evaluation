@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import type { ImportChoices } from "@/bindings/ImportChoices";
 import type { UploadView } from "@/bindings/UploadView";
 import type { ColumnChoice } from "@/bindings/ColumnChoice";
@@ -25,9 +25,16 @@ const TITLES: [Step, string][] = [
 export function ImportWizard() {
   const [params] = useSearchParams();
   const moduleId = params.get("module") ? Number(params.get("module")) : undefined;
-  const [step, setStep] = useState<Step>("file");
-  const [upload, setUpload] = useState<UploadView>();
-  const [choices, setChoices] = useState<ImportChoices>({ module_id: moduleId, columns: [] });
+  // "Import into <table>" arrives with the file uploaded again and the table chosen.
+  const arrived = useLocation().state as { upload?: UploadView; table?: number } | null;
+  const [step, setStep] = useState<Step>(arrived?.upload ? "header" : "file");
+  const [upload, setUpload] = useState<UploadView | undefined>(arrived?.upload);
+  const [choices, setChoices] = useState<ImportChoices>({
+    module_id: moduleId,
+    columns: [],
+    sheet: arrived?.upload?.chosen_sheet ?? undefined,
+    destination: arrived?.table ? { kind: "existing", table_id: arrived.table } : undefined,
+  });
   const [lineId, setLineId] = useState<number>();
   const review = useReview(step === "file" || step === "done" ? undefined : upload?.id, choices);
 

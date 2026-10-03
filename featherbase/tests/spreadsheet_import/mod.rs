@@ -8,6 +8,7 @@ mod find_the_header_row;
 mod add_or_update_rows;
 mod how_a_type_is_suggested;
 mod import_the_rows;
+mod import_the_rows_as_things_change;
 mod map_the_columns_of_an_existing_table;
 mod never_lose_or_silently_change_a_value;
 mod preview_the_import;

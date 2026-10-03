@@ -10,7 +10,7 @@ export async function signIn(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("12341234");
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByRole("link", { name: "Import a file…" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 }
 
 /** Imports a file into a new table in Purchasing, through every step. */

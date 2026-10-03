@@ -589,3 +589,69 @@ pub async fn restore<C: ConnectionTrait>(db: &C, table: &tables::Model, module_n
     .await?;
     Ok(())
 }
+
+/// Why a column can't be changed.
+#[derive(Debug)]
+pub enum ColumnProblem {
+    IsKey,
+    Gone,
+    Db(DbErr),
+}
+
+impl From<DbErr> for ColumnProblem {
+    fn from(e: DbErr) -> Self {
+        Self::Db(e)
+    }
+}
+
+/// Removes a column and its values (after the caller's table lock). The key
+/// column can't be removed.
+///
+/// # Errors
+/// `IsKey` for the key column; `Gone` for a column the table doesn't have.
+pub async fn remove_column<C: ConnectionTrait>(db: &C, table_id: i64, column_id: i64) -> Result<(), ColumnProblem> {
+    let model = columns::Entity::find_by_id(column_id)
+        .one(db)
+        .await?
+        .filter(|c| c.table_id == table_id)
+        .ok_or(ColumnProblem::Gone)?;
+    let table = tables::Entity::find_by_id(table_id).one(db).await?.ok_or(ColumnProblem::Gone)?;
+    if table.key_column_id == Some(column_id) {
+        return Err(ColumnProblem::IsKey);
+    }
+    change_design(db, table_id).await?;
+    if table.display_column_id == Some(column_id) {
+        db.execute_raw(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "UPDATE tables SET display_column_id = NULL WHERE id = $1",
+            [table_id.into()],
+        ))
+        .await?;
+    }
+    let mut alter = Table::alter();
+    alter.table(table_ref(table_id)).drop_column(value_column(column_id));
+    if model.is_unique && ColumnType::from_label(&model.col_type).is_some_and(ColumnType::is_textual) {
+        alter.drop_column(key_column(column_id));
+    }
+    db.execute(&alter).await?;
+    columns::Entity::delete_by_id(column_id).exec(db).await?;
+    Ok(())
+}
+
+/// Makes a column required or optional. Existing records keep their values;
+/// the rule applies to rows saved from now on.
+///
+/// # Errors
+/// `Gone` for a column the table doesn't have.
+pub async fn set_required<C: ConnectionTrait>(db: &C, table_id: i64, column_id: i64, required: bool) -> Result<(), ColumnProblem> {
+    let model = columns::Entity::find_by_id(column_id)
+        .one(db)
+        .await?
+        .filter(|c| c.table_id == table_id)
+        .ok_or(ColumnProblem::Gone)?;
+    change_design(db, table_id).await?;
+    let mut active: columns::ActiveModel = model.into();
+    active.required = Set(required);
+    active.update(db).await?;
+    Ok(())
+}

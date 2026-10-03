@@ -145,3 +145,8 @@ pub fn price_list(rows: &[(&str, Option<f64>)]) -> Vec<u8> {
 pub fn mode(table: i64, mode: &str) -> ImportChoices {
     ImportChoices { mode: Some(mode.into()), ..into(table, vec![]) }
 }
+
+/// Reviews an upload already made.
+pub async fn review_upload(request: &TestServer, auth: &Auth, upload: &str, choices: &ImportChoices) -> (String, Review) {
+    (upload.to_string(), support::review(request, auth, upload, choices).await)
+}

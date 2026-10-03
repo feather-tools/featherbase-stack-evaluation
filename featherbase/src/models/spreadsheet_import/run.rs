@@ -77,6 +77,26 @@ pub async fn start(
     if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
         return Err(Error::BadRequest(reason.clone()));
     }
+    // Refused only for what can no longer be done: the table chosen is
+    // gone or out of my reach, or a column the preview mapped to is gone.
+    if let Some(crate::dtos::imports::DestinationChoice::Existing { table_id }) = &req.choices.destination {
+        if existing.is_none_or(|t| t.table.id != *table_id) {
+            let chosen = crate::models::_entities::tables::Entity::find_by_id(*table_id).one(&ctx.db).await?;
+            return Err(Error::BadRequest(match chosen {
+                Some(t) if t.deleted_at.is_some() => format!("{} has been removed; start a new import.", t.name),
+                Some(t) => format!("You can no longer add records to {} or edit them.", t.name),
+                None => "That table no longer exists; start a new import.".into(),
+            }));
+        }
+    }
+    if let Some(table) = existing {
+        if let Some(gone) = req.mapped.iter().find(|m| !table.columns.iter().any(|c| c.id == m.column_id)) {
+            return Err(Error::BadRequest(format!(
+                "{} no longer exists in {}; start a new import.",
+                gone.name, table.table.name
+            )));
+        }
+    }
     // A large update starts only once its count is typed (checked here, on
     // the server, against the update count as it is now).
     if existing.is_some() && resolved.mode.mode != plan::Mode::Add {
@@ -148,6 +168,63 @@ pub async fn start(
         .one(&ctx.db)
         .await?
         .unwrap_or(line))
+}
+
+/// Run again: a conditional transition from Interrupted to Queued (a double
+/// click makes one job), after checking at once that every mapped column
+/// is still there.
+///
+/// # Errors
+/// 404 / 403; 400 when a mapped column is gone; 409 when the line isn't
+/// interrupted.
+pub async fn run_again(ctx: &AppContext, access: &Access, id: i64) -> Result<imports::Model> {
+    let line = imports::Entity::find_by_id(id).one(&ctx.db).await?.ok_or(Error::NotFound)?;
+    if !(line.created_by == access.user_id || access.is_admin()) {
+        return Err(if line.table_id.is_some_and(|t| access.can(t, Right::View)) {
+            Error::CustomError(
+                axum::http::StatusCode::FORBIDDEN,
+                loco_rs::controller::ErrorDetail::new("forbidden", "You don't have the right to do that."),
+            )
+        } else {
+            Error::NotFound
+        });
+    }
+    if let (true, Some(table_id)) = (line.destination == "existing", line.table_id) {
+        let rows = import_columns::Entity::find()
+            .filter(import_columns::Column::ImportId.eq(id))
+            .all(&ctx.db)
+            .await?;
+        let plans = import_columns::Model::plans(&rows);
+        if let Ok(table) = TableDef::load(&ctx.db, table_id).await {
+            if let Some(reason) = mapped_column_gone(&table, &plans) {
+                return Err(Error::BadRequest(reason));
+            }
+        }
+    }
+    let queued = ctx
+        .db
+        .execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE imports SET status = 'queued', claimed_at = NULL, stopped_because = NULL, updated_at = now() WHERE id = $1 AND status = 'interrupted'",
+            [id.into()],
+        ))
+        .await?
+        .rows_affected();
+    if queued == 0 {
+        return Err(Error::CustomError(
+            axum::http::StatusCode::CONFLICT,
+            loco_rs::controller::ErrorDetail::new("conflict", "This import isn't interrupted, so it can't run again."),
+        ));
+    }
+    ctx.db
+        .execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE import_progresses SET done_rows = 0, phase = NULL, updated_at = now() WHERE import_id = $1",
+            [id.into()],
+        ))
+        .await?;
+    ImportWorker::perform_later(ctx, WorkerArgs { import_id: id }).await?;
+    Ok(imports::Entity::find_by_id(id).one(&ctx.db).await?.unwrap_or(line))
 }
 
 /// Why a run stopped: shown on the line.
@@ -370,13 +447,19 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     };
 
     // Batches.
+    // A forced failure for tests and trying it by hand: the config value,
+    // or FAIL_IMPORT_AFTER_ROW read when the job runs.
     let fail_after = ctx
         .config
         .settings
         .as_ref()
         .and_then(|s| s.get("imports"))
         .and_then(|s| s.get("fail_after_row"))
-        .and_then(serde_json::Value::as_u64);
+        .and_then(serde_json::Value::as_u64)
+        .or_else(|| std::env::var("FAIL_IMPORT_AFTER_ROW").ok()?.parse().ok());
+    let previewed: std::collections::HashSet<u32> =
+        serde_json::from_value(line.previewed_to_fix_rows.clone()).unwrap_or_default();
+    let mut more_to_fix = 0i64;
     let note = SaveNote {
         actor: user.id,
         note: Some(format!("imported from {}", line.file_name)),
@@ -449,6 +532,8 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
             });
         }
         sent_to_fix += i64::try_from(waiting.len()).unwrap_or(i64::MAX);
+        more_to_fix += i64::try_from(waiting.iter().filter(|w| !previewed.contains(&w.row_number)).count())
+            .unwrap_or(i64::MAX);
         rows_to_fix::insert(&txn, &table, import_id, &columns, waiting).await?;
         if !ids.is_empty() {
             added_records::Entity::insert_many(ids.into_iter().map(|id| {
@@ -480,13 +565,14 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     let finished = txn
         .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE imports SET status = 'done', table_id = $1, added = $2, updated = $3, unchanged = $4, sent_to_fix = $5, updated_at = now() WHERE id = $6 AND status = 'importing'",
+            "UPDATE imports SET status = 'done', table_id = $1, added = $2, updated = $3, unchanged = $4, sent_to_fix = $5, more_to_fix = $6, updated_at = now() WHERE id = $7 AND status = 'importing'",
             [
                 table.table.id.into(),
                 added.into(),
                 updated.into(),
                 unchanged.into(),
                 sent_to_fix.into(),
+                more_to_fix.into(),
                 import_id.into(),
             ],
         ))
@@ -781,6 +867,14 @@ pub async fn line_view(
         }
         _ => None,
     };
+    // Someone took the new table's name first: offer importing into it.
+    let import_into = match (line.status.as_str(), line.destination.as_str(), line.module_id) {
+        ("interrupted", "new", Some(module)) => table_design::find_by_name(&ctx.db, module, &line.table_name)
+            .await?
+            .filter(|t| access.can(t.id, Right::View))
+            .map(|t| crate::dtos::imports::NamedRef { id: t.id, name: t.name }),
+        _ => None,
+    };
     let left_to_fix = if line.sent_to_fix > 0 {
         let open = rows_to_fix::open_count_of_import(&ctx.db, line.id).await?;
         Some(format!("{} of {} left to fix", count(open), count(u32::try_from(line.sent_to_fix).unwrap_or(0))))
@@ -848,6 +942,15 @@ pub async fn line_view(
         undone_text,
         table_removed,
         left_to_fix,
+        more_to_fix_text: match line.more_to_fix {
+            n if n <= 0 || line.status != "done" => None,
+            1 => Some("1 more row went to Rows to fix because the table changed after the preview".into()),
+            n => Some(format!(
+                "{} more rows went to Rows to fix because the table changed after the preview",
+                count(to_u32(n))
+            )),
+        },
+        import_into,
     })
 }
 

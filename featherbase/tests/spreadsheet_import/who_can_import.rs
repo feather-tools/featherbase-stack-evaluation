@@ -121,3 +121,21 @@ async fn i_own_the_table_i_create() {
     })
     .await;
 }
+
+/// Someone who may add to a table but not create tables can still start
+/// an import from its module ("Import a file…" is offered there).
+#[tokio::test]
+#[serial]
+async fn adding_to_a_table_is_enough_to_start_an_import() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let (_, sam) = products_for_sam(&request, &ctx, true, false).await;
+        let modules: Vec<featherbase::dtos::tables::ModuleView> =
+            request.get("/api/modules").add_header(sam.0.clone(), sam.1.clone()).await.json();
+        let purchasing = modules.iter().find(|m| m.name == "Purchasing").unwrap();
+        assert_eq!((purchasing.can_create_tables, purchasing.can_import), (false, true));
+        let sales = modules.iter().find(|m| m.name == "Sales").unwrap();
+        assert!(!sales.can_import);
+    })
+    .await;
+}

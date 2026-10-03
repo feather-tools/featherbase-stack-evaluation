@@ -133,6 +133,41 @@ async fn undo(
     format::json(spreadsheet_import::line_view(&ctx, &access, line, tz).await?)
 }
 
+/// Run again an interrupted import, from its stored file and choices.
+#[debug_handler]
+async fn run_again(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Query(params): Query<ViewParams>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let line = spreadsheet_import::run::run_again(&ctx, &access, id).await?;
+    let tz = viewer(&auth.user, params.tz.as_deref());
+    format::json(spreadsheet_import::line_view(&ctx, &access, line, tz).await?)
+}
+
+/// "Import into Suppliers" after someone took the name first: the stored
+/// file becomes a new upload of mine, to import into that table.
+#[debug_handler]
+async fn upload_again(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+) -> Result<Response> {
+    let line = imports::Entity::find_by_id(id).one(&ctx.db).await?.ok_or(Error::NotFound)?;
+    if line.created_by != auth.user.id {
+        return Err(Error::NotFound);
+    }
+    let bytes: Vec<u8> = ctx
+        .storage
+        .download(&std::path::PathBuf::from(&line.original_key))
+        .await
+        .map_err(|e| Error::Message(e.to_string()))?;
+    let upload = crate::models::uploads::Model::create(&ctx, auth.user.id, &line.file_name, bytes.into()).await?;
+    format::json(crate::controllers::uploads::upload_view(&ctx, &upload).await?)
+}
+
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("api/imports")
@@ -143,4 +178,6 @@ pub fn routes() -> Routes {
         .add("/{id}/original", get(original))
         .add("/{id}/undo", get(undo_warning))
         .add("/{id}/undo", post(undo))
+        .add("/{id}/run-again", post(run_again))
+        .add("/{id}/upload-again", post(upload_again))
 }

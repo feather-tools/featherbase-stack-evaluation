@@ -31,6 +31,10 @@ async fn index(
         .map(|m| ModuleView {
             id: m.id,
             can_create_tables: access.can_create_tables(m.id),
+            can_import: access.can_create_tables(m.id)
+                || all_tables
+                    .iter()
+                    .any(|t| t.module_id == m.id && (access.can(t.id, Right::Add) || access.can(t.id, Right::Edit))),
             tables: all_tables
                 .iter()
                 .filter(|t| t.module_id == m.id && access.can(t.id, Right::View))

@@ -22,6 +22,8 @@ export function PreviewStep({ review, uploadId, choices, onBack, onStarted }: { 
         browser: browserSettings(),
         previewed_to_fix_rows: r?.preview.to_fix_rows ?? [],
         typed_count: r?.preview.confirm_count != null ? Number(typed) : undefined,
+        // The columns the preview mapped to: a column gone since stops the import.
+        mapped: (r?.columns ?? []).filter((c) => c.maps_to != null).map((c) => ({ column_id: c.maps_to!, name: c.name })),
       }),
     onSuccess: (line) => onStarted(line.id),
   });

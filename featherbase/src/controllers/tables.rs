@@ -285,6 +285,112 @@ async fn trash(auth: auth::JWTWithUser<users::Model>, State(ctx): State<AppConte
     format::json(found)
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct NewColumnRequest {
+    pub name: String,
+    pub col_type: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct ColumnChange {
+    pub required: Option<bool>,
+}
+
+/// The table, if I may change its columns, and the transaction that does
+/// (refused while an import into it runs).
+async fn begin_column_change(
+    ctx: &AppContext,
+    user: &users::Model,
+    id: i64,
+) -> Result<(crate::models::_entities::tables::Model, sea_orm::DatabaseTransaction)> {
+    use sea_orm::EntityTrait;
+    let access = Access::load(&ctx.db, user).await?;
+    let table = crate::models::_entities::tables::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or(Error::NotFound)?;
+    access.require(&table, Right::View)?;
+    if !access.can(id, Right::ChangeColumns) {
+        return Err(not_allowed());
+    }
+    let txn = crate::models::table_design::begin_change(&ctx.db, &table).await?;
+    Ok((table, txn))
+}
+
+fn column_problem(e: crate::models::table_design::ColumnProblem) -> Error {
+    use crate::models::table_design::ColumnProblem;
+    match e {
+        ColumnProblem::IsKey => Error::BadRequest("The key column can't be removed.".into()),
+        ColumnProblem::Gone => Error::NotFound,
+        ColumnProblem::Db(e) => e.into(),
+    }
+}
+
+/// Adds a column (people who can change the table's columns).
+#[debug_handler]
+async fn add_column(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Json(req): Json<NewColumnRequest>,
+) -> Result<Response> {
+    use crate::spreadsheet::cell_values::{ColumnSpec, ColumnType};
+    let kind = ColumnType::from_label(&req.col_type).ok_or_else(|| Error::BadRequest(format!("{} isn't a column type.", req.col_type)))?;
+    let name = req.name.trim().to_string();
+    if name.is_empty() {
+        return Err(Error::BadRequest("Give the column a name.".into()));
+    }
+    let (_, txn) = begin_column_change(&ctx, &auth.user, id).await?;
+    let def = TableDef::load(&txn, id).await.map_err(|_| Error::NotFound)?;
+    if def.columns.iter().any(|c| c.name.to_lowercase() == name.to_lowercase()) {
+        return Err(Error::BadRequest(format!("{} already has a column called {name}.", def.table.name)));
+    }
+    let info = crate::models::table_design::add_column(
+        &txn,
+        id,
+        &crate::models::table_design::NewColumn {
+            name,
+            spec: ColumnSpec::of(kind),
+            required: false,
+            unique: false,
+            key: false,
+            display: false,
+        },
+    )
+    .await?;
+    txn.commit().await?;
+    format::json(serde_json::json!({ "id": info.id, "name": info.name }))
+}
+
+/// Removes a column.
+#[debug_handler]
+async fn remove_column(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path((id, column)): Path<(i64, i64)>,
+) -> Result<Response> {
+    let (_, txn) = begin_column_change(&ctx, &auth.user, id).await?;
+    crate::models::table_design::remove_column(&txn, id, column).await.map_err(column_problem)?;
+    txn.commit().await?;
+    format::json(serde_json::json!({ "removed": true }))
+}
+
+/// Changes a column's rules (required).
+#[debug_handler]
+async fn change_column(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path((id, column)): Path<(i64, i64)>,
+    Json(req): Json<ColumnChange>,
+) -> Result<Response> {
+    let (_, txn) = begin_column_change(&ctx, &auth.user, id).await?;
+    if let Some(required) = req.required {
+        crate::models::table_design::set_required(&txn, id, column, required).await.map_err(column_problem)?;
+    }
+    txn.commit().await?;
+    format::json(serde_json::json!({ "changed": true }))
+}
+
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("api/tables")
@@ -294,4 +400,7 @@ pub fn routes() -> Routes {
         .add("/{id}", delete(remove))
         .add("/{id}/restore", post(restore))
         .add("/{id}/imports", get(imports_of))
+        .add("/{id}/columns", post(add_column))
+        .add("/{id}/columns/{column}", delete(remove_column))
+        .add("/{id}/columns/{column}", patch(change_column))
 }

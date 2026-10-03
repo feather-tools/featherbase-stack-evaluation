@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LineActions } from "./LineActions";
 
 /** Downloads the original file; the token travels in a header, never in a URL. */
 async function downloadOriginal(line: ImportLineView) {
@@ -100,11 +101,13 @@ export function ImportLines({ lines, showTable }: { lines: ImportLineView[]; sho
                   {l.status === "done" || l.status === "undone" ? l.summary : (l.progress_text ?? l.status)}
                   {l.status === "interrupted" && <span className="text-destructive"> Interrupted{l.stopped_because ? `: ${l.stopped_because}` : ""}</span>}
                 </div>
+                {l.more_to_fix_text && <div className="text-xs text-amber-700">{l.more_to_fix_text}</div>}
                 {l.left_to_fix && <div className="text-xs text-muted-foreground">{l.left_to_fix}</div>}
                 {l.undone_text && <div className="text-xs text-muted-foreground">{l.undone_text}</div>}
               </TableCell>
               <TableCell>
                 <div className="flex justify-end gap-2">
+                  <LineActions line={l} />
                   {l.can_download && (
                     <Button size="sm" variant="outline" onClick={() => void downloadOriginal(l)}>
                       Download file
