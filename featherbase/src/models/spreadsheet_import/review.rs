@@ -463,19 +463,8 @@ pub fn blocking(
     resolved: &Resolved,
     name_problem: Option<&String>,
     access: &Access,
-    analysis: &Analysis,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    // Interim until Rows to fix exists (slice 4): a row that doesn't fit has
-    // nowhere to wait, so the import isn't offered (VERIFY-1 K1).
-    match analysis.rows.iter().filter(|r| !r.fits()).count() {
-        0 => {}
-        1 => out.push("1 row doesn't fit yet; fix it in the file first.".into()),
-        n => out.push(format!(
-            "{} rows don't fit yet; fix them in the file first.",
-            count(u32::try_from(n).unwrap_or(u32::MAX))
-        )),
-    }
     let rows = rows_below_header(&resolved.sheet, resolved.header_row);
     if rows > ROW_LIMIT {
         out.push(format!(
@@ -541,7 +530,7 @@ pub async fn review(
             resolved.module.name, t.name
         )
     });
-    let blocking = blocking(&resolved, name_problem.as_ref(), access, &analysis);
+    let blocking = blocking(&resolved, name_problem.as_ref(), access);
     let modules = modules::Entity::find()
         .order_by_asc(modules::Column::Name)
         .all(&ctx.db)

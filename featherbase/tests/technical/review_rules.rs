@@ -4,66 +4,7 @@ use featherbase::{app::App, dtos::imports::ImportChoices};
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
-use crate::support::{
-    self,
-    workbooks::{self, t, C},
-};
-
-/// K1 (interim, until Rows to fix exists in slice 4): a preview with rows
-/// that don't fit doesn't offer Import, and says why.
-#[tokio::test]
-#[serial]
-async fn rows_that_dont_fit_block_the_import_until_rows_to_fix_exists() {
-    request::<App, _, _>(|request, ctx| async move {
-        seed::<App>(&ctx).await.unwrap();
-        let auth = support::siraj(&request).await;
-        let rows = vec![
-            vec![t("A"), C::Num(1.0)],
-            vec![t("B"), t("n/a")],
-            vec![t("C"), C::Num(3.0)],
-            vec![t("D"), C::Num(4.0)],
-            vec![t("E"), C::Num(5.0)],
-            vec![t("F"), C::Num(2.0)],
-            vec![t("G"), C::Num(2.0)],
-            vec![t("H"), C::Num(2.0)],
-            vec![t("I"), C::Num(2.0)],
-            vec![t("J"), C::Num(2.0)],
-            vec![t("K"), C::Num(2.0)],
-        ];
-        let up = support::upload(
-            &request,
-            &auth,
-            "ratings.xlsx",
-            workbooks::table(&["Name", "Rating"], rows),
-        )
-        .await
-        .unwrap();
-        let choices = ImportChoices {
-            module_id: Some(1),
-            ..Default::default()
-        };
-        let review = support::review(&request, &auth, &up.id, &choices).await;
-        assert!(!review.can_import);
-        assert!(
-            review
-                .blocking
-                .contains(&"1 row doesn't fit yet; fix it in the file first.".to_string()),
-            "{:?}",
-            review.blocking
-        );
-        let refused = support::start(&request, &auth, &up.id, &choices, &[2])
-            .await
-            .unwrap_err();
-        assert_eq!(
-            refused,
-            (
-                400,
-                "1 row doesn't fit yet; fix it in the file first.".to_string()
-            )
-        );
-    })
-    .await;
-}
+use crate::support::{self, workbooks};
 
 async fn import_suppliers_as_siraj(request: &loco_rs::TestServer) {
     let auth = support::siraj(request).await;
