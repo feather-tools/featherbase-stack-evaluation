@@ -38,8 +38,9 @@ test('Slice 4: rows to fix', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Rows to fix (5)' })).toBeVisible()
   // one edit is one save: Enter, then the field losing focus while the save is under way, must not
   // send it twice (that gave a false "Someone else changed this row")
+  let patches = 0 // one edit must send one save (F37): this count fails if the guard goes
   await page.route('**/rows-to-fix/*', async (route) => {
-    if (route.request().method() === 'PATCH') await new Promise((r) => setTimeout(r, 300))
+    if (route.request().method() === 'PATCH') { patches++; await new Promise((r) => setTimeout(r, 300)) }
     await route.continue()
   })
   // an edit that still doesn't fit stays, with its new problem and no conflict
@@ -52,12 +53,15 @@ test('Slice 4: rows to fix', async ({ page }) => {
   // See the original value: hovering the cell shows the file's "n/a"
   await expect(other).toHaveAttribute('title', /In the file: n\/a/)
   await page.waitForTimeout(300)
-  await expect(page.getByText('Someone else changed this row')).toHaveCount(0)
+  expect(patches).toBe(1)
+  await expect(page.getByText(/changed this row while you were editing/)).toHaveCount(0)
   await other.fill('4')
   await other.press('Enter')
   await other.evaluate((el) => el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
   await expect(page.getByRole('tab', { name: 'Rows to fix (4)' })).toBeVisible()
-  await expect(page.getByText('Someone else changed this row')).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(patches).toBe(2)
+  await expect(page.getByText(/changed this row while you were editing/)).toHaveCount(0)
   await page.unroute('**/rows-to-fix/*')
 
   // Round all
