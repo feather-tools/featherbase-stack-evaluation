@@ -51,13 +51,32 @@ const cleanUp = async () => {
   await testDatabase.drop()
   await rm(driveRoot, { recursive: true, force: true })
 }
+/**
+ * Closing the app waits for every database connection to come back. One a
+ * dead test never released (an open transaction) never does, so give it
+ * 10 s, then drop the database anyway: WITH FORCE ends those connections.
+ */
+const terminate = async (app: { terminate(): Promise<void> }) => {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), 10_000)))
+  const result = await Promise.race([app.terminate().then(() => 'closed' as const), late])
+  clearTimeout(timer)
+  if (result === 'late') {
+    console.error('The app did not close in 10 s: a test left a database connection in use.')
+    process.exitCode = 1
+  }
+}
 
 new Ignitor(APP_ROOT, { importer: IMPORTER })
   .tap((app) => {
     app.booting(async () => {
       await import('#start/env')
     })
-    app.listen('SIGTERM', () => app.terminate())
+    app.listen('SIGTERM', async () => {
+      await terminate(app)
+      await cleanUp()
+      process.exit(1)
+    })
     app.listenIf(app.managedByPm2, 'SIGINT', () => app.terminate())
   })
   .testRunner()
@@ -70,7 +89,7 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       ...config,
       ...{
         setup: runnerHooks.setup,
-        teardown: runnerHooks.teardown.concat([() => app.terminate(), cleanUp]),
+        teardown: runnerHooks.teardown.concat([() => terminate(app), cleanUp]),
       },
     })
   })
@@ -85,6 +104,8 @@ new Ignitor(APP_ROOT, { importer: IMPORTER })
       await cleanUp()
       process.exit(process.exitCode || 1)
     }
+    // A connection a dead test never released would keep the process alive.
+    process.exit(process.exitCode ?? 0)
   })
   .catch(async (error) => {
     prettyPrintError(error)

@@ -40,6 +40,12 @@ export async function createThrowawayDatabase(envFile: URL) {
   const name = `${prefix}${randomBytes(4).toString('hex')}`
   if (!/^[a-z0-9_]+$/.test(name)) throw new Error('Unexpected test database name')
   await withAdmin(envFile, (c) => c.query(`CREATE DATABASE ${name}`))
+  // A test that dies with a transaction open would hold its locks, and the
+  // teardown's migration rollback would wait on them for ever. Postgres ends
+  // such a session after 20 s, so the run fails instead of hanging.
+  await withAdmin(envFile, (c) =>
+    c.query(`ALTER DATABASE ${name} SET idle_in_transaction_session_timeout = '20s'`)
+  )
   const database = {
     name,
     dropped: false,
