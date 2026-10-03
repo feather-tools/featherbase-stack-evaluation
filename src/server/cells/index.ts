@@ -149,8 +149,8 @@ const phoneText = (c: SourceCell) => (c.kind === 'number' && Number.isInteger(c.
 /** The spec's ordered list, up to the choices, which are judged on the whole column. */
 const CANDIDATES: Candidate[] = [
   { type: 'yes_no', why: 'Only yes and no values', fits: (c) => c.kind === 'boolean' || YES_NO.has(textOf(c).toLowerCase()) || (c.kind === 'number' && (c.value === 0 || c.value === 1)) },
-  { type: 'percent', why: 'Excel percent cells', fits: (c) => c.kind === 'number' && c.format.kind === 'percent' },
-  { type: 'currency', why: 'Excel currency cells', fits: (c) => c.kind === 'number' && c.format.kind === 'currency' },
+  { type: 'percent', why: 'Percent cells', fits: (c) => c.kind === 'number' && c.format.kind === 'percent' },
+  { type: 'currency', why: 'Currency cells', fits: (c) => c.kind === 'number' && c.format.kind === 'currency' },
   { type: 'phone', why: 'Phone numbers', fits: (c) => (c.kind === 'number' && c.format.kind !== 'percent' && c.format.kind !== 'currency' && !isCode(c) && looksLikePhone(phoneText(c))) || (c.kind === 'text' && looksLikePhone(c.text)) },
   { type: 'whole_number', why: 'Whole numbers', fits: (c) => isNumeric(c, true) },
   { type: 'number', why: 'Numbers', fits: (c) => isNumeric(c, false) },
@@ -161,15 +161,23 @@ const CANDIDATES: Candidate[] = [
 ]
 
 export function suggestColumn(cells: SourceCell[], _defaults: ReadingDefaults): Suggestion {
-  const filled = cells.filter((c) => c.kind !== 'blank')
-  if (!filled.length) return { type: 'text', why: 'All blank' }
+  const nonBlank = cells.filter((c) => c.kind !== 'blank')
+  if (!nonBlank.length) return { type: 'text', why: 'All blank' }
+  // formulas with no saved value and Excel errors don't count towards a choice
+  const filled = nonBlank.filter((c) => c.kind !== 'no-saved-value' && c.kind !== 'error')
+  if (!filled.length) return { type: 'text', why: 'No saved values' }
   for (const cand of CANDIDATES) {
     const fit = filled.filter(cand.fits).length
     if (fit / filled.length >= 0.9) return { type: cand.type, why: cand.why }
   }
+  // more than half numbers: Whole number when at least 90% of them are whole, else Number
+  const numbers = filled.filter((c) => isNumeric(c, false))
+  if (numbers.length * 2 > filled.length)
+    return numbers.filter((c) => isNumeric(c, true)).length >= numbers.length * 0.9
+      ? { type: 'whole_number', why: 'Mostly whole numbers' } : { type: 'number', why: 'Mostly numbers' }
   const long = filled.find((c) => shownText(c).length > 255 || shownText(c).includes('\n'))
   // Long text instead of Text or a choice (Q5)
-  if (long) return { type: 'long_text', why: shownText(long).includes('\n') ? 'A value has a line break' : 'A value is longer than 255 characters' }
+  if (long) return { type: 'long_text', why: 'Long or multi-line values' }
   const quarter = filled.length / 4
   const parts = filled.map((c) => shownText(c).split(',').map((p) => p.trim().toLowerCase()).filter(Boolean))
   const distinctParts = new Set(parts.flat()).size
@@ -177,7 +185,7 @@ export function suggestColumn(cells: SourceCell[], _defaults: ReadingDefaults): 
     return { type: 'multiple_choice', why: `${distinctParts} different values` }
   const distinct = new Set(filled.map((c) => shownText(c).trim().toLowerCase())).size
   if (distinct < quarter) return { type: 'single_choice', why: `${distinct} different values` }
-  return { type: 'text', why: filled.some(isCode) ? 'Leading zeros, so Text' : 'Text' }
+  return { type: 'text', why: 'Text' }
 }
 
 export const TIME_SHOWN: TimeShownTo[] = ['minutes', 'seconds', 'milliseconds']

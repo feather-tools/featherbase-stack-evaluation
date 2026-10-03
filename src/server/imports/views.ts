@@ -58,7 +58,7 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
       typeLabel: c.choice.type === 'link' ? `Link to ${c.linkTableName ?? '…'}` : TYPE_LABEL[c.choice.type],
       why: c.choice.action === 'map' ? `Goes into ${c.choice.name}`
         : c.choice.action === 'skip' && p.destination.kind === 'existing' ? 'No column of this name'
-        : c.choice.type === c.suggestion.type ? c.suggestion.why : `Chosen by you; suggested ${TYPE_LABEL[c.suggestion.type]}`,
+        : c.choice.type !== c.suggestion.type ? 'Chosen by you' : c.suggestion.why,
       required: c.choice.required, unique: c.choice.unique, key: c.choice.key,
       settings: c.choice.settings, reading: c.choice.reading,
       samples, ruleNotes, dontFit: misfits.length, total, fitText: c.choice.skip ? 'skipped' : fitCount(misfits.length, total), misfits, notes,
