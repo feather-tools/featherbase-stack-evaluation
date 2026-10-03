@@ -497,7 +497,7 @@ The app MUST keep every import's history line forever, with the original file, e
 - **THEN** its import lines are no longer marked "table removed", and its Rows to fix are back
 
 ### Requirement: Undo an import
-The app MUST let the person who ran an import, the table's owner or an admin undo it at any time: an import that created a table sends the table, with its Rows to fix, to the trash; an import into an existing table removes the rows it added, including rows later added from its Rows to fix rows, and discards its open waiting rows; rows it updated and columns it added stay. The warning names who changed the rows since. An undo that would leave other rows linking to rows it removes is refused, naming them.
+The app MUST let the person who ran an import, the table's owner or an admin undo it at any time: an import that created a table sends the table, with its Rows to fix, to the trash; an import into an existing table removes the rows it added, including rows later added from its Rows to fix rows, and discards its open waiting rows; rows it updated and columns it added stay. The warning names who changed the rows since. An undo that would leave other rows linking to rows it removes, or to rows of a table it sends to the trash, is refused, naming them.
 
 #### Scenario: Undo a new table
 - **WHEN** I undo the import that created "Suppliers"
@@ -526,6 +526,10 @@ The app MUST let the person who ran an import, the table's owner or an admin und
 #### Scenario: Other rows link to added rows
 - **WHEN** 3 rows of "Orders" link to products the import added, and I undo it
 - **THEN** I see "3 rows of Orders link to rows this import added.", and nothing is undone
+
+#### Scenario: Other rows link to a table the import created
+- **WHEN** an import created "Products", 3 rows of "Orders" now link to its rows, and I undo that import
+- **THEN** I see "3 rows of Orders link to rows this import added.", and "Products" stays where it is
 
 #### Scenario: Rows from Rows to fix
 - **WHEN** 1 row of the import was fixed and added later, and 2 are still waiting
