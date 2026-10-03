@@ -108,7 +108,7 @@ function MapCard({
               {c.name}
             </option>
           ))}
-          <option value={ADD}>{ADD}</option>
+          {review.table!.canAddColumns && <option value={ADD}>{ADD}</option>}
           <option value={SKIP}>{SKIP}</option>
         </NativeSelect>
       </div>

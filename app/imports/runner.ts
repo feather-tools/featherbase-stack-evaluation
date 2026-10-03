@@ -28,7 +28,7 @@ import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
 import { planColumns, planMapping, rowWrites, type PlannedColumn } from './column_planner.js'
-import { canFill } from './destination_ranker.js'
+import TablePolicy from '#policies/table_policy'
 import type { SheetRow } from './workbook.js'
 import DataTable from '#models/data_table'
 import type { TableShape } from '#tables/types'
@@ -237,8 +237,18 @@ export class ImportRunner {
       .forShare()
       .first()
     if (!table) throw new ImportStopped(`Stopped: ${imp.tableName} was removed after the preview.`)
-    if (!(await canFill(actor, table))) {
-      throw new ImportStopped(`Stopped: you can no longer add or edit records in ${table.name}.`)
+    // Rights are checked again at run time: only what I could do by hand.
+    const tables = actor.bouncer.with(TablePolicy)
+    const canAdd = await tables.allows('addRecords', table)
+    const canEdit = await tables.allows('editRecords', table)
+    if ((imp.mode !== 'update' && !canAdd) || (imp.mode !== 'add' && !canEdit)) {
+      throw new ImportStopped(
+        `Stopped: you can no longer ${imp.mode === 'add' ? 'add' : 'edit'} records in ${table.name}.`
+      )
+    }
+    const canAddColumns = await tables.allows('changeColumns', table)
+    if (imp.columns.some((c) => c.action === 'added') && !canAddColumns) {
+      throw new ImportStopped(`Stopped: you can no longer change the columns of ${table.name}.`)
     }
     const shape = await TableCatalog.shape(table, trx)
     for (const chosen of imp.columns.filter((c) => c.action === 'mapped')) {
@@ -265,6 +275,7 @@ export class ImportRunner {
       me: imp.personSettings,
       links: await loadLinkIndexes(linked, trx),
       table: shape,
+      canAddColumns,
     })
     const writes = rowWrites(
       columns,

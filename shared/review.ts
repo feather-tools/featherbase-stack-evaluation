@@ -149,6 +149,8 @@ export type Review = {
     columns: { id: number; name: string; type: ColumnType; required: boolean; key: boolean }[]
     /** "City": added rows get no City, and updated rows keep theirs. */
     missing: string[]
+    /** "Add as a new column" needs the right to change the table's columns. */
+    canAddColumns: boolean
   }
   /** For an existing table: add or update rows, and the column rows match on. */
   modes?: {

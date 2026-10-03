@@ -70,11 +70,14 @@ export function planColumns(input: PlanInput): PlannedColumn[] {
  * The file's columns mapped into an existing table. Each goes into the
  * table column with the same name, ignoring letter case and spaces, unless
  * another file column was mapped there first; otherwise it is skipped. I can
- * map it elsewhere, skip it, or add it as a new column. A mapped column
+ * map it elsewhere, skip it, or add it as a new column (with the right to
+ * change the table's columns; without it, it is skipped). A mapped column
  * reads its cells as that table column does: its type, decimal places,
  * currency and options.
  */
-export function planMapping(input: PlanInput & { table: TableShape }): PlannedColumn[] {
+export function planMapping(
+  input: PlanInput & { table: TableShape; canAddColumns: boolean }
+): PlannedColumn[] {
   const fresh = planEach(input)
   const { table } = input
   const override = (position: number) => input.overrides[String(position)] ?? {}
@@ -91,7 +94,8 @@ export function planMapping(input: PlanInput & { table: TableShape }): PlannedCo
     }
     const column = typeof target === 'number' ? table.columns.find((c) => c.id === target) : null
     if (column) return mappedColumn(input, p, column, table)
-    if (target === 'add') {
+    // Adding a column needs the right to change the table's columns.
+    if (target === 'add' && input.canAddColumns) {
       // An added column is never the table's key; required and unique stay as I chose.
       return { ...p, skip: false, key: false, mapTo: 'add' }
     }

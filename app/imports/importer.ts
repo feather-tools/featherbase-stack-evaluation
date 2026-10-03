@@ -335,6 +335,9 @@ export class Importer {
       review.modules.find((m) => m.id === moduleId) ?? (await Module.findOrFail(moduleId))
     const name = wanted?.name?.trim() || fileTableName
     review.destination = { kind: 'new', moduleId: module.id, moduleName: module.name, name }
+    if (!review.modules.find((m) => m.id === module.id)?.canCreateTables) {
+      review.blockers.push(`You can’t create tables in ${module.name}.`)
+    }
     if (name.length > NAME_LIMIT) {
       review.blockers.push(`The table name is longer than ${NAME_LIMIT} characters. Rename it.`)
     }
@@ -440,9 +443,12 @@ export class Importer {
       const linkedFromTable = shape.columns
         .filter((c) => c.type === 'link' && c.linkTableId)
         .map((c) => c.linkTableId!)
+      const tables = actor.bouncer.with(TablePolicy)
+      const canAddColumns = await tables.allows('changeColumns', dataTable)
       columns = planMapping({
         ...planInput,
         table: shape,
+        canAddColumns,
         links: await loadLinkIndexes([...viewable, ...linkedFromTable]),
       })
       table = tableWithAdditions(shape, columns)
@@ -456,6 +462,7 @@ export class Importer {
           key: c.ref === shape.keyRef,
         })),
         missing: shape.columns.filter((c) => !mapped.has(c.id!)).map((c) => c.name),
+        canAddColumns,
       }
       for (const column of shape.columns) {
         const into = columns.filter((c) => c.mapTo === column.id)
@@ -465,7 +472,10 @@ export class Importer {
           )
         }
       }
-      const choice = chooseMode(draft, shape, columns)
+      const choice = chooseMode(draft, shape, columns, {
+        add: await tables.allows('addRecords', dataTable),
+        edit: await tables.allows('editRecords', dataTable),
+      })
       review.modes = choice.modes
       blockers.push(...choice.blockers)
       plan.mode = choice.mode
