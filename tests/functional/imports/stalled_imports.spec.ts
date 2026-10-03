@@ -1,7 +1,8 @@
 /**
  * F6 / design.md [R1d]: an import whose worker died never claims to be
- * running. Not a scenario of its own; it makes "An interrupted import" true
- * when the job itself is gone.
+ * running: its heartbeat stops, and the sweep marks it Interrupted. Not a
+ * scenario of its own; it makes "An interrupted import" true when the job
+ * itself is gone.
  */
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
@@ -19,29 +20,38 @@ const ago = (minutes: number) => DateTime.now().minus({ minutes })
 test.group('Stalled imports', (group) => {
   group.each.setup(resetState)
 
-  test('the sweep marks an import with no progress and no job Interrupted', async ({ assert }) => {
+  test('the sweep marks an import whose worker has gone quiet Interrupted', async ({ assert }) => {
     const siraj = await makeUser('Siraj')
     const module = await makeModule('Purchasing')
-    const dead = await makeImportRow(siraj, module.id, {
+    const quiet = DateTime.fromISO('2026-10-02T05:12:00Z')
+    const dead = await makeImportRow(siraj, module.id, { startedAt: quiet, heartbeatAt: quiet })
+    const alive = await makeImportRow(siraj, module.id, {
       startedAt: ago(5),
-      progressAt: DateTime.fromISO('2026-10-02T05:12:00Z'),
+      heartbeatAt: DateTime.now().minus({ seconds: 10 }),
     })
-    const fresh = await makeImportRow(siraj, module.id, { startedAt: ago(5), progressAt: ago(1) })
-    const queued = await makeImportRow(siraj, module.id, { startedAt: ago(5), progressAt: ago(5) })
-    await ImportJob.dispatch({ importId: queued.id })
+    // A job left in the queue doesn't keep a dead worker's import running:
+    // its next delivery would only find the attempt claimed.
+    const requeued = await makeImportRow(siraj, module.id, { startedAt: quiet, heartbeatAt: quiet })
+    await ImportJob.dispatch({ importId: requeued.id, attempt: 1 })
+    const waiting = await makeImportRow(siraj, module.id, {})
 
     await sweepStalledImports()
 
     await dead.refresh()
     assert.equal(dead.status, 'interrupted')
-    assert.equal(dead.stopReason, 'The import stopped: no progress since 2 Oct 10:42.')
-    await fresh.refresh()
-    assert.equal(fresh.status, 'importing')
-    await queued.refresh()
-    assert.equal(queued.status, 'importing')
+    assert.equal(
+      dead.stopReason,
+      'The import stopped: its worker stopped responding at 2 Oct 10:42. Nothing was saved.'
+    )
+    await alive.refresh()
+    assert.equal(alive.status, 'importing')
+    await requeued.refresh()
+    assert.equal(requeued.status, 'interrupted')
+    await waiting.refresh()
+    assert.equal(waiting.status, 'importing')
   })
 
-  test('the import page says "no progress since" once progress is old', async ({
+  test('the import page says "no progress since" while a live worker makes no progress', async ({
     client,
     assert,
   }) => {
@@ -49,10 +59,12 @@ test.group('Stalled imports', (group) => {
     const module = await makeModule('Purchasing')
     const stuck = await makeImportRow(siraj, module.id, {
       startedAt: ago(5),
+      heartbeatAt: DateTime.now(),
       progressAt: DateTime.fromISO('2026-10-02T05:12:00Z'),
     })
     const page = await client.get(`/imports/${stuck.id}`).withInertia().loginAs(siraj)
     page.assertStatus(200)
+    assert.equal(page.inertiaProps.line.status, 'importing')
     assert.equal(page.inertiaProps.line.stalled, 'No progress since 2 Oct 10:42.')
   })
 

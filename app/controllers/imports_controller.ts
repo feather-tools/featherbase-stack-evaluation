@@ -6,7 +6,7 @@ import DataTable from '#models/data_table'
 import ModulePolicy from '#policies/module_policy'
 import TablePolicy from '#policies/table_policy'
 import { Importer } from '#imports/importer'
-import { stalledLine } from '#imports/sweep'
+import { stalledLine, sweepStalledImports } from '#imports/sweep'
 import { ImportHistory } from '#imports/import_history'
 import ImportPolicy from '#policies/import_policy'
 import {
@@ -43,6 +43,12 @@ export default class ImportsController {
     ctx.response.header('content-type', contentType ?? 'application/octet-stream')
     ctx.response.attachment(fileName)
     return ctx.response.send(bytes)
+  }
+
+  async runAgain(ctx: HttpContext) {
+    await ImportHistory.runAgain(actorOf(ctx), ctx.params.id)
+    if (ctx.request.accepts(['html', 'json']) === 'json') return { running: true }
+    return ctx.response.redirect().toRoute('imports.show', { id: ctx.params.id })
   }
 
   /** What undo will do, before I confirm it. */
@@ -84,6 +90,8 @@ export default class ImportsController {
   }
 
   async show({ params, inertia, bouncer, auth }: HttpContext) {
+    // An import whose worker died shows as stopped as soon as anyone looks.
+    await sweepStalledImports()
     const imp = await Import.query().where('id', params.id).preload('creator').firstOrFail()
     const table = imp.tableId ? await DataTable.find(imp.tableId) : null
     const allowed = table
@@ -110,6 +118,9 @@ export default class ImportsController {
         stopReason: imp.stopReason,
         progressNote: imp.progressNote,
         stalled: stalledLine(imp),
+        canRunAgain:
+          imp.status === 'interrupted' &&
+          (await bouncer.with(ImportPolicy).allows('runAgain', imp)),
         createdBy: imp.creator.displayName,
         createdAt: imp.createdAt.toISO()!,
       },

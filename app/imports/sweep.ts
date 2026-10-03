@@ -1,8 +1,9 @@
 /**
  * Imports whose worker is gone [R1d]. A job that stalls a second time is
  * deleted by the queue without failed(), and a worker that never comes back
- * recovers nothing; such an import would claim to be running forever. The
- * sweep (a scheduled job, every minute) marks it Interrupted.
+ * recovers nothing; such an import would claim to be running forever. Each
+ * worker writes a heartbeat while it runs; the sweep marks an import whose
+ * heartbeat has stopped Interrupted.
  */
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
@@ -24,26 +25,35 @@ export function stalledLine(imp: Import, now = DateTime.now()): string | null {
   return `No progress since ${progressTime(last, imp.personSettings.timeZone)}.`
 }
 
+/** A worker that hasn't said it is alive for this long is gone. */
+export const DEAD_AFTER_SECONDS = 30
+
+/**
+ * Imports whose worker has gone quiet: claimed, still importing, and no
+ * heartbeat for 30 s. Run every minute by the scheduler, and whenever an
+ * import or the history is read, so a dead worker shows as stopped well
+ * under a minute after it died. An import waiting for a worker (not yet
+ * claimed) is left alone.
+ */
 export async function sweepStalledImports(now = DateTime.now()) {
-  const cutoff = now.minus({ minutes: STALL_AFTER_MINUTES }).toJSDate()
-  const stalled = await db
+  const cutoff = now.minus({ seconds: DEAD_AFTER_SECONDS }).toJSDate()
+  const dead = await db
     .from('imports')
     .where('status', 'importing')
     .whereNotNull('started_at')
-    .where((q) => q.where('progress_at', '<', cutoff).orWhereNull('progress_at'))
-    .whereNotExists((q) =>
+    .where((q) =>
       q
-        .from('queue_jobs')
-        .whereIn('status', ['pending', 'active', 'delayed'])
-        .whereRaw(`(data::jsonb -> 'payload' ->> 'importId')::int = imports.id`)
+        .where('heartbeat_at', '<', cutoff)
+        .orWhere((n) => n.whereNull('heartbeat_at').where('started_at', '<', cutoff))
     )
-    .select('id', 'progress_at', 'started_at', 'person_settings')
-  for (const row of stalled) {
-    const last = DateTime.fromJSDate(row.progress_at ?? row.started_at)
+    .select('id', 'attempt', 'heartbeat_at', 'started_at', 'person_settings')
+  for (const row of dead) {
+    const last = DateTime.fromJSDate(row.heartbeat_at ?? row.started_at)
     await markInterrupted(
       row.id,
-      `The import stopped: no progress since ${progressTime(last, row.person_settings.timeZone)}.`
+      `The import stopped: its worker stopped responding at ${progressTime(last, row.person_settings.timeZone)}. Nothing was saved.`,
+      row.attempt
     )
   }
-  return stalled.length
+  return dead.length
 }

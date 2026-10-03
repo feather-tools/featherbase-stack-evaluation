@@ -277,7 +277,7 @@ export class Importer {
       return created
     })
     await forgetUpload(actor.user.id, draft.uploadId)
-    await ImportJob.dispatch({ importId: imp.id }).dedup({ id: `import:${imp.id}` })
+    await ImportJob.dispatch({ importId: imp.id, attempt: 1 }).dedup({ id: `import:${imp.id}:1` })
     return imp.id
   }
 

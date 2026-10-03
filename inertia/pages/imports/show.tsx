@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { usePoll } from '@inertiajs/react'
-import { Link } from '@adonisjs/inertia/react'
+import { Form, Link } from '@adonisjs/inertia/react'
 import AppLayout from '~/layouts/app'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { Progress } from '~/components/ui/progress'
@@ -23,6 +23,7 @@ type Line = {
   progressNote: string | null
   /** "No progress since 2 Oct 10:42." when the worker seems gone. */
   stalled: string | null
+  canRunAgain: boolean
   createdBy: string
   createdAt: string
 }
@@ -34,7 +35,8 @@ export default function ImportShow({ line }: { line: Line }) {
   const running = line.status === 'importing'
   const poll = usePoll(1000, { only: ['line'] }, { autoStart: running })
   useEffect(() => {
-    if (!running) poll.stop()
+    if (running) poll.start()
+    else poll.stop()
   }, [running, poll])
 
   return (
@@ -110,9 +112,16 @@ export default function ImportShow({ line }: { line: Line }) {
           </>
         )}
         {line.status === 'interrupted' && (
-          <p role="alert" className="text-destructive">
-            {line.stopReason ?? 'The import stopped. Nothing was saved.'}
-          </p>
+          <div className="grid gap-3">
+            <p role="alert" className="text-destructive">
+              {line.stopReason ?? 'The import stopped. Nothing was saved.'}
+            </p>
+            {line.canRunAgain && (
+              <Form route="imports.run_again" routeParams={{ id: line.id }}>
+                <Button type="submit">Run again</Button>
+              </Form>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

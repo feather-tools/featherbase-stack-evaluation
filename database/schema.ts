@@ -124,10 +124,12 @@ export class ImportColumnSchema extends BaseModel {
 }
 
 export class ImportSchema extends BaseModel {
-  static $columns = ['added', 'automationsOff', 'contentType', 'createdAt', 'createdBy', 'createdTable', 'destination', 'fileName', 'fileSize', 'headerRow', 'id', 'matchColumnId', 'mode', 'moduleId', 'moreToFix', 'originalFileKey', 'personSettings', 'previewCounts', 'previewFailingRows', 'processedRows', 'progressAt', 'progressNote', 'sentToFix', 'sheet', 'startedAt', 'status', 'stopReason', 'tableId', 'tableName', 'totalRows', 'unchanged', 'undoneAt', 'undoneBy', 'updated', 'updatedAt'] as const
+  static $columns = ['added', 'attempt', 'automationsOff', 'contentType', 'createdAt', 'createdBy', 'createdTable', 'destination', 'fileName', 'fileSize', 'headerRow', 'heartbeatAt', 'id', 'matchColumnId', 'mode', 'moduleId', 'moreToFix', 'originalFileKey', 'personSettings', 'previewCounts', 'previewFailingRows', 'processedRows', 'progressAt', 'progressNote', 'sentToFix', 'sheet', 'startedAt', 'status', 'stopReason', 'tableId', 'tableName', 'totalRows', 'unchanged', 'undoneAt', 'undoneBy', 'updated', 'updatedAt'] as const
   $columns = ImportSchema.$columns
   @column()
   declare added: number
+  @column()
+  declare attempt: number
   @column()
   declare automationsOff: boolean
   @column()
@@ -146,6 +148,8 @@ export class ImportSchema extends BaseModel {
   declare fileSize: bigint | number
   @column()
   declare headerRow: number | null
+  @column.dateTime()
+  declare heartbeatAt: DateTime | null
   @column({ isPrimary: true })
   declare id: number
   @column()

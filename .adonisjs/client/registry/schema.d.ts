@@ -175,6 +175,18 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['undo']>>>
     }
   }
+  'imports.run_again': {
+    methods: ["POST"]
+    pattern: '/imports/:id/run-again'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['runAgain']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['runAgain']>>>
+    }
+  }
   'tables.show': {
     methods: ["GET","HEAD"]
     pattern: '/tables/:id'

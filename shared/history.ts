@@ -23,7 +23,7 @@ export type ImportLine = {
   /** Why an interrupted import stopped. */
   stopReason: string | null
   undone: { by: string; at: string } | null
-  can: { download: boolean; undo: boolean }
+  can: { download: boolean; undo: boolean; runAgain: boolean }
 }
 
 /** "1 Oct 10:42", in the viewer's time zone. */

@@ -36,9 +36,18 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { Actor } from '#access/actor'
 import { ImportCheckpoints } from './checkpoints.js'
 import { ImportStopped } from './exceptions.js'
-import { claimRun, markInterrupted, reportProgress, SECOND_DELIVERY } from './status.js'
+import {
+  claimRun,
+  heartbeat,
+  markInterrupted,
+  reportProgress,
+  SECOND_DELIVERY,
+  UNEXPECTED_FAILURE,
+} from './status.js'
 
 export const BATCH_SIZE = 1000
+/** How often a running worker says it is alive (the sweep waits 30 s). */
+export const HEARTBEAT_EVERY_MS = 5000
 
 /** My choices for each file column, as the Import columns kept them. */
 function overridesFrom(imp: Import): Record<string, ColumnOverride> {
@@ -98,11 +107,37 @@ function columnIdsOf(columns: PlannedColumn[], shape: TableShape) {
 export class ImportRunner {
   constructor(private checkpoints: ImportCheckpoints) {}
 
-  async run(importId: number) {
-    if (!(await claimRun(importId))) {
-      await markInterrupted(importId, SECOND_DELIVERY)
+  /**
+   * Run one attempt of an import. Anything that fails marks this attempt
+   * Interrupted (and rethrows, for the queue's log); a run whose import was
+   * marked Interrupted meanwhile, or replaced by a newer attempt, commits
+   * nothing.
+   */
+  async run(importId: number, attempt = 1) {
+    if (!(await claimRun(importId, attempt))) {
+      await markInterrupted(importId, SECOND_DELIVERY, attempt)
       return
     }
+    // "This worker is alive", while it runs, even inside a slow batch.
+    const beat = setInterval(() => {
+      heartbeat(importId, attempt).catch(() => {})
+    }, HEARTBEAT_EVERY_MS)
+    try {
+      await this.runClaimed(importId, attempt)
+    } catch (error: any) {
+      await markInterrupted(
+        importId,
+        error instanceof ImportStopped ? error.message : UNEXPECTED_FAILURE,
+        attempt
+      )
+      error.importMarked = true
+      throw error
+    } finally {
+      clearInterval(beat)
+    }
+  }
+
+  private async runClaimed(importId: number, attempt: number) {
     const imp = await Import.query()
       .where('id', importId)
       .preload('columns', (q) => q.orderBy('position'))
@@ -148,7 +183,7 @@ export class ImportRunner {
           columnIds,
         })
         processed += batch.length
-        await reportProgress(importId, processed)
+        await reportProgress(importId, attempt, processed)
         await this.checkpoints.afterBatch(importId, processed)
       }
 
@@ -161,21 +196,33 @@ export class ImportRunner {
           .where({ import_id: importId, position })
           .update({ column_id: columnId })
       }
-      // The only statement in this transaction that touches the Import row [R1].
-      await trx.from('imports').where('id', importId).update({
-        status: 'done',
-        table_id: shape.id,
-        created_table: createdTable,
-        added,
-        updated,
-        unchanged,
-        sent_to_fix: failing.length,
-        more_to_fix: moreToFix,
-        processed_rows: processed,
-        progress_note: null,
-        progress_at: new Date(),
-        updated_at: new Date(),
-      })
+      // The only statement in this transaction that touches the Import row
+      // [R1]. It counts only for this attempt, still importing: a worker that
+      // wakes up after its import was marked Interrupted (or run again)
+      // finds nothing to update, and everything rolls back.
+      const finished = await trx
+        .from('imports')
+        .where({ id: importId, status: 'importing', attempt })
+        .update(
+          {
+            status: 'done',
+            table_id: shape.id,
+            created_table: createdTable,
+            added,
+            updated,
+            unchanged,
+            sent_to_fix: failing.length,
+            more_to_fix: moreToFix,
+            processed_rows: processed,
+            progress_note: null,
+            progress_at: new Date(),
+            updated_at: new Date(),
+          },
+          ['id']
+        )
+      if (finished.length === 0) {
+        throw new ImportStopped('Stopped: this run was stopped while it ran. Nothing was saved.')
+      }
     })
   }
 

@@ -90,6 +90,12 @@ const routes = {
     tokens: [{"old":"/imports/:id/undo","type":0,"val":"imports","end":""},{"old":"/imports/:id/undo","type":1,"val":"id","end":""},{"old":"/imports/:id/undo","type":0,"val":"undo","end":""}],
     types: placeholder as Registry['imports.undo']['types'],
   },
+  'imports.run_again': {
+    methods: ["POST"],
+    pattern: '/imports/:id/run-again',
+    tokens: [{"old":"/imports/:id/run-again","type":0,"val":"imports","end":""},{"old":"/imports/:id/run-again","type":1,"val":"id","end":""},{"old":"/imports/:id/run-again","type":0,"val":"run-again","end":""}],
+    types: placeholder as Registry['imports.run_again']['types'],
+  },
   'tables.show': {
     methods: ["GET","HEAD"],
     pattern: '/tables/:id',

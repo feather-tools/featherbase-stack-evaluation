@@ -56,3 +56,12 @@ export class UndoRefused extends UserFacingException {
   static status = 409
   static code = 'E_UNDO_REFUSED'
 }
+
+/** Run again is only for an interrupted import (a double click finds it running). */
+export class RunAgainRefused extends UserFacingException {
+  static status = 409
+  static code = 'E_RUN_AGAIN_REFUSED'
+  constructor() {
+    super('Only an interrupted import can be run again.')
+  }
+}

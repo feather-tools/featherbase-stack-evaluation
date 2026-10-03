@@ -33,4 +33,9 @@ export default class ImportPolicy extends BasePolicy {
     const rights = await tableRights(user, table.id)
     return rights.own
   }
+
+  /** Run an interrupted import again: the person who ran it. */
+  runAgain(user: User, imp: Import): AuthorizerResponse {
+    return imp.createdBy === user.id
+  }
 }

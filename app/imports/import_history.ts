@@ -9,7 +9,9 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { RecordStore } from '#records/record_store'
 import { TableCatalog } from '#tables/table_catalog'
 import { plural } from '#shared/messages'
-import { UndoRefused } from './exceptions.js'
+import { RunAgainRefused, UndoRefused } from './exceptions.js'
+import { sweepStalledImports } from './sweep.js'
+import ImportJob from '#jobs/import_job'
 import type { Actor } from '#access/actor'
 import Import from '#models/import'
 import DataTable from '#models/data_table'
@@ -46,6 +48,8 @@ function shareOf(share: { sent: number; open: number } | undefined): string | nu
 export class ImportHistory {
   /** The history lines of one table, or of every table (the app's Imports page), newest first. */
   static async lines(actor: Actor, scope: { tableId: number } | 'all'): Promise<ImportLine[]> {
+    // An import whose worker died shows as stopped as soon as anyone looks.
+    await sweepStalledImports()
     const query = Import.query().preload('creator').preload('undoer').orderBy('id', 'desc')
     if (scope !== 'all') query.where('table_id', scope.tableId)
     const imports = await query
@@ -98,6 +102,7 @@ export class ImportHistory {
         can: {
           download: await policy.allows('download', imp, table),
           undo: imp.status === 'done' && (await policy.allows('undo', imp, table)),
+          runAgain: imp.status === 'interrupted' && (await policy.allows('runAgain', imp)),
         },
       })
     }
@@ -161,6 +166,28 @@ export class ImportHistory {
         updated_at: new Date(),
       })
       return { tableRemoved: imp.createdTable }
+    })
+  }
+
+  /**
+   * Run an interrupted import again [R1a], from its stored file with the
+   * same choices, as the next attempt. One statement claims it, so a double
+   * click can't start two runs.
+   */
+  static async runAgain(actor: Actor, importId: number) {
+    const imp = await Import.findOrFail(importId)
+    await actor.bouncer.with(ImportPolicy).authorize('runAgain', imp)
+    const claimed = await db.rawQuery(
+      `UPDATE imports SET status = 'importing', attempt = attempt + 1, started_at = NULL,
+         heartbeat_at = NULL, progress_at = NULL, progress_note = NULL, stop_reason = NULL,
+         processed_rows = 0, updated_at = now()
+       WHERE id = ? AND status = 'interrupted' RETURNING attempt`,
+      [importId]
+    )
+    const next = claimed.rows[0] as { attempt: number } | undefined
+    if (!next) throw new RunAgainRefused()
+    await ImportJob.dispatch({ importId, attempt: next.attempt }).dedup({
+      id: `import:${importId}:${next.attempt}`,
     })
   }
 

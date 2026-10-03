@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Link } from '@adonisjs/inertia/react'
+import { Form, Link } from '@adonisjs/inertia/react'
 import { Download, Undo2 } from 'lucide-react'
 import { client } from '~/client'
 import { messageOf } from '~/components/import/use_import_review'
@@ -88,6 +88,13 @@ export function ImportLines({
             {line.undone && <p className="text-sm">{undoneText(line.undone, viewer.timeZone)}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
+            {line.can.runAgain && (
+              <Form route="imports.run_again" routeParams={{ id: line.id }}>
+                <Button type="submit" variant="outline" size="sm">
+                  Run again
+                </Button>
+              </Form>
+            )}
             {line.can.undo && (
               <Button variant="outline" size="sm" onClick={() => setUndoing(line)}>
                 <Undo2 /> Undo
