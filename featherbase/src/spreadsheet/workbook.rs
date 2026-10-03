@@ -445,29 +445,113 @@ fn read_xlsx(
     })
 }
 
-/// UTF-8 text with no control bytes other than tab, line breaks and NUL
-/// (a NUL is a value that doesn't fit, not a reason to refuse the file).
+/// Text with no control characters other than tab, line breaks and NUL (a
+/// NUL is a value that doesn't fit, not a reason to refuse the file), in any
+/// encoding [`decode_text`] reads.
 fn looks_like_text(bytes: &[u8]) -> bool {
-    let sample = &bytes[..bytes.len().min(64 * 1024)];
-    let text = match std::str::from_utf8(sample) {
-        Ok(t) => t,
-        // A cut in the middle of a character at the sample's end is fine.
-        Err(e) if e.valid_up_to() + 4 >= sample.len() => {
-            std::str::from_utf8(&sample[..e.valid_up_to()]).unwrap_or_default()
-        }
-        Err(_) => return false,
-    };
+    let cut = bytes.len() > 64 * 1024;
+    let text = decode_text(&bytes[..bytes.len().min(64 * 1024)], cut);
     !text.is_empty()
         && text
             .chars()
             .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r' | '\0'))
 }
 
+/// Decodes a CSV the way Excel writes them: UTF-8 with or without a byte
+/// order mark, UTF-16 ("Unicode Text", little or big endian, with a mark or
+/// recognised by its zero bytes), and otherwise Windows-1252 (Excel's
+/// "CSV (Comma delimited)" on Windows). In a sample (`cut`), a UTF-8
+/// character cut at the end is dropped.
+fn decode_text(bytes: &[u8], cut: bool) -> String {
+    use encoding_rs::{UTF_16BE, UTF_16LE, UTF_8, WINDOWS_1252};
+    let (encoding, body) = if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        (UTF_8, rest)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        (UTF_16LE, rest)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        (UTF_16BE, rest)
+    } else if let Some(utf16) = utf16_without_mark(bytes) {
+        (utf16, bytes)
+    } else {
+        match std::str::from_utf8(bytes) {
+            Ok(_) => (UTF_8, bytes),
+            Err(e) if cut && e.error_len().is_none() => (UTF_8, &bytes[..e.valid_up_to()]),
+            Err(_) => (WINDOWS_1252, bytes),
+        }
+    };
+    let body = if encoding == UTF_16LE || encoding == UTF_16BE {
+        &body[..body.len() - body.len() % 2]
+    } else {
+        body
+    };
+    encoding.decode_without_bom_handling(body).0.into_owned()
+}
+
+/// UTF-16 without a byte order mark: most characters of such text are
+/// ASCII, so one byte of nearly every pair is zero.
+fn utf16_without_mark(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    let pairs = bytes.len() / 2;
+    if pairs < 2 {
+        return None;
+    }
+    let zero_at = |offset: usize| bytes.iter().skip(offset).step_by(2).filter(|b| **b == 0).count();
+    let (even, odd) = (zero_at(0), zero_at(1));
+    if odd * 10 >= pairs * 9 && even * 10 < pairs {
+        Some(encoding_rs::UTF_16LE)
+    } else if even * 10 >= pairs * 9 && odd * 10 < pairs {
+        Some(encoding_rs::UTF_16BE)
+    } else {
+        None
+    }
+}
+
+/// The separator a CSV uses: comma, semicolon (Excel in comma-decimal
+/// locales) or tab, whichever splits the first lines into the same number
+/// of cells most often. Separators inside quotes don't count; a tie goes to
+/// the comma.
+fn sniff_delimiter(text: &str) -> u8 {
+    const CANDIDATES: [u8; 3] = *b",;\t";
+    let mut lines: Vec<[usize; 3]> = vec![[0; 3]];
+    let mut quoted = false;
+    for b in text.bytes().take(64 * 1024) {
+        match b {
+            b'"' => quoted = !quoted,
+            b'\n' if !quoted => {
+                if lines.len() == 20 {
+                    break;
+                }
+                lines.push([0; 3]);
+            }
+            _ if !quoted => {
+                if let Some(i) = CANDIDATES.iter().position(|c| *c == b) {
+                    lines.last_mut().expect("a line")[i] += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    lines.retain(|l| l.iter().any(|n| *n > 0));
+    let score = |i: usize| -> usize {
+        let Some(first) = lines.first().map(|l| l[i]) else { return 0 };
+        if first == 0 {
+            return 0;
+        }
+        lines.iter().filter(|l| l[i] == first).count()
+    };
+    let mut best = 0;
+    for i in 1..CANDIDATES.len() {
+        if score(i) > score(best) {
+            best = i;
+        }
+    }
+    CANDIDATES[best]
+}
+
 /// Reads a CSV file: every value is text, empty cells and rows are skipped.
 fn read_csv(bytes: &[u8], row_cap: Option<usize>) -> Result<Sheet, FileProblem> {
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = decode_text(bytes, false);
     let mut reader = csv::ReaderBuilder::new()
+        .delimiter(sniff_delimiter(&text))
         .has_headers(false)
         .flexible(true)
         .from_reader(text.as_bytes());

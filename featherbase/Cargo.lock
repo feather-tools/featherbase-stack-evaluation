@@ -1864,6 +1864,7 @@ dependencies = [
  "chrono",
  "chrono-tz 0.10.4",
  "csv",
+ "encoding_rs",
  "include_dir",
  "insta",
  "loco-rs",

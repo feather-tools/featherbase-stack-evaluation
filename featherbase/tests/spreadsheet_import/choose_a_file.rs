@@ -69,6 +69,56 @@ async fn a_csv_file() {
     .await;
 }
 
+/// VERIFY-2 K16: a CSV saved by Excel on Windows, in a comma-decimal
+/// locale, or as "Unicode Text" reads like any other.
+#[tokio::test]
+#[serial]
+async fn csv_files_from_excel_read_the_same() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let lines = [["Name", "Code", "City"], ["Café Noir", "00042", "Chennai"], ["Bharat; Metals", "SUP-007", "Pune"]];
+        let joined = |sep: &str, quote_semicolons: bool| {
+            lines
+                .iter()
+                .map(|l| {
+                    l.iter()
+                        .map(|v| if quote_semicolons && v.contains(';') { format!("\"{v}\"") } else { (*v).to_string() })
+                        .collect::<Vec<_>>()
+                        .join(sep)
+                })
+                .collect::<Vec<_>>()
+                .join("\r\n")
+        };
+        let utf16 = |text: &str, big: bool| {
+            let mut out = if big { vec![0xFE, 0xFF] } else { vec![0xFF, 0xFE] };
+            for u in text.encode_utf16() {
+                out.extend(if big { u.to_be_bytes() } else { u.to_le_bytes() });
+            }
+            out
+        };
+        let cp1252 = |text: &str| text.chars().map(|c| if c == 'é' { 0xE9 } else { c as u8 }).collect::<Vec<u8>>();
+        let files: Vec<(&str, Vec<u8>)> = vec![
+            ("utf8.csv", joined(",", true).into_bytes()),
+            ("utf8-bom.csv", [&[0xEF, 0xBB, 0xBF][..], joined(",", true).as_bytes()].concat()),
+            ("cp1252.csv", cp1252(&joined(",", true))),
+            ("semicolon.csv", joined(";", true).into_bytes()),
+            ("tab.csv", joined("\t", false).into_bytes()),
+            ("utf16.csv", utf16(&joined("\t", false), false)),
+            ("utf16-be.csv", utf16(&joined(",", true), true)),
+        ];
+        for (name, bytes) in files {
+            let up = support::upload(&request, &auth, name, bytes).await.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            let review = support::review(&request, &auth, &up.id, &ImportChoices::default()).await;
+            let names: Vec<&str> = review.columns.iter().map(|c| c.name.as_str()).collect();
+            assert_eq!(names, ["Name", "Code", "City"], "{name}");
+            assert_eq!(review.columns[0].samples, ["Café Noir", "Bharat; Metals"], "{name}");
+            assert_eq!(review.columns[1].samples, ["00042", "SUP-007"], "{name}");
+        }
+    })
+    .await;
+}
+
 fn three_sheets(hidden_first: bool) -> Vec<u8> {
     let read_me = sheet(
         "Read me",
