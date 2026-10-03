@@ -61,7 +61,7 @@ describe('[technical] Bad ids in a path', () => {
   })
 })
 
-describe('[technical] Undo and links', () => {
+describe('Undo an import', () => {
   /** Suppliers with S-3 and S-4 added by an import, and Orders linking to S-3. */
   async function linkedToAdded() {
     const siraj = await person('Siraj')
@@ -78,7 +78,7 @@ describe('[technical] Undo and links', () => {
     return { siraj, suppliers, orders, warning, undo, total }
   }
 
-  test('S5: undo is refused while rows link to rows the import added, and removes nothing', async () => {
+  test('Other rows link to added rows', async () => {
     const { warning, undo, total } = await linkedToAdded()
     expect(await warning()).toMatchObject({ canUndo: false, lines: ['This removes the 2 rows this import added.', '1 row of Orders links to rows this import added.'] })
     const refused = await undo()

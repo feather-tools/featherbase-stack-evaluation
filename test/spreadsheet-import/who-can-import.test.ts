@@ -64,4 +64,12 @@ describe('Who can import', () => {
     expect(plan.mode.offered).toEqual(['add'])
     expect(plan.mode.chosen).toBe('add')
   })
+
+  test('I own the table I create', async () => {
+    const asha = await person('Asha')
+    const m = await moduleNamed('Purchasing', [asha])
+    const { line } = await (await import('../imports')).runImport(asha, 'suppliers.xlsx', xlsx([['Name', 'City'], ['Acme', 'Chennai']]), { startedFromModuleId: m.id, destination: { kind: 'new', name: 'Suppliers' } })
+    const { data } = await asha.api.api.tables({ tableId: line.tableId! }).get()
+    expect([data!.ownerId, data!.rights.own]).toEqual([asha.id, true])
+  })
 })

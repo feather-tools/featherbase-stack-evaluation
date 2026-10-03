@@ -129,6 +129,7 @@ async function changedSince(db: Executor, tableId: number, importerId: string, s
     .innerJoin(user, eq(user.id, recordHistory.by))
     .where(and(eq(recordHistory.tableId, tableId), eq(recordHistory.kind, 'updated'), sql`${recordHistory.by} <> ${importerId}`,
       sql`${recordHistory.at} > ${since}`, recordIds ? inArray(recordHistory.recordId, recordIds) : undefined))
+    .orderBy(recordHistory.id) // names in the order they first changed a row
   return { names: [...new Set(res.map((r) => r.name))], rows: new Set(res.map((r) => r.recordId)).size }
 }
 

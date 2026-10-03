@@ -71,6 +71,37 @@ describe('See past imports', () => {
     expect(line.undone).toBe('Undone by Siraj, 1 Oct 10:42')
   })
 
+  test("Adding isn't enough to download", async () => {
+    const { siraj, table } = await products()
+    await importInto(siraj, table.id, [['Code', 'Name'], ['P-500', 'New']], { mode: 'add' })
+    const sam = await person('Sam')
+    await grant(table.id, sam, ['view', 'add'])
+    expect((await linesOf(sam, table.id))[0].canDownload).toBe(false)
+  })
+
+  test('A line from an earlier year', async () => {
+    const { siraj, table } = await products()
+    const { importId } = await importInto(siraj, table.id, [['Code', 'Name'], ['P-500', 'New']], { mode: 'add' })
+    await undo(siraj, table.id, importId)
+    const { db } = await harness()
+    await db.update(imports).set({ undoneAt: new Date('2025-10-01T05:12:00Z') }).where(eq(imports.id, importId)) // 10:42 in India
+    expect((await linesOf(siraj, table.id))[0].undone).toBe('Undone by Siraj, 1 Oct 2025 10:42')
+  })
+
+  test("A restored table's imports", async () => {
+    const { siraj, tableId, importId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const row = (await rowsToFix(siraj, tableId)).rows[0]
+    await siraj.api.api.tables({ tableId })['rows-to-fix'].assign.post({ rowIds: [row.id], userId: siraj.id })
+    expect((await siraj.api.api.tables({ tableId }).remove.post()).error).toBeNull()
+    // in the trash, its Rows to fix go with it
+    expect((await siraj.api.api['assigned-to-me'].get()).data!.some((t) => t.tableId === tableId)).toBe(false)
+    expect((await siraj.api.api.trash({ tableId }).restore.post()).error).toBeNull()
+    const line = (await linesOf(siraj, tableId)).find((l) => l.id === importId)!
+    expect([line.tableRemoved, line.tableText]).toEqual([false, 'Suppliers'])
+    expect((await rowsToFix(siraj, tableId)).rows.map((r) => r.id)).toEqual([row.id]) // its Rows to fix are back
+    expect((await siraj.api.api['assigned-to-me'].get()).data!.some((t) => t.tableId === tableId)).toBe(true)
+  })
+
   test("A removed table's imports", async () => {
     const admin = await person('Siraj', { admin: true })
     const { tableId, importId } = await importSuppliers(supplierRows(), {}, admin)
@@ -100,6 +131,26 @@ describe('Undo an import', () => {
     const w = await warningOf(siraj, tableId, importId)
     expect(w.lines).toEqual(['This removes Suppliers and its 40 rows.', 'Sam changed 3 rows since.'])
     expect(w.canUndo).toBe(true) // I can still confirm
+  })
+
+  async function editedBy(names: string[], rowsEach: number[]) {
+    const { siraj, tableId, importId } = await importSuppliers(supplierRows(), { columns: { '2': { key: true } } })
+    let row = 1
+    for (const [i, name] of names.entries()) {
+      const p = await person(name)
+      await grant(tableId, p, ['view', 'edit'])
+      const codes = Array.from({ length: rowsEach[i] }, () => `SUP-${String(row++).padStart(3, '0')}`)
+      await importInto(p, tableId, [['Code', 'Rating'], ...codes.map((c) => [c, 9])], { mode: 'update' }, `${name}.xlsx`)
+    }
+    return (await warningOf(siraj, tableId, importId)).lines
+  }
+
+  test('Two people edited the rows', async () => {
+    expect(await editedBy(['Sam', 'Asha'], [3, 2])).toEqual(['This removes Suppliers and its 40 rows.', 'Sam and Asha changed 5 rows since.'])
+  })
+
+  test('Three or more people edited the rows', async () => {
+    expect(await editedBy(['Sam', 'Asha', 'Ravi'], [3, 2, 2])).toEqual(['This removes Suppliers and its 40 rows.', 'Sam, Asha and 1 other changed 7 rows since.'])
   })
 
   test('Undo added rows', async () => {
