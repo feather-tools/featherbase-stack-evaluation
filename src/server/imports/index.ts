@@ -143,9 +143,10 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
       columnId: c.choice.columnId ?? null, rule: c.choice,
     })))
     await tx.insert(importProgress).values({ importId: imp.id, done: 0, total: p.intents.length })
-    await boss.send(RUN_QUEUE, { importId: imp.id, attempt: 1 }, {
+    const jobId = await boss.send(RUN_QUEUE, { importId: imp.id, attempt: 1 }, {
       db: fromDrizzle(tx, sql), group: { id: d.kind === 'new' ? groupOf(d.moduleId, d.name) : groupOf(d.moduleId, d.tableName, d.tableId) },
     })
+    await tx.update(imports).set({ jobId }).where(eq(imports.id, imp.id))
     return { importId: imp.id }
   })
 }

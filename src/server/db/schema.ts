@@ -118,6 +118,8 @@ export const imports = pgTable('imports', {
   matchColumnId: integer('match_column_id'),
   /** for a new table: the file column position records show as */
   displayColumn: integer('display_column'),
+  /** the current attempt's pg-boss job, failed by the sweep when its worker is known dead (F32) */
+  jobId: text('job_id'),
   automationsOff: boolean('automations_off').notNull().default(false),
   added: integer('added').notNull().default(0),
   updated: integer('updated').notNull().default(0),

@@ -352,6 +352,11 @@ describe('[technical] A worker that dies', () => {
       await startRunWorker({ db: s.db, boss: s.boss, faults: s.faults })
       restored = true
       expect((await siraj.api.api.imports({ importId })['run-again'].post()).error).toBeNull()
+      // F32: the dead worker's job was failed when its line was marked stopped, so Run again
+      // doesn't wait behind it in Queued (about 61 s before) but starts within seconds
+      const t1 = Date.now()
+      while ((await lineOf(siraj, importId)).statusText === 'Queued' && Date.now() - t1 < 90_000) await Bun.sleep(250)
+      expect(Date.now() - t1).toBeLessThan(15_000)
       expect((await waitForImport(siraj, importId, 120_000)).summary).toBe('50,000 added')
     } finally {
       child.kill('SIGKILL')

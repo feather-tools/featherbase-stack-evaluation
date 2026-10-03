@@ -74,11 +74,17 @@ export const DEAD_AFTER_MS = 10_000
  * Mark running imports whose worker stopped ticking as Interrupted, at once: the process died, so its
  * transaction rolled back (design.md §4). pg-boss's heartbeat failure follows later, as a backstop.
  */
-export async function sweepDeadImports(db: Db) {
-  await db.execute(sql`update ${imports} set status = 'interrupted', interrupted_reason = coalesce(${imports.interruptedReason}, ${SERVER_STOPPED})
+export async function sweepDeadImports(deps: Pick<JobDeps, 'db' | 'boss'>) {
+  const swept = await deps.db.execute<{ job_id: string | null }>(sql`update ${imports} set status = 'interrupted', interrupted_reason = coalesce(${imports.interruptedReason}, ${SERVER_STOPPED})
     where ${imports.status} = 'importing' and ${imports.id} in (
       select ${importProgress.importId} from ${importProgress}
-      where ${importProgress.startedAt} is not null and ${importProgress.updatedAt} < now() - make_interval(secs => ${DEAD_AFTER_MS / 1000}))`)
+      where ${importProgress.startedAt} is not null and ${importProgress.updatedAt} < now() - make_interval(secs => ${DEAD_AFTER_MS / 1000}))
+    returning ${imports.jobId} as job_id`)
+  // its job is failed too, so it no longer holds the table's place in the queue (F32): Run again,
+  // and other imports into the table, start at once instead of waiting for pg-boss's own check.
+  // The dead letter it produces finds the line already stopped and does nothing.
+  const jobIds = swept.rows.map((r) => r.job_id).filter((id): id is string => id !== null)
+  if (jobIds.length) await deps.boss.fail(RUN_QUEUE, jobIds, { reason: 'The worker stopped ticking' })
 }
 
 export async function startWorkers(deps: JobDeps) {
@@ -92,14 +98,14 @@ export async function startWorkers(deps: JobDeps) {
     await deps.db.update(imports).set({ status: 'interrupted', interruptedReason: sql`coalesce(${imports.interruptedReason}, ${SERVER_STOPPED})` })
       .where(sql`${imports.id} = ${job.data.importId} and ${imports.status} = 'importing' and ${imports.attempt} = ${job.data.attempt ?? 1}`)
   })
-  const sweep = setInterval(() => { sweepDeadImports(deps.db).catch((e) => console.error('[sweep]', e.message)) }, 5_000)
+  const sweep = setInterval(() => { sweepDeadImports(deps).catch((e) => console.error('[sweep]', e.message)) }, 5_000)
   sweep.unref?.()
   return () => clearInterval(sweep)
 }
 
 /** Run again: the same stored file and choices, as the next attempt on the same line. */
 export async function runAgain(deps: JobDeps, importId: number, actor: { id: string; isAdmin: boolean }) {
-  await sweepDeadImports(deps.db) // a line already shown as stopped is recorded as stopped first
+  await sweepDeadImports(deps) // a line already shown as stopped is recorded as stopped first
   return deps.db.transaction(async (tx) => {
     const [imp] = await tx.select().from(imports).where(eq(imports.id, importId)).for('update')
     if (!imp) throw new NotFound()
@@ -115,9 +121,10 @@ export async function runAgain(deps: JobDeps, importId: number, actor: { id: str
     const attempt = imp.attempt + 1
     await tx.update(imports).set({ status: 'importing', interruptedReason: null, attempt }).where(eq(imports.id, importId))
     await tx.update(importProgress).set({ done: 0, startedAt: null, updatedAt: new Date() }).where(eq(importProgress.importId, importId))
-    await deps.boss.send(RUN_QUEUE, { importId, attempt } satisfies RunJob, {
+    const jobId = await deps.boss.send(RUN_QUEUE, { importId, attempt } satisfies RunJob, {
       db: fromDrizzle(tx, sql), group: { id: groupOf(imp.moduleId!, imp.tableName, imp.destination === 'existing' ? imp.tableId : null) },
     })
+    await tx.update(imports).set({ jobId }).where(eq(imports.id, importId))
     return { importId }
   })
 }
