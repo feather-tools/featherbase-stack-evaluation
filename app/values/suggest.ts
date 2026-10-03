@@ -21,6 +21,7 @@ function suggestionReading(me: PersonSettings): ColumnReading {
     percentReading: 'percentages',
     keepAsWritten: [],
     options: null,
+    dateFormat: null,
     notes: [],
   }
 }

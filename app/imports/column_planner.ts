@@ -217,6 +217,7 @@ function planEach(input: PlanInput): PlannedColumn[] {
         decimalPlaces: analysis.reading.decimalPlaces,
         currency: analysis.reading.currency,
         options: analysis.reading.options ?? undefined,
+        dateFormat: analysis.reading.dateFormat,
       },
       reading: analysis.reading,
       reads: analysis.reads,

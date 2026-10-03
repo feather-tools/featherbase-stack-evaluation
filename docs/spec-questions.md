@@ -42,8 +42,13 @@ A blank key goes to Rows to fix with "<key>: is blank", in every mode.
 ## Q7. A date with a time, into a Date column — **decided**
 It doesn't fit ("isn't a date"), unless the time is exactly 00:00.
 
-## Q8. How dates and times are shown — **decided**
-- Dates are shown in the viewer's date order.
+## Q8. How dates and times are shown — **decided** (date order revised by V8)
+- ~~Dates are shown in the viewer's date order.~~ Replaced by V8 (the
+  coordinator, from owner decision 1f): a date is shown in its cells'
+  format, day/month order included: "14/06/2024", "14 Jun 2024",
+  "06/14/2024 09:45". A column of dates written as text shows them in the
+  order they were read. A column with no format of its own (none of its
+  cells had one) falls back to the viewer's date order.
 - Date & time is shown to the minute, in the viewer's time zone.
 - Seconds and milliseconds are kept, and shown when editing.
 

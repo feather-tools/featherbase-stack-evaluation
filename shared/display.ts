@@ -12,6 +12,8 @@ export type DisplayColumn = {
   type: ColumnType
   decimalPlaces?: number | null
   currency?: string | null
+  /** A date column's own display pattern, from its cells' format (V8). */
+  dateFormat?: string | null
 }
 export type Viewer = { dateOrder: DateOrder; timeZone: string }
 
@@ -44,9 +46,15 @@ export function formatDate(isoDate: string, order: DateOrder): string {
   return `${d}/${m}/${y}`
 }
 
-export function formatDateTime(iso: string, viewer: Viewer): string {
+/** A date as its column shows it: the column's pattern (V8), else the viewer's order. */
+function showDate(isoDate: string, pattern: string | null | undefined, viewer: Viewer) {
+  if (!pattern) return formatDate(isoDate, viewer.dateOrder)
+  return DateTime.fromISO(isoDate, { zone: 'utc' }).toFormat(pattern, { locale: 'en-GB' })
+}
+
+export function formatDateTime(iso: string, viewer: Viewer, pattern?: string | null): string {
   const local = DateTime.fromISO(iso, { zone: 'utc' }).setZone(viewer.timeZone)
-  return `${formatDate(local.toISODate()!, viewer.dateOrder)} ${local.toFormat('HH:mm')}`
+  return `${showDate(local.toISODate()!, pattern, viewer)} ${local.toFormat('HH:mm')}`
 }
 
 export function formatValue(value: StoredValue, column: DisplayColumn, viewer: Viewer): string {
@@ -63,9 +71,9 @@ export function formatValue(value: StoredValue, column: DisplayColumn, viewer: V
     case 'percent':
       return `${formatNumber(String(value), column.decimalPlaces)}%`
     case 'date':
-      return formatDate(String(value), viewer.dateOrder)
+      return showDate(String(value), column.dateFormat, viewer)
     case 'date_time':
-      return formatDateTime(String(value), viewer)
+      return formatDateTime(String(value), viewer, column.dateFormat)
     case 'yes_no':
       return value ? 'Yes' : 'No'
     case 'multiple_choice':

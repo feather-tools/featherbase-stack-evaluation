@@ -31,6 +31,7 @@ type Props = {
     type: ColumnType
     decimalPlaces: number | null
     currency: string | null
+    dateFormat: string | null
   }[]
   records: {
     id: number

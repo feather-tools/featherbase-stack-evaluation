@@ -15,7 +15,8 @@ test.group('Reading cell values: Dates written as text', () => {
     ])
     .run(({ assert }, c) => {
       const { results } = readColumn(column('date'), c.dates)
-      assert.deepEqual(results[0], { fits: true, stored: c.stored, shown: formatDmy(c.stored) })
+      // Shown in the order the column was read, as written (V8): "11/02/2021".
+      assert.deepEqual(results[0], { fits: true, stored: c.stored, shown: c.dates[0] })
       if (c.misfit)
         assert.deepEqual(results[c.misfit.index], { fits: false, reason: c.misfit.reason })
       else assert.isTrue(results.every((r) => r.fits))
@@ -36,8 +37,3 @@ test.group('Reading cell values: Dates written as text', () => {
     assert.deepEqual(results[1], { fits: false, reason: "isn't a date in month/day order" })
   })
 })
-
-function formatDmy(iso: string) {
-  const [y, m, d] = iso.split('-')
-  return `${d}/${m}/${y}`
-}

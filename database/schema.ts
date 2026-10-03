@@ -8,12 +8,14 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class DataColumnSchema extends BaseModel {
-  static $columns = ['createdAt', 'currency', 'decimalPlaces', 'defaultValue', 'id', 'linkTableId', 'name', 'options', 'position', 'required', 'tableId', 'type', 'unique', 'updatedAt'] as const
+  static $columns = ['createdAt', 'currency', 'dateFormat', 'decimalPlaces', 'defaultValue', 'id', 'linkTableId', 'name', 'options', 'position', 'required', 'tableId', 'type', 'unique', 'updatedAt'] as const
   $columns = DataColumnSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
   declare currency: string | null
+  @column()
+  declare dateFormat: string | null
   @column()
   declare decimalPlaces: number | null
   @column()

@@ -15,6 +15,7 @@ import { parseFormat } from './number_format.js'
 import { writtenDecimals } from './numbers_text.js'
 import { decideTextDateOrder, hasTextDates } from './text_dates.js'
 import { readerFor } from './registry.js'
+import { datePattern, orderPattern } from './date_format.js'
 
 const COUNTRY_CURRENCY: Record<string, string> = { IN: 'INR', US: 'USD', GB: 'GBP', JP: 'JPY' }
 
@@ -141,6 +142,7 @@ export function decideReading(
     percentReading: overrides.percentReading ?? 'percentages',
     keepAsWritten: keep,
     options: null,
+    dateFormat: null,
     notes,
   }
 
@@ -206,6 +208,20 @@ export function decideReading(
           action: { label: 'Change', override: 'dateOrder' },
         })
       }
+      // V8: dates are shown as the cells show them, not in the viewer's order.
+      reading.dateFormat = isNew
+        ? (mostCommon(
+            cells
+              .map((c) =>
+                c.kind === 'number'
+                  ? datePattern(c.format)
+                  : c.kind === 'text'
+                    ? orderPattern(reading.dateOrder)
+                    : null
+              )
+              .filter((p): p is string => p !== null)
+          ) ?? null)
+        : (column.dateFormat ?? null)
       if (column.type === 'date_time') {
         notes.push({
           kind: 'time_zone',

@@ -37,6 +37,7 @@ function toShapeColumn(column: DataColumn): ShapeColumn {
     currency: column.currency,
     options: column.options,
     linkTableId: column.linkTableId,
+    dateFormat: column.dateFormat,
     physical: column.physicalName,
   }
 }
@@ -84,6 +85,7 @@ export class TableCatalog {
         currency: spec.currency ?? null,
         options: spec.options ?? null,
         linkTableId: spec.linkTableId ?? null,
+        dateFormat: spec.dateFormat ?? null,
       },
       { client: trx }
     )
@@ -233,6 +235,7 @@ export class TableCatalog {
           currency: columnSpec.currency ?? null,
           options: columnSpec.options ?? null,
           linkTableId: columnSpec.linkTableId ?? null,
+          dateFormat: columnSpec.dateFormat ?? null,
         },
         { client: trx }
       )

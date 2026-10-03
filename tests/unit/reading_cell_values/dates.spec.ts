@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
-import { column, readColumn, readOne } from '#tests/support/read_cells'
+import { column, INDIA, readColumn, readOne } from '#tests/support/read_cells'
 import { excelDate } from '#tests/support/workbook_builder'
+
+/** A viewer who reads month first, in India's time zone. */
+const MONTH_FIRST = { timeZone: 'Asia/Kolkata', dateOrder: 'mdy' as const, country: 'US' }
 
 test.group('Reading cell values: Dates and times', () => {
   test('Each date and time case')
@@ -52,4 +55,38 @@ test.group('Reading cell values: Dates and times', () => {
     assert.isTrue(results[0].fits)
     assert.equal(results[0].fits && results[0].stored, '2026-03-01T09:15:00.000Z')
   })
+
+  test("V8: a date is shown in its cell's format, not in my date order")
+    .with([
+      {
+        type: 'date' as const,
+        cell: { t: 'n' as const, v: excelDate(2024, 6, 14), z: 'dd/mm/yyyy' },
+        me: MONTH_FIRST,
+        shown: '14/06/2024',
+      },
+      {
+        type: 'date' as const,
+        cell: { t: 'n' as const, v: excelDate(2024, 6, 14), z: 'd mmm yyyy' },
+        me: MONTH_FIRST,
+        shown: '14 Jun 2024',
+      },
+      {
+        type: 'date_time' as const,
+        cell: { t: 'n' as const, v: excelDate(2024, 6, 14, 9, 45), z: 'mm/dd/yyyy hh:mm' },
+        me: INDIA,
+        shown: '06/14/2024 09:45',
+      },
+      {
+        // A date written as text, read day first: shown day first.
+        type: 'date' as const,
+        cell: '25/12/2020',
+        me: { ...MONTH_FIRST, dateOrder: 'dmy' as const },
+        shown: '25/12/2020',
+        viewer: MONTH_FIRST,
+      },
+    ])
+    .run(({ assert }, c) => {
+      const { results } = readColumn(column(c.type), [c.cell], { me: c.me, viewer: c.viewer })
+      assert.equal(results[0].fits && results[0].shown, c.shown)
+    })
 })

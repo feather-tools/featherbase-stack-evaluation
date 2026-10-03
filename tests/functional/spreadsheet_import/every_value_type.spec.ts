@@ -8,7 +8,7 @@ import db from '@adonisjs/lucid/services/db'
 import { resetState } from '#tests/support/state'
 import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
-import { BROWSER, finished, review, start, upload } from '#tests/support/api_import'
+import { BROWSER, finished, importSheet, review, start, upload } from '#tests/support/api_import'
 import { buildSheet } from '#tests/support/workbook_builder'
 
 function sheet() {
@@ -86,5 +86,30 @@ test.group('Try it: every value type', (group) => {
     assert.equal(first[c('Website')], 'https://acme.in')
     assert.equal(first[c('Phone')], '+91 44 2345 6789')
     assert.equal(second[c('Phone')], '+91 98000 40001')
+  })
+
+  test("V8: a new date column keeps its cells' format for showing its dates", async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const imp = await importSheet(
+      client,
+      siraj,
+      purchasing.id,
+      'orders.xlsx',
+      buildSheet([
+        ['Order', 'Placed'],
+        ['A-1', { t: 'n', v: 45457, z: 'd mmm yyyy' }],
+        ['A-2', { t: 'n', v: 45458, z: 'd mmm yyyy' }],
+      ])
+    )
+    const placed = await db
+      .from('data_columns')
+      .where({ table_id: imp.tableId!, name: 'Placed' })
+      .first()
+    assert.equal(placed.date_format, 'd LLL yyyy')
   })
 })

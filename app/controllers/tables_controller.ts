@@ -46,6 +46,7 @@ export default class TablesController {
         type: c.type,
         decimalPlaces: c.decimalPlaces ?? null,
         currency: c.currency ?? null,
+        dateFormat: c.dateFormat ?? null,
       })),
       records,
       total,

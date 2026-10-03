@@ -34,20 +34,23 @@ export type ReadResult =
 export function readColumn(
   shape: ColumnShape,
   values: ExcelCell[],
-  options: { me?: PersonSettings; overrides?: ReadingOverrides } = {}
+  options: { me?: PersonSettings; overrides?: ReadingOverrides; viewer?: PersonSettings } = {}
 ): { reading: ColumnReading; results: ReadResult[] } {
   const me = options.me ?? INDIA
+  /** Who looks at the values: the importer, unless a test says otherwise. */
+  const viewer = options.viewer ?? me
   const cells = cellsOf(values)
   const reading = decideReading(cells, shape, me, options.overrides ?? {})
   const shownColumn = {
     ...shape,
     decimalPlaces: reading.decimalPlaces,
     currency: reading.currency,
+    dateFormat: reading.dateFormat,
   }
   const results = cells.map((cell): ReadResult => {
     const read = readCell(cell, shape, reading)
     if (!read.fits) return { fits: false, reason: reasonText(read.reason) }
-    return { fits: true, stored: read.value, shown: formatValue(read.value, shownColumn, me) }
+    return { fits: true, stored: read.value, shown: formatValue(read.value, shownColumn, viewer) }
   })
   return { reading, results }
 }

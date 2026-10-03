@@ -22,6 +22,8 @@ export type ColumnShape = {
   currency?: string | null
   options?: string[] | null
   linkTableId?: number | null
+  /** How a date column shows its dates: a Luxon pattern from the cells' format (V8). */
+  dateFormat?: string | null
 }
 
 export type PercentReading = 'percentages' | 'fractions'
@@ -71,6 +73,8 @@ export type ColumnReading = {
   keepAsWritten: KeepKind[]
   /** A new choice column's options, decided from its cells; null to use the column's own. */
   options: string[] | null
+  /** A date column's display pattern, from its cells' format; null to use the column's own. */
+  dateFormat: string | null
   notes: Note[]
 }
 
