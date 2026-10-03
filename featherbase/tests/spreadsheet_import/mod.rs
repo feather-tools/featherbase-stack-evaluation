@@ -12,3 +12,5 @@ mod map_the_columns_of_an_existing_table;
 mod never_lose_or_silently_change_a_value;
 mod preview_the_import;
 mod review_the_columns_of_a_new_table;
+pub mod see_past_imports;
+mod undo_an_import;

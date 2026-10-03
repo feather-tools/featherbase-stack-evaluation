@@ -395,4 +395,27 @@ pub struct ImportLineView {
     pub when: String,
     pub can_run_again: bool,
     pub finished: bool,
+    /// Only people who can edit the table may download the original file.
+    pub can_download: bool,
+    /// The person who ran it, the table's owner or an admin.
+    pub can_undo: bool,
+    /// "Undone by Siraj, 1 Oct 10:42"
+    #[ts(optional)]
+    pub undone_text: Option<String>,
+    /// The table is in the trash.
+    pub table_removed: bool,
+    /// "4 of 18 left to fix"
+    #[ts(optional)]
+    pub left_to_fix: Option<String>,
+}
+
+/// What undoing an import would do.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct UndoView {
+    /// "This removes Suppliers and its 40 rows.", "Sam changed 3 rows since."
+    pub sentences: Vec<String>,
+    /// "3 rows of Orders link to rows this import added."
+    #[ts(optional)]
+    pub refused: Option<String>,
 }

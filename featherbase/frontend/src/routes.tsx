@@ -12,6 +12,8 @@ function FreshImport() {
   return <ImportWizard key={location.key} />;
 }
 import { Profile } from "./pages/Profile";
+import { ImportsPage } from "./pages/ImportsPage";
+import { TrashPage } from "./pages/TrashPage";
 import { TablePage } from "./pages/TablePage";
 
 export const router = createBrowserRouter([
@@ -27,6 +29,8 @@ export const router = createBrowserRouter([
           { path: "import", element: <FreshImport /> },
           { path: "tables/:id", element: <TablePage /> },
           { path: "profile", element: <Profile /> },
+          { path: "imports", element: <ImportsPage /> },
+          { path: "trash", element: <TrashPage /> },
         ],
       },
     ],

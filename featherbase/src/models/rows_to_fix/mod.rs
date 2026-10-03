@@ -854,6 +854,7 @@ pub async fn edit(
             return Err(e);
         }
     };
+    refuse_if_undone(&txn, kept.import_id).await?;
     let result = check_and_save(
         &txn,
         &table,
@@ -879,6 +880,26 @@ pub async fn edit(
         names.get(&saved.import_id).map_or("", String::as_str),
         access,
     ))
+}
+
+/// Takes the waiting row's import FOR SHARE before the row (lock order
+/// 6.1, review item 18), refusing once the import has been undone.
+async fn refuse_if_undone(txn: &DatabaseTransaction, import_id: i64) -> Result<()> {
+    if import_undone(txn, import_id).await? {
+        return Err(conflict("This import has been undone."));
+    }
+    Ok(())
+}
+
+async fn import_undone(txn: &DatabaseTransaction, import_id: i64) -> std::result::Result<bool, DbErr> {
+    let row = txn
+        .query_one_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT status FROM imports WHERE id = $1 FOR SHARE",
+            [import_id.into()],
+        ))
+        .await?;
+    Ok(row.and_then(|r| r.try_get_by_index::<String>(0).ok()).as_deref() == Some("undone"))
 }
 
 /// Re-checks a kept edit without saving it.
@@ -933,6 +954,7 @@ pub async fn save(
         return Err(forbidden());
     }
     let txn = begin_fix(db, &table.table).await?;
+    refuse_if_undone(&txn, row.import_id).await?;
     let row = Entity::find_by_id(id)
         .lock_exclusive()
         .one(&txn)
@@ -1091,6 +1113,20 @@ pub async fn group_fix(
                 _ => false,
             }
     };
+    // The imports first, FOR SHARE (lock order 6.1): rows of an undone
+    // import are left alone.
+    let undone: std::collections::HashSet<i64> = txn
+        .query_all_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT id, status FROM imports WHERE id IN (SELECT DISTINCT import_id FROM rows_to_fix WHERE table_id = $1 AND status = 'open') ORDER BY id FOR SHARE",
+            [table_id.into()],
+        ))
+        .await
+        .map_err(|e| map_lock_error(&table.table, e))?
+        .iter()
+        .filter(|r| r.try_get_by_index::<String>(1).ok().as_deref() == Some("undone"))
+        .filter_map(|r| r.try_get_by_index::<i64>(0).ok())
+        .collect();
     let rows = Entity::find()
         .filter(super::_entities::rows_to_fix::Column::TableId.eq(table_id))
         .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
@@ -1100,6 +1136,9 @@ pub async fn group_fix(
         .map_err(|e| map_lock_error(&table.table, e))?;
     let mut saved = 0u32;
     for row in rows {
+        if undone.contains(&row.import_id) {
+            continue;
+        }
         if req.rows.as_ref().is_some_and(|ids| !ids.contains(&row.id)) {
             continue;
         }
@@ -1344,4 +1383,18 @@ impl Out {
             None => Self::of_held(current.held.as_ref()),
         }
     }
+}
+
+/// Open waiting rows from one import ("4 of 18 left to fix").
+///
+/// # Errors
+/// On a database error.
+pub async fn open_count_of_import(db: &DatabaseConnection, import_id: i64) -> std::result::Result<u32, DbErr> {
+    use sea_orm::PaginatorTrait;
+    let n = Entity::find()
+        .filter(super::_entities::rows_to_fix::Column::ImportId.eq(import_id))
+        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
+        .count(db)
+        .await?;
+    Ok(u32::try_from(n).unwrap_or(u32::MAX))
 }

@@ -46,7 +46,7 @@ fn main() {
         .collect();
     write("vendors.xlsx", workbooks::table(&["Name", "City"], cities));
     let more = (21..=24)
-        .map(|i: u32| vec![t(&format!("Vendor {i}")), t(if i % 2 == 0 { "Pune" } else { "Chennai" })])
+        .map(|i: u32| vec![t(&format!("Vendor {i}")), t(if i.is_multiple_of(2) { "Pune" } else { "Chennai" })])
         .collect();
     write("more-vendors.xlsx", workbooks::table(&["Name", "City"], more));
     write("problems.xlsx", workbooks::table(&["Supplier name", "Code", "Rating", "City"], rows));

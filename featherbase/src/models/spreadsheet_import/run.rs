@@ -758,10 +758,35 @@ pub async fn line_status(ctx: &AppContext, line: imports::Model) -> Result<impor
 /// On a database error.
 pub async fn line_view(
     ctx: &AppContext,
+    access: &Access,
     line: imports::Model,
     viewer: chrono_tz::Tz,
 ) -> Result<ImportLineView> {
     let line = line_status(ctx, line).await?;
+    let table = match line.table_id {
+        Some(id) => crate::models::_entities::tables::Entity::find_by_id(id).one(&ctx.db).await?,
+        None => None,
+    };
+    let table_removed = table.as_ref().is_some_and(|t| t.deleted_at.is_some());
+    let on_table = |right: Right| table.as_ref().is_some_and(|t| access.can(t.id, right));
+    let can_download = on_table(Right::Edit);
+    let can_undo = line.status == "done" && (line.created_by == access.user_id || on_table(Right::Own) || access.is_admin());
+    let undone_text = match (line.undone_at, line.undone_by) {
+        (Some(at), Some(by)) => {
+            let name = users::Entity::find_by_id(by)
+                .one(&ctx.db)
+                .await?
+                .map_or_else(String::new, |u| u.name);
+            Some(format!("Undone by {name}, {}", when_text(at.with_timezone(&Utc), viewer)))
+        }
+        _ => None,
+    };
+    let left_to_fix = if line.sent_to_fix > 0 {
+        let open = rows_to_fix::open_count_of_import(&ctx.db, line.id).await?;
+        Some(format!("{} of {} left to fix", count(open), count(u32::try_from(line.sent_to_fix).unwrap_or(0))))
+    } else {
+        None
+    };
     let who = users::Entity::find_by_id(line.created_by)
         .one(&ctx.db)
         .await?
@@ -818,6 +843,11 @@ pub async fn line_view(
         when: when_text(line.created_at.with_timezone(&Utc), viewer),
         can_run_again: line.status == "interrupted",
         finished: matches!(line.status.as_str(), "done" | "interrupted" | "undone"),
+        can_download,
+        can_undo,
+        undone_text,
+        table_removed,
+        left_to_fix,
     })
 }
 

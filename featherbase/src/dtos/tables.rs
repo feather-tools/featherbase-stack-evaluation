@@ -59,6 +59,8 @@ pub struct TableView {
     pub total: u64,
     /// Open rows in Rows to fix: the tab reads "Rows to fix (n)".
     pub rows_to_fix_open: u32,
+    /// Its owner or an admin may remove it (send it to the trash).
+    pub can_remove: bool,
     #[ts(type = "number")]
     pub page: u64,
     #[ts(type = "number")]

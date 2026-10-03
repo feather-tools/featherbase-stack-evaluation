@@ -8,4 +8,24 @@ progress_text?: string, added: number, updated: number, unchanged: number, sent_
 /**
  * "40 added", "38 added · 2 sent to Rows to fix"
  */
-summary: string, who: string, when: string, can_run_again: boolean, finished: boolean, };
+summary: string, who: string, when: string, can_run_again: boolean, finished: boolean, 
+/**
+ * Only people who can edit the table may download the original file.
+ */
+can_download: boolean, 
+/**
+ * The person who ran it, the table's owner or an admin.
+ */
+can_undo: boolean, 
+/**
+ * "Undone by Siraj, 1 Oct 10:42"
+ */
+undone_text?: string, 
+/**
+ * The table is in the trash.
+ */
+table_removed: boolean, 
+/**
+ * "4 of 18 left to fix"
+ */
+left_to_fix?: string, };

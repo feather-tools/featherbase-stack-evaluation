@@ -7,12 +7,14 @@
 
 pub mod destination;
 pub mod header;
+pub mod history;
 pub mod links;
 pub mod plan;
 pub mod review;
 pub mod run;
 pub mod sheets;
 pub mod suggest;
+pub mod undo;
 
 pub use review::review;
 pub use run::{line_view, run, start};

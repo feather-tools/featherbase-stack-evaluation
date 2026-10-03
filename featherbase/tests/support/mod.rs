@@ -247,3 +247,8 @@ pub async fn start_typed(
         Err((response.status_code().as_u16(), error_text(&response.text())))
     }
 }
+
+/// An import's line as I see it.
+pub async fn line(request: &TestServer, auth: &(HeaderName, HeaderValue), id: i64) -> ImportLineView {
+    request.get(&format!("/api/imports/{id}")).add_header(auth.0.clone(), auth.1.clone()).await.json()
+}

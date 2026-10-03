@@ -6,4 +6,8 @@ export type TableView = { id: number, name: string, module: string, columns: Arr
 /**
  * Open rows in Rows to fix: the tab reads "Rows to fix (n)".
  */
-rows_to_fix_open: number, page: number, page_size: number, };
+rows_to_fix_open: number, 
+/**
+ * Its owner or an admin may remove it (send it to the trash).
+ */
+can_remove: boolean, page: number, page_size: number, };

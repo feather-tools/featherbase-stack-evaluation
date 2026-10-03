@@ -57,6 +57,14 @@ export function App() {
           <div className="flex-1" />
           {signedIn && me.data && (
             <>
+              {me.data.is_admin && (
+                <Link to="/imports" className="text-sm text-muted-foreground hover:underline">
+                  Imports
+                </Link>
+              )}
+              <Link to="/trash" className="text-sm text-muted-foreground hover:underline">
+                Trash
+              </Link>
               <Link to="/profile" className="text-sm text-muted-foreground hover:underline">
                 {me.data.name}
               </Link>

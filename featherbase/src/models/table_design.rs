@@ -505,3 +505,87 @@ pub async fn make_long_text<C: ConnectionTrait>(
     active.update(db).await?;
     Ok(())
 }
+
+/// Why a design change (or undo) can't happen now.
+fn import_running(table: &tables::Model) -> loco_rs::Error {
+    loco_rs::Error::CustomError(
+        axum::http::StatusCode::CONFLICT,
+        loco_rs::controller::ErrorDetail::new(
+            "conflict",
+            format!("An import into {} is running; try again in a moment.", table.name),
+        ),
+    )
+}
+
+/// Begins a transaction that changes a table's design or undoes an import
+/// into it: the table's lock shared, tried (a running import holds it
+/// exclusively, so this is refused at once rather than waiting), then the
+/// `tables` row.
+///
+/// # Errors
+/// 409 "An import into <table> is running; try again in a moment."
+pub async fn begin_change(
+    db: &sea_orm::DatabaseConnection,
+    table: &tables::Model,
+) -> loco_rs::Result<sea_orm::DatabaseTransaction> {
+    use sea_orm::TransactionTrait;
+    let txn = db.begin().await?;
+    txn.execute_unprepared("SET LOCAL lock_timeout = '3s'").await?;
+    let row = txn
+        .query_one_raw(sea_orm::Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            "SELECT pg_try_advisory_xact_lock_shared($1, $2)",
+            [
+                crate::models::spreadsheet_import::run::LOCK_TABLE.into(),
+                i32::try_from(table.id).unwrap_or(i32::MAX).into(),
+            ],
+        ))
+        .await?;
+    let got = row.and_then(|r| r.try_get_by_index::<bool>(0).ok()).unwrap_or(false);
+    if !got {
+        return Err(import_running(table));
+    }
+    txn.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "SELECT id FROM tables WHERE id = $1 FOR UPDATE",
+        [table.id.into()],
+    ))
+    .await?;
+    Ok(txn)
+}
+
+/// Sends a table to the trash; its records and Rows to fix stay with it.
+///
+/// # Errors
+/// On a database error.
+pub async fn trash<C: ConnectionTrait>(db: &C, table_id: i64, by: i64) -> Result<(), DbErr> {
+    db.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE tables SET deleted_at = now(), deleted_by = $1, updated_at = now() WHERE id = $2 AND deleted_at IS NULL",
+        [by.into(), table_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Brings a table back from the trash, unless its module has since got a
+/// live table with the same name.
+///
+/// # Errors
+/// `NameTaken` when the name is taken.
+pub async fn restore<C: ConnectionTrait>(db: &C, table: &tables::Model, module_name: &str) -> Result<(), CreateProblem> {
+    if let Some(existing) = find_by_name(db, table.module_id, &table.name).await? {
+        return Err(CreateProblem::NameTaken {
+            module_name: module_name.to_string(),
+            table_name: existing.name,
+            existing_id: existing.id,
+        });
+    }
+    db.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE tables SET deleted_at = NULL, deleted_by = NULL, updated_at = now() WHERE id = $1",
+        [table.id.into()],
+    ))
+    .await?;
+    Ok(())
+}

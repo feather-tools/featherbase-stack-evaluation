@@ -34,6 +34,8 @@ pub enum RowWrite {
         id: i64,
         changes: Vec<(usize, Option<Value>)>,
     },
+    /// Removes a record (undo), with a history entry holding its values.
+    Remove { id: i64 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -322,12 +324,16 @@ pub async fn save(
         .iter()
         .map(|i| match &writes[*i] {
             RowWrite::Add(v) => v.clone(),
-            RowWrite::Update { .. } => unreachable!("filtered to adds"),
+            RowWrite::Update { .. } | RowWrite::Remove { .. } => unreachable!("filtered to adds"),
         })
         .collect();
     for (i, w) in writes.iter().enumerate() {
-        if let RowWrite::Update { id, changes } = w {
-            results[i] = Some(update_row(db, table, *id, changes, note).await?);
+        match w {
+            RowWrite::Update { id, changes } => {
+                results[i] = Some(update_row(db, table, *id, changes, note).await?);
+            }
+            RowWrite::Remove { id } => results[i] = Some(remove_row(db, table, *id, note).await?),
+            RowWrite::Add(_) => {}
         }
     }
     let add_results = save_adds(db, table, &adds, note).await?;
@@ -465,6 +471,49 @@ async fn update_row(
     .insert(db)
     .await?;
     Ok(SaveResult::Saved { id })
+}
+
+/// Removes one record, writing its values to the history. A foreign key
+/// (another row links to it) fails the caller's transaction with 23503.
+async fn remove_row(
+    db: &DatabaseTransaction,
+    table: &TableDef,
+    id: i64,
+    note: &SaveNote,
+) -> Result<SaveResult, DbErr> {
+    let Some(before) = list_by_ids(db, table, &[id]).await?.0.pop() else {
+        return Ok(SaveResult::Saved { id });
+    };
+    let delete = Query::delete()
+        .from_table(table_ref(table.table.id))
+        .and_where(Expr::col(Alias::new("id")).eq(id))
+        .to_owned();
+    db.execute(&delete).await?;
+    let old: serde_json::Map<String, serde_json::Value> = table
+        .columns
+        .iter()
+        .zip(&before.values)
+        .filter_map(|(c, v)| v.as_ref().map(|v| (c.id.to_string(), json!(v))))
+        .collect();
+    record_changes::ActiveModel {
+        table_id: Set(table.table.id),
+        record_id: Set(id),
+        version: Set(i64::from(before.version) + 1),
+        changed_by: Set(note.actor),
+        kind: Set("removed".into()),
+        changes: Set(serde_json::Value::Object(old)),
+        note: Set(note.note.clone()),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+    Ok(SaveResult::Saved { id })
+}
+
+/// Whether an error is Postgres' foreign key violation (23503).
+#[must_use]
+pub fn is_link_violation(e: &DbErr) -> bool {
+    matches!(e.sql_err(), Some(sea_orm::SqlErr::ForeignKeyConstraintViolation(_)))
 }
 
 /// A table's records by the comparable form of one column (the match

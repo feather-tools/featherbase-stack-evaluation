@@ -55,7 +55,7 @@ async fn start(
     let access = Access::load(&ctx.db, &auth.user).await?;
     let line = spreadsheet_import::start(&ctx, &auth.user, &access, &req).await?;
     let tz = viewer(&auth.user, req.browser.time_zone.as_deref());
-    format::json(spreadsheet_import::line_view(&ctx, line, tz).await?)
+    format::json(spreadsheet_import::line_view(&ctx, &access, line, tz).await?)
 }
 
 #[debug_handler]
@@ -76,7 +76,61 @@ async fn show(
         return Err(Error::NotFound);
     }
     let tz = viewer(&auth.user, params.tz.as_deref());
-    format::json(spreadsheet_import::line_view(&ctx, line, tz).await?)
+    format::json(spreadsheet_import::line_view(&ctx, &access, line, tz).await?)
+}
+
+/// The app's Imports page: every import, for admins.
+#[debug_handler]
+async fn index(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Query(params): Query<ViewParams>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let tz = viewer(&auth.user, params.tz.as_deref());
+    format::json(spreadsheet_import::history::all_lines(&ctx, &access, tz).await?)
+}
+
+/// The original file, exactly as uploaded.
+#[debug_handler]
+async fn original(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let (name, bytes) = spreadsheet_import::history::original(&ctx, &access, id).await?;
+    let safe: String = name.chars().filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n')).collect();
+    Response::builder()
+        .header("content-type", "application/octet-stream")
+        .header("content-disposition", format!("attachment; filename=\"{safe}\""))
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| Error::Message(e.to_string()))
+}
+
+/// What undoing would do.
+#[debug_handler]
+async fn undo_warning(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    format::json(spreadsheet_import::undo::warning(&ctx, &access, id).await?)
+}
+
+/// Undoes an import.
+#[debug_handler]
+async fn undo(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Query(params): Query<ViewParams>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let line = spreadsheet_import::undo::undo(&ctx, &access, &auth.user, id).await?;
+    let tz = viewer(&auth.user, params.tz.as_deref());
+    format::json(spreadsheet_import::line_view(&ctx, &access, line, tz).await?)
 }
 
 pub fn routes() -> Routes {
@@ -84,5 +138,9 @@ pub fn routes() -> Routes {
         .prefix("api/imports")
         .add("/review/{upload}", post(review))
         .add("/", post(start))
+        .add("/", get(index))
         .add("/{id}", get(show))
+        .add("/{id}/original", get(original))
+        .add("/{id}/undo", get(undo_warning))
+        .add("/{id}/undo", post(undo))
 }

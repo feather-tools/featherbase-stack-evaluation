@@ -115,6 +115,7 @@ async fn show(
             .collect(),
         total,
         rows_to_fix_open: crate::models::rows_to_fix::open_count(&ctx.db, table.table.id).await?,
+        can_remove: access.can(table.table.id, Right::Own),
         page,
         page_size,
     })
@@ -165,9 +166,132 @@ async fn index(
     format::json(found)
 }
 
+#[debug_handler]
+async fn imports_of(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Query(params): Query<PageParams>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let viewer = viewer_of(&auth.user, params.tz.as_deref());
+    format::json(crate::models::spreadsheet_import::history::table_lines(&ctx, &access, id, viewer).await?)
+}
+
+fn viewer_of(user: &users::Model, tz: Option<&str>) -> chrono_tz::Tz {
+    user.time_zone
+        .as_deref()
+        .or(tz)
+        .and_then(|z| z.parse().ok())
+        .unwrap_or(chrono_tz::Tz::UTC)
+}
+
+fn not_allowed() -> Error {
+    Error::CustomError(
+        axum::http::StatusCode::FORBIDDEN,
+        loco_rs::controller::ErrorDetail::new("forbidden", "You don't have the right to do that."),
+    )
+}
+
+/// Removes a table: it goes to the trash (its owner or an admin).
+#[debug_handler]
+async fn remove(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+) -> Result<Response> {
+    use sea_orm::EntityTrait;
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let table = crate::models::_entities::tables::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or(Error::NotFound)?;
+    access.require(&table, Right::View)?;
+    if !access.can(id, Right::Own) {
+        return Err(not_allowed());
+    }
+    let txn = crate::models::table_design::begin_change(&ctx.db, &table).await?;
+    crate::models::table_design::trash(&txn, id, auth.user.id).await?;
+    txn.commit().await?;
+    format::json(serde_json::json!({ "removed": true }))
+}
+
+/// Brings a table back from the trash (its owner or an admin).
+#[debug_handler]
+async fn restore(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+) -> Result<Response> {
+    use sea_orm::EntityTrait;
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let table = crate::models::_entities::tables::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if !(access.is_admin() || access.can(id, Right::Own)) {
+        return Err(Error::NotFound);
+    }
+    let module = modules::Entity::find_by_id(table.module_id)
+        .one(&ctx.db)
+        .await?
+        .map(|m| m.name)
+        .unwrap_or_default();
+    let txn = crate::models::table_design::begin_change(&ctx.db, &table).await?;
+    match crate::models::table_design::restore(&txn, &table, &module).await {
+        Ok(()) => {}
+        Err(crate::models::table_design::CreateProblem::NameTaken { module_name, table_name, .. }) => {
+            return Err(Error::CustomError(
+                axum::http::StatusCode::CONFLICT,
+                loco_rs::controller::ErrorDetail::new(
+                    "conflict",
+                    format!("{module_name} already has a table called {table_name}."),
+                ),
+            ))
+        }
+        Err(crate::models::table_design::CreateProblem::Db(e)) => return Err(e.into()),
+    }
+    txn.commit().await?;
+    format::json(serde_json::json!({ "restored": true }))
+}
+
+/// Tables in the trash I may restore (mine, or all for an admin).
+#[debug_handler]
+async fn trash(auth: auth::JWTWithUser<users::Model>, State(ctx): State<AppContext>) -> Result<Response> {
+    use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+
+    use crate::{dtos::imports::TableRefView, models::_entities::tables as t};
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let modules: std::collections::HashMap<i64, String> = modules::Entity::find()
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .map(|m| (m.id, m.name))
+        .collect();
+    let found: Vec<TableRefView> = t::Entity::find()
+        .filter(t::Column::DeletedAt.is_not_null())
+        .order_by_asc(t::Column::Name)
+        .all(&ctx.db)
+        .await?
+        .into_iter()
+        .filter(|t| access.is_admin() || access.can(t.id, Right::Own))
+        .map(|t| TableRefView {
+            id: t.id,
+            module: modules.get(&t.module_id).cloned().unwrap_or_default(),
+            name: t.name,
+            matching: String::new(),
+        })
+        .collect();
+    format::json(found)
+}
+
 pub fn routes() -> Routes {
     Routes::new()
         .prefix("api/tables")
         .add("/", get(index))
+        .add("/trash", get(trash))
         .add("/{id}", get(show))
+        .add("/{id}", delete(remove))
+        .add("/{id}/restore", post(restore))
+        .add("/{id}/imports", get(imports_of))
 }
