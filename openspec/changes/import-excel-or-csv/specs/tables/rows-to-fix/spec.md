@@ -48,6 +48,10 @@ The app MUST let me edit a waiting row's cells, check it again after each edit, 
 - **WHEN** row 9 of an "Add every row" import failed with "Code: “P-101” is also in row 3", and row 3 has since been added
 - **THEN** row 9 now shows "Code: “P-101” already exists"
 
+#### Scenario: Fixing while an import runs
+- **WHEN** an import into "Suppliers" is running and I fix row 17
+- **THEN** the fix is saved as soon as the import lets it; if that takes more than a few seconds, I see "An import into Suppliers is running; try again in a moment." and my edit is kept
+
 #### Scenario: Still doesn't fit
 - **WHEN** I change row 17's Rating to "three"
 - **THEN** the row stays open with "Rating: “three” isn't a whole number"

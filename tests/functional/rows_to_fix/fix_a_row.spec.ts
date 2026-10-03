@@ -8,6 +8,7 @@ import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/suppor
 import { startWorker, stopWorker } from '#tests/support/worker'
 import { existingDraft, finished, importSheet, start } from '#tests/support/api_import'
 import { makeTable } from '#tests/support/tables'
+import { lockTable } from '#tables/table_lock'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import type { RowsToFixPage } from '#shared/rows_to_fix'
 
@@ -166,6 +167,46 @@ test.group('Rows to fix: Fix a row', (group) => {
     const fixed = await db.from('rows_to_fix').where('id', row.id).first()
     assert.equal(fixed.matched_record, records[3].id)
   })
+
+  test('Fixing while an import runs', async ({ client, assert }) => {
+    const { siraj, imp, rating } = await ratingsImport(client)
+    const waiting = await waitingRows(client, siraj, imp.tableId!)
+    const [row] = waiting.rows
+
+    // An import into the table holds it past the lock timeout: refused, nothing saved.
+    const running = await db.transaction()
+    try {
+      await lockTable(running, imp.tableId!)
+      const refused = await edit(client, siraj, row.id, { [rating.id]: '3' }, row.version)
+      refused.assertStatus(409)
+      assert.equal(
+        refused.body().message,
+        'An import into Suppliers is running; try again in a moment.'
+      )
+    } finally {
+      await running.rollback()
+    }
+    const unchanged = await db.from('rows_to_fix').where('id', row.id).first()
+    assert.equal(unchanged.version, row.version)
+    assert.equal(unchanged.status, 'open')
+
+    // An import that finishes within the wait: the fix is saved as soon as it does.
+    const shortRun = await db.transaction()
+    let fixing
+    try {
+      await lockTable(shortRun, imp.tableId!)
+      fixing = edit(client, siraj, row.id, { [rating.id]: '3' }, row.version)
+      fixing.catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const meanwhile = await db.from('rows_to_fix').where('id', row.id).first()
+      assert.equal(meanwhile.status, 'open')
+    } finally {
+      await shortRun.commit()
+    }
+    const saved = await fixing
+    saved.assertStatus(200)
+    assert.equal(saved.body().row.status, 'added')
+  }).timeout(30_000)
 })
 
 /** "Products" P-101 … P-105 at ₹100, and an "Update matching rows" import of `rows` into it. */

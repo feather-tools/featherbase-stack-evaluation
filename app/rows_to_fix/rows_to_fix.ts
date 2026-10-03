@@ -15,6 +15,8 @@ import RowToFixPolicy from '#policies/row_to_fix_policy'
 import { RecordStore, type RowOutcome, type RowWrite } from '#records/record_store'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog } from '#tables/table_catalog'
+import { lockTable } from '#tables/table_lock'
+import { TableBusy } from '#tables/exceptions'
 import type { TableShape } from '#tables/types'
 import { decideReading, readCell, shownText } from '#values/main'
 import type { LinkIndex, ReadingOverrides } from '#values/types'
@@ -549,8 +551,8 @@ export class RowsToFix {
   }
 
   /**
-   * The one path a fix takes: lock the import (KEY SHARE, refused once
-   * undone) and the row (FOR UPDATE) [R8], refuse a stale edit [R5], apply
+   * The one path a fix takes: the table's import lock (V10), then the
+   * import (KEY SHARE, refused once undone) and the row (FOR UPDATE) [R8], refuse a stale edit [R5], apply
    * the change, check the row with RecordStore, and save it once it fits.
    */
   private static async retry(
@@ -566,6 +568,16 @@ export class RowsToFix {
   ): Promise<RowToFixView> {
     return db.transaction(async (trx) => {
       const head = await RowToFix.findOrFail(rowId, { client: trx })
+      // V10: first in the lock order, the table's import lock: a fix waits for
+      // a running import into the table, and gives up after a few seconds.
+      await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+      try {
+        await lockTable(trx, head.tableId)
+      } catch (error: any) {
+        if (error?.code !== '55P03') throw error
+        const busy = await DataTable.findOrFail(head.tableId)
+        throw new TableBusy(busy.name)
+      }
       // Lucid's builder has forShare/forUpdate but no KEY SHARE: the mode that
       // lets progress writes through yet conflicts with undo's FOR UPDATE [R8].
       const locked = await trx.rawQuery('SELECT status FROM imports WHERE id = ? FOR KEY SHARE', [

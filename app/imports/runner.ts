@@ -23,6 +23,7 @@ import { RecordStore } from '#records/record_store'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog, TableNameTaken } from '#tables/table_catalog'
+import { lockNewTable, lockTable } from '#tables/table_lock'
 import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
@@ -38,9 +39,6 @@ import { ImportStopped } from './exceptions.js'
 import { claimRun, markInterrupted, reportProgress, SECOND_DELIVERY } from './status.js'
 
 export const BATCH_SIZE = 1000
-/** Advisory lock keys: (namespace, id). An existing table locks its id; a new one its module and name. */
-const EXISTING_TABLE_LOCK = 1
-const NEW_TABLE_LOCK = 2
 
 /** My choices for each file column, as the Import columns kept them. */
 function overridesFrom(imp: Import): Record<string, ColumnOverride> {
@@ -188,10 +186,7 @@ export class ImportRunner {
     actor: Actor,
     source: Source
   ): Promise<Destination> {
-    await trx.rawQuery('SELECT pg_advisory_xact_lock(?, hashtext(?))', [
-      NEW_TABLE_LOCK,
-      `${imp.moduleId}:${imp.tableName.toLowerCase()}`,
-    ])
+    await lockNewTable(trx, imp.moduleId, imp.tableName)
     // Links are read against the linked tables as they are now, inside the transaction.
     const linked = imp.columns.filter((c) => c.linkToTableId).map((c) => c.linkToTableId!)
     const columns = planColumns({
@@ -235,7 +230,7 @@ export class ImportRunner {
     actor: Actor,
     source: Source
   ): Promise<Destination> {
-    await trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [EXISTING_TABLE_LOCK, imp.tableId!])
+    await lockTable(trx, imp.tableId!)
     const table = await DataTable.query({ client: trx })
       .where('id', imp.tableId!)
       .whereNull('deleted_at')

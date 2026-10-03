@@ -69,7 +69,7 @@ remove a table and find its imports on the app's Imports page.
 
 ## 7. People, rules and size
 - [ ] 7.1 Who can import: all scenarios; Rows to fix: Assign and discuss (all scenarios); Who can fix
-- [ ] 7.2 Import the rows: The table changed after the preview; A large file; Closing the browser; An interrupted import; Run again
+- [ ] 7.2 Import the rows: The table changed after the preview; A large file; Closing the browser; An interrupted import; Run again; Rows to fix, Fix a row: Fixing while an import runs
 - [ ] 7.3 Automations during an import: all scenarios. This waits until automations exist; build the rest without it.
 
 Try it: sign in as Sam with view-only access and see Products missing from

@@ -58,6 +58,7 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
   }
 
   async function save(e: Editor) {
+    setError(null)
     try {
       await client.request('rows_to_fix.update', {
         params: { id: e.rowId },
@@ -67,12 +68,14 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
       reload()
     } catch (failure: any) {
       const body = failure?.response ?? null
-      if (failure?.status === 409 || body?.code === 'E_STALE_ROW_TO_FIX') {
+      if (body?.code === 'E_STALE_ROW_TO_FIX') {
         // Keep what I typed; show the row as it is now [R5].
         setEditor({ ...e, version: body?.row?.version ?? e.version, notice: body?.message })
         reload()
         return
       }
+      // Anything else (an import running into the table, V10): nothing was saved;
+      // the editor stays open with what I typed.
       setError((await messageOf(failure)) ?? 'The row could not be saved. Try again.')
     }
   }
