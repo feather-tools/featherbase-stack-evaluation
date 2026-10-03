@@ -135,3 +135,25 @@
   suites. One earlier trace run exited 1 once and did not recur in four later full runs.
 - Housekeeping: no `fb2_elysia_t_` databases of mine remain; dev database migrated and seeded;
   servers I started are stopped.
+
+## 2026-10-02/03 — Final checkpoint findings F22–F31, then V8 and V10 (about 1 h 35 min of work)
+
+- Verifier: NOT YET at f525ed4 (runs/v2/elysia/VERIFY-3.md). Each finding fixed with a test that
+  failed first: F22 and the pipeline split (3e92de3), F30 (64bba82), F23 with tests over HTTP
+  (d03a1e4), F24 (7b843e0), F25/Q33 (d6a7f1c), F26 and F31 rules (a8fe94f), F27 and F31 rule codes
+  (b0a0b7d), F28 (cc34ad6), docs (0c9d642). F29: sabotages S2, S5, S9 and S14 each fail a test now,
+  checked by breaking the code and restoring it.
+- **Found on the way:** in-process `app.handle` hid F23 (only a listening server threw), so the test
+  harness now listens on a free port; undo during a running import was a 500 (fixed with V10).
+- Coordinator decisions: V8, a date shows in its cells' order (681b409); V10, "Fixing while an
+  import runs" (1c104aa). V9 (.xls) was cancelled, so .xls is unchanged.
+- F30 proof, 10 full runs at 0c9d642: 9 exit 0 (276 pass); 1 exit 1 for one named failure, F11
+  timing out at 5 s while two queued jobs ran, so it now has a 30 s budget (0eb96eb). No unnamed
+  failures, no preload warnings, no database left behind. (An earlier run of 3 had two tests take
+  250 s and 535 s; the machine stalled, and those were not repeated.)
+- At 1c104aa: `bun test` 279 pass, 1 skip; `bun run test:e2e` 11 pass; typecheck clean;
+  `bun run trace` 154 scenarios, 151 with a test (the 3 without are Automations), 0 naming none.
+  A fresh clone set up from the README installed, migrated, seeded, typechecked, built, and passed
+  both suites (279 pass; 11 pass).
+- Housekeeping: dropped my leftover test databases fb2_elysia_t_26863_muqugr7x and
+  fb2_elysia_t_61133_murscvin, and the clone's database; only fb2_elysia remains.
