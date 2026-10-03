@@ -74,6 +74,16 @@ export function ImportLines({
               {line.createdBy}, {formatWhen(line.createdAt, viewer.timeZone)}
               {line.counts && ` · ${line.counts}`}
             </p>
+            {line.leftToFix && line.tableId && !line.tableRemoved && (
+              <Link
+                route="tables.show"
+                routeParams={{ id: line.tableId }}
+                qs={{ tab: 'rows-to-fix', import: line.id }}
+                className="text-sm hover:underline"
+              >
+                {line.leftToFix}
+              </Link>
+            )}
             {line.stopReason && <p className="text-sm text-destructive">{line.stopReason}</p>}
             {line.undone && <p className="text-sm">{undoneText(line.undone, viewer.timeZone)}</p>}
           </div>

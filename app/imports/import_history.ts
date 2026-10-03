@@ -37,6 +37,12 @@ function countsOf(imp: Import): string {
   return parts.filter(Boolean).join(' · ')
 }
 
+/** "4 of 18 left to fix", while any of an import's waiting rows are open. */
+function shareOf(share: { sent: number; open: number } | undefined): string | null {
+  if (!share || share.open === 0) return null
+  return `${n(share.open)} of ${n(share.sent)} left to fix`
+}
+
 export class ImportHistory {
   /** The history lines of one table, or of every table (the app's Imports page), newest first. */
   static async lines(actor: Actor, scope: { tableId: number } | 'all'): Promise<ImportLine[]> {
@@ -49,6 +55,23 @@ export class ImportHistory {
         (t) => [t.id, t]
       )
     )
+    // Each import's share of Rows to fix [R4: the persisted status]: sent, and still open.
+    const shares = new Map<number, { sent: number; open: number }>()
+    if (imports.length) {
+      const counted = await db
+        .from('rows_to_fix')
+        .whereIn(
+          'import_id',
+          imports.map((i) => i.id)
+        )
+        .groupBy('import_id')
+        .select('import_id')
+        .count('* as sent')
+        .select(db.raw("count(*) filter (where status = 'open') as open"))
+      for (const c of counted) {
+        shares.set(c.import_id, { sent: Number(c.sent), open: Number(c.open) })
+      }
+    }
     const policy = actor.bouncer.with(ImportPolicy)
     const lines: ImportLine[] = []
     for (const imp of imports) {
@@ -66,6 +89,7 @@ export class ImportHistory {
         createdAt: imp.createdAt.toISO()!,
         status: STATUS[imp.status],
         counts: countsOf(imp),
+        leftToFix: shareOf(shares.get(imp.id)),
         stopReason: imp.status === 'interrupted' ? imp.stopReason : null,
         undone:
           imp.status === 'undone' && imp.undoneAt

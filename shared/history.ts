@@ -18,6 +18,8 @@ export type ImportLine = {
   status: 'Importing' | 'Done' | 'Interrupted' | 'Undone'
   /** "2 added · 8 updated · 1 sent to Rows to fix"; blank until the import is done. */
   counts: string
+  /** "4 of 18 left to fix": of the rows it sent to Rows to fix, how many are still open. */
+  leftToFix: string | null
   /** Why an interrupted import stopped. */
   stopReason: string | null
   undone: { by: string; at: string } | null
