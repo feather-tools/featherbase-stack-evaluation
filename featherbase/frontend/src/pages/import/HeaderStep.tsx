@@ -17,7 +17,11 @@ export function HeaderStep({ review, onChoose, onBack, onNext }: { review: Retur
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          {header ? `Row ${header} is the first row with at least two filled cells. Click another row to use it instead.` : "Columns will be named Column 1, Column 2…; row 1 is imported as data."}
+          {header === undefined
+            ? "Columns will be named Column 1, Column 2…; row 1 is imported as data."
+            : r.header_chosen_by_you
+              ? `Row ${header} is the header, as you chose. Click another row to use it instead.`
+              : `Row ${header} is the first row with at least two filled cells. Click another row to use it instead.`}
         </p>
         <div className="flex items-center gap-2">
           <Checkbox id="noheader" checked={header === undefined} onCheckedChange={(v) => onChoose(v ? { kind: "no_header" } : { kind: "row", row: 1 })} />
