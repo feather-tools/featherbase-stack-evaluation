@@ -76,3 +76,33 @@ async fn a_link_survives_the_import() {
     })
     .await;
 }
+
+/// Review item 15: into an existing table with a link column, the file's
+/// values are matched to the destination column's own target (no "Link
+/// to…" choice is made on the file column).
+#[tokio::test]
+#[serial]
+async fn links_into_an_existing_link_column() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let products = workbooks::table(&["Code", "Name"], vec![vec![t("P-1"), t("Bolt")], vec![t("P-2"), t("Gear")]]);
+        let key = ColumnChoice { position: 0, key: Some(true), ..Default::default() };
+        let products = import(&request, &auth, "products.xlsx", products, vec![key]).await.table_id.unwrap();
+        let first = workbooks::table(&["Order", "Product"], vec![vec![t("O-1"), t("P-1")]]);
+        let link = ColumnChoice { position: 1, col_type: Some("Link".into()), link_to: Some(products), ..Default::default() };
+        let orders = import(&request, &auth, "orders.xlsx", first, vec![link]).await.table_id.unwrap();
+
+        let more = workbooks::table(&["Order", "Product"], vec![vec![t("O-2"), t("gear")], vec![t("O-3"), t("P-9")]]);
+        let choices = crate::spreadsheet_import::existing::mode(orders, "add");
+        let (review, line) = crate::spreadsheet_import::existing::import(&request, &auth, "more.xlsx", more, &choices).await;
+        assert_eq!(review.columns[1].samples, ["Gear", "P-9"]);
+        assert_eq!(line.summary, "1 added · 1 sent to Rows to fix");
+        let product_column = query_i64(&ctx, &format!("SELECT id FROM columns WHERE table_id = {orders} AND name = 'Product'")).await[0].unwrap();
+        let ids = query_i64(&ctx, &format!("SELECT c_{product_column} FROM data.t_{orders} ORDER BY id")).await;
+        assert_eq!(ids, [Some(1), Some(2)]);
+        let waiting = crate::spreadsheet_import::existing::waiting(&request, &auth, orders).await;
+        assert_eq!(waiting[0].2, "Product: “P-9” matches no row in Products");
+    })
+    .await;
+}
