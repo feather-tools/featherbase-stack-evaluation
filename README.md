@@ -39,6 +39,7 @@ person signs in with it: `siraj@featherbase.test`, `asha@featherbase.test`, `sam
 | `bun run db:generate` | A new migration after changing `src/server/db/schema.ts` |
 
 The API document is at `/api/openapi`.
+A column can be added to a table by hand with `POST /api/tables/:tableId/columns` (`{ name, type }`, needs the right to change columns); there is no screen for it yet.
 
 ## Try each slice
 

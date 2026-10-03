@@ -949,3 +949,38 @@ Each with a test that failed first (`test/technical/checkpoint-3.test.ts` unless
   "An import into <table> is running; try again in a moment.", and the page keeps the
   edit (a stale row's 409 still shows the row as it now is). The wait lives once in
   `designs.inTableTransaction`. Undo uses it too: undo during an import was a 500.
+
+## 19. Spec sync to v2-rewrite 80c8cec (V1–V11), F32, F33
+
+- **The spec** in `openspec/` is v2-rewrite's 80c8cec (194 scenarios). Every scenario has a test
+  named after it, except the three Automations scenarios (7.3, still waiting) and "An .xls
+  file, where .xls isn't read", which `scripts/trace.ts` lists as not applicable: this build
+  reads .xls with SheetJS (V9 revised).
+- **Behaviour the new spec changed:**
+  - a column of formulas with no saved values is Text ("No saved values");
+  - mostly numbers is Whole number or Number;
+  - each suggestion shows the spec's reason, and "Chosen by you" once changed;
+  - a renamed column that clashes is saved as " (2)" with a note, and names over 100
+    characters are refused in the spec's words;
+  - the display column is shown and changeable (migration 0007 stores it on the import);
+  - a mapped column that's gone refuses start and Run again ("<column> no longer exists in
+    <table>; start a new import."). The preview stamp carries the mapped columns: without
+    them, a gone column would quietly become skipped;
+  - a column added by hand (`POST /api/tables/:tableId/columns`, change-columns right) waits
+    for the table and is refused while an import runs;
+  - Rows to fix:
+    - anyone who can add or edit records edits a waiting row, and saving needs the right for
+      its action ("Editing isn't enough to add");
+    - a stale save names who saved the row (migration 0006 `rows_to_fix.updated_by`);
+    - assignment needs every right the rows need (V11);
+  - uploads over 50 MB are refused in the spec's words;
+  - format notes drop "as most cells show" once changed; Date & time columns get "Shown to
+    the minute, as most cells show" with Change;
+  - a null character doesn't fit;
+  - numbers, whole numbers and percentages get thousands separators;
+  - an import's summary leaves out zero counts;
+  - undo warnings name people in the order they changed rows.
+- **F32:** when the sweep marks a line stopped, it fails the line's pg-boss job (each import
+  stores its current job id; migration 0008). Run again and later imports into the table then
+  start at once, instead of waiting about 61 s for pg-boss's heartbeat check.
+- **F33:** a browser test shows the page keeping my edit after a 423.
