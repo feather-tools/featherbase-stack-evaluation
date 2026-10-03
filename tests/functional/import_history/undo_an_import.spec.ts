@@ -14,6 +14,7 @@ import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { actorFor } from '#access/actor'
 import type { ImportLine } from '#shared/history'
+import { lockTable } from '#tables/table_lock'
 
 async function warning(client: any, user: User, importId: number) {
   const response = await client.get(`/imports/${importId}/undo`).accept('json').loginAs(user)
@@ -325,4 +326,25 @@ test.group('Undo an import', (group) => {
     const shown = await warning(client, siraj, imp.id)
     assert.include(shown.lines, 'Sam, Asha and 1 other changed 7 rows since.')
   })
+
+  test('final spec: undo is refused while an import into the table runs', async ({
+    client,
+    assert,
+  }) => {
+    const { siraj, table, imp } = await productsImport(client)
+    const running = await db.transaction()
+    try {
+      await lockTable(running, table.id)
+      const response = await undo(client, siraj, imp.id)
+      response.assertStatus(409)
+      assert.equal(
+        response.body().message,
+        'An import into Products is running; try again in a moment.'
+      )
+    } finally {
+      await running.rollback()
+    }
+    const after = await db.from('imports').where('id', imp.id).first()
+    assert.equal(after.status, 'done')
+  }).timeout(30_000)
 })

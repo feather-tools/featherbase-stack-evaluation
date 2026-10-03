@@ -8,6 +8,8 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { RecordStore } from '#records/record_store'
 import { TableCatalog } from '#tables/table_catalog'
+import { lockTable } from '#tables/table_lock'
+import { TableBusy } from '#tables/exceptions'
 import { columnGone, plural } from '#shared/messages'
 import { RunAgainRefused, UndoRefused } from './exceptions.js'
 import { sweepStalledImports } from './sweep.js'
@@ -174,6 +176,18 @@ export class ImportHistory {
   static async undo(actor: Actor, importId: number): Promise<{ tableRemoved: boolean }> {
     const { table } = await ImportHistory.undoable(actor, importId)
     return db.transaction(async (trx) => {
+      // First in the lock order: the table's import lock. While an import into
+      // the table runs, undo waits a few seconds, then says so.
+      if (table) {
+        await trx.rawQuery("SET LOCAL lock_timeout = '5s'")
+        try {
+          await lockTable(trx, table.id)
+        } catch (error: any) {
+          if (error?.code === '55P03') throw new TableBusy(table.name)
+          throw error
+        }
+        await trx.rawQuery('SET LOCAL lock_timeout = 0')
+      }
       const imp = await Import.query({ client: trx })
         .where('id', importId)
         .forUpdate()
