@@ -8,7 +8,7 @@ import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import type User from '#models/user'
 import { resetState } from '#tests/support/state'
-import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
+import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { makeTable } from '#tests/support/tables'
 import { startWorker, stopWorker } from '#tests/support/worker'
 import {
@@ -305,5 +305,50 @@ test.group('Import the rows (final spec)', (group) => {
     // (bin/test.ts), distinct from the test database's own 20 s default.
     const { rows } = await db.rawQuery('SHOW idle_in_transaction_session_timeout')
     assert.equal(rows[0].idle_in_transaction_session_timeout, '25s')
+  })
+
+  test('Someone took the name first: a person who can view the table is offered Import into', async ({
+    client,
+    assert,
+  }) => {
+    const vera = await makeUser('Vera')
+    const ed = await makeUser('Ed')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(vera, purchasing)
+    await letCreateTables(ed, purchasing)
+    const file = buildSheet([['Supplier name'], ['Acme']])
+    const draftOf = async (user: User) => {
+      const uploaded = await upload(client, user, 'suppliers.xlsx', file)
+      return {
+        uploadId: uploaded.body().uploadId,
+        revision: 1,
+        moduleId: purchasing.id,
+        browser: BROWSER,
+      }
+    }
+    // Vera's import creates Suppliers first; Ed's, started before, loses.
+    const veras = await start(client, vera, await draftOf(vera))
+    await startWorker()
+    await finished(veras)
+    const edsDraft = await draftOf(ed)
+    await db.from('data_tables').update({ deleted_at: new Date() })
+    const eds = await start(client, ed, edsDraft)
+    await db.from('data_tables').update({ deleted_at: null })
+    const lost = await finished(eds)
+    assert.equal(lost.status, 'interrupted')
+    const table = await db.from('data_tables').where('name', 'Suppliers').first()
+
+    // Ed, not an admin, sees his import's page. He can't view Suppliers yet.
+    const before = await client.get(`/imports/${eds}`).withInertia().loginAs(ed)
+    assert.isNull(before.inertiaProps.line.importInto)
+    await grantTable(ed, table.id, 'viewer')
+    const page = await client.get(`/imports/${eds}`).withInertia().loginAs(ed)
+    assert.equal(
+      page.inertiaProps.line.stopReason,
+      'Purchasing already has a table called Suppliers.'
+    )
+    assert.deepEqual(page.inertiaProps.line.importInto, { tableId: table.id, name: 'Suppliers' })
+    // Running it again would only fail the same way.
+    assert.isFalse(page.inertiaProps.line.canRunAgain)
   })
 })

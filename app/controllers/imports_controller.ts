@@ -103,6 +103,7 @@ export default class ImportsController {
   }
 
   async show({ params, inertia, bouncer, auth }: HttpContext) {
+    const actor: Actor = { user: auth.getUserOrFail(), bouncer }
     // An import whose worker died shows as stopped as soon as anyone looks.
     await sweepStalledImports()
     const imp = await Import.query()
@@ -140,9 +141,8 @@ export default class ImportsController {
           imp.status === 'undone' && imp.undoneAt
             ? { by: imp.undoer?.displayName ?? 'Someone', at: imp.undoneAt.toISO()! }
             : null,
-        canRunAgain:
-          imp.status === 'interrupted' &&
-          (await bouncer.with(ImportPolicy).allows('runAgain', imp)),
+        canRunAgain: await ImportHistory.canRunAgain(actor, imp),
+        importInto: await ImportHistory.importIntoOf(actor, imp),
         createdBy: imp.creator.displayName,
         createdAt: imp.createdAt.toISO()!,
       },

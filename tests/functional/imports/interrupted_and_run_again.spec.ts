@@ -137,6 +137,32 @@ test.group('Import the rows: interrupted, and run again', (group) => {
     twice.assertStatus(409)
   }).timeout(120_000)
 
+  test('Run again shows Queued until its job starts', async ({ client, assert }) => {
+    const { siraj, draft } = await setUp(client)
+    afterBatch(async () => {
+      throw new Error('forced')
+    })
+    const importId = await start(client, siraj, draft)
+    const first = await finished(importId, 60_000)
+    assert.equal(first.status, 'interrupted')
+    app.container.restore(ImportCheckpoints)
+    // No worker runs, so the job can't start yet.
+    await stopWorker()
+    const again = await client
+      .post(`/imports/${importId}/run-again`)
+      .accept('json')
+      .withCsrfToken()
+      .loginAs(siraj)
+    again.assertStatus(200)
+    const waiting = await historyLine(client, siraj, importId)
+    assert.equal(waiting.status, 'Queued')
+    const page = await client.get(`/imports/${importId}`).withInertia().loginAs(siraj)
+    assert.isTrue(page.inertiaProps.line.queued)
+    await startWorker()
+    const done = await finished(importId, 60_000)
+    assert.equal(done.status, 'done')
+  }).timeout(90_000)
+
   test('a worker that wakes up after its import was marked Interrupted commits nothing', async ({
     client,
     assert,

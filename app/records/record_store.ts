@@ -165,6 +165,30 @@ export class RecordStore {
   }
 
   /**
+   * Rows of other tables that link to any of this table's rows (V14): each
+   * table's name and how many. Links within the table itself don't count;
+   * they go to the trash with it.
+   */
+  async linkedFromOtherTables(): Promise<{ table: string; rows: number }[]> {
+    const client = this.client()
+    const linking = await client
+      .from('data_columns')
+      .join('data_tables', 'data_tables.id', 'data_columns.table_id')
+      .where('data_columns.link_table_id', this.table.id!)
+      .whereNot('data_tables.id', this.table.id!)
+      .select('data_columns.id as column_id', 'data_tables.id as table_id', 'data_tables.name')
+    const found: { table: string; rows: number }[] = []
+    for (const link of linking) {
+      const [count] = await client
+        .from(`${DATA_SCHEMA}.t_${link.table_id}`)
+        .whereNotNull(`c_${link.column_id}`)
+        .count('* as n')
+      if (Number(count.n)) found.push({ table: link.name, rows: Number(count.n) })
+    }
+    return found
+  }
+
+  /**
    * Remove records, each with a "removed" history row carrying `note`.
    * Refused, removing nothing, while rows of any table link to them (Q18):
    * the result names each such table and how many of its rows link.

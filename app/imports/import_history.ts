@@ -14,13 +14,13 @@ import { columnGone, plural } from '#shared/messages'
 import { RunAgainRefused, UndoRefused } from './exceptions.js'
 import { sweepStalledImports } from './sweep.js'
 import { isQueued } from './queued.js'
-import { canFill } from './destination_ranker.js'
 import { storeBytes } from './uploads.js'
 import ImportJob from '#jobs/import_job'
 import type { Actor } from '#access/actor'
 import Import from '#models/import'
 import DataTable from '#models/data_table'
 import ImportPolicy from '#policies/import_policy'
+import TablePolicy from '#policies/table_policy'
 import type { ImportLine } from '#shared/history'
 
 const STATUS: Record<Import['status'], ImportLine['status']> = {
@@ -108,31 +108,39 @@ export class ImportHistory {
         can: {
           download: await policy.allows('download', imp, table),
           undo: imp.status === 'done' && (await policy.allows('undo', imp, table)),
-          runAgain: imp.status === 'interrupted' && (await policy.allows('runAgain', imp)),
+          runAgain: await ImportHistory.canRunAgain(actor, imp),
         },
       })
     }
     return lines
   }
 
-  /**
-   * "Someone took the name first": a new-table import interrupted because
-   * the module now has a table with its name offers "Import into <it>".
-   */
-  private static async importIntoOf(actor: Actor, imp: Import) {
-    if (
-      imp.status !== 'interrupted' ||
-      imp.destination !== 'new' ||
-      imp.createdBy !== actor.user.id
-    )
-      return null
-    const taken = await DataTable.query()
+  /** The table that took a new-table import's name since it was started, if one has it now. */
+  private static async nameTakenBy(imp: Import) {
+    if (imp.status !== 'interrupted' || imp.destination !== 'new') return null
+    return DataTable.query()
       .where('module_id', imp.moduleId)
       .whereNull('deleted_at')
       .whereRaw('lower(name) = lower(?)', [imp.tableName])
       .first()
-    if (!taken || !(await canFill(actor, taken))) return null
+  }
+
+  /**
+   * "Someone took the name first": an interrupted new-table import whose
+   * name is now another table's offers "Import into <it>" to anyone who can
+   * view that table (V13); nothing about it is shown to others.
+   */
+  static async importIntoOf(actor: Actor, imp: Import) {
+    const taken = await ImportHistory.nameTakenBy(imp)
+    if (!taken || (await actor.bouncer.with(TablePolicy).denies('view', taken))) return null
     return { tableId: taken.id, name: taken.name }
+  }
+
+  /** Run again, unless the name it would create is taken now: it would only fail the same way. */
+  static async canRunAgain(actor: Actor, imp: Import) {
+    if (imp.status !== 'interrupted') return false
+    if (await ImportHistory.nameTakenBy(imp)) return false
+    return actor.bouncer.with(ImportPolicy).allows('runAgain', imp)
   }
 
   /**
@@ -194,7 +202,12 @@ export class ImportHistory {
         .firstOrFail()
       if (imp.status !== 'done') throw new UndoRefused(ImportHistory.notDone(imp))
       if (imp.createdTable) {
-        if (table) await TableCatalog.trash(table, actor.user.id, trx)
+        if (table) {
+          const shape = await TableCatalog.shape(table, trx)
+          const linked = await RecordStore.for(shape, trx).linkedFromOtherTables()
+          if (linked.length) throw new UndoRefused(linkLines(linked)[0])
+          await TableCatalog.trash(table, actor.user.id, trx)
+        }
       } else if (table) {
         const added = await ImportHistory.addedIds(imp.id, trx)
         const shape = await TableCatalog.shape(table, trx)
@@ -305,6 +318,13 @@ export class ImportHistory {
       return { names: people.map((p) => p.full_name ?? p.email), rows: Number(rows.n) }
     }
     if (imp.createdTable) {
+      // V14: rows of other tables linking to this table's rows block the undo.
+      const shape = await TableCatalog.shape(table, client)
+      const linked = await RecordStore.for(shape, client).linkedFromOtherTables()
+      if (linked.length) {
+        blocked = true
+        lines.push(...linkLines(linked))
+      }
       const [count] = await client.from(`data.t_${table.id}`).count('* as n')
       lines.push(`This removes ${table.name} and its ${plural(Number(count.n), 'row', 'rows')}.`)
       const since = await changedSince()

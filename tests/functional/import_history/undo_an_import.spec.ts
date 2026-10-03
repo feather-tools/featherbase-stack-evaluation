@@ -366,4 +366,31 @@ test.group('Undo an import', (group) => {
     const shown = await warning(client, siraj, imp.id)
     assert.include(shown.lines, "1 row was updated; undo can't restore its old values.")
   })
+
+  test('Other rows link to a table the import created', async ({ client, assert }) => {
+    const { siraj, purchasing, imp } = await newSuppliers(client, 5)
+    const { shape: orders } = await makeTable(purchasing, 'Orders', siraj, [
+      'Order',
+      { name: 'Supplier', type: 'link', linkTableId: imp.tableId! },
+    ])
+    const records = await db.from(`data.t_${imp.tableId}`).orderBy('id').limit(2)
+    for (const [i, supplier] of [records[0].id, records[0].id, records[1].id].entries()) {
+      await db.table(`data.${orders.physical}`).insert({
+        [orders.columns[0].physical!]: `O-${i + 1}`,
+        [orders.columns[1].physical!]: supplier,
+        created_at: new Date(),
+        created_by: siraj.id,
+        updated_at: new Date(),
+        updated_by: siraj.id,
+      })
+    }
+    const shown = await warning(client, siraj, imp.id)
+    assert.isTrue(shown.blocked)
+    assert.include(shown.lines, '3 rows of Orders link to rows this import added.')
+    const response = await undo(client, siraj, imp.id)
+    response.assertStatus(409)
+    assert.equal(response.body().message, '3 rows of Orders link to rows this import added.')
+    const table = await db.from('data_tables').where('id', imp.tableId!).first()
+    assert.isNull(table.deleted_at)
+  })
 })
