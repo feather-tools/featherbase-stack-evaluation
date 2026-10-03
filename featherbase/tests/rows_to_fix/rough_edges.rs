@@ -147,3 +147,24 @@ async fn two_fixes_of_one_record_never_lose_an_update() {
     })
     .await;
 }
+
+/// VERIFY-4 K28: a fix that changes nothing in its record isn't marked or
+/// counted as "updated".
+#[tokio::test]
+#[serial]
+async fn a_fix_that_changes_nothing_is_unchanged() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = existing::products(&request, &auth).await;
+        let file = workbooks::table(&["Code", "Price"], vec![vec![t("P-101"), C::Num(1.0)], vec![t("P-103"), t("abc")]]);
+        let (_, line) = existing::import(&request, &auth, "prices.xlsx", file, &into(table, vec![])).await;
+        let view = list(&request, &auth, table, "").await;
+        // P-103's price is already 300.
+        let (status, body) = edit(&request, &auth, &row(&view, 3), &[(column_id(&view, "Price"), "300")]).await;
+        assert_eq!((status, body["status"].as_str()), (200, Some("unchanged")));
+        let w: serde_json::Value = request.get(&format!("/api/imports/{}/undo", line.id)).add_header(auth.0.clone(), auth.1.clone()).await.json();
+        assert_eq!(w["sentences"][0], "1 row was updated; undo can't restore its old values");
+    })
+    .await;
+}

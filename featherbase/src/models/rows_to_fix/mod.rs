@@ -972,11 +972,12 @@ async fn save_if_fits(
             version: Some(*version),
             changes: changes.iter().map(|c| (*c, values[*c].clone())).collect(),
         },
-        // Nothing to change: the row has done what it was for.
+        // Nothing to change: the record already holds these values (V7),
+        // so the row is done as "unchanged", not "updated".
         Outcome::Unchanged { id } => {
             active.version = Set(row.version + 1);
             active.updated_by = Set(Some(actor));
-            active.status = Set("updated".into());
+            active.status = Set("unchanged".into());
             active.record_id = Set(Some(*id));
             active.problems = Set(json!([]));
             active.fits_now = Set(false);
