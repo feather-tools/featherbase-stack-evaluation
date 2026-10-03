@@ -4,7 +4,7 @@
  */
 import * as XLSX from 'xlsx'
 import type { SourceCell } from '#shared/types'
-import { NotASpreadsheet, PasswordProtected } from './exceptions.js'
+import { NotASpreadsheet, OldExcelFormat, PasswordProtected } from './exceptions.js'
 
 export type SheetRow = { rowNumber: number; cells: SourceCell[] }
 /** A sheet as the chooser shows it; `summary` is "6 rows", "no header row" or "empty". */
@@ -26,11 +26,11 @@ function startsWith(bytes: Buffer, signature: number[]): boolean {
   return signature.every((b, i) => bytes[i] === b)
 }
 
-function sniff(bytes: Buffer, fileName: string): 'xlsx' | 'xls' | 'csv' {
+function sniff(bytes: Buffer, fileName: string, readXls: boolean): 'xlsx' | 'xls' | 'csv' {
   if (startsWith(bytes, ZIP)) return 'xlsx'
   if (startsWith(bytes, COMPOUND_FILE)) return 'xls'
   if (fileName.toLowerCase().endsWith('.csv')) return 'csv'
-  throw new NotASpreadsheet()
+  throw new NotASpreadsheet(readXls)
 }
 
 function toSourceCell(cell: XLSX.CellObject | undefined, date1904: boolean): SourceCell {
@@ -86,29 +86,36 @@ export function filledCount(row: SheetRow): number {
   return row.cells.filter(filled).length
 }
 
-function parse(bytes: Buffer, format: 'xlsx' | 'xls' | 'csv'): XLSX.WorkBook {
+function parse(bytes: Buffer, format: 'xlsx' | 'xls' | 'csv', readXls = true): XLSX.WorkBook {
   const options = { dense: true, cellNF: true, cellFormula: true, sheetStubs: true } as const
   if (format === 'csv') {
     let text: string
     try {
       text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     } catch {
-      throw new NotASpreadsheet()
+      throw new NotASpreadsheet(readXls)
     }
-    if (text.includes('�')) throw new NotASpreadsheet()
+    if (text.includes('�')) throw new NotASpreadsheet(readXls)
     return XLSX.read(text, { ...options, type: 'string', raw: true })
   }
   try {
     return XLSX.read(bytes, { ...options, type: 'buffer' })
   } catch (error) {
     if (error instanceof Error && /password/i.test(error.message)) throw new PasswordProtected()
-    throw new NotASpreadsheet()
+    throw new NotASpreadsheet(readXls)
   }
 }
 
-export function openWorkbook(bytes: Buffer, fileName: string): Workbook {
-  const format = sniff(bytes, fileName)
-  const book = parse(bytes, format)
+export function openWorkbook(
+  bytes: Buffer,
+  fileName: string,
+  options: { readXls?: boolean } = {}
+): Workbook {
+  const readXls = options.readXls ?? true
+  const format = sniff(bytes, fileName, readXls)
+  // A compound file is an .xls, or a password-protected workbook: parsing tells which.
+  const book = parse(bytes, format, readXls)
+  if (format === 'xls' && !readXls) throw new OldExcelFormat(fileName)
   const date1904 = Boolean(book.Workbook?.WBProps?.date1904)
   const visibility = book.Workbook?.Sheets ?? []
   const cache = new Map<string, SheetRow[]>()
@@ -139,6 +146,6 @@ export function openWorkbook(bytes: Buffer, fileName: string): Workbook {
   const withTable = visible.find((s) => s.dataRows > 0)
   const withAnything = visible.find((s) => rows(s.name).length > 0)
   const defaultSheet = (withTable ?? withAnything ?? visible[0] ?? sheets[0])?.name
-  if (!defaultSheet) throw new NotASpreadsheet()
+  if (!defaultSheet) throw new NotASpreadsheet(readXls)
   return { format, sheets, defaultSheet, rows }
 }

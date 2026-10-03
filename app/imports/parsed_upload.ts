@@ -4,6 +4,7 @@
  * 15 minutes each. The entry also memoises per-column analysis. A miss only
  * means parsing again.
  */
+import app from '@adonisjs/core/services/app'
 import cache from '@adonisjs/cache/services/main'
 import { openWorkbook, type Workbook } from './workbook.js'
 import { readUpload, type UploadInfo } from './uploads.js'
@@ -36,7 +37,13 @@ function cachedParse(userId: number, uploadId: string): Promise<ParsedUpload> {
     ttl: '15m',
     factory: async () => {
       const { info, bytes } = await readUpload(userId, uploadId)
-      return { uploadId, info, workbook: openWorkbook(bytes, info.fileName), memo: new Map() }
+      const readXls = app.config.get<boolean>('imports.readXls', true)
+      return {
+        uploadId,
+        info,
+        workbook: openWorkbook(bytes, info.fileName, { readXls }),
+        memo: new Map(),
+      }
     },
   })
 }

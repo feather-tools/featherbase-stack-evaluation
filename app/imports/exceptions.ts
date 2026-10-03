@@ -1,11 +1,24 @@
 import { UserFacingException } from '#exceptions/user_facing_exception'
 
-/** The file is not an .xlsx, .xls or .csv. */
+/** The file is not a spreadsheet the app reads; the message names the types it accepts. */
 export class NotASpreadsheet extends UserFacingException {
   static status = 422
   static code = 'E_NOT_A_SPREADSHEET'
-  constructor() {
-    super("This file isn't a spreadsheet. Upload an .xlsx, .xls or .csv file.")
+  constructor(readXls = true) {
+    super(
+      `This file isn't a spreadsheet. Upload an ${readXls ? '.xlsx, .xls or .csv' : '.xlsx or .csv'} file.`
+    )
+  }
+}
+
+/** An old-format .xls file, when the app doesn't read them (config/imports.ts). */
+export class OldExcelFormat extends UserFacingException {
+  static status = 422
+  static code = 'E_OLD_EXCEL_FORMAT'
+  constructor(fileName: string) {
+    super(
+      `${fileName} is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that.`
+    )
   }
 }
 

@@ -2,6 +2,7 @@
  * Choose a file (tasks.md 3.1): formats, and files the app refuses.
  */
 import { test } from '@japa/runner'
+import app from '@adonisjs/core/services/app'
 import { resetState } from '#tests/support/state'
 import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { BROWSER, review, upload } from '#tests/support/api_import'
@@ -53,6 +54,28 @@ test.group('Choose a file', (group) => {
     assert.deepEqual(xls.header.firstRows, xlsx.header.firstRows)
     const shape = (cols: any[]) => cols.map((c) => [c.name, c.type, c.samples, c.fit])
     assert.deepEqual(shape(xls.columns), shape(xlsx.columns))
+  })
+
+  test("An .xls file, where .xls isn't read", async ({ client, assert }) => {
+    const { siraj } = await setUp()
+    app.config.set('imports.readXls', false)
+    try {
+      const sheet = [{ name: 'Suppliers', rows: supplierList() }]
+      const xls = await upload(client, siraj, 'suppliers.xls', buildWorkbook(sheet, 'xls'))
+      xls.assertStatus(422)
+      assert.equal(
+        xls.body().message,
+        'suppliers.xls is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that.'
+      )
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46])
+      const photo = await upload(client, siraj, 'photo.jpg', jpeg)
+      assert.equal(
+        photo.body().message,
+        "This file isn't a spreadsheet. Upload an .xlsx or .csv file."
+      )
+    } finally {
+      app.config.set('imports.readXls', true)
+    }
   })
 
   test('A .csv file', async ({ client, assert }) => {
