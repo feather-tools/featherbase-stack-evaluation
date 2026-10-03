@@ -18,9 +18,9 @@ and Since; see the suggested types and samples; preview ("40 will be
 added"); import; open the table.
 
 ## 2. Every value type
-- [ ] 2.1 Reading cell values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Formulas
-- [ ] 2.2 Reasons a value doesn't fit: Each reason, for the reasons of the value types above
-- [ ] 2.3 How a type is suggested: the remaining rows of Each suggested type, and all remaining scenarios
+- [x] 2.1 Reading cell values, all scenarios of: Percent; Dates written as text; Choices; Email, URL and Phone; Formulas
+- [x] 2.2 Reasons a value doesn't fit: Each reason, for the reasons of the value types above
+- [x] 2.3 How a type is suggested: the remaining rows of Each suggested type, and all remaining scenarios
 
 Try it: import a sheet with 12.5% cells, ₹ amounts, text dates, "chennai",
 "acme.in" and "044-2345 6789"; check each stored value and each message on

@@ -1,10 +1,12 @@
 //! How a type is suggested: the first type in the spec's ordered list that at
 //! least 90% of a column's non-blank values fit. Each type's own file says
 //! what "looks like" it; this file only orders them and applies the rules
-//! that span types (mostly numbers, long text, no saved values).
+//! that span types (mostly numbers, choices, long text, no saved values).
+
+use std::collections::HashSet;
 
 use crate::spreadsheet::{
-    cell_values::{dates, numbers, text, yes_no, ColumnType},
+    cell_values::{choices, contact, dates, numbers, percent, text, yes_no, ColumnType},
     workbook::{Cell, Held},
 };
 
@@ -23,17 +25,23 @@ fn suggestion(kind: ColumnType, reason: &str) -> Suggestion {
 
 type LooksLike = fn(&Cell) -> bool;
 
-/// The ordered list, as far as this build reads types.
+/// The ordered list, orders 1 to 10 (choices and Text follow).
 const ORDER: &[(ColumnType, LooksLike, &str)] = &[
     (
         ColumnType::YesNo,
         yes_no::looks_like,
         "Only yes and no values",
     ),
+    (ColumnType::Percent, percent::looks_like, "Percent cells"),
     (
         ColumnType::Currency,
         numbers::looks_currency,
         "Currency cells",
+    ),
+    (
+        ColumnType::Phone,
+        contact::looks_like_phone,
+        "Phone numbers",
     ),
     (
         ColumnType::WholeNumber,
@@ -47,7 +55,28 @@ const ORDER: &[(ColumnType, LooksLike, &str)] = &[
         "Dates with times",
     ),
     (ColumnType::Date, dates::looks_like_date, "Dates"),
+    (
+        ColumnType::Email,
+        contact::looks_like_email,
+        "Email addresses",
+    ),
+    (ColumnType::Url, contact::looks_like_url, "Web addresses"),
 ];
+
+/// Distinct values (ignoring letter case) for a choice column, and whether
+/// any cell holds two or more comma-separated parts.
+fn distinct(values: &[&Cell], kind: ColumnType) -> (usize, bool) {
+    let mut seen = HashSet::new();
+    let mut several = false;
+    for cell in values {
+        let parts = choices::parts(cell, kind);
+        several |= parts.len() >= 2;
+        for p in parts {
+            seen.insert(p.to_lowercase());
+        }
+    }
+    (seen.len(), several)
+}
 
 /// Suggests a type for a new table's column from its non-blank cells.
 #[must_use]
@@ -66,7 +95,6 @@ pub fn suggest(cells: &[&Cell]) -> Suggestion {
     }
     let n = values.len();
     let reaches = |count: usize| count * 10 >= n * 9;
-    let long = values.iter().any(|c| text::needs_long_text(c));
 
     for (kind, looks_like, reason) in ORDER {
         if reaches(values.iter().filter(|c| looks_like(c)).count()) {
@@ -82,8 +110,22 @@ pub fn suggest(cells: &[&Cell]) -> Suggestion {
             suggestion(ColumnType::Number, "Mostly numbers")
         };
     }
-    if long {
+    if values.iter().any(|c| text::needs_long_text(c)) {
         return suggestion(ColumnType::LongText, "Long or multi-line values");
+    }
+    let (parts, several) = distinct(&values, ColumnType::MultipleChoice);
+    if several && parts * 4 < n {
+        return Suggestion {
+            kind: ColumnType::MultipleChoice,
+            reason: format!("{parts} different values"),
+        };
+    }
+    let (single, _) = distinct(&values, ColumnType::SingleChoice);
+    if single * 4 < n {
+        return Suggestion {
+            kind: ColumnType::SingleChoice,
+            reason: format!("{single} different values"),
+        };
     }
     suggestion(ColumnType::Text, "Text")
 }
