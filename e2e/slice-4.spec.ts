@@ -81,3 +81,44 @@ test('Slice 4: rows to fix', async ({ page }) => {
   await page.getByRole('tab', { name: /^Rows \(/ }).click()
   await expect(page.getByRole('tab', { name: 'Rows (20)' })).toBeVisible()
 })
+
+// V10, "Fixing while an import runs": when an import holds the table longer than the save waits, the
+// server answers 423 (the API test makes a real import hold it); here that answer is given to the page,
+// which must keep my edit so I can save it again in a moment (F33).
+test('Fixing while an import runs: my edit is kept after the 423', async ({ page }) => {
+  await home(page)
+  await page.getByRole('link', { name: 'Import from a file' }).first().click()
+  await chooseFile(page, 'suppliers-busy.xlsx', xlsx(suppliersToFix()))
+  await page.getByRole('button', { name: 'Next' }).click()
+  // the first test's table matches this file, so it's offered first; choose a new table
+  const fresh = page.getByRole('radio', { name: 'A new table' })
+  if (!(await fresh.isChecked())) await fresh.click()
+  await page.getByLabel('New table name').fill('Suppliers busy')
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Type of Rating').selectOption('whole_number')
+  await expect(page.getByText("2 of 20 don't fit").first()).toBeVisible()
+  await page.getByRole('button', { name: 'Preview import' }).click()
+  await page.getByRole('button', { name: /^Import \d+ rows$/ }).click()
+  await page.getByRole('link', { name: /sent to Rows to fix$/ }).click()
+  const tab = page.getByRole('tab', { name: /^Rows to fix \(\d+\)$/ })
+  const before = await tab.textContent()
+
+  let busy = true
+  await page.route('**/rows-to-fix/*', async (route) => {
+    if (route.request().method() === 'PATCH' && busy)
+      return route.fulfill({ status: 423, contentType: 'application/json', body: JSON.stringify({ message: 'An import into Suppliers busy is running; try again in a moment.' }) })
+    return route.continue()
+  })
+  const rating = page.getByLabel('Row 5 Rating')
+  await rating.fill('3')
+  await rating.press('Enter')
+  await expect(page.getByText('An import into Suppliers busy is running; try again in a moment.')).toBeVisible()
+  await page.waitForTimeout(500) // after the page refreshes its rows, the edit is still there
+  await expect(rating).toHaveValue('3')
+  await expect(tab).toHaveText(before!) // nothing was saved
+
+  busy = false // the import lets go: saving again works
+  await rating.press('Enter')
+  await expect(tab).not.toHaveText(before!)
+})
