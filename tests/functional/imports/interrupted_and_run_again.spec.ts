@@ -8,9 +8,17 @@ import app from '@adonisjs/core/services/app'
 import db from '@adonisjs/lucid/services/db'
 import { DateTime } from 'luxon'
 import { resetState } from '#tests/support/state'
-import { letCreateTables, makeModule, makeUser } from '#tests/support/people'
+import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/support/people'
+import { makeTable } from '#tests/support/tables'
 import { startWorker, stopWorker } from '#tests/support/worker'
-import { BROWSER, finished, makeImportRow, start, upload } from '#tests/support/api_import'
+import {
+  BROWSER,
+  existingDraft,
+  finished,
+  makeImportRow,
+  start,
+  upload,
+} from '#tests/support/api_import'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import { ImportCheckpoints } from '#imports/checkpoints'
 import { ImportRunner } from '#imports/runner'
@@ -147,6 +155,64 @@ test.group('Import the rows: interrupted, and run again', (group) => {
     assert.equal(imp.stopReason, 'The import stopped (test).')
     await nothingLeftBehind(assert)
   }).timeout(90_000)
+
+  test('a worker whose import was run again while it was away commits nothing', async ({
+    client,
+    assert,
+  }) => {
+    const { siraj, draft } = await setUp(client)
+    // While attempt 1 is between batches, it is marked Interrupted and run
+    // again: the import is importing once more, but as attempt 2.
+    afterBatch(async (importId, processed) => {
+      if (processed !== 1000) return
+      await markInterrupted(importId, 'The import stopped (test).')
+      await db.rawQuery(
+        `UPDATE imports SET status = 'importing', attempt = attempt + 1, started_at = NULL WHERE id = ?`,
+        [importId]
+      )
+    })
+    const importId = await start(client, siraj, draft)
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    const row = await db.from('imports').where('id', importId).first()
+    assert.equal(row.status, 'importing')
+    assert.equal(row.attempt, 2)
+    await nothingLeftBehind(assert)
+  }).timeout(60_000)
+
+  test('rights taken away between Import and the run stop it', async ({ client, assert }) => {
+    await stopWorker()
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeTable(
+      purchasing,
+      'Products',
+      siraj,
+      [{ name: 'Code', key: true }, 'Name'],
+      [{ Code: 'P-1', Name: 'Bolt' }]
+    )
+    const ed = await makeUser('Ed')
+    await grantTable(ed, table.id, 'editor')
+    const draft = await existingDraft(
+      client,
+      ed,
+      purchasing.id,
+      table.id,
+      'names.xlsx',
+      buildSheet([
+        ['Code', 'Name'],
+        ['P-1', 'Bolt 2'],
+      ])
+    )
+    const importId = await start(client, ed, draft)
+    await db
+      .from('table_grants')
+      .where({ table_id: table.id, user_id: ed.id })
+      .update({ can_edit: false })
+    await startWorker()
+    const imp = await finished(importId)
+    assert.equal(imp.status, 'interrupted')
+    assert.equal(imp.stopReason, 'Stopped: you can no longer edit records in Products.')
+  })
 
   test('a second delivery of an older attempt leaves the newer run alone', async ({ assert }) => {
     const siraj = await makeUser('Siraj')
