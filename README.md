@@ -87,6 +87,19 @@ kept its value). Import suppliers with "Pune" into a table whose City has
 fixed options and use "Add Pune as an option" in Rows to fix. Each file
 column can go into another column, be skipped or be added as a new one.
 
+**Slice 6 — history and undo.** Open a table's Imports tab: each import with
+its file, who, when, counts and status; "Download file" for people who can
+edit it. Undo the import that created a table ("This removes Suppliers and
+its 40 rows."), find it under Trash and Restore it. Remove a table and find
+its imports on the Imports page (admins), marked "table removed".
+
+**Slice 7 — people, rules and size.** Someone without rights doesn't see a
+table among the destinations; people who may only add or only edit get
+"Add every row" or "Update matching rows" only. Assign waiting rows and
+comment on them. Import 50,000 rows and watch the count. Start the server
+with `FAIL_IMPORT_AFTER_ROW=5000`, import, see "Interrupted"; restart
+without it and press "Run again".
+
 ## Browser tests
 
 ```sh

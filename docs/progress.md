@@ -79,3 +79,20 @@
   from a finished import didn't start a new one.
 - target/ reached 17 GB; removed the crate's own stale artefacts (6 GB).
 - Next: slice 6 (history and undo), then 7.
+
+## 2026-10-03 — slices 6 and 7
+- Slice 6: history (table Imports tab, admin Imports page, download the
+  original, undone and removed-table marks), undo through records with
+  history and V14 link refusals across every table (review item 18), the
+  trash and restore, "4 of 18 left to fix". S15 is now caught by six tests.
+- Slice 7: who can import, assign and discuss (row_comments), who can fix,
+  the table changing under an import, a column API, waiting, size, crashes,
+  Run again (review item 22), the job's rights re-check (S18). 7.3 left open
+  (no automations). Head-of-line (item 23): `num_workers: 4`, documented,
+  not tested (jobs run inline in tests).
+- Browser: `scripts/e2e.sh` runs 10 tests; the interrupted import and Run
+  again were also tried by hand on a dev server started with
+  FAIL_IMPORT_AFTER_ROW=5000 ("Interrupted", "Run again", then "50,000
+  added" and the line on the Imports page).
+- `./scripts/test.sh`: 49 unit + 220 integration tests (~110 s).
+- Next: the final check.

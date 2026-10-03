@@ -75,6 +75,16 @@ and the `rustfmt` component — see Friction).
 - `cargo loco generate migration` can't infer a change from a name such as
   `AddPhaseToImportProgresses`; the migration body is written by hand.
 
+- `cargo loco generate model row_comments … rows_to_fix:references` also
+  pluralises the referenced table (`rows_to_fixes`) and fails to migrate; the
+  reference is written out in the migration. `cargo loco db entities` then
+  writes a stub `src/models/rows_to_fix.rs` beside the `rows_to_fix/`
+  module; it is deleted.
+- Tests run jobs with `ForegroundBlocking` (inside the request), so worker
+  concurrency (head-of-line with 4 workers) is not exercised by any test.
+- `@playwright/test` 1.63.0 drives the browser suite (`scripts/e2e.sh`); it
+  is not part of Loco.
+
 ## Added since slice 1
 | Crate | For |
 |---|---|

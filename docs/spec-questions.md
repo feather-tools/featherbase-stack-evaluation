@@ -81,3 +81,27 @@ someone presses Save); in "Add every row" it shows "already exists".
 More than 1,000 updates need the count typed; the server compares the typed
 number with the update count as it is when Import is pressed and refuses
 otherwise with "Type 1200 to confirm updating 1,200 rows."
+
+## L19. Undo's sentences — decided (slice 6)
+Beyond the spec's wording: "This removes the 2 rows it added." for an import
+into an existing table; who changed rows counts each person's distinct
+records changed after the import (any change but the import's own adds),
+most first; "1 row of Orders links to rows this import added." in the
+singular. Undo is offered only on a finished import.
+
+## L20. Changing columns — interim API (slice 7)
+The spec needs columns to change during and after an import (make Email
+required, remove Notes, add a column). This build has a minimal API for it
+(`POST/PATCH/DELETE /api/tables/:id/columns`, Change columns right, refused
+while an import runs) and no screen yet. Removing the key column is refused.
+
+## L21. Where "Import a file…" shows — decided (slice 7)
+In every module where I can create tables or add to or edit a table.
+
+## L22. Who may Run again — decided (slice 7)
+The person who ran the import, or an admin. "Import into Suppliers" (after
+someone took the name) uploads the stored file again as mine and opens the
+wizard with that table chosen.
+
+## L23. Automations (task 7.3) — not built
+Tables have no automations yet, so 7.3 is left open, as the task says.
