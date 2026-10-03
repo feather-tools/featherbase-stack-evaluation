@@ -257,6 +257,38 @@ export function ColumnsStep({ review, changeColumn, change, onBack, onNext }: { 
           )}
         </CardHeader>
       </Card>
+      {existing && r.mode && (
+        <Card>
+          <CardContent className="space-y-2 p-4 text-sm">
+            <div className="font-medium">How rows go in</div>
+            <div className="flex flex-wrap gap-4">
+              {r.mode.offered.map((m) => (
+                <label key={m.mode} className="flex items-center gap-1">
+                  <input type="radio" name="mode" checked={r.mode?.mode === m.mode} onChange={() => change({ mode: m.mode })} />
+                  {m.label}
+                </label>
+              ))}
+            </div>
+            {r.mode.mode !== "add" && r.mode.match_columns.length > 0 && (
+              <label className="flex items-center gap-2">
+                Match rows on
+                <select aria-label="Match rows on" className={select} value={r.mode.match_column ?? ""} onChange={(e) => change({ match_column: Number(e.target.value) })}>
+                  {r.mode.match_column === undefined && (
+                    <option value="" disabled>
+                      Choose a column…
+                    </option>
+                  )}
+                  {r.mode.match_columns.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {r.columns.map((c) =>
           existing ? (

@@ -90,7 +90,8 @@ pub async fn start(
         file_name: Set(resolved.upload.file_name.clone()),
         sheet: Set(Some(resolved.sheet_name.clone()).filter(|s| !s.is_empty())),
         header_row: Set(resolved.header_row.map(i64::from)),
-        mode: Set(Some("add".into())),
+        mode: Set(Some(resolved.mode.mode.name().into())),
+        match_column_id: Set(resolved.mode.match_column),
         status: Set("queued".into()),
         created_by: Set(user.id),
         previewed_to_fix_rows: Set(json!(req.previewed_to_fix_rows)),
@@ -362,6 +363,8 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         note: Some(format!("imported from {}", line.file_name)),
     };
     let mut added = 0i64;
+    let mut updated = 0i64;
+    let mut unchanged = 0i64;
     let mut sent_to_fix = 0i64;
     let mut done = 0usize;
     for chunk in analysis.rows.chunks(BATCH) {
@@ -369,23 +372,37 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         let mut fitting = Vec::new();
         let mut waiting = Vec::new();
         let mut refused_held: Vec<RefusedRow> = Vec::new();
-        let values_of = |row: &plan::PlannedRow| -> Vec<_> { row.values.clone() };
         for row in chunk {
-            if row.fits() {
-                writes.push(RowWrite::Add(values_of(row)));
-                fitting.push(row);
-            } else {
+            if !row.fits() {
                 waiting.push(rows_to_fix::Waiting {
                     row_number: row.number,
                     held: &row.held,
                     problems: row.problems.clone(),
+                    action: row.action,
+                    matched: row.matched,
                 });
+                continue;
             }
+            match &row.outcome {
+                plan::Outcome::Add => writes.push(RowWrite::Add(row.values.clone())),
+                plan::Outcome::Update { id, changes, .. } => writes.push(RowWrite::Update {
+                    id: *id,
+                    changes: changes.iter().map(|c| (*c, row.values[*c].clone())).collect(),
+                }),
+                plan::Outcome::Unchanged { .. } => {
+                    unchanged += 1;
+                    continue;
+                }
+            }
+            fitting.push(row);
         }
         let results = records::save(&txn, &table, &writes, &note).await?;
         let mut ids = Vec::new();
         for (r, row) in results.into_iter().zip(fitting) {
             match r {
+                SaveResult::Saved { .. } if matches!(row.outcome, plan::Outcome::Update { .. }) => {
+                    updated += 1;
+                }
                 SaveResult::Saved { id } => {
                     added += 1;
                     ids.push(id);
@@ -399,15 +416,17 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
                         .find(|r| r.number == row.number)
                         .map(|r| r.cells.iter().map(|(c, cell)| (*c, cell.to_held())).collect())
                         .unwrap_or_default();
-                    refused_held.push((row.number, held, problems));
+                    refused_held.push((row.number, held, problems, row.action, row.matched));
                 }
             }
         }
-        for (number, held, problems) in &refused_held {
+        for (number, held, problems, action, matched) in &refused_held {
             waiting.push(rows_to_fix::Waiting {
                 row_number: *number,
                 held,
                 problems: problems.clone(),
+                action,
+                matched: *matched,
             });
         }
         sent_to_fix += i64::try_from(waiting.len()).unwrap_or(i64::MAX);
@@ -442,8 +461,15 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     let finished = txn
         .execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE imports SET status = 'done', table_id = $1, added = $2, sent_to_fix = $3, updated_at = now() WHERE id = $4 AND status = 'importing'",
-            [table.table.id.into(), added.into(), sent_to_fix.into(), import_id.into()],
+            "UPDATE imports SET status = 'done', table_id = $1, added = $2, updated = $3, unchanged = $4, sent_to_fix = $5, updated_at = now() WHERE id = $6 AND status = 'importing'",
+            [
+                table.table.id.into(),
+                added.into(),
+                updated.into(),
+                unchanged.into(),
+                sent_to_fix.into(),
+                import_id.into(),
+            ],
         ))
         .await?
         .rows_affected();
@@ -573,8 +599,12 @@ async fn into_existing_table(
     if let Some(reason) = mapped_column_gone(&table, columns) {
         return Err(Stop(reason));
     }
-    if !access.can(table.table.id, Right::Add) {
+    let mode = line.mode.as_deref().and_then(plan::Mode::from_name).unwrap_or(plan::Mode::Add);
+    if mode != plan::Mode::Update && !access.can(table.table.id, Right::Add) {
         return Err(Stop(format!("You can no longer add records to {}.", table.table.name)));
+    }
+    if mode != plan::Mode::Add && !access.can(table.table.id, Right::Edit) {
+        return Err(Stop(format!("You can no longer edit records in {}.", table.table.name)));
     }
     let adds_columns = columns.iter().any(|c| !c.skipped && c.added);
     if adds_columns && !access.can(table.table.id, Right::ChangeColumns) {
@@ -595,10 +625,9 @@ async fn into_existing_table(
     })
     .await
     .map_err(|e| Stop(e.to_string()))?;
-    let cells: Vec<&[crate::models::table_rules::Checked]> =
-        reads.rows.iter().map(|r| r.cells.as_slice()).collect();
-    let existing = records::existing(txn, &table, &cells).await?;
-    let analysis = plan::decide(reads, columns, &dest, &existing);
+    let mode = line.mode.as_deref().and_then(plan::Mode::from_name).unwrap_or(plan::Mode::Add);
+    let analysis =
+        review::decide_existing(txn, &table, columns, &dest, reads, mode, line.match_column_id).await?;
 
     // DDL, late: the added columns, last in the table's order.
     if adds_columns {
@@ -739,6 +768,12 @@ pub async fn line_view(
     if line.added > 0 {
         parts.push(format!("{} added", count(to_u32(line.added))));
     }
+    if line.updated > 0 {
+        parts.push(format!("{} updated", count(to_u32(line.updated))));
+    }
+    if line.unchanged > 0 {
+        parts.push(format!("{} unchanged", count(to_u32(line.unchanged))));
+    }
     if line.sent_to_fix > 0 {
         parts.push(format!(
             "{} sent to Rows to fix",
@@ -783,4 +818,6 @@ type RefusedRow = (
     u32,
     Vec<(u32, crate::spreadsheet::HeldCell)>,
     Vec<crate::spreadsheet::cell_values::reasons::Problem>,
+    &'static str,
+    Option<i64>,
 );

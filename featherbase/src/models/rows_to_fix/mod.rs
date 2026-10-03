@@ -24,7 +24,7 @@ use super::{
     _entities::{added_records, import_columns, imports, tables, users},
     access::{Access, Right},
     records::{self, RowWrite, SaveNote, SaveResult},
-    table_rules::{Checked, RuleRow},
+    table_rules::{self, Checked, Matching, Mode, Outcome, RuleRow},
     spreadsheet_import::{links::LinkIndex, plan::ColumnPlan, run::LOCK_TABLE},
     table_design::{self, ColumnInfo, TableDef},
 };
@@ -97,6 +97,9 @@ pub struct Waiting<'a> {
     /// The file's cells as held, by file column.
     pub held: &'a [(u32, HeldCell)],
     pub problems: Vec<Problem>,
+    /// "add" or "update", and the record it matched.
+    pub action: &'a str,
+    pub matched: Option<i64>,
 }
 
 /// Stores the rows an import sends here, in the import's transaction.
@@ -165,7 +168,8 @@ pub async fn insert(
                 row_number: Set(i64::from(w.row_number)),
                 original_cells: Set(cells::store(&originals)),
                 current_cells: Set(currents_json(&current)),
-                action: Set("add".into()),
+                action: Set(w.action.to_string()),
+                matched_record_id: Set(w.matched),
                 problems: Set(problems_json(&problems)),
                 status: Set("open".into()),
                 version: Set(1),
@@ -244,10 +248,11 @@ async fn link_indexes(
 async fn evaluate(
     db: &impl ConnectionTrait,
     table: &TableDef,
+    how: &RowAction,
     cells: &Cells,
     readings: &HashMap<i64, ReadingChoices>,
     links: &HashMap<i64, LinkIndex>,
-) -> std::result::Result<(Vec<Option<Value>>, Vec<StoredProblem>), DbErr> {
+) -> std::result::Result<RowCheck, DbErr> {
     let mut values = Vec::with_capacity(table.columns.len());
     let mut checked = Vec::with_capacity(table.columns.len());
     let mut written = Vec::with_capacity(table.columns.len());
@@ -289,11 +294,29 @@ async fn evaluate(
         cells: &checked,
         written: &written,
     };
-    for p in records::check_rows(db, table, std::slice::from_ref(&rule_row))
-        .await?
-        .into_iter()
-        .flatten()
-    {
+    let existing = records::existing(db, table, &[checked.as_slice()]).await?;
+    let columns = records::rule_columns(table);
+    let m = how
+        .match_column
+        .filter(|_| how.action == "update")
+        .and_then(|id| table.columns.iter().position(|c| c.id == id));
+    let decided = match m {
+        Some(m) => {
+            let wanted: Vec<&Value> = checked.get(m).and_then(Checked::value).into_iter().collect();
+            let found = records::records_by(db, table, m, &wanted).await?;
+            let matching = Matching {
+                mode: Mode::Update,
+                column: m,
+                table: table.table.name.clone(),
+                records: &found,
+            };
+            table_rules::decide(&columns, std::slice::from_ref(&rule_row), &existing, Some(&matching))
+        }
+        None => table_rules::decide(&columns, std::slice::from_ref(&rule_row), &existing, None),
+    }
+    .pop()
+    .expect("one row decided");
+    for p in decided.problems {
         let column_id = table
             .columns
             .iter()
@@ -301,7 +324,25 @@ async fn evaluate(
             .map_or(0, |c| c.id);
         problems.push(StoredProblem { column_id, problem: p });
     }
-    Ok((values, problems))
+    Ok((values, problems, decided.outcome))
+}
+
+/// What a waiting row will do: its action, and the column its import
+/// matched rows on.
+struct RowAction {
+    action: String,
+    match_column: Option<i64>,
+}
+
+async fn row_action(db: &impl ConnectionTrait, row: &Model) -> std::result::Result<RowAction, DbErr> {
+    let match_column = imports::Entity::find_by_id(row.import_id)
+        .one(db)
+        .await?
+        .and_then(|i| i.match_column_id);
+    Ok(RowAction {
+        action: row.action.clone(),
+        match_column,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -640,14 +681,14 @@ pub struct Fixer<'a> {
 }
 
 /// A checked row: its values and its problems.
-type RowCheck = (Vec<Option<Value>>, Vec<StoredProblem>);
+type RowCheck = (Vec<Option<Value>>, Vec<StoredProblem>, Outcome);
 
 async fn save_if_fits(
     txn: &DatabaseTransaction,
     table: &TableDef,
     row: &Model,
     cells: &Cells,
-    (values, problems): RowCheck,
+    (values, problems, outcome): RowCheck,
     fixer: &Fixer<'_>,
     note: Option<String>,
 ) -> std::result::Result<Model, DbErr> {
@@ -672,10 +713,28 @@ async fn save_if_fits(
         actor,
         note: Some(note.unwrap_or_else(|| "fixed in Rows to fix".into())),
     };
-    match records::save(txn, table, &[RowWrite::Add(values)], &note)
-        .await?
-        .pop()
-    {
+    let write = match &outcome {
+        Outcome::Add => RowWrite::Add(values),
+        Outcome::Update { id, changes, .. } => RowWrite::Update {
+            id: *id,
+            changes: changes.iter().map(|c| (*c, values[*c].clone())).collect(),
+        },
+        // Nothing to change: the row has done what it was for.
+        Outcome::Unchanged { id } => {
+            active.status = Set("updated".into());
+            active.record_id = Set(Some(*id));
+            active.problems = Set(json!([]));
+            active.fits_now = Set(false);
+            return active.update(txn).await;
+        }
+    };
+    match records::save(txn, table, &[write], &note).await?.pop() {
+        Some(SaveResult::Saved { id }) if matches!(outcome, Outcome::Update { .. }) => {
+            active.status = Set("updated".into());
+            active.record_id = Set(Some(id));
+            active.problems = Set(json!([]));
+            active.fits_now = Set(false);
+        }
         Some(SaveResult::Saved { id }) => {
             added_records::ActiveModel {
                 import_id: Set(row.import_id),
@@ -833,7 +892,8 @@ async fn recheck_kept(
     let txn = db.begin().await?;
     let readings = readings(&txn, table, row.import_id, mine).await?;
     let links = link_indexes(&txn, table, &[cells]).await?;
-    let (_, problems) = evaluate(&txn, table, cells, &readings, &links).await?;
+    let how = row_action(&txn, row).await?;
+    let (_, problems, _) = evaluate(&txn, table, &how, cells, &readings, &links).await?;
     let mut active: ActiveModel = row.clone().into();
     active.fits_now = Set(problems.is_empty());
     active.problems = Set(problems_json(&problems));
@@ -851,7 +911,8 @@ async fn check_and_save(
 ) -> std::result::Result<Model, DbErr> {
     let readings = readings(txn, table, row.import_id, fixer.mine).await?;
     let links = link_indexes(txn, table, &[cells]).await?;
-    let checked = evaluate(txn, table, cells, &readings, &links).await?;
+    let how = row_action(txn, row).await?;
+    let checked = evaluate(txn, table, &how, cells, &readings, &links).await?;
     save_if_fits(txn, table, row, cells, checked, fixer, note).await
 }
 
@@ -1138,8 +1199,16 @@ pub async fn recheck_import(
     let cell_sets: Vec<Cells> = rows.iter().map(currents).collect();
     let refs: Vec<&Cells> = cell_sets.iter().collect();
     let links = link_indexes(&txn, &table, &refs).await?;
+    let match_column = imports::Entity::find_by_id(import_id)
+        .one(&txn)
+        .await?
+        .and_then(|i| i.match_column_id);
     for (row, cells) in rows.iter().zip(&cell_sets) {
-        let (_, problems) = evaluate(&txn, &table, cells, &readings, &links).await?;
+        let how = RowAction {
+            action: row.action.clone(),
+            match_column,
+        };
+        let (_, problems, _) = evaluate(&txn, &table, &how, cells, &readings, &links).await?;
         let mut active: ActiveModel = row.clone().into();
         active.fits_now = Set(problems.is_empty());
         active.problems = Set(problems_json(&problems));

@@ -9,6 +9,7 @@ use chrono_tz::Tz;
 
 use super::{header, links::LinkIndex, suggest::Suggestion};
 use crate::models::table_design::TableDef;
+pub use crate::models::table_rules::{Matching, Mode, Outcome};
 use crate::models::table_rules::{self, Checked, RuleColumn, RuleRow};
 use crate::{
     dtos::imports::ColumnChoice,
@@ -334,6 +335,11 @@ pub struct PlannedRow {
     /// The file's cells as held (value and format), by file column; kept
     /// only for a row that waits in Rows to fix.
     pub held: Vec<(u32, crate::spreadsheet::HeldCell)>,
+    /// What it will do once it fits.
+    pub outcome: Outcome,
+    /// For a row that waits: "add" or "update", and the record it matched.
+    pub action: &'static str,
+    pub matched: Option<i64>,
 }
 
 impl PlannedRow {
@@ -556,10 +562,16 @@ pub fn read_rows(
     Reads { rows, stats }
 }
 
-/// Checks every row with the table's rules (the one rule checker) and
-/// decides what it will do.
+/// Checks every row with the table's rules (the one rule checker), matching
+/// it to a record when updating, and decides what it will do.
 #[must_use]
-pub fn decide(reads: Reads, columns: &[ColumnPlan], dest: &[DestColumn], existing: &dyn ExistingValues) -> Analysis {
+pub fn decide(
+    reads: Reads,
+    columns: &[ColumnPlan],
+    dest: &[DestColumn],
+    existing: &dyn ExistingValues,
+    matching: Option<&Matching<'_>>,
+) -> Analysis {
     let Reads { rows: reads, mut stats } = reads;
     let rule_columns: Vec<RuleColumn> = dest
         .iter()
@@ -577,12 +589,12 @@ pub fn decide(reads: Reads, columns: &[ColumnPlan], dest: &[DestColumn], existin
             written: &r.written,
         })
         .collect();
-    let rules = table_rules::check(&rule_columns, &rule_rows, existing);
+    let decided = table_rules::decide(&rule_columns, &rule_rows, existing, matching);
     let rows = reads
         .into_iter()
-        .zip(rules)
-        .map(|(mut r, rule_problems)| {
-            for p in &rule_problems {
+        .zip(decided)
+        .map(|(mut r, d)| {
+            for p in &d.problems {
                 if let Some(i) = columns.iter().position(|c| !c.skipped && c.name == p.column) {
                     match p.reason {
                         Reason::Blank => stats[i].blank_required += 1,
@@ -591,13 +603,16 @@ pub fn decide(reads: Reads, columns: &[ColumnPlan], dest: &[DestColumn], existin
                     }
                 }
             }
-            r.problems.extend(rule_problems);
+            r.problems.extend(d.problems);
             let held = if r.problems.is_empty() { Vec::new() } else { r.held };
             PlannedRow {
                 number: r.number,
                 values: r.values,
                 problems: r.problems,
                 held,
+                outcome: d.outcome,
+                action: d.action,
+                matched: d.matched,
             }
         })
         .collect();
@@ -616,7 +631,7 @@ pub fn analyse(
 ) -> Analysis {
     let dest = dest_new(columns);
     let reads = read_rows(sheet, header_row, columns, &dest, links, viewer);
-    decide(reads, columns, &dest, existing)
+    decide(reads, columns, &dest, existing, None)
 }
 
 /// Rows the import leaves out: above the header, and empty rows among the data.
@@ -670,15 +685,26 @@ pub fn preview_new_table(
         .map(|r| r.number)
         .collect();
     let to_fix = u32::try_from(to_fix_rows.len()).unwrap_or(u32::MAX);
-    let will_add = total - to_fix;
+    let fitting = |f: fn(&Outcome) -> bool| {
+        u32::try_from(analysis.rows.iter().filter(|r| r.fits() && f(&r.outcome)).count()).unwrap_or(u32::MAX)
+    };
+    let will_add = fitting(|o| matches!(o, Outcome::Add));
+    let will_update = fitting(|o| matches!(o, Outcome::Update { .. }));
+    let unchanged = fitting(|o| matches!(o, Outcome::Unchanged { .. }));
     let mut parts = Vec::new();
     if will_add > 0 {
         parts.push(format!("{} will be added", count(will_add)));
     }
+    if will_update > 0 {
+        parts.push(format!("{} will be updated", count(will_update)));
+    }
+    if unchanged > 0 {
+        parts.push(format!("{} unchanged", count(unchanged)));
+    }
     if to_fix > 0 {
         parts.push(format!("{} will go to Rows to fix", count(to_fix)));
     }
-    let counts_text = if will_add == 0 && total > 0 {
+    let counts_text = if to_fix == total && total > 0 {
         format!(
             "No rows would be added; all {} would go to Rows to fix.",
             count(total)
@@ -686,20 +712,20 @@ pub fn preview_new_table(
     } else {
         parts.join(" · ")
     };
-    let button_label = if will_add == 0 && total > 0 {
+    let button_label = if to_fix == total && total > 0 {
         format!(
             "Create the table and send {} rows to Rows to fix",
             count(total)
         )
-    } else if will_add == 1 {
+    } else if will_add + will_update == 1 {
         "Import 1 row".to_string()
     } else {
-        format!("Import {} rows", count(will_add))
+        format!("Import {} rows", count(will_add + will_update))
     };
     crate::dtos::imports::PreviewView {
         will_add,
-        will_update: 0,
-        unchanged: 0,
+        will_update,
+        unchanged,
         to_fix,
         counts_text,
         groups: group_problems(analysis, columns),

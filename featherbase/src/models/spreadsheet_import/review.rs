@@ -14,14 +14,14 @@ use super::{
     links::LinkIndex,
     plan::{
         self, count, decimals_phrase, resolve_new_columns, zone_label, Analysis, ColumnPlan,
-        ColumnStats, NoExistingValues, UserSettings,
+        ColumnStats, Mode, NoExistingValues, UserSettings,
     },
     sheets,
 };
 use crate::{
     dtos::imports::{
         BrowserSettings, ColumnView, DestinationChoice, DestinationView, GridRow, HeaderChoice,
-        ImportChoices, NamedRef, Note, Review, RowValue, SheetView, TableColumnView, TableRefView,
+        ImportChoices, ModeView, NamedMode, NamedRef, Note, Review, RowValue, SheetView, TableColumnView, TableRefView,
         UploadView,
     },
     models::{
@@ -126,6 +126,81 @@ pub struct Resolved {
     pub candidates: Vec<Candidate>,
     /// The existing table the rows go into, as it is now.
     pub table: Option<table_design::TableDef>,
+    /// Into an existing table: how rows go in.
+    pub mode: ModeChoice,
+}
+
+/// How rows go into an existing table, chosen for me or by me.
+#[derive(Clone, Debug)]
+pub struct ModeChoice {
+    pub mode: Mode,
+    pub chosen_by_you: bool,
+    pub offered: Vec<Mode>,
+    /// The column rows match on.
+    pub match_column: Option<i64>,
+    /// The key, then the unique columns.
+    pub match_columns: Vec<(i64, String)>,
+}
+
+impl ModeChoice {
+    fn new_table() -> Self {
+        Self {
+            mode: Mode::Add,
+            chosen_by_you: false,
+            offered: vec![Mode::Add],
+            match_column: None,
+            match_columns: Vec::new(),
+        }
+    }
+}
+
+/// The modes I may use for a table (adding needs Add, updating needs Edit
+/// and a column to match on), the one chosen ("Update matching rows" on the
+/// key when the table has one and I may edit, else "Add every row"), and
+/// the match column.
+#[must_use]
+pub fn resolve_mode(table: &table_design::TableDef, access: &Access, choices: &ImportChoices) -> ModeChoice {
+    let mut match_columns: Vec<(i64, String)> = table
+        .columns
+        .iter()
+        .filter(|c| c.key)
+        .chain(table.columns.iter().filter(|c| c.unique && !c.key))
+        .map(|c| (c.id, c.name.clone()))
+        .collect();
+    match_columns.dedup();
+    let add = access.can(table.table.id, Right::Add);
+    let edit = access.can(table.table.id, Right::Edit) && !match_columns.is_empty();
+    let mut offered = Vec::new();
+    if add {
+        offered.push(Mode::Add);
+    }
+    if edit {
+        offered.push(Mode::Update);
+    }
+    if add && edit {
+        offered.push(Mode::UpdateOrAdd);
+    }
+    let has_key = table.columns.iter().any(|c| c.key);
+    let default = if edit && (has_key || !add) { Mode::Update } else { Mode::Add };
+    let picked = choices
+        .mode
+        .as_deref()
+        .and_then(Mode::from_name)
+        .filter(|m| offered.contains(m));
+    let mode = picked.unwrap_or(default);
+    let match_column = choices
+        .match_column
+        .filter(|id| match_columns.iter().any(|(c, _)| c == id))
+        .or_else(|| table.columns.iter().find(|c| c.key).map(|c| c.id))
+        .or_else(|| (match_columns.len() == 1).then(|| match_columns[0].0))
+        .filter(|_| mode != Mode::Add);
+    ModeChoice {
+        mode,
+        chosen_by_you: picked.is_some(),
+        offered,
+        match_column,
+        match_columns,
+    }
 }
 
 /// Where the rows go.
@@ -253,6 +328,9 @@ pub async fn resolve(
             candidates,
             columns,
             me,
+            mode: table
+                .as_ref()
+                .map_or_else(ModeChoice::new_table, |t| resolve_mode(t, access, choices)),
             table,
         },
         summary,
@@ -554,8 +632,16 @@ pub fn blocking(
                 ));
             }
         }
-        if !access.can(table.table.id, Right::Add) {
-            out.push(format!("You can't add records to {}.", table.table.name));
+        let mode = &resolved.mode;
+        if mode.offered.is_empty() {
+            out.push(format!("You can't add records to {} or edit them.", table.table.name));
+        } else if mode.mode != Mode::Add && mode.match_column.is_none() {
+            out.push("Choose a column to match rows on.".into());
+        } else if let Some(c) = mode.match_column {
+            let name = table.columns.iter().find(|t| t.id == c).map_or("", |t| t.name.as_str());
+            if !kept.iter().any(|p| !p.added && p.column_id == Some(c)) {
+                out.push(format!("Rows match on {name}, so the file needs a column for it."));
+            }
         }
         return out;
     }
@@ -693,7 +779,29 @@ pub async fn review(
             .table
             .as_ref()
             .is_some_and(|t| access.can(t.table.id, Right::ChangeColumns)),
-        mode: None,
+        mode: resolved.table.as_ref().map(|_| ModeView {
+            mode: resolved.mode.mode.name().into(),
+            chosen_by_you: resolved.mode.chosen_by_you,
+            offered: resolved
+                .mode
+                .offered
+                .iter()
+                .map(|m| NamedMode {
+                    mode: m.name().into(),
+                    label: m.label().into(),
+                })
+                .collect(),
+            match_column: resolved.mode.match_column,
+            match_columns: resolved
+                .mode
+                .match_columns
+                .iter()
+                .map(|(id, name)| NamedRef {
+                    id: *id,
+                    name: name.clone(),
+                })
+                .collect(),
+        }),
         preview,
         blocking,
         can_import,
@@ -728,14 +836,47 @@ pub async fn analyse<C: sea_orm::ConnectionTrait>(db: &C, resolved: &Resolved) -
     .await
     .map_err(|e| Error::Message(e.to_string()))?;
     Ok(match &resolved.table {
-        None => plan::decide(reads, &resolved.columns, &dest, &NoExistingValues),
+        None => plan::decide(reads, &resolved.columns, &dest, &NoExistingValues, None),
         Some(table) => {
-            let cells: Vec<&[crate::models::table_rules::Checked]> =
-                reads.rows.iter().map(|r| r.cells.as_slice()).collect();
-            let existing = crate::models::records::existing(db, table, &cells).await?;
-            plan::decide(reads, &resolved.columns, &dest, &existing)
+            decide_existing(db, table, &resolved.columns, &dest, reads, resolved.mode.mode, resolved.mode.match_column)
+                .await?
         }
     })
+}
+
+/// Decides every row against an existing table as it is now: the
+/// "already exists" answers and, when updating, the records rows match.
+///
+/// # Errors
+/// On a database error.
+pub async fn decide_existing<C: sea_orm::ConnectionTrait>(
+    db: &C,
+    table: &table_design::TableDef,
+    columns: &[ColumnPlan],
+    dest: &[plan::DestColumn],
+    reads: plan::Reads,
+    mode: Mode,
+    match_column: Option<i64>,
+) -> std::result::Result<Analysis, sea_orm::DbErr> {
+    use crate::models::{records, table_rules::Checked};
+    let cells: Vec<&[Checked]> = reads.rows.iter().map(|r| r.cells.as_slice()).collect();
+    let existing = records::existing(db, table, &cells).await?;
+    let m = match_column
+        .filter(|_| mode != Mode::Add)
+        .and_then(|id| table.columns.iter().position(|c| c.id == id));
+    let Some(m) = m else {
+        return Ok(plan::decide(reads, columns, dest, &existing, None));
+    };
+    let values: Vec<&crate::spreadsheet::cell_values::Value> =
+        reads.rows.iter().filter_map(|r| r.cells.get(m)?.value()).collect();
+    let found = records::records_by(db, table, m, &values).await?;
+    let matching = plan::Matching {
+        mode,
+        column: m,
+        table: table.table.name.clone(),
+        records: &found,
+    };
+    Ok(plan::decide(reads, columns, dest, &existing, Some(&matching)))
 }
 
 /// The modules list as named refs (used by the upload screen).

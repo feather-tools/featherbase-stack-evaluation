@@ -5,6 +5,7 @@ mod choose_a_file;
 mod choose_where_the_rows_go;
 mod existing;
 mod find_the_header_row;
+mod add_or_update_rows;
 mod how_a_type_is_suggested;
 mod import_the_rows;
 mod map_the_columns_of_an_existing_table;

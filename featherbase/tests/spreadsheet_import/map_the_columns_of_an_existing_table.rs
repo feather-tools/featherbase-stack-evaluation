@@ -1,4 +1,7 @@
-use featherbase::{app::App, dtos::imports::ColumnChoice};
+use featherbase::{
+    app::App,
+    dtos::imports::{ColumnChoice, ImportChoices},
+};
 use loco_rs::testing::prelude::*;
 use serial_test::serial;
 
@@ -53,7 +56,11 @@ async fn i_change_a_mapping() {
         let file = || workbooks::table(&["Vendor", "Code"], vec![vec![t("Deccan"), t("SUP-004")]]);
         let (_, first) = existing::review(&request, &auth, "vendors.xlsx", file(), &into(table, vec![])).await;
         assert!(first.columns[0].skipped, "Vendor matches no column");
-        let choices = into(table, vec![ColumnChoice { position: 0, map_to: Some(column(&first, "Supplier Name")), ..Default::default() }]);
+        // New suppliers: "Add every row" (the key would choose updating).
+        let choices = ImportChoices {
+            mode: Some("add".into()),
+            ..into(table, vec![ColumnChoice { position: 0, map_to: Some(column(&first, "Supplier Name")), ..Default::default() }])
+        };
         existing::import(&request, &auth, "vendors.xlsx", file(), &choices).await;
         let (_, rows) = records(&request, &auth, table).await;
         assert_eq!(rows[3], ["Deccan", "SUP-004", ""]);
@@ -88,7 +95,10 @@ async fn i_add_a_column() {
         let auth = support::siraj(&request).await;
         let table = existing::suppliers(&request, &auth).await;
         let file = || workbooks::table(&["Supplier Name", "Code", "Notes"], vec![vec![t("Deccan"), t("SUP-004"), t("new")], vec![t("Erode"), t("SUP-005"), t("old")]]);
-        let add = into(table, vec![ColumnChoice { position: 2, add_column: Some(true), ..Default::default() }]);
+        let add = ImportChoices {
+            mode: Some("add".into()),
+            ..into(table, vec![ColumnChoice { position: 2, add_column: Some(true), ..Default::default() }])
+        };
         let (_, review) = existing::review(&request, &auth, "more.xlsx", file(), &add).await;
         let notes = &review.columns[2];
         assert!(notes.added && !notes.skipped);
@@ -111,7 +121,7 @@ async fn a_table_column_missing_from_the_file() {
         let auth = support::siraj(&request).await;
         let table = existing::suppliers(&request, &auth).await;
         let file = workbooks::table(&["Supplier Name", "Code"], vec![vec![t("Deccan"), t("SUP-004")]]);
-        let (review, line) = existing::import(&request, &auth, "more.xlsx", file, &into(table, vec![])).await;
+        let (review, line) = existing::import(&request, &auth, "more.xlsx", file, &existing::mode(table, "add")).await;
         assert_eq!(review.preview.counts_text, "1 will be added");
         assert_eq!(line.summary, "1 added");
         let (_, rows) = records(&request, &auth, table).await;

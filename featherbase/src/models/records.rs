@@ -20,7 +20,7 @@ use super::{
     table_design::{key_column, table_ref, value_column, ColumnInfo, TableDef},
 };
 use crate::{
-    models::table_rules::{self, key_of, Checked, ExistingValues, RuleColumn, RuleRow},
+    models::table_rules::{self, key_of, Checked, ExistingValues, Matched, Records, RuleColumn, RuleRow},
     spreadsheet::cell_values::{keys::normalise_key, reasons::Problem, ColumnType, Value},
 };
 
@@ -28,6 +28,12 @@ use crate::{
 #[derive(Clone, Debug)]
 pub enum RowWrite {
     Add(Vec<Option<Value>>),
+    /// New values for some columns of a record (by index); the others,
+    /// and the match column, stay as stored.
+    Update {
+        id: i64,
+        changes: Vec<(usize, Option<Value>)>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,13 +314,37 @@ pub async fn save(
     writes: &[RowWrite],
     note: &SaveNote,
 ) -> Result<Vec<SaveResult>, DbErr> {
-    let adds: Vec<Vec<Option<Value>>> = writes
+    let mut results: Vec<Option<SaveResult>> = vec![None; writes.len()];
+    let add_at: Vec<usize> = (0..writes.len())
+        .filter(|i| matches!(writes[*i], RowWrite::Add(_)))
+        .collect();
+    let adds: Vec<Vec<Option<Value>>> = add_at
         .iter()
-        .map(|w| match w {
+        .map(|i| match &writes[*i] {
             RowWrite::Add(v) => v.clone(),
+            RowWrite::Update { .. } => unreachable!("filtered to adds"),
         })
         .collect();
-    let problems = check_writes(db, table, &adds).await?;
+    for (i, w) in writes.iter().enumerate() {
+        if let RowWrite::Update { id, changes } = w {
+            results[i] = Some(update_row(db, table, *id, changes, note).await?);
+        }
+    }
+    let add_results = save_adds(db, table, &adds, note).await?;
+    for (i, r) in add_at.into_iter().zip(add_results) {
+        results[i] = Some(r);
+    }
+    Ok(results.into_iter().map(|r| r.expect("every write has a result")).collect())
+}
+
+/// Saves new records through the table's rules.
+async fn save_adds(
+    db: &DatabaseTransaction,
+    table: &TableDef,
+    adds: &[Vec<Option<Value>>],
+    note: &SaveNote,
+) -> Result<Vec<SaveResult>, DbErr> {
+    let problems = check_writes(db, table, adds).await?;
     let fitting: Vec<usize> = (0..adds.len())
         .filter(|i| problems[*i].is_empty())
         .collect();
@@ -358,6 +388,150 @@ pub async fn save(
         Err(e) => return Err(e),
     }
     Ok(results)
+}
+
+/// Updates one record's changed columns, bumping its version and writing a
+/// history entry with the old and new values. The unique index is the
+/// guard: a clash is refused with "already exists" on that column.
+async fn update_row(
+    db: &DatabaseTransaction,
+    table: &TableDef,
+    id: i64,
+    changes: &[(usize, Option<Value>)],
+    note: &SaveNote,
+) -> Result<SaveResult, DbErr> {
+    let Some(before) = list_by_ids(db, table, &[id]).await?.0.pop() else {
+        return Ok(SaveResult::Refused(Vec::new()));
+    };
+    if changes.is_empty() {
+        return Ok(SaveResult::Saved { id });
+    }
+    let mut update = Query::update();
+    update.table(table_ref(table.table.id));
+    let mut values: Vec<(Alias, SimpleExpr)> = vec![
+        (Alias::new("version"), Expr::col(Alias::new("version")).add(1)),
+        (Alias::new("updated_by"), note.actor.into()),
+        (Alias::new("updated_at"), Expr::current_timestamp()),
+    ];
+    for (ci, v) in changes {
+        let column = &table.columns[*ci];
+        values.push((value_column(column.id), bind(v.as_ref(), column.spec.kind).into()));
+        if column.has_key_text() {
+            values.push((key_column(column.id), key_text(v.as_ref()).into()));
+        }
+    }
+    update.values(values);
+    update.and_where(Expr::col(Alias::new("id")).eq(id));
+    let savepoint = db.begin().await?;
+    match savepoint.execute(&update).await {
+        Ok(_) => savepoint.commit().await?,
+        Err(e) if is_unique_violation(&e) => {
+            savepoint.rollback().await?;
+            let problems = changes
+                .iter()
+                .filter(|(ci, v)| table.columns[*ci].unique && v.is_some())
+                .map(|(ci, v)| Problem {
+                    column: table.columns[*ci].name.clone(),
+                    value: v.as_ref().map(|v| {
+                        crate::spreadsheet::cell_values::display(v, &table.columns[*ci].spec, chrono_tz::Tz::UTC)
+                    }),
+                    reason: crate::spreadsheet::cell_values::Reason::AlreadyExists,
+                })
+                .collect();
+            return Ok(SaveResult::Refused(problems));
+        }
+        Err(e) => return Err(e),
+    }
+    let changed: serde_json::Map<String, serde_json::Value> = changes
+        .iter()
+        .map(|(ci, v)| {
+            let column = &table.columns[*ci];
+            (
+                column.id.to_string(),
+                json!({ "from": before.values.get(*ci).cloned().flatten(), "to": v }),
+            )
+        })
+        .collect();
+    record_changes::ActiveModel {
+        table_id: Set(table.table.id),
+        record_id: Set(id),
+        version: Set(i64::from(before.version) + 1),
+        changed_by: Set(note.actor),
+        kind: Set("updated".into()),
+        changes: Set(serde_json::Value::Object(changed)),
+        note: Set(note.note.clone()),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+    Ok(SaveResult::Saved { id })
+}
+
+/// A table's records by the comparable form of one column (the match
+/// column), among the values given.
+pub struct DbRecords {
+    by_key: HashMap<String, StoredRecord>,
+}
+
+impl Records for DbRecords {
+    fn find(&self, key: &str) -> Option<Matched<'_>> {
+        self.by_key.get(key).map(|r| Matched {
+            id: r.id,
+            version: r.version,
+            values: &r.values,
+        })
+    }
+}
+
+/// Loads the records whose match column holds one of the values.
+///
+/// # Errors
+/// On a database error.
+pub async fn records_by<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    column: usize,
+    values: &[&Value],
+) -> Result<DbRecords, DbErr> {
+    let Some(info) = table.columns.get(column) else {
+        return Ok(DbRecords { by_key: HashMap::new() });
+    };
+    if values.is_empty() {
+        return Ok(DbRecords { by_key: HashMap::new() });
+    }
+    let (target, wanted): (Alias, Vec<SimpleExpr>) = if info.has_key_text() {
+        (key_column(info.id), values.iter().map(|v| key_text(Some(v)).into()).collect())
+    } else {
+        (value_column(info.id), values.iter().map(|v| bind(Some(v), info.spec.kind).into()).collect())
+    };
+    let mut select = Query::select();
+    select
+        .column(Alias::new("id"))
+        .column(Alias::new("version"))
+        .from(table_ref(table.table.id))
+        .and_where(Expr::col(target).is_in(wanted));
+    for c in &table.columns {
+        select.column(value_column(c.id));
+    }
+    let rows = db.query_all(&select).await?;
+    let by_key = rows
+        .iter()
+        .filter_map(|row| {
+            let record = StoredRecord {
+                id: row.try_get_by_index::<i64>(0).unwrap_or_default(),
+                version: row.try_get_by_index::<i32>(1).unwrap_or_default(),
+                values: table
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| read_value(row, i + 2, c.spec.kind))
+                    .collect(),
+            };
+            let key = record.values.get(column).cloned().flatten().map(|v| key_of(&v))?;
+            Some((key, record))
+        })
+        .collect();
+    Ok(DbRecords { by_key })
 }
 
 /// Whether an error is Postgres' unique violation (23505).
