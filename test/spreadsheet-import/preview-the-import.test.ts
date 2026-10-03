@@ -42,6 +42,21 @@ describe('Preview the import', () => {
     expect(plan.preview.leftOut).toBe('Rows 1–2 above the header and 3 empty rows are not imported')
   })
 
+  describe('Each left-out case', () => {
+    async function leftOut(rows: unknown[][], header?: number) {
+      const siraj = await person('Siraj')
+      const m = await moduleNamed('Purchasing', [siraj])
+      const { plan } = await planFor(siraj, 's.xlsx', xlsx(rows as never), { startedFromModuleId: m.id, ...(header ? { header: { row: header } } : {}) })
+      return plan.preview.leftOut
+    }
+    const data = (n: number) => sheet().slice(1, 1 + n)
+    test('Row 1 above the header', async () => expect(await leftOut([['Supplier list'], sheet()[0], ...data(3)])).toBe('Row 1 above the header is not imported'))
+    test('3 empty rows', async () => expect(await leftOut([sheet()[0], data(1)[0], [], [], [], ...data(2)])).toBe('3 empty rows are not imported'))
+    test('1 empty row', async () => expect(await leftOut([sheet()[0], data(1)[0], [], ...data(2)])).toBe('1 empty row is not imported'))
+    test('Rows 1–2 above the header and 1 empty row', async () =>
+      expect(await leftOut([['Supplier list'], [], sheet()[0], data(1)[0], [], ...data(2)])).toBe('Rows 1–2 above the header and 1 empty row are not imported'))
+  })
+
   test('No row fits a new table', async () => {
     const siraj = await person('Siraj')
     const m = await moduleNamed('Purchasing', [siraj])
