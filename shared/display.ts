@@ -25,13 +25,28 @@ function group(fixed: string): string {
 }
 
 /**
+ * A number as Excel's General format shows it (a column without fixed
+ * decimal places): up to 15 significant digits, in scientific notation when
+ * very small or very large ("1.23E-16", "1.2E+20").
+ */
+function general(d: InstanceType<typeof Decimal>): string {
+  const exact = d.toSignificantDigits(15)
+  if (!d.isZero() && (d.abs().lt('1e-9') || d.abs().gte('1e15'))) {
+    return exact.toExponential().replace(/e([+-])(\d+)$/, (_, sign, digits) => {
+      return `E${sign}${digits.padStart(2, '0')}`
+    })
+  }
+  return group(exact.toString())
+}
+
+/**
  * A number at the column's decimal places. A value that would show as 0 at
  * those places (1.23E-16 at 2) is shown in scientific notation instead, so it
  * never looks like zero. Without decimal places the value is shown as stored.
  */
 export function formatNumber(value: string, places: number | null | undefined): string {
   const d = new Decimal(value)
-  if (places === null || places === undefined) return group(d.toString())
+  if (places === null || places === undefined) return general(d)
   const smallest = new Decimal(10).pow(-places)
   if (!d.isZero() && d.abs().lt(smallest.div(2))) {
     return d.toExponential(Math.max(places, 0)).replace('e', 'E')

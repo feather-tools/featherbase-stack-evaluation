@@ -120,4 +120,22 @@ test.group('How a type is suggested', () => {
     const cells = cellsOf(times(12, [{ t: 'z', f: 'B2*2' }]))
     assert.deepEqual(suggestType(cells, INDIA), { type: 'text', why: 'No saved values' })
   })
+
+  test('A type I chose', ({ assert }) => {
+    const cities = ['Chennai', 'Mumbai', 'Pune']
+    const cells = cellsOf(Array.from({ length: 30 }, (_, i) => cities[i % 3]))
+    const data = cells.map((cell, i) => ({ rowNumber: i + 2, cells: [cell] }))
+    const plan = (overrides: Record<string, any>) =>
+      planColumns({
+        upload: { memo: new Map() },
+        rowsKey: 'chosen',
+        data,
+        names: ['City'],
+        overrides,
+        me: INDIA,
+      })[0]
+    assert.equal(plan({}).column.type, 'single_choice')
+    const chosen = plan({ 1: { type: 'text' } })
+    assert.equal(reviewColumn(chosen, data, INDIA).why, 'Chosen by you')
+  })
 })

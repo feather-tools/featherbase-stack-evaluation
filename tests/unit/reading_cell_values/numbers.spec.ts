@@ -105,4 +105,39 @@ test.group('Reading cell values: Numbers and currency', () => {
     const { results } = readColumn(column('number'), cells, { overrides: { decimalPlaces: 3 } })
     assert.deepEqual(results[0], { fits: true, stored: '12.345', shown: '12.345' })
   })
+
+  test('Cells in General format', ({ assert }) => {
+    const { reading, results } = readColumn(column('number'), [
+      { t: 'n', v: 12.5 },
+      { t: 'n', v: 1.23e-16 },
+      { t: 'n', v: 7 },
+    ])
+    assert.isNull(reading.decimalPlaces)
+    assert.deepEqual(
+      results.map((r) => r.fits && r.shown),
+      ['12.5', '1.23E-16', '7']
+    )
+  })
+
+  test('A column changed to Currency', ({ assert }) => {
+    const { reading, results } = readColumn(column('currency'), [
+      { t: 'n', v: 1200 },
+      { t: 'n', v: 850.5 },
+    ])
+    assert.equal(reading.currency, 'INR')
+    assert.equal(reading.decimalPlaces, 2)
+    const currency = reading.notes.find((n) => n.kind === 'currency')!
+    const places = reading.notes.find((n) => n.kind === 'decimal_places')!
+    assert.equal(currency.action?.label, 'Change')
+    assert.equal(places.action?.label, 'Change')
+    assert.equal(results[0].fits && results[0].shown, '₹1,200.00')
+  })
+
+  test('Rs means rupees', ({ assert }) => {
+    const result = readOne(
+      column('currency', { id: 1, currency: 'INR', decimalPlaces: 2 }),
+      'Rs 1,200'
+    )
+    assert.deepEqual(result, { fits: true, stored: '1200.00', shown: '₹1,200.00' })
+  })
 })
