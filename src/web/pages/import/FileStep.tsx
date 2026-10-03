@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { api, unwrap } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { MAX_UPLOAD_BYTES, TOO_LARGE } from '@shared/wording'
 
 export function FileStep({ onUploaded }: { onUploaded: (fileId: number) => void }) {
   const input = useRef<HTMLInputElement>(null)
@@ -13,7 +14,15 @@ export function FileStep({ onUploaded }: { onUploaded: (fileId: number) => void 
     mutationFn: (file: File) => unwrap(api.imports.files.post({ file })),
     onSuccess: (r) => onUploaded(r.fileId),
   })
-  const pick = (files: FileList | null) => files?.[0] && upload.mutate(files[0])
+  const [tooLarge, setTooLarge] = useState(false)
+  // over 50 MB is refused here, before uploading: past the server's own limit the request can't even be answered
+  const pick = (files: FileList | null) => {
+    const file = files?.[0]
+    if (!file) return
+    setTooLarge(file.size > MAX_UPLOAD_BYTES)
+    if (file.size > MAX_UPLOAD_BYTES) { upload.reset(); return }
+    upload.mutate(file)
+  }
   return (
     <Card className="max-w-xl">
       <CardHeader><CardTitle>Import from Excel or CSV</CardTitle></CardHeader>
@@ -29,7 +38,7 @@ export function FileStep({ onUploaded }: { onUploaded: (fileId: number) => void 
           <Button onClick={() => input.current?.click()} disabled={upload.isPending}>{upload.isPending ? 'Uploading…' : 'Choose a file'}</Button>
           <input ref={input} type="file" aria-label="File to import" className="sr-only" accept=".xlsx,.xls,.csv" onChange={(e) => pick(e.target.files)} />
         </div>
-        {upload.error && <p role="alert" className="text-sm text-bad">{upload.error.message}</p>}
+        {(tooLarge || upload.error) && <p role="alert" className="text-sm text-bad">{tooLarge ? TOO_LARGE : upload.error!.message}</p>}
       </CardContent>
     </Card>
   )

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import officeCrypto from 'officecrypto-tool'
-import { moduleNamed, person, uploadFile, type Person } from '../harness'
+import { baseUrl, moduleNamed, person, uploadFile, type Person } from '../harness'
 import { planFor } from '../imports'
 import { suppliers, workbook, xlsx } from '../files'
 import { writeWorkbook } from '../../src/server/spreadsheet'
@@ -127,5 +127,17 @@ describe('Choose a file', () => {
     const big = new Uint8Array(60 * 1024 * 1024)
     big.set([0x50, 0x4b, 0x03, 0x04]) // a zip's first bytes, so only its size is wrong
     expect(await uploadRefusal(siraj, 'huge.xlsx', big)).toBe('This file is larger than 50 MB.')
+  }, 60_000)
+})
+
+describe('[technical] Files over the server\'s own limit (F35)', () => {
+  test('an upload far over 50 MB gets the same sentence, not a bare 413', async () => {
+    const siraj = await person('Siraj')
+    const big = new Uint8Array(150 * 1024 * 1024)
+    const form = new FormData()
+    form.append('file', new File([big], 'huge.csv'))
+    const res = await fetch(`${await baseUrl()}/api/imports/files`, { method: 'POST', body: form, headers: { cookie: siraj.cookie } })
+    expect(res.status).toBe(413)
+    expect(((await res.json()) as { message: string }).message).toBe('This file is larger than 50 MB.')
   }, 60_000)
 })

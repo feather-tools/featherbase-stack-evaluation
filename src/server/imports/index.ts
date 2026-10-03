@@ -2,7 +2,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { fromDrizzle } from 'pg-boss'
 import type { Viewer } from '../../shared/types'
-import { FILE_REFUSED, n } from '../../shared/wording'
+import { FILE_REFUSED, n, MAX_UPLOAD_BYTES, TOO_LARGE } from '../../shared/wording'
 import { canCreateTablesIn, rightsOn, type Actor } from '../access'
 import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
@@ -23,10 +23,10 @@ export { PlanRefused } from './pipeline'
 import { NotFound, Refused } from '../errors'
 
 /** Refuses a file that isn't a spreadsheet, or is locked, before anything is stored. */
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+export { MAX_UPLOAD_BYTES } from '../../shared/wording'
 
 export async function upload(db: Db, file: File, actor: Actor) {
-  if (file.size > MAX_UPLOAD_BYTES) throw new Refused('This file is larger than 50 MB.')
+  if (file.size > MAX_UPLOAD_BYTES) throw new Refused(TOO_LARGE)
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (bytes.length === 0) throw new Refused('This file is empty.')
   let parsed

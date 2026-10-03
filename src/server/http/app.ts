@@ -4,15 +4,28 @@ import { openapi } from '@elysiajs/openapi'
 import { Elysia } from 'elysia'
 import { Busy, Conflict, Forbidden, NotFound, Refused } from '../errors'
 import { CHECK_THE_REQUEST, INTERNAL, validationMessage } from './errors'
+import { TOO_LARGE } from '../../shared/wording'
 import { CLIENT_IP_HEADER } from '../auth/auth'
 import type { AppDeps } from './context'
 import { importRoutes } from './imports'
 import { assignedRoutes, rowsToFixRoutes } from './rows-to-fix'
 import { historyRoutes } from './history'
 import { tableRoutes } from './tables'
+import { MAX_UPLOAD_BYTES } from '../imports'
 
 export function createApp(deps: AppDeps) {
-  return new Elysia()
+  // Bun refuses a body over its own limit with a bare 413 before the app sees it, so its limit is set
+  // well above ours, and an upload whose declared size is over 50 MB (plus the form's own few bytes)
+  // is answered here, before its body is read, with the spec's sentence (F35)
+  return new Elysia({ serve: { maxRequestBodySize: 1024 * 1024 * 1024 } })
+    .onRequest(async ({ request, status }) => {
+      const declared = Number(request.headers.get('content-length') ?? 0)
+      if (request.method === 'POST' && new URL(request.url).pathname === '/api/imports/files' && declared > MAX_UPLOAD_BYTES + 64 * 1024) {
+        // the body is read and thrown away chunk by chunk, so the connection can carry the next request
+        if (request.body) for await (const _ of request.body) { /* discard */ }
+        return status(413, { message: TOO_LARGE })
+      }
+    })
     .error({ Refused, NotFound, Forbidden, Conflict, Busy })
     // the one mapping from errors to answers; it must never throw itself, or Elysia answers a bare 500
     .onError(({ code, error, status, params, query }) => {

@@ -1,5 +1,6 @@
 // Slice 1 "Try it": upload a clean 40-row suppliers.xlsx with Name, Code, Rating, Active and Since;
 // see the suggested types and samples; preview ("40 will be added"); import; open the table.
+import { writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { suppliers, xlsx } from '../test/files'
 import { chooseFile, home } from './helpers'
@@ -46,4 +47,19 @@ test('Slice 1: a clean workbook becomes a table', async ({ page }) => {
   // a deep link survives a reload
   await page.reload()
   await expect(page.getByRole('tab', { name: 'Rows (40)' })).toBeVisible()
+})
+
+// "A file over 50 MB": the browser says so before uploading, so a file over the server's own body
+// limit can't end in "Failed to fetch" (F35)
+test('A file over 50 MB is refused before it is uploaded', async ({ page }) => {
+  let uploads = 0
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/imports/files')) uploads++ })
+  await home(page)
+  await page.getByRole('link', { name: 'Import from a file' }).first().click()
+  // Playwright passes files over 50 MB by path, so it is written to this test's output folder
+  const path = test.info().outputPath('huge.csv')
+  writeFileSync(path, new Uint8Array(60 * 1024 * 1024))
+  await page.getByLabel('File to import').setInputFiles(path)
+  await expect(page.getByRole('alert')).toHaveText('This file is larger than 50 MB.')
+  expect(uploads).toBe(0)
 })

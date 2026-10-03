@@ -70,6 +70,9 @@ export function groupedReasonText(column: string, code: ReasonCode, params: Reco
 }
 
 export const n = (x: number) => x.toLocaleString('en-US')
+/** An upload over the 50 MB limit (Choose a file), said by the browser before uploading and by the server */
+export const TOO_LARGE = 'This file is larger than 50 MB.'
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 /** "1 row", "2 rows" */
 export const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`
 const rows = (count: number) => plural(count, 'row', 'rows')
