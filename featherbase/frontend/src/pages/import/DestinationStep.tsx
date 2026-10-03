@@ -48,7 +48,8 @@ export function DestinationStep({ review, change, onBack, onNext }: { review: Re
         <CardTitle>Where should the rows go?</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className={`rounded border p-3 ${isNew ? "border-primary bg-primary/5" : ""}`}>
+        {!d.new_offered && <p className="text-sm text-muted-foreground">You can't create tables in {d.module.name}; choose a table you can add to or edit.</p>}
+        <div className={`rounded border p-3 ${isNew ? "border-primary bg-primary/5" : ""} ${d.new_offered ? "" : "hidden"}`}>
           <label className="flex cursor-pointer items-center gap-2 font-medium">
             <input type="radio" name="destination" checked={isNew} onChange={() => change({ destination: { kind: "new" } })} />
             A new table

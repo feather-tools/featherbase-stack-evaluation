@@ -18,7 +18,11 @@ candidates: Array<TableRefView>, module: NamedRef, table_name: string,
 /**
  * False while the name is the one made from the file name.
  */
-table_name_chosen_by_you: boolean, name_problem?: string, 
+table_name_chosen_by_you: boolean, 
+/**
+ * "A new table" is offered only where I can create tables.
+ */
+new_offered: boolean, name_problem?: string, 
 /**
  * "Import into Suppliers", offered when the name is taken.
  */

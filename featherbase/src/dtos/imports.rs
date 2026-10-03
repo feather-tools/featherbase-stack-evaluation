@@ -298,6 +298,8 @@ pub struct DestinationView {
     pub table_name: String,
     /// False while the name is the one made from the file name.
     pub table_name_chosen_by_you: bool,
+    /// "A new table" is offered only where I can create tables.
+    pub new_offered: bool,
     #[ts(optional)]
     pub name_problem: Option<String>,
     /// "Import into Suppliers", offered when the name is taken.

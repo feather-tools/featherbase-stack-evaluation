@@ -737,6 +737,7 @@ pub async fn review(
             },
             table_name: resolved.table_name.clone(),
             table_name_chosen_by_you: choices.table_name.is_some(),
+            new_offered: access.can_create_tables(resolved.module.id),
             name_problem,
             // V13: only someone who can view the table is offered it.
             existing_offer: taken

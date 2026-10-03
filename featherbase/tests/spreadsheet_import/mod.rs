@@ -14,3 +14,4 @@ mod preview_the_import;
 mod review_the_columns_of_a_new_table;
 pub mod see_past_imports;
 mod undo_an_import;
+mod who_can_import;
