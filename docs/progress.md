@@ -191,3 +191,26 @@ Not done: V9 was cancelled by the owner before it landed (nothing changed).
 The suite has grown to about 310 tests and takes 3 minutes. The slow ones
 are the 50,000-row runs, the 10,000-row runs, three deliberate 5 s lock
 timeouts and a 12 s heartbeat test.
+
+## 2026-10-03, 09:17–10:20: the final spec (80c8cec)
+
+- Synced openspec/ with v2-rewrite at 80c8cec.
+- Trace went from 150 of 194 to 191 of 194. The 3 left are automations
+  (7.3).
+- Tests were retagged where the behaviour existed; the rest was built
+  test-first in small commits (c3ae307..7f7b320).
+
+## 2026-10-03, 10:30–11:00: VERIFY-3's findings H1–H11
+
+- H1 (3c50bd3): Import refuses a lost right.
+- H2 (37df5c1): an undone import's page says so.
+- H5 (d88c58e): the attempt guard and run-time rights are pinned.
+- H6 (316c23c): filters.
+- H7 (1932f8c): link samples.
+- H8 (2528025): idle transactions end, and a run waiting on a new table
+  says so.
+- H9 (5785dfb): assignees.
+- H10 and H11 (2c1afff).
+- f85c973: shorter test waits.
+- H3, H4 and H12 were already fixed by the sync. The undo refusal during
+  an import came in 5bff41d.
