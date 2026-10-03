@@ -6,6 +6,7 @@ mod dates_and_times;
 mod dates_written_as_text;
 mod email_url_and_phone;
 mod formulas;
+mod links;
 mod numbers_and_currency;
 mod percent;
 mod reasons_a_value_doesnt_fit;
@@ -27,6 +28,7 @@ pub fn column_for(kind: ColumnType, cells: &[&Cell]) -> ColumnSpec {
         date_display: d.date_display,
         time_shown_to: d.time_shown_to.value,
         options: Vec::new(),
+        link_to: None,
     }
 }
 

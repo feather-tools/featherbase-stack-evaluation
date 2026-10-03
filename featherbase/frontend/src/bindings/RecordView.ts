@@ -2,6 +2,10 @@
 
 export type RecordView = { id: number, version: number, 
 /**
+ * The record as its display column shows it.
+ */
+shown_as: string, 
+/**
  * Shown values, aligned with the columns; blank is "".
  */
 cells: Array<string>, };

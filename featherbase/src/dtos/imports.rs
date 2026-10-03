@@ -27,6 +27,18 @@ pub enum HeaderChoice {
     NoHeader,
 }
 
+/// Where the rows go, when I chose it: a new table, or an existing one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DestinationChoice {
+    New,
+    Existing {
+        #[ts(type = "number")]
+        table_id: i64,
+    },
+}
+
 /// What I changed for one file column. Absent fields keep the app's choice.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../frontend/src/bindings/")]
@@ -69,6 +81,9 @@ pub struct ColumnChoice {
     /// Two-letter country for phone numbers without a code.
     #[ts(optional)]
     pub phone_country: Option<String>,
+    /// For a Link column: the table it links to.
+    #[ts(optional, type = "number")]
+    pub link_to: Option<i64>,
 }
 
 /// Everything I changed on the review; the server fills in the rest.
@@ -81,6 +96,8 @@ pub struct ImportChoices {
     pub header: Option<HeaderChoice>,
     #[ts(optional, type = "number")]
     pub module_id: Option<i64>,
+    #[ts(optional)]
+    pub destination: Option<DestinationChoice>,
     #[ts(optional)]
     pub table_name: Option<String>,
     /// Which file column is the display column (records show as it).
@@ -206,6 +223,8 @@ pub struct ColumnView {
     pub percent_fractions: bool,
     pub keep_as_written: bool,
     pub phone_country: String,
+    #[ts(optional, type = "number")]
+    pub link_to: Option<i64>,
     /// "2 blank in a required column"
     #[ts(optional)]
     pub blank_required: Option<String>,
@@ -233,11 +252,28 @@ pub struct PreviewView {
     pub to_fix_rows: Vec<u32>,
 }
 
+/// A table, with its module, as a destination.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct TableRefView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub name: String,
+    pub module: String,
+    /// "3 of 3 columns match"
+    pub matching: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../frontend/src/bindings/")]
 pub struct DestinationView {
-    /// "new" (existing tables arrive in a later slice).
+    /// "new" or "existing".
     pub kind: String,
+    /// The existing table chosen, when `kind` is "existing".
+    #[ts(optional)]
+    pub table: Option<TableRefView>,
+    /// Existing tables matching at least half the file's columns, best first.
+    pub candidates: Vec<TableRefView>,
     pub module: NamedRef,
     pub table_name: String,
     /// False while the name is the one made from the file name.
@@ -259,9 +295,12 @@ pub struct Review {
     pub width: u32,
     #[ts(optional)]
     pub header_row: Option<u32>,
+    pub header_chosen_by_you: bool,
     pub destination: DestinationView,
     pub columns: Vec<ColumnView>,
     pub types: Vec<String>,
+    /// Tables a column can link to (those I can view).
+    pub link_targets: Vec<TableRefView>,
     pub preview: PreviewView,
     /// Why I can't continue, if anything stops me.
     pub blocking: Vec<String>,

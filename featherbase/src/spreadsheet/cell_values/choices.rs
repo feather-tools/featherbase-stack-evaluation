@@ -12,10 +12,11 @@ fn find<'a>(options: &'a [String], value: &str) -> Option<&'a String> {
     let v = value.trim();
     // The exact spelling first (spellings kept apart are different options),
     // then ignoring letter case.
-    options
-        .iter()
-        .find(|o| o.as_str() == v)
-        .or_else(|| options.iter().find(|o| o.to_lowercase() == v.to_lowercase()))
+    options.iter().find(|o| o.as_str() == v).or_else(|| {
+        options
+            .iter()
+            .find(|o| o.to_lowercase() == v.to_lowercase())
+    })
 }
 
 /// The parts of a cell, split on commas for Multiple choice.

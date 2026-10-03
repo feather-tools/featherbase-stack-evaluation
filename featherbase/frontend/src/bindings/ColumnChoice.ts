@@ -19,4 +19,8 @@ keep_as_written?: boolean,
 /**
  * Two-letter country for phone numbers without a code.
  */
-phone_country?: string, };
+phone_country?: string, 
+/**
+ * For a Link column: the table it links to.
+ */
+link_to?: number, };

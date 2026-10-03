@@ -40,6 +40,8 @@ pub struct RecordView {
     #[ts(type = "number")]
     pub id: i64,
     pub version: i32,
+    /// The record as its display column shows it.
+    pub shown_as: String,
     /// Shown values, aligned with the columns; blank is "".
     pub cells: Vec<String>,
 }

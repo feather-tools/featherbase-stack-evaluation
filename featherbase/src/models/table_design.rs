@@ -9,7 +9,10 @@
 
 use loco_rs::prelude::*;
 use sea_orm::{
-    sea_query::{Alias, ColumnDef, Expr, ExprTrait, Func, Index, IntoTableRef, Table, TableRef},
+    sea_query::{
+        Alias, ColumnDef, Expr, ExprTrait, ForeignKey, ForeignKeyAction, Func, Index, IntoTableRef,
+        Table, TableRef,
+    },
     ActiveValue::Set,
     ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder,
 };
@@ -85,6 +88,7 @@ fn spec_of(c: &columns::Model) -> ColumnSpec {
             .as_deref()
             .and_then(|o| serde_json::from_value(json!(o)).ok())
             .unwrap_or(TimePrecision::Minutes),
+        link_to: c.link_to_table_id,
         options: c
             .options
             .as_ref()
@@ -226,6 +230,7 @@ pub async fn create_table<C: ConnectionTrait>(
             }),
             date_order: Set(Some(c.spec.date_display.label().to_string())),
             options: Set((!c.spec.options.is_empty()).then(|| json!(c.spec.options))),
+            link_to_table_id: Set(c.spec.link_to.filter(|_| c.spec.kind == ColumnType::Link)),
             time_shown_to: Set(Some(
                 serde_json::to_value(c.spec.time_shown_to)
                     .ok()
@@ -338,6 +343,20 @@ async fn create_real_table<C: ConnectionTrait>(
         create.col(column_def(column));
         if column.has_key_text() {
             create.col(ColumnDef::new(key_column(column.id)).text().null());
+        }
+    }
+    // Links point at the target's records and keep them: a record others
+    // link to can't be removed (undo is refused, naming the linking rows).
+    for column in columns.iter().filter(|c| c.spec.kind == ColumnType::Link) {
+        if let Some(target) = column.spec.link_to {
+            create.foreign_key(
+                ForeignKey::create()
+                    .name(format!("t_{table_id}_l_{}", column.id))
+                    .from_col(value_column(column.id))
+                    .to(table_ref(target), Alias::new("id"))
+                    .on_delete(ForeignKeyAction::Restrict)
+                    .on_update(ForeignKeyAction::Restrict),
+            );
         }
     }
     db.execute(&create).await?;

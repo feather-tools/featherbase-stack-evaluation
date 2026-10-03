@@ -123,6 +123,7 @@ impl Model {
                     date_display,
                     time_shown_to: read_enum(r.time_shown_to.as_deref())
                         .unwrap_or(TimePrecision::Minutes),
+                    link_to: r.link_to_table_id,
                     options: r
                         .options
                         .as_ref()

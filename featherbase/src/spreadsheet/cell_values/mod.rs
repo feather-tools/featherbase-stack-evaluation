@@ -144,6 +144,9 @@ pub struct ColumnSpec {
     /// The options of a Single or Multiple choice column.
     #[serde(default)]
     pub options: Vec<String>,
+    /// For a Link column: the table it links to.
+    #[serde(default)]
+    pub link_to: Option<i64>,
 }
 
 impl ColumnSpec {
@@ -156,6 +159,7 @@ impl ColumnSpec {
             date_display: DateOrder::DayMonth,
             time_shown_to: TimePrecision::Minutes,
             options: Vec::new(),
+            link_to: None,
         }
     }
 }
@@ -201,6 +205,8 @@ pub enum Value {
     Instant(DateTime<Utc>),
     /// Multiple choice: the options chosen, with their spellings.
     Choices(Vec<String>),
+    /// A link: the id of the linked record.
+    Link(i64),
 }
 
 /// Something done to a value on the way in, counted on the review.
@@ -251,6 +257,53 @@ pub fn read(cell: Option<&Cell>, column: &ColumnSpec, how: &ReadingChoices) -> R
         ColumnType::Phone => contact::read_phone(cell, how),
         // Links read against their table: slice 3.
         ColumnType::Link => text::read(cell, &ColumnSpec::of(ColumnType::Text), how),
+    }
+}
+
+/// How a Link value finds its record (key column first, then display
+/// column, ignoring letter case; never by the record's id).
+pub trait LinkLookup {
+    fn find(&self, text: &str) -> LinkMatch;
+    /// The linked table's name, for messages.
+    fn table_name(&self) -> &str;
+    /// How a linked record shows (its display column, else its key).
+    fn label(&self, id: i64) -> Option<String>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkMatch {
+    One(i64),
+    Several,
+    None,
+}
+
+/// Reads a cell into a Link column.
+#[must_use]
+pub fn read_link(
+    cell: Option<&Cell>,
+    column: &ColumnSpec,
+    how: &ReadingChoices,
+    links: &dyn LinkLookup,
+) -> Reading {
+    let _ = (column, how);
+    let Some(cell) = cell else {
+        return Reading::Blank;
+    };
+    if matches!(cell.held, Held::FormulaWithoutValue) {
+        return Reading::DoesNotFit(Reason::NoSavedValue);
+    }
+    if matches!(cell.held, Held::Error(_)) {
+        return Reading::DoesNotFit(Reason::ExcelError);
+    }
+    let text = cell.shown();
+    if text.trim().is_empty() {
+        return Reading::Blank;
+    }
+    let table = links.table_name().to_string();
+    match links.find(&text) {
+        LinkMatch::One(id) => Reading::fits(Value::Link(id)),
+        LinkMatch::Several => Reading::DoesNotFit(Reason::SeveralMatches { table }),
+        LinkMatch::None => Reading::DoesNotFit(Reason::NoMatch { table }),
     }
 }
 

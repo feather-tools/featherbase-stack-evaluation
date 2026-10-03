@@ -3,9 +3,14 @@ import type { ColumnView } from "./ColumnView";
 import type { DestinationView } from "./DestinationView";
 import type { GridRow } from "./GridRow";
 import type { PreviewView } from "./PreviewView";
+import type { TableRefView } from "./TableRefView";
 import type { UploadView } from "./UploadView";
 
-export type Review = { upload: UploadView, sheet: string, first_rows: Array<GridRow>, width: number, header_row?: number, destination: DestinationView, columns: Array<ColumnView>, types: Array<string>, preview: PreviewView, 
+export type Review = { upload: UploadView, sheet: string, first_rows: Array<GridRow>, width: number, header_row?: number, header_chosen_by_you: boolean, destination: DestinationView, columns: Array<ColumnView>, types: Array<string>, 
+/**
+ * Tables a column can link to (those I can view).
+ */
+link_targets: Array<TableRefView>, preview: PreviewView, 
 /**
  * Why I can't continue, if anything stops me.
  */

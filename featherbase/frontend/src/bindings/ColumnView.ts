@@ -18,7 +18,7 @@ options: Array<string>,
 /**
  * The order dates written as text are read in.
  */
-date_order?: string, percent_fractions: boolean, keep_as_written: boolean, phone_country: string, 
+date_order?: string, percent_fractions: boolean, keep_as_written: boolean, phone_country: string, link_to?: number, 
 /**
  * "2 blank in a required column"
  */

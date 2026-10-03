@@ -101,14 +101,26 @@ async fn i_keep_spellings_apart() {
         assert!(city.options.contains(&"Chennai".to_string()));
         assert!(city.options.contains(&"chennai".to_string()));
         // And each value keeps its own spelling.
-        let start = ImportChoices { module_id: Some(1), ..choices };
-        let line = support::start(&request, &auth, &up.id, &start, &[]).await.unwrap();
+        let start = ImportChoices {
+            module_id: Some(1),
+            ..choices
+        };
+        let line = support::start(&request, &auth, &up.id, &start, &[])
+            .await
+            .unwrap();
         let table: featherbase::dtos::tables::TableView = request
-            .get(&format!("/api/tables/{}?page_size=100", line.table_id.unwrap()))
+            .get(&format!(
+                "/api/tables/{}?page_size=100",
+                line.table_id.unwrap()
+            ))
             .add_header(auth.0.clone(), auth.1.clone())
             .await
             .json();
-        let lower = table.records.iter().filter(|r| r.cells[0] == "chennai").count();
+        let lower = table
+            .records
+            .iter()
+            .filter(|r| r.cells[0] == "chennai")
+            .count();
         assert_eq!(lower, 2);
     })
     .await;

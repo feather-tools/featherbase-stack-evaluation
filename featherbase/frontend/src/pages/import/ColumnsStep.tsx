@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ColumnChoice } from "@/bindings/ColumnChoice";
 import type { ColumnView } from "@/bindings/ColumnView";
 import type { ImportChoices } from "@/bindings/ImportChoices";
+import type { TableRefView } from "@/bindings/TableRefView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,7 +58,7 @@ function NoteControl({ column, action, changeColumn }: { column: ColumnView; act
   }
 }
 
-function ColumnCard({ column, types, changeColumn, makeDisplay }: { column: ColumnView; types: string[]; changeColumn: (p: Partial<ColumnChoice>) => void; makeDisplay: () => void }) {
+function ColumnCard({ column, types, targets, changeColumn, makeDisplay }: { column: ColumnView; types: string[]; targets: TableRefView[]; changeColumn: (p: Partial<ColumnChoice>) => void; makeDisplay: () => void }) {
   const [showBad, setShowBad] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const bad = column.fit < column.total;
@@ -85,6 +86,18 @@ function ColumnCard({ column, types, changeColumn, makeDisplay }: { column: Colu
                 <Badge variant={bad ? "destructive" : "secondary"}>{column.fit_text}</Badge>
               </button>
             </div>
+            {column.col_type === "Link" && (
+              <select aria-label={`Table ${column.name} links to`} className={select} value={column.link_to ?? ""} onChange={(e) => changeColumn({ link_to: Number(e.target.value) })}>
+                <option value="" disabled>
+                  Link to…
+                </option>
+                {targets.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Link to {t.name} ({t.module})
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="text-muted-foreground">{column.type_reason}</div>
             {showBad && (
               <ul className="rounded bg-muted p-2 text-xs">
@@ -170,7 +183,7 @@ export function ColumnsStep({ review, changeColumn, change, onBack, onNext }: { 
       </Card>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {r.columns.map((c) => (
-          <ColumnCard key={c.position} column={c} types={r.types} changeColumn={(p) => changeColumn(c.position, p)} makeDisplay={() => change({ display_column: c.position })} />
+          <ColumnCard key={c.position} column={c} types={r.types} targets={r.link_targets} changeColumn={(p) => changeColumn(c.position, p)} makeDisplay={() => change({ display_column: c.position })} />
         ))}
       </div>
       <Blocking messages={r.blocking} />

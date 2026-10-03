@@ -2,14 +2,16 @@
 //! cell read, and the preview's counts. Stateless: the upload plus the
 //! choices so far give the same review every time.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use chrono_tz::Tz;
 use loco_rs::prelude::*;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 
 use super::{
+    destination::Candidate,
     header,
+    links::LinkIndex,
     plan::{
         self, count, decimals_phrase, resolve_new_columns, zone_label, Analysis, ColumnPlan,
         ColumnStats, NoExistingValues, UserSettings,
@@ -18,8 +20,8 @@ use super::{
 };
 use crate::{
     dtos::imports::{
-        BrowserSettings, ColumnView, DestinationView, GridRow, HeaderChoice, ImportChoices,
-        NamedRef, Note, Review, RowValue, SheetView, UploadView,
+        BrowserSettings, ColumnView, DestinationChoice, DestinationView, GridRow, HeaderChoice,
+        ImportChoices, NamedRef, Note, Review, RowValue, SheetView, TableRefView, UploadView,
     },
     models::{
         _entities::{modules, uploads, users},
@@ -50,6 +52,7 @@ pub const TYPES_OFFERED: &[ColumnType] = &[
     ColumnType::Email,
     ColumnType::Url,
     ColumnType::Phone,
+    ColumnType::Link,
 ];
 
 /// The longest column name.
@@ -115,6 +118,18 @@ pub struct Resolved {
     pub table_name: String,
     pub columns: Vec<ColumnPlan>,
     pub me: UserSettings,
+    /// Link indexes by file position.
+    pub links: Arc<HashMap<u32, LinkIndex>>,
+    pub destination: Destination,
+    /// Existing tables matching at least half the file's columns, best first.
+    pub candidates: Vec<Candidate>,
+}
+
+/// Where the rows go.
+#[derive(Clone, Debug)]
+pub enum Destination {
+    New,
+    Existing(Candidate),
 }
 
 /// Resolves my choices against the upload.
@@ -181,6 +196,25 @@ pub async fn resolve(
         choices.display_column,
         &me,
     );
+    let links =
+        Arc::new(super::links::for_columns(&ctx.db, access, &sheet, header_row, &columns).await?);
+    let headers = header::names(&sheet, header_row);
+    let started_from = choices.module_id.unwrap_or(module.id);
+    let candidates =
+        super::destination::candidates(&ctx.db, access, &headers, &upload.file_name, started_from)
+            .await?;
+    let destination = match &choices.destination {
+        Some(DestinationChoice::New) => Destination::New,
+        Some(DestinationChoice::Existing { table_id }) => candidates
+            .iter()
+            .find(|c| c.table.id == *table_id)
+            .cloned()
+            .map_or(Destination::New, Destination::Existing),
+        None => candidates
+            .first()
+            .cloned()
+            .map_or(Destination::New, Destination::Existing),
+    };
     Ok((
         Resolved {
             upload,
@@ -189,6 +223,9 @@ pub async fn resolve(
             header_row,
             module,
             table_name,
+            links,
+            destination,
+            candidates,
             columns,
             me,
         },
@@ -380,6 +417,7 @@ fn column_view(plan: &ColumnPlan, stats: &ColumnStats) -> ColumnView {
         percent_fractions: plan.reading.percent_fractions,
         keep_as_written: plan.reading.keep_as_written,
         phone_country: plan.reading.country.clone(),
+        link_to: plan.spec.link_to,
         blank_required: (stats.blank_required > 0)
             .then(|| format!("{} blank in a required column", count(stats.blank_required))),
         repeated: (stats.repeated > 0).then(|| {
@@ -453,6 +491,14 @@ pub fn blocking(
                 c.name
             ));
         }
+    }
+    if let Destination::Existing(c) = &resolved.destination {
+        // Interim until slice 5 (mapping into an existing table).
+        out.push(format!(
+            "Importing into an existing table ({}) comes in a later version; choose “A new table”.",
+            c.table.name
+        ));
+        return out;
     }
     if let Some(p) = name_problem {
         out.push(p.clone());
@@ -529,8 +575,17 @@ pub async fn review(
         first_rows: first_rows(&resolved.sheet),
         width: resolved.sheet.width,
         header_row: resolved.header_row,
+        header_chosen_by_you: choices.header.is_some(),
         destination: DestinationView {
-            kind: "new".into(),
+            kind: match &resolved.destination {
+                Destination::New => "new".into(),
+                Destination::Existing(_) => "existing".into(),
+            },
+            table: match &resolved.destination {
+                Destination::New => None,
+                Destination::Existing(c) => Some(c.view()),
+            },
+            candidates: resolved.candidates.iter().map(Candidate::view).collect(),
             module: NamedRef {
                 id: resolved.module.id,
                 name: resolved.module.name.clone(),
@@ -557,6 +612,7 @@ pub async fn review(
             .iter()
             .map(|t| t.label().to_string())
             .collect(),
+        link_targets: link_targets(&ctx.db, access).await?,
         preview,
         blocking,
         can_import,
@@ -572,8 +628,16 @@ pub async fn analyse(resolved: &Resolved) -> Result<Analysis> {
     let header_row = resolved.header_row;
     let columns = resolved.columns.clone();
     let viewer = resolved.me.time_zone;
+    let links = resolved.links.clone();
     tokio::task::spawn_blocking(move || {
-        plan::analyse(&sheet, header_row, &columns, &NoExistingValues, viewer)
+        plan::analyse(
+            &sheet,
+            header_row,
+            &columns,
+            &NoExistingValues,
+            &links,
+            viewer,
+        )
     })
     .await
     .map_err(|e| Error::Message(e.to_string()))
@@ -594,6 +658,31 @@ pub async fn creatable_modules(db: &DatabaseConnection, access: &Access) -> Resu
         .map(|m| NamedRef {
             id: m.id,
             name: m.name,
+        })
+        .collect())
+}
+
+/// Tables a column can link to: live tables I can view.
+async fn link_targets(db: &DatabaseConnection, access: &Access) -> Result<Vec<TableRefView>> {
+    use crate::models::_entities::tables;
+    let names: HashMap<i64, String> = modules::Entity::find()
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|m| (m.id, m.name))
+        .collect();
+    Ok(tables::Entity::find()
+        .filter(tables::Column::DeletedAt.is_null())
+        .order_by_asc(tables::Column::Name)
+        .all(db)
+        .await?
+        .into_iter()
+        .filter(|t| access.can(t.id, Right::View))
+        .map(|t| TableRefView {
+            id: t.id,
+            module: names.get(&t.module_id).cloned().unwrap_or_default(),
+            name: t.name,
+            matching: String::new(),
         })
         .collect())
 }

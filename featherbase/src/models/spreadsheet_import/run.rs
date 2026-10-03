@@ -86,7 +86,7 @@ pub async fn start(
         created_table: Set(true),
         original_key: Set(String::new()),
         file_name: Set(resolved.upload.file_name.clone()),
-        sheet: Set(Some(resolved.sheet_name.clone())),
+        sheet: Set(Some(resolved.sheet_name.clone()).filter(|s| !s.is_empty())),
         header_row: Set(resolved.header_row.map(i64::from)),
         mode: Set(Some("add".into())),
         status: Set("queued".into()),
@@ -298,6 +298,23 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
 
     set_phase(&ctx.db, import_id, "waiting").await?;
     let txn = ctx.db.begin().await?;
+    // Locks in the one order (design 6.1): link-target tables shared, in
+    // ascending id, then the destination.
+    let mut targets: Vec<i64> = columns
+        .iter()
+        .filter(|c| !c.skipped)
+        .filter_map(|c| c.spec.link_to)
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    for target in &targets {
+        txn.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "SELECT pg_advisory_xact_lock_shared($1, $2)",
+            [LOCK_TABLE.into(), as_i32(*target).into()],
+        ))
+        .await?;
+    }
     // Destination lock: a new table's module and name.
     txn.execute_raw(Statement::from_sql_and_values(
         DatabaseBackend::Postgres,
@@ -320,6 +337,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     }
 
     // Plan: reads only.
+    let links = super::links::for_columns(&txn, &access, &sheet, header_row, &columns).await?;
     let resolved_columns = columns.clone();
     let sheet_for_plan = sheet.clone();
     let analysis = tokio::task::spawn_blocking(move || {
@@ -328,6 +346,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
             header_row,
             &resolved_columns,
             &NoExistingValues,
+            &links,
             chrono_tz::Tz::UTC,
         )
     })

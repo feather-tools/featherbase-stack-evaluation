@@ -49,7 +49,7 @@ fn bind(value: Option<&Value>, kind: ColumnType) -> sea_orm::Value {
     use sea_orm::Value as V;
     match (value, kind) {
         (Some(Value::Text(s)), _) => V::String(Some(s.clone())),
-        (Some(Value::Whole(i)), _) => V::BigInt(Some(*i)),
+        (Some(Value::Whole(i) | Value::Link(i)), _) => V::BigInt(Some(*i)),
         (Some(Value::Decimal(d)), _) => V::BigDecimal(Some(Box::new(d.clone()))),
         (Some(Value::YesNo(b)), _) => V::Bool(Some(*b)),
         (Some(Value::Date(d)), _) => V::ChronoDate(Some(*d)),
@@ -413,4 +413,75 @@ pub async fn list<C: ConnectionTrait>(
         .and_then(|r| r.try_get_by_index::<i64>(0).ok())
         .unwrap_or(0);
     Ok((records, u64::try_from(total).unwrap_or(0)))
+}
+
+/// How records of a table show (display column, else key), by id: used to
+/// show links.
+///
+/// # Errors
+/// On a database error.
+pub async fn labels<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    ids: &[i64],
+) -> Result<HashMap<i64, String>, DbErr> {
+    let Some(column) = table
+        .display_column()
+        .or_else(|| table.columns.iter().find(|c| c.key))
+    else {
+        return Ok(ids.iter().map(|id| (*id, format!("#{id}"))).collect());
+    };
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let (rows, _) = list_by_ids(db, table, ids).await?;
+    let index = table
+        .columns
+        .iter()
+        .position(|c| c.id == column.id)
+        .unwrap_or(0);
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let shown = r.values[index]
+                .as_ref()
+                .map(|v| {
+                    crate::spreadsheet::cell_values::display(v, &column.spec, chrono_tz::Tz::UTC)
+                })
+                .unwrap_or_default();
+            (r.id, shown)
+        })
+        .collect())
+}
+
+async fn list_by_ids<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    ids: &[i64],
+) -> Result<(Vec<StoredRecord>, u64), DbErr> {
+    let mut select = Query::select();
+    select
+        .column(Alias::new("id"))
+        .column(Alias::new("version"))
+        .from(table_ref(table.table.id))
+        .and_where(Expr::col(Alias::new("id")).is_in(ids.iter().copied()));
+    for column in &table.columns {
+        select.column(value_column(column.id));
+    }
+    let rows = db.query_all(&select).await?;
+    let records: Vec<StoredRecord> = rows
+        .iter()
+        .map(|row| StoredRecord {
+            id: row.try_get_by_index::<i64>(0).unwrap_or_default(),
+            version: row.try_get_by_index::<i32>(1).unwrap_or_default(),
+            values: table
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| read_value(row, i + 2, c.spec.kind))
+                .collect(),
+        })
+        .collect();
+    let n = records.len() as u64;
+    Ok((records, n))
 }
