@@ -198,3 +198,11 @@
     connection still works (found on the way: answering before reading broke the next request).
 - At 3b4263e: `bun test` 328 pass, 1 skip; e2e 13 pass; typecheck clean; trace 194 scenarios, 190 with a
   test, 1 not applicable, 3 without (Automations), 0 naming none.
+
+## 2026-10-03 — V14 (11:30–11:45 IST, about 15 minutes)
+
+- openspec/ from v2-rewrite 2c1d679. "Other rows link to a table the import created" was not refused
+  before: undo of a created table skipped the links check and sent the table to the trash. Built test-first
+  (d04d3e5): the warning and undo share one check, which for a created table looks at all its rows.
+- At d04d3e5: `bun test` 329 pass, 1 skip; e2e 13 pass; typecheck clean; trace 195 scenarios, 191 with a
+  test, 1 not applicable, 3 without (Automations), 0 naming none.
