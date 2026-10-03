@@ -27,3 +27,32 @@ with no `EncryptedPackage` stream.
 ## L6. Fixing a row while an import into its table runs — settled (V10, spec 80c8cec)
 Allowed; the save waits up to about 3 s, then answers "An import into <table>
 is running; try again in a moment." and keeps the edit.
+
+## L7. How does a link show? — decided (slices 3)
+A link shows as the linked record shows: its display column, else its key
+(review samples and the table view alike).
+
+## L8. An existing table chosen before slice 5 — interim
+Until mapping into an existing table is built (slice 5), choosing one shows
+"Importing into an existing table (<name>) comes in a later version; choose
+“A new table”." and Import isn't offered. Removed in slice 5.
+
+## L9. When does a fixed row save? — decided
+"As soon as it fits": an edit that makes the row fit saves it at once (if I
+hold the right for its action). A row that starts to fit because of someone
+else's save shows "Fits now" with "Save" and waits (slice 5 scenario).
+
+## L10. Round all — decided
+Rounds half away from zero (as Excel's ROUND), to whole numbers or the
+currency's places; the history note reads "rounded from <value>".
+
+## L11. Problem filter wording — decided
+The filter lists each problem's reason as the preview groups it; a repeated
+key in the file is listed as "is also in an earlier row".
+
+## L12. A CSV's sheet — decided
+A CSV has one sheet with no name; the import line's sheet is blank.
+
+## L13. A NUL in a value — decided (review item 17)
+The value doesn't fit ("has a character that can't be stored"); the row
+waits holding it (escaped in storage, shown and exported as it was).

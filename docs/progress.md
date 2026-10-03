@@ -31,3 +31,27 @@
 - Note: in this slice most implementation was written before its scenario
   tests (the tests then passed); from slice 2 on, tests go first.
 - Next: slice 2 (every value type).
+
+## 2026-10-03 — VERIFY-1 fixes; slices 2, 3, 4
+- VERIFY-1 (ACCEPT) fixes, test-first with each test seen red: K1 (interim
+  block, later removed in 4.1), K2/V13, K4, K5 (both weak tests confirmed by
+  sabotage), K6, K7, K8 (phase column), K9 (sidecar keeps only valued cells,
+  up to the row cap), K11 (drop guard, sentences for database errors, DDL
+  retried once inside a savepoint). K3 (CSV) in 3.1; K10 rechecked in 2.1.
+- Slice 2 (2.1–2.3): every value type. Slice 3 (3.1–3.5): CSV, sheets,
+  header choices, destinations (ranking, search, name taken), the column
+  review, links. Slice 4 (4.1–4.6): Rows to fix.
+- Test-first: for slice 3 the new tests were run red against stubs (10
+  failures) before the code; for slices 2 and 4 the tests were written first
+  but the code was written before running them, so I proved them by
+  sabotage instead: 8 + 8 + 6 sabotages, every one caught (one each only
+  after strengthening a test: the quarter rule and the hidden-first sheet).
+- Browser (real clicks, Playwright): slice 2, 3 and 4 Try its, plus the
+  item-20 check (editor open, another session saves, Enter → "Siraj changed
+  this row while you were editing it. Your change wasn't saved.", typed text
+  kept). Found and fixed in the browser: "Keep them apart" kept the options
+  but stored "chennai" as "Chennai".
+- `./scripts/test.sh`: 41 unit + 137 integration tests, ~45 s run (the
+  50,000-row tests dominate); clippy -D warnings clean.
+- target/ reached 16 GB; removed target/debug/incremental (back to 13 GB).
+- Next: slice 5 (into an existing table), then 6, 7.

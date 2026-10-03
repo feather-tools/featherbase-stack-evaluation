@@ -56,3 +56,25 @@ straight to the header row (row 1). Next: a new table "Suppliers" in
 Purchasing. Next: each column with its suggested type, reason, three samples
 and "all 40 fit". Preview: "40 will be added", button "Import 40 rows". Import:
 "40 added", then "Open table" shows the 40 records.
+
+**Slice 2 — every value type.** Import a sheet with 12.5% cells, ₹ amounts,
+text dates, "chennai", "acme.in" and "044-2345 6789". The columns show
+Percent ("Percent cells", 12.5%), Currency (₹, as most cells show), Date
+("Dates written as text read as day/month" + Change), Single choice
+("chennai and Chennai merged as Chennai" + Keep them apart), URL ("https://
+added to n links" + Keep as written) and Phone ("n phone numbers tidied",
+"Phones without a code read as India (+91)" + Change).
+
+**Slice 3 — messy files and the review.** Upload a workbook with a title row
+and a hidden sheet: the visible sheet is chosen, the hidden one listed as
+hidden; row 3 is the header (click another row to change it); rename the
+table; tick Key on Code and see "1 repeated key". A .csv reads every value
+as text; an .xls is refused with a way forward. Choosing an existing table is
+shown but importing into it arrives in slice 5.
+
+**Slice 4 — rows to fix.** Import a file with "n/a" ratings, blank names and
+a 3.5 in a Whole number column: the preview says "n will be added · m will go
+to Rows to fix" with the reasons grouped. After the import, "m sent to Rows
+to fix" opens the table's Rows to fix tab: fix a row with Fix (it joins the
+table when it fits), use "Round all", "Fill all with…" (all or the selected
+rows), Discard with a reason, and "Export the list".

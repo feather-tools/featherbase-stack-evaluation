@@ -69,3 +69,15 @@ and the `rustfmt` component — see Friction).
   `{error, description}`. The client reads `description`.
 - An error from `cargo loco db entities` prints the database URL, password
   included; run it with output filtered.
+- Loco's migration helper pluralises table names (`rows_to_fix` →
+  `rows_to_fixes`); the migration renames it back, since the domain calls it
+  "Rows to fix".
+- `cargo loco generate migration` can't infer a change from a name such as
+  `AddPhaseToImportProgresses`; the migration body is written by hand.
+
+## Added since slice 1
+| Crate | For |
+|---|---|
+| phonenumber | phone validity and international layout (libphonenumber port) |
+| csv | reading .csv (VERIFY-1 K3) |
+| validator (Loco's) | email addresses |

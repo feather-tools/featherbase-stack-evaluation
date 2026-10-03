@@ -202,6 +202,14 @@ at once are serialised by the `tables` row (`SELECT … FOR UPDATE`), not by the
 advisory lock, so neither sees that false message. Every change bumps
 `tables.design_version`.
 
+### 2.5a `destination`, `links`
+`destination::candidates` ranks the tables I can add to or edit for a file
+(matching column names ignoring case and spaces, then Levenshtein distance
+of names, then the module I started from, then name). `links::for_columns`
+loads one `LinkIndex` per Link column from that column's own target and
+only the values the file names (review item 15); a value matches the key,
+then the display column, ignoring letter case, never the record id.
+
 ### 2.6 `rows_to_fix`
 ```rust
 list(db, me, table, filter) / edit(db, me, row, cell edits, expected_version)
@@ -209,9 +217,18 @@ save(db, me, row) / group_fix(db, me, table, fix, rows) / discard / assign / com
 assignees(db, table, rows) / export(db, me, table, filter) -> Bytes (.xlsx)
 recheck(db, table, touched values)           // own transaction, SKIP LOCKED
 ```
-A row stores original cells (by file column), current cells (by table column),
-its intended action and matched record, ordered problems, status, assignee,
-`version`. Each edit re-reads the cell with `cell_values::read` and the
+A row stores original cells (by file column), current cells (by table column:
+the text, its typed value when it fits, and the file's text), its intended
+action and matched record, ordered problems (with their column), status,
+assignee, `version`. Cells that fit are never re-parsed; edited or misfit
+cells are read again with the import's choices for that column. Text is
+escaped so a NUL can be stored in jsonb (item 17). The table is
+`rows_to_fix` (Loco's helper pluralises; the migration renames it).
+
+A fix keeps the edit in its own short transaction first, then checks and
+saves in a second one that takes the table's advisory lock shared with a
+3 s lock timeout, so a running import answers "An import into <table> is
+running; try again in a moment." and the edit stays (V10). Each edit re-reads the cell with `cell_values::read` and the
 import's stored choices, re-runs table rules, and stores the new problems.
 Saving goes through `records::save`.
 
