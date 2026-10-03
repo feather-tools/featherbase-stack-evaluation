@@ -88,6 +88,14 @@ export default class TryItFiles extends BaseCommand {
     await writeFile(new URL('products.xlsx', dir), buildSheet(products, 'Products'))
     await writeFile(new URL('price-list.xlsx', dir), buildSheet(prices, 'Prices'))
     this.logger.success('Wrote tmp/try-it/products.xlsx and price-list.xlsx (slice 5)')
+
+    const stock: ExcelCell[][] = [['Code', 'Name', 'Quantity']]
+    for (let i = 1; i <= 5; i++) stock.push([`ST-${i}`, `Stock item ${i}`, i * 10])
+    await writeFile(new URL('stock.xlsx', dir), buildSheet(stock, 'Stock'))
+    const big: ExcelCell[][] = [['Item', 'Quantity']]
+    for (let i = 1; i <= 50_000; i++) big.push([`Item ${i}`, i % 50])
+    await writeFile(new URL('items-50000.xlsx', dir), buildSheet(big, 'Items'))
+    this.logger.success('Wrote tmp/try-it/stock.xlsx and items-50000.xlsx (slice 7)')
   }
 }
 

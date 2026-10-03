@@ -196,16 +196,13 @@ has a value the table's City options lack into that table (slice 5).
    until they are all fixed or discarded.
 
 ### Slice 7: people, rules and size
-1. As Siraj, import `tmp/try-it/products.xlsx` (slice 5) so Products exists,
-   and on its **Imports** tab nothing else is needed. Give Sam view-only
-   access to it (there is no members page; run
-   `HOST=localhost node ace repl` and grant it, or use the functional tests).
-   Sign in as Sam and start an import from Purchasing: Products is not
-   offered as a destination, and "A new table" is blocked because Sam can't
-   create tables there.
-2. Import a big file (`HOST=localhost npm run try-it` writes none that
-   large; any 50,000-row .xlsx works): the import page counts "<n> of
-   50,000 imported" and you can close it; the summary is in the history.
+1. The seed has a table "Stock items" in Purchasing that Sam can only view
+   (and Asha can edit). Sign in as Sam and import `tmp/try-it/stock.xlsx`
+   from Purchasing: Stock items is not offered as a destination, and "A new
+   table" is blocked, because Sam can't create tables there.
+2. As Siraj, import `tmp/try-it/items-50000.xlsx`: the import page counts
+   "<n> of 50,000 imported", and you can close it; the summary is in the
+   history.
 3. Stop the worker (Ctrl+C in its terminal) while a large import runs.
    Within about 30 s the import page says "Interrupted": "The import
    stopped: its worker stopped responding at …". Start the worker again
