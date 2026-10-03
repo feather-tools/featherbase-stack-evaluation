@@ -1,6 +1,7 @@
 //! tables/rows-to-fix: one module per requirement, one test per scenario.
 
 mod discard_a_row;
+mod each_imports_share;
 mod export_the_list;
 mod fix_a_group_at_once;
 mod fix_a_row;

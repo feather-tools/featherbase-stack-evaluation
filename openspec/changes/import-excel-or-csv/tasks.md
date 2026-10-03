@@ -65,7 +65,7 @@ use "Add Pune as an option" in Rows to fix.
 ## 6. History and undo
 - [x] 6.1 See past imports: all scenarios
 - [x] 6.2 Undo an import: all scenarios
-- [ ] 6.3 Rows to fix: Each import's share
+- [x] 6.3 Rows to fix: Each import's share
 
 Try it: undo an import that created a table and restore it from the trash;
 remove a table and find its imports on the app's Imports page.
