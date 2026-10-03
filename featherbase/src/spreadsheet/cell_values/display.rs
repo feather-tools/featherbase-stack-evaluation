@@ -13,6 +13,7 @@ use crate::spreadsheet::formats::{Currency, DateOrder, TimePrecision};
 pub fn display(value: &Value, column: &ColumnSpec, viewer: Tz) -> String {
     match value {
         Value::Text(s) => s.clone(),
+        Value::Choices(c) => c.join(", "),
         Value::Whole(i) => group(&i.to_string()),
         Value::YesNo(true) => "Yes".into(),
         Value::YesNo(false) => "No".into(),

@@ -54,6 +54,13 @@ fn bind(value: Option<&Value>, kind: ColumnType) -> sea_orm::Value {
         (Some(Value::YesNo(b)), _) => V::Bool(Some(*b)),
         (Some(Value::Date(d)), _) => V::ChronoDate(Some(*d)),
         (Some(Value::Instant(t)), _) => V::ChronoDateTimeUtc(Some(*t)),
+        (Some(Value::Choices(c)), _) => V::Array(
+            sea_orm::sea_query::ArrayType::String,
+            Some(Box::new(
+                c.iter().map(|s| V::String(Some(s.clone()))).collect(),
+            )),
+        ),
+        (None, ColumnType::MultipleChoice) => V::Array(sea_orm::sea_query::ArrayType::String, None),
         (None, ColumnType::WholeNumber | ColumnType::Link) => V::BigInt(None),
         (None, ColumnType::Number | ColumnType::Currency | ColumnType::Percent) => {
             V::BigDecimal(None)
@@ -348,6 +355,11 @@ fn read_value(row: &sea_orm::QueryResult, idx: usize, kind: ColumnType) -> Optio
             .ok()
             .flatten()
             .map(Value::Instant),
+        ColumnType::MultipleChoice => row
+            .try_get_by_index::<Option<Vec<String>>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Choices),
         _ => row
             .try_get_by_index::<Option<String>>(idx)
             .ok()

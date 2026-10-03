@@ -50,6 +50,7 @@ strsim = "0.11"
 moka = { version = "0.12", features = ["sync"] }
 num-bigint = "0.4"
 bytes = "1"
+phonenumber = "0.3"
 
 [[bin]]
 name = "featherbase-cli"

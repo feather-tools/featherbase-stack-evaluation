@@ -41,6 +41,15 @@ function NoteControl({ column, action, changeColumn }: { column: ColumnView; act
           <option value="milliseconds">the millisecond</option>
         </select>
       );
+    case "date_order":
+      return (
+        <select aria-label={`Date order of ${column.name}`} className={select} value={column.date_order ?? "day/month"} onChange={(e) => changeColumn({ date_order: e.target.value })}>
+          <option value="day/month">day/month</option>
+          <option value="month/day">month/day</option>
+        </select>
+      );
+    case "phone_country":
+      return <Input aria-label={`Phone country of ${column.name}`} className="h-8 w-20" defaultValue={column.phone_country} onBlur={(e) => changeColumn({ phone_country: e.target.value })} />;
     case "time_zone":
       return <Input aria-label={`Time zone of ${column.name}`} className="h-8 w-48" defaultValue={column.time_zone} onBlur={(e) => changeColumn({ time_zone: e.target.value })} />;
     default:
@@ -87,11 +96,33 @@ function ColumnCard({ column, types, changeColumn, makeDisplay }: { column: Colu
               </ul>
             )}
             <div className="truncate">{column.samples.join(" · ")}</div>
+            {column.options.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {column.options.map((o) => (
+                  <Badge key={o} variant="outline">
+                    {o}
+                  </Badge>
+                ))}
+              </div>
+            )}
             {column.notes.map((n) => (
               <div key={n.text} className="flex flex-wrap items-center gap-2 rounded bg-muted/50 px-2 py-1 text-xs">
                 <span>{n.text}</span>
-                {n.action === "keep_spaces" ? (
-                  <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => changeColumn({ keep_spaces: true })}>
+                {n.action === "keep_spaces" || n.action === "keep_as_written" || n.action === "percent_fractions" ? (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={() =>
+                      changeColumn(
+                        n.action === "keep_spaces"
+                          ? { keep_spaces: true }
+                          : n.action === "keep_as_written"
+                            ? { keep_as_written: !column.keep_as_written }
+                            : { percent_fractions: !column.percent_fractions },
+                      )
+                    }
+                  >
                     {n.action_label}
                   </Button>
                 ) : open === n.action ? (

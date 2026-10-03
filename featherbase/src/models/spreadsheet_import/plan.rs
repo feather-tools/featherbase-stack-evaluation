@@ -47,6 +47,7 @@ pub struct Chosen {
     pub currency: bool,
     pub time_shown_to: bool,
     pub time_zone: bool,
+    pub date_order: bool,
 }
 
 /// One file column, resolved: what it becomes and how it is read.
@@ -67,6 +68,8 @@ pub struct ColumnPlan {
     pub suggestion: Suggestion,
     pub defaults: ColumnDefaults,
     pub chosen: Chosen,
+    /// Choice spellings merged into one option: (spellings, kept).
+    pub merged_spellings: Vec<(Vec<String>, String)>,
 }
 
 /// Resolves each file column for a new table: the suggestion and the
@@ -104,6 +107,22 @@ pub fn resolve_new_columns(
                 .and_then(|c| c.time_zone.as_deref())
                 .and_then(|z| z.parse::<Tz>().ok());
             let key = choice.and_then(|c| c.key).unwrap_or(false);
+            let date_order = choice
+                .and_then(|c| c.date_order.as_deref())
+                .and_then(|o| serde_json::from_value::<DateOrder>(serde_json::json!(o)).ok());
+            let text_order = date_order.unwrap_or_else(|| {
+                cell_values::dates::text_order(cells.iter().copied(), me.date_order)
+            });
+            let has_date_cells = cells
+                .iter()
+                .any(|c| cell_values::dates::local_in(c).is_some());
+            let keep_as_written = choice.and_then(|c| c.keep_as_written).unwrap_or(false);
+            let (options, merged_spellings) =
+                if matches!(kind, ColumnType::SingleChoice | ColumnType::MultipleChoice) {
+                    cell_values::choices::options_from(cells.iter().copied(), kind, keep_as_written)
+                } else {
+                    (Vec::new(), Vec::new())
+                };
             ColumnPlan {
                 position,
                 header: header.clone(),
@@ -116,14 +135,23 @@ pub fn resolve_new_columns(
                     kind,
                     decimals: decimals.unwrap_or(defaults.decimals.value),
                     currency: Some(currency.unwrap_or(defaults.currency.value)),
-                    date_display: defaults.date_display,
+                    date_display: if has_date_cells {
+                        defaults.date_display
+                    } else {
+                        text_order
+                    },
                     time_shown_to: time_shown_to.unwrap_or(defaults.time_shown_to.value),
+                    options,
                 },
                 reading: ReadingChoices {
                     time_zone: zone.unwrap_or(me.time_zone),
-                    text_date_order: me.date_order,
+                    text_date_order: text_order,
                     keep_spaces: choice.and_then(|c| c.keep_spaces).unwrap_or(false),
-                    country: me.country.clone(),
+                    country: choice
+                        .and_then(|c| c.phone_country.clone())
+                        .map_or_else(|| me.country.clone(), |c| c.to_ascii_uppercase()),
+                    percent_fractions: choice.and_then(|c| c.percent_fractions).unwrap_or(false),
+                    keep_as_written,
                 },
                 required: key || choice.and_then(|c| c.required).unwrap_or(false),
                 unique: key || choice.and_then(|c| c.unique).unwrap_or(false),
@@ -137,7 +165,9 @@ pub fn resolve_new_columns(
                     currency: currency.is_some(),
                     time_shown_to: time_shown_to.is_some(),
                     time_zone: zone.is_some(),
+                    date_order: date_order.is_some(),
                 },
+                merged_spellings,
             }
         })
         .collect();
@@ -206,6 +236,7 @@ pub fn key_of(value: &Value) -> String {
         Value::YesNo(b) => b.to_string(),
         Value::Date(d) => d.to_string(),
         Value::Instant(t) => t.timestamp_millis().to_string(),
+        Value::Choices(c) => normalise_key(&c.join(",")),
     }
 }
 
@@ -235,6 +266,14 @@ pub struct ColumnStats {
     pub dont_fit: Vec<(u32, String)>,
     pub samples: Vec<String>,
     pub trimmed: u32,
+    pub https_added: u32,
+    pub phones_tidied: u32,
+    /// Plain numbers (for Percent's "read as percentages" note).
+    pub plain_numbers: u32,
+    /// Dates written as text (for the order note).
+    pub text_dates: u32,
+    /// Phone numbers without a country code.
+    pub phones_without_code: u32,
     pub blank_required: u32,
     pub repeated: u32,
 }
@@ -272,11 +311,30 @@ pub fn analyse(
             let cell = row.cell(col.position);
             let s = &mut stats[i];
             s.total += 1;
+            if let Some(c) = cell {
+                match col.spec.kind {
+                    ColumnType::Percent if cell_values::percent::is_plain_number(c) => {
+                        s.plain_numbers += 1;
+                    }
+                    ColumnType::Date | ColumnType::DateTime
+                        if cell_values::dates::is_text_date(c) =>
+                    {
+                        s.text_dates += 1;
+                    }
+                    ColumnType::Phone if !c.shown().trim().starts_with('+') => {
+                        s.phones_without_code += 1;
+                    }
+                    _ => {}
+                }
+            }
             let value = match cell_values::read(cell, &col.spec, &col.reading) {
                 Reading::Blank => None,
                 Reading::Fits { value, tidy } => {
-                    if tidy == Some(Tidy::TrimmedSpaces) {
-                        s.trimmed += 1;
+                    match tidy {
+                        Some(Tidy::TrimmedSpaces) => s.trimmed += 1,
+                        Some(Tidy::HttpsAdded) => s.https_added += 1,
+                        Some(Tidy::PhoneTidied) => s.phones_tidied += 1,
+                        None => {}
                     }
                     if s.samples.len() < 3 {
                         s.samples

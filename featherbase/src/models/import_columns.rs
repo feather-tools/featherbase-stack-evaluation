@@ -73,8 +73,22 @@ impl Model {
             time_zone: Set(Some(c.reading.time_zone.name().to_string())),
             time_shown_to: Set(text_of(&c.spec.time_shown_to)),
             phone_country: Set(Some(c.reading.country.clone())),
-            kept_as_written: Set(json!({ "spaces": c.reading.keep_spaces })),
-            options: Set(Some(json!({ "date_display": c.spec.date_display.label() }))),
+            percent_reading: Set(Some(
+                if c.reading.percent_fractions {
+                    "fractions"
+                } else {
+                    "percentages"
+                }
+                .into(),
+            )),
+            kept_as_written: Set(json!({
+                "spaces": c.reading.keep_spaces,
+                "as_written": c.reading.keep_as_written,
+            })),
+            options: Set(Some(json!({
+                "date_display": c.spec.date_display.label(),
+                "options": c.spec.options,
+            }))),
             ..Default::default()
         }
         .insert(db)
@@ -109,6 +123,12 @@ impl Model {
                     date_display,
                     time_shown_to: read_enum(r.time_shown_to.as_deref())
                         .unwrap_or(TimePrecision::Minutes),
+                    options: r
+                        .options
+                        .as_ref()
+                        .and_then(|o| o.get("options"))
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default(),
                 };
                 let country = r.phone_country.clone().unwrap_or_else(|| "IN".into());
                 ColumnPlan {
@@ -131,6 +151,12 @@ impl Model {
                             .and_then(serde_json::Value::as_bool)
                             .unwrap_or(false),
                         country: country.clone(),
+                        percent_fractions: r.percent_reading.as_deref() == Some("fractions"),
+                        keep_as_written: r
+                            .kept_as_written
+                            .get("as_written")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false),
                     },
                     required: r.required,
                     unique: r.is_unique,
@@ -142,6 +168,7 @@ impl Model {
                     },
                     defaults: defaults::infer(std::iter::empty(), kind, &country),
                     chosen: Chosen::default(),
+                    merged_spellings: Vec::new(),
                     spec,
                 }
             })

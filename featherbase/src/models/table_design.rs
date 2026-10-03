@@ -85,6 +85,11 @@ fn spec_of(c: &columns::Model) -> ColumnSpec {
             .as_deref()
             .and_then(|o| serde_json::from_value(json!(o)).ok())
             .unwrap_or(TimePrecision::Minutes),
+        options: c
+            .options
+            .as_ref()
+            .and_then(|o| serde_json::from_value(o.clone()).ok())
+            .unwrap_or_default(),
     }
 }
 
@@ -220,6 +225,7 @@ pub async fn create_table<C: ConnectionTrait>(
                 _ => None,
             }),
             date_order: Set(Some(c.spec.date_display.label().to_string())),
+            options: Set((!c.spec.options.is_empty()).then(|| json!(c.spec.options))),
             time_shown_to: Set(Some(
                 serde_json::to_value(c.spec.time_shown_to)
                     .ok()

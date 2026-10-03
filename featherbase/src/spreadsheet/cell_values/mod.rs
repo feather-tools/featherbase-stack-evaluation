@@ -6,11 +6,14 @@
 //! live once, in its own file; `looks_like` (used only to suggest a type)
 //! sits beside `read` where the two differ.
 
+pub mod choices;
+pub mod contact;
 pub mod dates;
 pub mod defaults;
 pub mod display;
 pub mod keys;
 pub mod numbers;
+pub mod percent;
 pub mod reasons;
 pub mod text;
 pub mod yes_no;
@@ -138,6 +141,9 @@ pub struct ColumnSpec {
     /// How dates are shown (from the cells' format, V8).
     pub date_display: DateOrder,
     pub time_shown_to: TimePrecision,
+    /// The options of a Single or Multiple choice column.
+    #[serde(default)]
+    pub options: Vec<String>,
 }
 
 impl ColumnSpec {
@@ -149,6 +155,7 @@ impl ColumnSpec {
             currency: None,
             date_display: DateOrder::DayMonth,
             time_shown_to: TimePrecision::Minutes,
+            options: Vec::new(),
         }
     }
 }
@@ -160,7 +167,12 @@ pub struct ReadingChoices {
     /// Order for dates written as text.
     pub text_date_order: DateOrder,
     pub keep_spaces: bool,
+    /// Phone numbers without a code are read as this country's.
     pub country: String,
+    /// Plain numbers into Percent read as fractions (0.125 = 12.5%).
+    pub percent_fractions: bool,
+    /// Links and phone numbers kept as written (no https://, no tidying).
+    pub keep_as_written: bool,
 }
 
 impl Default for ReadingChoices {
@@ -170,6 +182,8 @@ impl Default for ReadingChoices {
             text_date_order: DateOrder::DayMonth,
             keep_spaces: false,
             country: "IN".into(),
+            percent_fractions: false,
+            keep_as_written: false,
         }
     }
 }
@@ -185,12 +199,16 @@ pub enum Value {
     Date(NaiveDate),
     /// A moment, kept to the millisecond.
     Instant(DateTime<Utc>),
+    /// Multiple choice: the options chosen, with their spellings.
+    Choices(Vec<String>),
 }
 
 /// Something done to a value on the way in, counted on the review.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tidy {
     TrimmedSpaces,
+    HttpsAdded,
+    PhoneTidied,
 }
 
 /// The result of reading one cell into one column.
@@ -225,9 +243,14 @@ pub fn read(cell: Option<&Cell>, column: &ColumnSpec, how: &ReadingChoices) -> R
             numbers::read(cell, column)
         }
         ColumnType::Date | ColumnType::DateTime => dates::read(cell, column, how),
+        ColumnType::Percent => percent::read(cell, how),
         ColumnType::YesNo => yes_no::read(cell),
-        // Read in later slices; until then they read as text.
-        _ => text::read(cell, &ColumnSpec::of(ColumnType::Text), how),
+        ColumnType::SingleChoice | ColumnType::MultipleChoice => choices::read(cell, column),
+        ColumnType::Email => contact::read_email(cell),
+        ColumnType::Url => contact::read_url(cell, how),
+        ColumnType::Phone => contact::read_phone(cell, how),
+        // Links read against their table: slice 3.
+        ColumnType::Link => text::read(cell, &ColumnSpec::of(ColumnType::Text), how),
     }
 }
 

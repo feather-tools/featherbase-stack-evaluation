@@ -3,4 +3,20 @@
 /**
  * What I changed for one file column. Absent fields keep the app's choice.
  */
-export type ColumnChoice = { position: number, name?: string, col_type?: string, skip?: boolean, required?: boolean, unique?: boolean, key?: boolean, decimals?: { kind: "General" } | { kind: "Places", places: number }, currency?: string, time_shown_to?: string, time_zone?: string, keep_spaces?: boolean, };
+export type ColumnChoice = { position: number, name?: string, col_type?: string, skip?: boolean, required?: boolean, unique?: boolean, key?: boolean, decimals?: { kind: "General" } | { kind: "Places", places: number }, currency?: string, time_shown_to?: string, time_zone?: string, keep_spaces?: boolean, 
+/**
+ * "day/month" or "month/day", for dates written as text.
+ */
+date_order?: string, 
+/**
+ * Plain numbers into Percent read as fractions.
+ */
+percent_fractions?: boolean, 
+/**
+ * Links or phone numbers kept as written; choice spellings kept apart.
+ */
+keep_as_written?: boolean, 
+/**
+ * Two-letter country for phone numbers without a code.
+ */
+phone_country?: string, };

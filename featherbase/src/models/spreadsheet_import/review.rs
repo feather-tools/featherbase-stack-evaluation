@@ -26,7 +26,12 @@ use crate::{
         access::{Access, Right},
         table_design,
     },
-    spreadsheet::{cell_values::ColumnType, formats::DateOrder, workbook::ROW_LIMIT, Sheet},
+    spreadsheet::{
+        cell_values::{self, ColumnType},
+        formats::DateOrder,
+        workbook::ROW_LIMIT,
+        Sheet,
+    },
 };
 
 /// The types offered on the review in this build.
@@ -36,9 +41,15 @@ pub const TYPES_OFFERED: &[ColumnType] = &[
     ColumnType::WholeNumber,
     ColumnType::Number,
     ColumnType::Currency,
+    ColumnType::Percent,
     ColumnType::YesNo,
     ColumnType::Date,
     ColumnType::DateTime,
+    ColumnType::SingleChoice,
+    ColumnType::MultipleChoice,
+    ColumnType::Email,
+    ColumnType::Url,
+    ColumnType::Phone,
 ];
 
 /// The longest column name.
@@ -237,6 +248,81 @@ fn column_view(plan: &ColumnPlan, stats: &ColumnStats) -> ColumnView {
             action_label: Some("Change".into()),
         });
     }
+    if kind == ColumnType::Percent && stats.plain_numbers > 0 {
+        notes.push(if plan.reading.percent_fractions {
+            Note {
+                text: "Plain numbers read as fractions (0.125 = 12.5%)".into(),
+                action: Some("percent_fractions".into()),
+                action_label: Some("Read as percentages".into()),
+            }
+        } else {
+            Note {
+                text: "Plain numbers read as percentages (12.5 = 12.5%)".into(),
+                action: Some("percent_fractions".into()),
+                action_label: Some("Read as fractions".into()),
+            }
+        });
+    }
+    if matches!(kind, ColumnType::Date | ColumnType::DateTime) && stats.text_dates > 0 {
+        notes.push(Note {
+            text: format!(
+                "Dates written as text read as {}",
+                plan.reading.text_date_order.label()
+            ),
+            action: Some("date_order".into()),
+            action_label: Some("Change".into()),
+        });
+    }
+    if matches!(kind, ColumnType::SingleChoice | ColumnType::MultipleChoice) {
+        for (spellings, kept) in &plan.merged_spellings {
+            let others: Vec<&str> = spellings
+                .iter()
+                .filter(|s| *s != kept)
+                .map(String::as_str)
+                .collect();
+            notes.push(Note {
+                text: format!("{} and {kept} merged as {kept}", others.join(", ")),
+                action: Some("keep_as_written".into()),
+                action_label: Some("Keep them apart".into()),
+            });
+        }
+    }
+    if kind == ColumnType::Url && stats.https_added > 0 {
+        notes.push(Note {
+            text: if stats.https_added == 1 {
+                "https:// added to 1 link".into()
+            } else {
+                format!("https:// added to {} links", count(stats.https_added))
+            },
+            action: Some("keep_as_written".into()),
+            action_label: Some("Keep as written".into()),
+        });
+    }
+    if kind == ColumnType::Phone {
+        if stats.phones_tidied > 0 {
+            notes.push(Note {
+                text: if stats.phones_tidied == 1 {
+                    "1 phone number tidied".into()
+                } else {
+                    format!("{} phone numbers tidied", count(stats.phones_tidied))
+                },
+                action: Some("keep_as_written".into()),
+                action_label: Some("Keep as written".into()),
+            });
+        }
+        if stats.phones_without_code > 0 && !plan.reading.keep_as_written {
+            let code = cell_values::contact::dialling_code(&plan.reading.country)
+                .map_or_else(String::new, |c| format!(" (+{c})"));
+            notes.push(Note {
+                text: format!(
+                    "Phones without a code read as {}{code}",
+                    cell_values::contact::country_name(&plan.reading.country)
+                ),
+                action: Some("phone_country".into()),
+                action_label: Some("Change".into()),
+            });
+        }
+    }
     if kind == ColumnType::DateTime {
         let shown = format!("Shown {}", plan.spec.time_shown_to.phrase());
         notes.push(Note {
@@ -288,6 +374,12 @@ fn column_view(plan: &ColumnPlan, stats: &ColumnStats) -> ColumnView {
         time_shown_to: plan::precision_label(plan.spec.time_shown_to).to_string(),
         time_zone: plan.reading.time_zone.name().to_string(),
         keep_spaces: plan.reading.keep_spaces,
+        options: plan.spec.options.clone(),
+        date_order: matches!(kind, ColumnType::Date | ColumnType::DateTime)
+            .then(|| plan.reading.text_date_order.label().to_string()),
+        percent_fractions: plan.reading.percent_fractions,
+        keep_as_written: plan.reading.keep_as_written,
+        phone_country: plan.reading.country.clone(),
         blank_required: (stats.blank_required > 0)
             .then(|| format!("{} blank in a required column", count(stats.blank_required))),
         repeated: (stats.repeated > 0).then(|| {

@@ -12,6 +12,14 @@ name_note?: string, skipped: boolean, col_type: string, type_reason: string, sam
  */
 fit_text: string, dont_fit: Array<RowValue>, notes: Array<Note>, required: boolean, unique: boolean, key: boolean, display: boolean, decimals: { kind: "General" } | { kind: "Places", places: number }, currency?: string, time_shown_to: string, time_zone: string, keep_spaces: boolean, 
 /**
+ * The column's options (choices).
+ */
+options: Array<string>, 
+/**
+ * The order dates written as text are read in.
+ */
+date_order?: string, percent_fractions: boolean, keep_as_written: boolean, phone_country: string, 
+/**
  * "2 blank in a required column"
  */
 blank_required?: string, 

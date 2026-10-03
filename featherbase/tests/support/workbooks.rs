@@ -112,3 +112,36 @@ pub fn suppliers(n: usize) -> Vec<u8> {
         .collect();
     table(&["Name", "Code", "Rating", "Active", "Since"], rows)
 }
+
+/// Removes the saved values of formula cells (by reference, e.g. "A2") from
+/// the first sheet, as a workbook saved without calculating would hold them.
+pub fn without_formula_values(bytes: &[u8], refs: &[&str]) -> Vec<u8> {
+    edit_first_sheet(bytes, |mut xml| {
+        for r in refs {
+            let re = regex::Regex::new(&format!(r#"(<c r="{r}"[^>]*>)(<f>[^<]*</f>)<v>[^<]*</v>"#))
+                .unwrap();
+            xml = re.replace(&xml, "$1$2").into_owned();
+        }
+        xml
+    })
+}
+
+/// Rewrites the first sheet's XML in a workbook.
+pub fn edit_first_sheet(bytes: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let mut zin = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..zin.len() {
+        let mut f = zin.by_index(i).unwrap();
+        let name = f.name().to_string();
+        let mut content = Vec::new();
+        f.read_to_end(&mut content).unwrap();
+        if name == "xl/worksheets/sheet1.xml" {
+            content = edit(String::from_utf8(content).unwrap()).into_bytes();
+        }
+        out.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        out.write_all(&content).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}

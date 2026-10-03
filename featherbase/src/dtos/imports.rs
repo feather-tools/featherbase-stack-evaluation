@@ -57,6 +57,18 @@ pub struct ColumnChoice {
     pub time_zone: Option<String>,
     #[ts(optional)]
     pub keep_spaces: Option<bool>,
+    /// "day/month" or "month/day", for dates written as text.
+    #[ts(optional)]
+    pub date_order: Option<String>,
+    /// Plain numbers into Percent read as fractions.
+    #[ts(optional)]
+    pub percent_fractions: Option<bool>,
+    /// Links or phone numbers kept as written; choice spellings kept apart.
+    #[ts(optional)]
+    pub keep_as_written: Option<bool>,
+    /// Two-letter country for phone numbers without a code.
+    #[ts(optional)]
+    pub phone_country: Option<String>,
 }
 
 /// Everything I changed on the review; the server fills in the rest.
@@ -186,6 +198,14 @@ pub struct ColumnView {
     pub time_shown_to: String,
     pub time_zone: String,
     pub keep_spaces: bool,
+    /// The column's options (choices).
+    pub options: Vec<String>,
+    /// The order dates written as text are read in.
+    #[ts(optional)]
+    pub date_order: Option<String>,
+    pub percent_fractions: bool,
+    pub keep_as_written: bool,
+    pub phone_country: String,
     /// "2 blank in a required column"
     #[ts(optional)]
     pub blank_required: Option<String>,
