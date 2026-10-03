@@ -98,7 +98,8 @@ export function importButton(c: { added: number; updated: number; toFix: number 
 
 export function summaryCounts(c: { added: number; updated: number; unchanged: number; sentToFix: number }): string {
   const parts: string[] = []
-  if (c.added || (!c.updated && !c.sentToFix)) parts.push(`${n(c.added)} added`)
+  // zero counts are left out; "0 added" only when nothing at all happened
+  if (c.added || (!c.updated && !c.unchanged && !c.sentToFix)) parts.push(`${n(c.added)} added`)
   if (c.updated) parts.push(`${n(c.updated)} updated`)
   if (c.unchanged) parts.push(`${n(c.unchanged)} unchanged`)
   if (c.sentToFix) parts.push(`${n(c.sentToFix)} sent to Rows to fix`)

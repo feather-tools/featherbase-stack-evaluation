@@ -40,6 +40,12 @@ describe('Map the columns of an existing table', () => {
     expect(after.rows['S-3']).toMatchObject({ Notes: 'cash only', Rating: '5' })
   })
 
+  test('A name written without spaces', async () => {
+    const { siraj, table } = await products([{ Code: 'S-1', 'Supplier name': 'Acme' }], [{ name: 'Code', type: 'text', key: true }, { name: 'Supplier name', type: 'text' }], 'Suppliers')
+    const { plan } = await planInto(siraj, table.id, [['Code', 'SupplierName'], ['S-2', 'Bharat']])
+    expect(plan.columns[1]).toMatchObject({ header: 'SupplierName', action: 'map', name: 'Supplier name' })
+  })
+
   test('A table column missing from the file', async () => {
     const { siraj, table } = await suppliersTable()
     const { line } = await importInto(siraj, table.id, [['Code', 'Supplier Name'], ['S-1', 'Acme Traders'], ['S-9', 'New One']], { mode: 'add-or-update' })
@@ -145,6 +151,31 @@ describe('Add or update rows', () => {
     const { siraj, table } = await products()
     const { plan } = await planInto(siraj, table.id, priceList(codes(101, 10), (c) => (['P-101', 'P-102', 'P-103'].includes(c) ? 100 + Number(c.slice(2)) - 101 : 900)))
     expect(plan.preview.countsText).toBe('7 will be updated · 3 unchanged')
+  })
+
+  test('Letter case and spaces in a key', async () => {
+    const { siraj, table } = await products()
+    const { line } = await importInto(siraj, table.id, [['Code', 'Price'], ['p-104 ', 777]], { mode: 'update' })
+    expect(line.summary).toBe('1 updated')
+    expect((await byCode(siraj, table.id)).rows['P-104'].Price).toBe('777')
+    // all spaces are ignored: "p 101 " matches P101, while P-101 and P101 differ
+    const spaced = await products([{ Code: 'P101', Name: 'Bolt', Price: '1' }], undefined, 'Spaced')
+    expect((await planInto(spaced.siraj, spaced.table.id, [['Code', 'Price'], ['p 101 ', 2], ['P-101', 3]], { mode: 'update' })).plan.preview.counts)
+      .toEqual({ added: 0, updated: 1, unchanged: 0, toFix: 1 })
+  })
+
+  test('The stored spelling of the key stays', async () => {
+    const { siraj, table } = await products()
+    const { line } = await importInto(siraj, table.id, [['Code', 'Name', 'Price'], ['p-104 ', 'Product 104', 103]], { mode: 'update' })
+    expect(line.summary).toBe('1 unchanged')
+    expect((await byCode(siraj, table.id)).rows['P-104'].Code).toBe('P-104')
+  })
+
+  test('A blank key when adding', async () => {
+    const { siraj, table } = await products()
+    const { plan } = await planInto(siraj, table.id, [['Code', 'Name'], [null, 'Nameless'], ['P-500', 'Fine']], { mode: 'add' })
+    expect(plan.preview.counts).toMatchObject({ added: 1, toFix: 1 })
+    expect(plan.preview.grouped).toEqual(['Code: is blank (1)'])
   })
 
   test('A key that matches nothing', async () => {
