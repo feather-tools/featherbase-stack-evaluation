@@ -493,7 +493,7 @@ export class Importer {
     const named = columns.filter((x) => !x.skip && typeof x.mapTo !== 'number')
     for (const c of named.filter((x) => x.column.name.length > NAME_LIMIT)) {
       blockers.push(
-        `The column name “${c.column.name.slice(0, 40)}…” is longer than ${NAME_LIMIT} characters. Rename it.`
+        `The column name “${c.column.name}” is longer than ${NAME_LIMIT} characters. Rename it.`
       )
     }
     plan.columns = columns

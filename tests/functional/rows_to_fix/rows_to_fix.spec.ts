@@ -291,6 +291,31 @@ test.group('Rows to fix: Export the list', (group) => {
     ])
   })
 
+  test('Skipped columns in the export', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const imp = await importSheet(
+      client,
+      siraj,
+      purchasing.id,
+      'suppliers.xlsx',
+      buildSheet([
+        ['Supplier name', 'Notes', 'Rating'],
+        ['Acme', 'Call before 10', 'n/a'],
+        ['Kovai', 'Closed Sundays', 4],
+      ]),
+      { '2': { skip: true }, '3': { type: 'whole_number' } }
+    )
+    const response = await client
+      .get(`/tables/${imp.tableId}/rows-to-fix/export`)
+      .qs({ import: imp.id })
+      .loginAs(siraj)
+    const sheet = read(response.body() as Buffer)
+    assert.deepEqual(sheet[0], ['Row', 'Reason', 'Supplier name', 'Notes', 'Rating'])
+    assert.deepEqual(sheet[1].slice(2), ['Acme', 'Call before 10', 'n/a'])
+  })
+
   test('Export rows from several imports', async ({ client, assert }) => {
     const { siraj, table } = await suppliersTable()
     await holdRows(siraj, table, 'suppliers.xlsx', [{ 'Supplier name': 'Acme', 'Rating': 'n/a' }])

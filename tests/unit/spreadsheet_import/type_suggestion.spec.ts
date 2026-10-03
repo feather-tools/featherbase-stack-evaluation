@@ -89,9 +89,7 @@ test.group('How a type is suggested', () => {
     assert.deepEqual(suggestion, { type: 'single_choice', why: '6 different values' })
   })
 
-  test('G1: a mostly-numeric column is suggested as a number type, with its misfits counted', ({
-    assert,
-  }) => {
+  test('Mostly numbers', ({ assert }) => {
     const values: ExcelCell[] = [...times(17, [4]), 'n/a', 'n/a', 'twelve']
     const cells = cellsOf(values)
     assert.deepEqual(suggestType(cells, INDIA), {
@@ -118,7 +116,7 @@ test.group('How a type is suggested', () => {
     })
   })
 
-  test('G6: formulas with no saved value are not suggested as a choice', ({ assert }) => {
+  test('Only formulas without values', ({ assert }) => {
     const cells = cellsOf(times(12, [{ t: 'z', f: 'B2*2' }]))
     assert.deepEqual(suggestType(cells, INDIA), { type: 'text', why: 'No saved values' })
   })

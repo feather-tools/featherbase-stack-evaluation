@@ -86,7 +86,7 @@ test.group('G6: wording', (group) => {
     )
   })
 
-  test('G6: a column change waiting for an import says so', async ({ client, assert }) => {
+  test('Changing the table during an import', async ({ client, assert }) => {
     const { siraj, purchasing } = await setUp()
     const { table, shape } = await makeTable(purchasing, 'Suppliers', siraj, [
       'Name',

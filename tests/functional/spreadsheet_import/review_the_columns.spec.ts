@@ -186,10 +186,7 @@ test.group('Review the columns of a new table', (group) => {
     assert.include(indexes.rows[0].indexdef, 'regexp_replace')
   })
 
-  test('F5: a header longer than 100 characters is caught by the review', async ({
-    client,
-    assert,
-  }) => {
+  test('A column name that is too long', async ({ client, assert }) => {
     const siraj = await makeUser('Siraj')
     const purchasing = await makeModule('Purchasing')
     await letCreateTables(siraj, purchasing)
@@ -216,7 +213,7 @@ test.group('Review the columns of a new table', (group) => {
     const reviewed = await review(client, siraj, draft, 'columns')
     assert.include(
       reviewed.blockers,
-      `The column name “${long.slice(0, 40)}…” is longer than 100 characters. Rename it.`
+      `The column name “${long}” is longer than 100 characters. Rename it.`
     )
     const started = await client.post('/imports').json({ draft }).withCsrfToken().loginAs(siraj)
     started.assertStatus(422)

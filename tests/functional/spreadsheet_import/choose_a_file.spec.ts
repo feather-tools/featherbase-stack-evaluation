@@ -31,7 +31,7 @@ async function columnsOf(client: any, user: any, moduleId: number, fileName: str
 test.group('Choose a file', (group) => {
   group.each.setup(resetState)
 
-  test('An .xls file', async ({ client, assert }) => {
+  test('An .xls file, where .xls is read', async ({ client, assert }) => {
     const { siraj, purchasing } = await setUp()
     const sheet = [{ name: 'Suppliers', rows: supplierList() }]
     const xlsx = await columnsOf(
