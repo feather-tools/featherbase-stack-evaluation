@@ -80,6 +80,10 @@ pub fn xlsx(sheets: Vec<SheetSpec>) -> Vec<u8> {
             ws.set_hidden(true);
         }
     }
+    // Excel can't hide the active sheet: make the first visible one active.
+    if let Some(i) = sheets.iter().position(|s| !s.hidden) {
+        wb.worksheet_from_index(i).expect("sheet").set_active(true);
+    }
     wb.save_to_buffer().expect("workbook")
 }
 
@@ -127,7 +131,7 @@ pub fn without_formula_values(bytes: &[u8], refs: &[&str]) -> Vec<u8> {
 }
 
 /// Rewrites the first sheet's XML in a workbook.
-pub fn edit_first_sheet(bytes: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
+pub fn edit_first_sheet(bytes: &[u8], mut edit: impl FnMut(String) -> String) -> Vec<u8> {
     use std::io::{Read, Write};
     let mut zin = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -144,4 +148,57 @@ pub fn edit_first_sheet(bytes: &[u8], edit: impl Fn(String) -> String) -> Vec<u8
         out.write_all(&content).unwrap();
     }
     out.finish().unwrap().into_inner()
+}
+
+/// An old-format .xls stand-in: an OLE compound file with a Workbook stream.
+pub fn old_excel() -> Vec<u8> {
+    use std::io::Write;
+    let mut cf = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+    cf.create_stream("/Workbook")
+        .unwrap()
+        .write_all(&[0x09, 0x08, 0x10, 0x00])
+        .unwrap();
+    cf.flush().unwrap();
+    cf.into_inner().into_inner()
+}
+
+/// A password-protected .xlsx: an OLE compound file holding EncryptionInfo
+/// and EncryptedPackage streams.
+pub fn encrypted() -> Vec<u8> {
+    use std::io::Write;
+    let mut cf = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).unwrap();
+    cf.create_stream("/EncryptionInfo")
+        .unwrap()
+        .write_all(&[4, 0, 4, 0])
+        .unwrap();
+    cf.create_stream("/EncryptedPackage")
+        .unwrap()
+        .write_all(&[0; 64])
+        .unwrap();
+    cf.flush().unwrap();
+    cf.into_inner().into_inner()
+}
+
+/// Adds `n` styled empty rows below the data of the first sheet.
+pub fn with_styled_empty_rows(bytes: Vec<u8>, n: u32) -> Vec<u8> {
+    let rows_now = {
+        let xml_rows = regex::Regex::new(r#"<row r="(\d+)""#).unwrap();
+        let mut last = 0u32;
+        edit_first_sheet(&bytes, |xml| {
+            for c in xml_rows.captures_iter(&xml) {
+                last = last.max(c[1].parse().unwrap());
+            }
+            xml
+        });
+        last
+    };
+    edit_first_sheet(&bytes, |xml| {
+        let extra: String = (1..=n)
+            .map(|i| {
+                let r = rows_now + i;
+                format!(r#"<row r="{r}"><c r="A{r}" s="0"/><c r="B{r}" s="0"/></row>"#)
+            })
+            .collect();
+        xml.replace("</sheetData>", &format!("{extra}</sheetData>"))
+    })
 }

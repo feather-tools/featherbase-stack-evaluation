@@ -154,7 +154,11 @@ pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 
 enum Kind {
     Xlsx,
+    Csv,
 }
+
+/// The one sheet of a CSV file has no name of its own.
+pub const CSV_SHEET: &str = "";
 
 /// An uploaded file, opened.
 pub struct Workbook {
@@ -193,6 +197,16 @@ impl Workbook {
                 sheets,
             });
         }
+        if looks_like_text(&bytes) {
+            return Ok(Self {
+                bytes,
+                kind: Kind::Csv,
+                sheets: vec![SheetInfo {
+                    name: CSV_SHEET.to_string(),
+                    hidden: false,
+                }],
+            });
+        }
         Err(FileProblem::NotASpreadsheet)
     }
 
@@ -228,12 +242,14 @@ impl Workbook {
     pub fn read_sheet(&self, name: &str) -> Result<Sheet, FileProblem> {
         match self.kind {
             Kind::Xlsx => read_xlsx(&self.bytes, name, None, Formats::Read),
+            Kind::Csv => read_csv(&self.bytes, None),
         }
     }
 
     fn probe(&self, name: &str) -> Result<Probe, FileProblem> {
         let sheet = match self.kind {
             Kind::Xlsx => read_xlsx(&self.bytes, name, Some(64), Formats::Read)?,
+            Kind::Csv => read_csv(&self.bytes, Some(64))?,
         };
         let header = sheet.rows.iter().position(|r| r.filled() >= 2);
         Ok(Probe {
@@ -374,6 +390,66 @@ fn read_xlsx(
     }
     Ok(Sheet {
         name: name.to_string(),
+        rows,
+        filled_rows,
+        width,
+    })
+}
+
+/// UTF-8 text with no control bytes other than tab, line breaks and NUL
+/// (a NUL is a value that doesn't fit, not a reason to refuse the file).
+fn looks_like_text(bytes: &[u8]) -> bool {
+    let sample = &bytes[..bytes.len().min(64 * 1024)];
+    let text = match std::str::from_utf8(sample) {
+        Ok(t) => t,
+        // A cut in the middle of a character at the sample's end is fine.
+        Err(e) if e.valid_up_to() + 4 >= sample.len() => {
+            std::str::from_utf8(&sample[..e.valid_up_to()]).unwrap_or_default()
+        }
+        Err(_) => return false,
+    };
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r' | '\0'))
+}
+
+/// Reads a CSV file: every value is text, empty cells and rows are skipped.
+fn read_csv(bytes: &[u8], row_cap: Option<usize>) -> Result<Sheet, FileProblem> {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let keep = row_cap.unwrap_or(ROWS_KEPT);
+    let mut rows = Vec::new();
+    let mut filled_rows = 0usize;
+    let mut width = 0u32;
+    for (i, record) in reader.records().enumerate() {
+        let record = record.map_err(|_| FileProblem::Unreadable)?;
+        let cells: Vec<(u32, Cell)> = record
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| !v.is_empty())
+            .map(|(c, v)| (u32::try_from(c).unwrap_or(u32::MAX), Cell::text(v)))
+            .collect();
+        if cells.is_empty() {
+            continue;
+        }
+        filled_rows += 1;
+        width = width.max(cells.last().map_or(0, |(c, _)| c + 1));
+        if rows.len() < keep {
+            rows.push(SheetRow {
+                number: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                cells,
+            });
+        } else if row_cap.is_some() {
+            break;
+        }
+    }
+    Ok(Sheet {
+        name: CSV_SHEET.to_string(),
         rows,
         filled_rows,
         width,

@@ -131,3 +131,93 @@ pub fn sheet(bytes: Vec<u8>) -> Sheet {
     let name = wb.chosen_sheet().expect("readable").expect("a sheet");
     wb.read_sheet(&name).expect("readable sheet")
 }
+
+/// Creates a table directly (owner Siraj) with text columns, the first being
+/// the key unless `key` is None, and adds rows. Returns the table id.
+pub async fn make_table(
+    ctx: &loco_rs::app::AppContext,
+    module_id: i64,
+    name: &str,
+    columns: &[&str],
+    key: Option<&str>,
+    display: Option<&str>,
+    rows: &[&[&str]],
+) -> i64 {
+    use featherbase::{
+        models::{
+            records::{self, RowWrite, SaveNote},
+            table_design::{self, NewColumn},
+        },
+        spreadsheet::cell_values::{ColumnSpec, ColumnType, Value},
+    };
+    use sea_orm::TransactionTrait;
+    let txn = ctx.db.begin().await.unwrap();
+    let new: Vec<NewColumn> = columns
+        .iter()
+        .map(|c| NewColumn {
+            name: (*c).to_string(),
+            spec: ColumnSpec::of(ColumnType::Text),
+            required: key == Some(*c),
+            unique: key == Some(*c),
+            key: key == Some(*c),
+            display: display == Some(*c),
+        })
+        .collect();
+    let module = if module_id == 1 {
+        "Purchasing"
+    } else {
+        "Sales"
+    };
+    let table = table_design::create_table(&txn, 1, module_id, module, name, &new)
+        .await
+        .unwrap();
+    let writes: Vec<RowWrite> = rows
+        .iter()
+        .map(|r| {
+            RowWrite::Add(
+                r.iter()
+                    .map(|v| (!v.is_empty()).then(|| Value::Text((*v).to_string())))
+                    .collect(),
+            )
+        })
+        .collect();
+    records::save(
+        &txn,
+        &table,
+        &writes,
+        &SaveNote {
+            actor: 1,
+            note: None,
+        },
+    )
+    .await
+    .unwrap();
+    txn.commit().await.unwrap();
+    table.table.id
+}
+
+/// Gives a person rights on a table.
+pub async fn grant(
+    ctx: &loco_rs::app::AppContext,
+    table_id: i64,
+    user_id: i64,
+    add: bool,
+    edit: bool,
+    change_columns: bool,
+) {
+    use featherbase::models::_entities::table_rights;
+    use sea_orm::{ActiveModelTrait, ActiveValue::Set};
+    table_rights::ActiveModel {
+        table_id: Set(table_id),
+        user_id: Set(user_id),
+        can_view: Set(true),
+        can_add: Set(add),
+        can_edit: Set(edit),
+        can_change_columns: Set(change_columns),
+        is_owner: Set(false),
+        ..Default::default()
+    }
+    .insert(&ctx.db)
+    .await
+    .unwrap();
+}
