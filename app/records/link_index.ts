@@ -30,7 +30,17 @@ export async function loadLinkIndex(
   const display = table.displayColumnId ? `c_${table.displayColumnId}` : null
   const columns = ['id', ...new Set([key, display].filter((c): c is string => c !== null))]
   const rows = await (client ?? db).from(`${DATA_SCHEMA}.${table.physicalName}`).select(columns)
-  return { tableName: table.name, byKey: indexOf(rows, key), byDisplay: indexOf(rows, display) }
+  const titles = new Map<number, string>()
+  for (const row of rows) {
+    const title = (display && row[display]) ?? (key && row[key]) ?? null
+    if (title !== null && title !== undefined) titles.set(Number(row.id), String(title))
+  }
+  return {
+    tableName: table.name,
+    byKey: indexOf(rows, key),
+    byDisplay: indexOf(rows, display),
+    titles,
+  }
 }
 
 /** Link indexes for several linked tables. */

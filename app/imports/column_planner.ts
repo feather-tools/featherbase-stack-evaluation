@@ -38,6 +38,8 @@ export type PlannedColumn = {
   reads: CellRead[]
   /** For an existing table: the table column it goes into, a new column, or nowhere. */
   mapTo?: MapTarget
+  /** A Link column's matched records as they show (H7). */
+  linkTitles?: Map<number, string>
 }
 
 export type PlanInput = {
@@ -148,6 +150,7 @@ function mappedColumn(
     reading: analysis.reading,
     reads: analysis.reads,
     mapTo: column.id!,
+    ...(column.linkTableId ? { linkTitles: input.links?.get(column.linkTableId)?.titles } : {}),
   }
 }
 
@@ -244,6 +247,7 @@ function planEach(input: PlanInput): PlannedColumn[] {
       reading: analysis.reading,
       reads: analysis.reads,
       key,
+      ...(base.linkTableId ? { linkTitles: input.links?.get(base.linkTableId)?.titles } : {}),
     }
   })
 }
@@ -264,7 +268,14 @@ export function reviewColumn(
     // A misfit with nothing written is a formula saved without a value (F9).
     const written = read.fits ? '' : (read.written ?? '(no saved value)')
     if (samples.length < 3) {
-      samples.push(read.fits ? formatValue(read.value, planned.column, me) : written)
+      // A matched link shows as its record does, never as a record id (H7).
+      const shown =
+        read.fits && planned.column.type === 'link'
+          ? (planned.linkTitles?.get(Number(read.value)) ?? String(read.value))
+          : read.fits
+            ? formatValue(read.value, planned.column, me)
+            : written
+      samples.push(shown)
     }
     if (!read.fits) {
       misfitCount++

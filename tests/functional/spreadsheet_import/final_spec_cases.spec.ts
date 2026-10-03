@@ -286,4 +286,42 @@ test.group('Final spec: behaviour the app already had', (group) => {
     const record = await db.from(`data.${shape.physical}`).first()
     assert.equal(record[shape.columns[1].physical!], '2021-02-11')
   })
+
+  test('Samples as they will be stored: a Link column shows the matched rows', async ({
+    client,
+    assert,
+  }) => {
+    const { siraj, purchasing } = await people()
+    const { table } = await makeTable(
+      purchasing,
+      'Suppliers',
+      siraj,
+      [{ name: 'Code', key: true }, 'Name'],
+      [
+        { Code: 'S-1', Name: 'Acme Traders' },
+        { Code: 'S-2', Name: 'Kovai Mills' },
+      ]
+    )
+    const uploaded = await upload(
+      client,
+      siraj,
+      'orders.xlsx',
+      buildSheet([
+        ['Order', 'Supplier'],
+        ['O-1', 'S-2'],
+        ['O-2', 'acme traders'],
+      ])
+    )
+    const reviewed = await review(
+      client,
+      siraj,
+      {
+        ...newDraft(uploaded.body().uploadId, purchasing.id),
+        columns: { 2: { type: 'link', linkTableId: table.id } },
+      },
+      'columns'
+    )
+    const supplier = reviewed.columns!.find((c) => c.header === 'Supplier')!
+    assert.deepEqual(supplier.samples, ['Kovai Mills', 'Acme Traders'])
+  })
 })

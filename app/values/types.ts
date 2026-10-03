@@ -109,4 +109,6 @@ export type LinkIndex = {
   tableName: string
   byKey: Map<string, number[]> | null
   byDisplay: Map<string, number[]> | null
+  /** How each record shows: its display value, else its key (H7: samples are rows, not ids). */
+  titles?: Map<number, string>
 }
