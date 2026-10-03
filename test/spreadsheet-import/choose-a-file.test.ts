@@ -35,7 +35,7 @@ describe('Choose a file', () => {
     expect(data!.file.sheets).toHaveLength(1)
   })
 
-  test('An .xls file', async () => {
+  test('An .xls file, where .xls is read', async () => {
     const { siraj, purchasing } = await setUp()
     const fromXlsx = await planFor(siraj, 'suppliers.xlsx', workbook([{ name: 'Sheet1', rows: supplierList() }], 'xlsx'), { startedFromModuleId: purchasing.id })
     const fromXls = await planFor(siraj, 'suppliers.xls', workbook([{ name: 'Sheet1', rows: supplierList() }], 'xls'), { startedFromModuleId: purchasing.id })
@@ -104,5 +104,28 @@ describe('Choose a file', () => {
     expect(plan.preview.canImport).toBe(false)
     const { error } = await siraj.api.api.imports.post({ choices: { fileId, startedFromModuleId: purchasing.id }, previewed: plan.stamp })
     expect((error?.value as { message: string }).message).toBe('This sheet has 50,001 rows; the limit is 50,000 per import.')
+  }, 60_000)
+
+  test('Only a one-column sheet', async () => {
+    const { siraj, purchasing } = await setUp()
+    const file = workbook([{ name: 'Old', rows: [['Name', 'Code'], ['A', 1]], hidden: true }, { name: 'Empty', rows: [] }, { name: 'Notes', rows: [['Notes'], ['call back'], ['paid']] }])
+    const { plan } = await planFor(siraj, 'notes.xlsx', file, { startedFromModuleId: purchasing.id })
+    expect(plan.file.sheet).toBe('Notes')
+  })
+
+  test("Empty rows don't count towards the limit", async () => {
+    const { siraj, purchasing } = await setUp()
+    const rows: unknown[][] = [['Name', 'Code']]
+    for (let i = 1; i <= 50_000; i++) rows.push([`S${i}`, i])
+    for (let i = 0; i < 200; i++) rows.push([{ t: 'z', z: '0.00' }, { t: 'z', z: '@' }]) // formatted, but empty
+    const { plan } = await planFor(siraj, 'big.xlsx', xlsx(rows as never), { startedFromModuleId: purchasing.id })
+    expect([plan.file.problem, plan.header.dataRows, plan.preview.canImport, plan.preview.counts.added]).toEqual([undefined, 50_000, true, 50_000])
+  }, 60_000)
+
+  test('A file over 50 MB', async () => {
+    const { siraj } = await setUp()
+    const big = new Uint8Array(60 * 1024 * 1024)
+    big.set([0x50, 0x4b, 0x03, 0x04]) // a zip's first bytes, so only its size is wrong
+    expect(await uploadRefusal(siraj, 'huge.xlsx', big)).toBe('This file is larger than 50 MB.')
   }, 60_000)
 })

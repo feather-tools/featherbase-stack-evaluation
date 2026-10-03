@@ -52,8 +52,14 @@ for (const c of cases) {
   else orphans.push(`${c.file}: ${c.path.slice(1).join(' > ')}`)
 }
 
-const missing = scenarios.filter((s) => !covered.has(s.name))
-console.log(`Scenarios: ${scenarios.length}; with a test: ${covered.size}; without: ${missing.length}.`)
+// Scenarios that describe another kind of build, with the reason this one has no test for them
+const NOT_APPLICABLE: Record<string, string> = {
+  "An .xls file, where .xls isn't read": 'this build reads .xls with SheetJS (V9 revised); "An .xls file, where .xls is read" is tested instead',
+}
+const notApplicable = scenarios.filter((s) => NOT_APPLICABLE[s.name] && !covered.has(s.name))
+const missing = scenarios.filter((s) => !covered.has(s.name) && !NOT_APPLICABLE[s.name])
+console.log(`Scenarios: ${scenarios.length}; with a test: ${covered.size}; not applicable to this build: ${notApplicable.length}; without: ${missing.length}.`)
+for (const s of notApplicable) console.log(`  not applicable: ${s.name} (${NOT_APPLICABLE[s.name]})`)
 console.log(`Tests: ${cases.length} (${technical.length} technical, ${orphans.length} naming no scenario). bun test exit code ${run.exitCode}.`)
 if (orphans.length) console.log(`\nTests that name no scenario:\n  ${orphans.join('\n  ')}`)
 if (Bun.argv.includes('--verbose') || Bun.argv.includes('--all')) {

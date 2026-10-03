@@ -23,7 +23,10 @@ export { PlanRefused } from './pipeline'
 import { NotFound, Refused } from '../errors'
 
 /** Refuses a file that isn't a spreadsheet, or is locked, before anything is stored. */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
 export async function upload(db: Db, file: File, actor: Actor) {
+  if (file.size > MAX_UPLOAD_BYTES) throw new Refused('This file is larger than 50 MB.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (bytes.length === 0) throw new Refused('This file is empty.')
   let parsed

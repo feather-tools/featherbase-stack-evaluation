@@ -11,7 +11,8 @@ export const importRoutes = (deps: AppDeps) =>
     .model({ 'Imports.Choices': Imports.ImportChoices, 'Imports.PreviewStamp': Imports.PreviewStamp })
     .post('/files', ({ body, actor }) => Imports.upload(deps.db, body.file, actor), {
       signedIn: true,
-      body: t.Object({ file: t.File({ maxSize: '50m' }) }),
+      // the 50 MB limit is the module's, so it is said in the spec's words, not as a schema error
+      body: t.Object({ file: t.File() }),
       detail: { summary: 'Upload a file to import (kept as a staged file until the import starts)' },
     })
     .delete('/files/:fileId', ({ params, actor }) => Imports.discardUpload(deps.db, params.fileId, actor), {
