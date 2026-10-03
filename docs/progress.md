@@ -141,3 +141,53 @@ turned it red.
 
 Tests at the end: about 200, unit, functional and browser (see the
 checkpoint report). `npm run trace` lists the scenarios covered.
+
+## 2026-10-02 and 10-03: slices 5–7, checkpoint 2's findings G1–G6, V8 and V10
+
+Every commit is one task, or one finding. Each test was run red before the
+code, or the commit names the sabotage that turned it red.
+
+- 10-02 15:10–15:36, slice 5: into an existing table.
+  - 5.1 mapping, which removed the slice 5 blocker;
+  - 5.2 add or update rows, with a multi-row UPDATE and "unchanged"
+    decided in SQL;
+  - 5.3 preview wording; 5.4 typing the count for more than 1,000 updates;
+  - 5.5 fixes that update, or match again;
+  - 5.6 rule reasons;
+  - Try it.
+- 10-02 15:36–15:54, checkpoint 2's findings, one commit each:
+  - G1 with G6's formula point; G2 NUL characters; G3 two 500s;
+  - G4 [R5] and [R6] pinned;
+  - G5 six validations; G6 wording and a lock-timeout message.
+- 10-02 15:54 to 10-03 08:11, a hang (most of this is the overnight gap,
+  not work).
+  - What happened: a run of a new concurrency test, from before its fix,
+    died with a manual transaction open. The suite's teardown waited on
+    its locks for ever, and the runner ignored SIGTERM. The watchdog
+    stopped the session.
+  - Diagnosed with a tight loop: the test file alone under `timeout 120`,
+    then the full suite three times.
+  - Fixed twice over: the test commits in a finally; and a run with a
+    leaked transaction now fails in about 30 s
+    (idle_in_transaction_session_timeout, a bounded app close, an explicit
+    exit) instead of hanging.
+  - Then the RecordStore unique-index fallback.
+- 10-03 08:11–08:37, slice 6: history (6.1), V8 (dates shown in their
+  cells' format), undo with Q18's link block (6.2), each import's share
+  (6.3), and a Try it with the Trash page.
+- 10-03 08:37–09:06, slice 7:
+  - V10 (a fix waits for a running import);
+  - 7.1 import rights, then assign, comments and who can fix;
+  - 7.2 in two commits: the table changed after the preview, a large file
+    and closing the browser; then an interrupted import, run again, and
+    the stalled-worker guard (attempt numbers and a 5 s heartbeat with a
+    30 s sweep);
+  - a Try it, and a seeded table for people to try it.
+  - 7.3 (automations) waits until automations exist.
+- 10-03 09:06–09:10: [O1]'s waiting note, which design.md promised; docs.
+
+Not done: V9 was cancelled by the owner before it landed (nothing changed).
+
+The suite has grown to about 310 tests and takes 3 minutes. The slow ones
+are the 50,000-row runs, the 10,000-row runs, three deliberate 5 s lock
+timeouts and a 12 s heartbeat test.
