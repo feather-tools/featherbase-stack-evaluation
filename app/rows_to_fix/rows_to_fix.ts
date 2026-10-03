@@ -12,6 +12,7 @@ import DataTable from '#models/data_table'
 import RowToFix from '#models/row_to_fix'
 import User from '#models/user'
 import TablePolicy from '#policies/table_policy'
+import { tableRights } from '#access/rights'
 import RowToFixPolicy from '#policies/row_to_fix_policy'
 import { RecordStore, type RowOutcome, type RowWrite } from '#records/record_store'
 import { loadLinkIndexes } from '#records/link_index'
@@ -263,32 +264,35 @@ async function attachPeople(rows: RowToFix[], client?: TransactionClientContract
 }
 
 /**
- * People who can fix the table's rows: an add or edit right, or an admin.
- * With `needs`, only those holding every right those rows need (adding for
- * rows to be added, editing for updates).
+ * People who can fix the table's rows, decided by the same rights as the
+ * policies (tableRights): an add or edit right, or an admin. With `needs`,
+ * only those holding every right those rows need: adding for rows to be
+ * added, editing for updates (H9).
  */
 async function fixersOf(table: DataTable, needs: { add?: boolean; edit?: boolean } = {}) {
-  const people = await db
-    .from('users')
-    .leftJoin('table_grants', (j) =>
-      j.on('table_grants.user_id', 'users.id').andOnVal('table_grants.table_id', table.id)
-    )
-    .where((q) =>
-      q
-        .where('users.is_admin', true)
-        .orWhere('table_grants.is_owner', true)
-        .orWhere((rights) => {
-          if (needs.add) rights.where('table_grants.can_add', true)
-          if (needs.edit) rights.where('table_grants.can_edit', true)
-          if (!needs.add && !needs.edit)
-            rights.where((any) =>
-              any.where('table_grants.can_add', true).orWhere('table_grants.can_edit', true)
-            )
-        })
-    )
-    .orderBy('users.full_name')
-    .select('users.id', 'users.full_name', 'users.email')
-  return people.map((p) => ({ id: p.id as number, name: (p.full_name ?? p.email) as string }))
+  const candidates = await User.query()
+    .where('is_admin', true)
+    .orWhereIn('id', db.from('table_grants').where('table_id', table.id).select('user_id'))
+    .orderBy('full_name')
+  const fixers: { id: number; name: string }[] = []
+  for (const user of candidates) {
+    const rights = await tableRights(user, table.id)
+    const can = (needs.add ? rights.add : true) && (needs.edit ? rights.edit : true)
+    if (can && (rights.add || rights.edit)) fixers.push({ id: user.id, name: user.displayName })
+  }
+  return fixers
+}
+
+/** The rights the table's open rows need: adding for rows to be added, editing for updates. */
+async function needsOfOpenRows(tableId: number) {
+  const actions = await db
+    .from('rows_to_fix')
+    .where({ table_id: tableId, status: 'open' })
+    .distinct('action')
+  return {
+    add: actions.some((a) => a.action === 'add'),
+    edit: actions.some((a) => a.action === 'update'),
+  }
 }
 
 /** The file's own value for a column, from the row's original cells. */
@@ -453,7 +457,7 @@ export class RowsToFix {
       })),
       problems: [...new Set(stillWaiting.map(reasonText))],
       fixes: canFix ? await RowsToFix.offers(table, ctx.shape, canChangeColumns) : [],
-      assignees: canFix ? await fixersOf(table) : [],
+      assignees: canFix ? await fixersOf(table, await needsOfOpenRows(table.id)) : [],
       can: {
         fix: canFix,
         changeColumns: canChangeColumns,

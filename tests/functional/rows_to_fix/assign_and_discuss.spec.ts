@@ -7,7 +7,8 @@ import type User from '#models/user'
 import { resetState } from '#tests/support/state'
 import { grantTable, letCreateTables, makeModule, makeUser } from '#tests/support/people'
 import { startWorker, stopWorker } from '#tests/support/worker'
-import { importSheet } from '#tests/support/api_import'
+import { existingDraft, finished, importSheet, start } from '#tests/support/api_import'
+import { makeTable } from '#tests/support/tables'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import type { RowsToFixPage } from '#shared/rows_to_fix'
 
@@ -104,6 +105,45 @@ test.group('Rows to fix: Assign and discuss', (group) => {
     const refused = await assign(client, siraj, tableId, rowIds, sam.id)
     refused.assertStatus(422)
     assert.equal(refused.body().message, "Sam can't fix rows in Suppliers.")
+  })
+
+  test('H9: the assignee list leaves out people who lack a right the rows need', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeTable(
+      purchasing,
+      'Products',
+      siraj,
+      [
+        { name: 'Code', key: true },
+        { name: 'Price', type: 'number' },
+      ],
+      [{ Code: 'P-1', Price: '1' }]
+    )
+    const ada = await makeUser('Ada')
+    const ed = await makeUser('Ed')
+    await grantTable(ada, table.id, { canView: true, canAdd: true })
+    await grantTable(ed, table.id, 'editor')
+    // Update rows only: Ada, who can add but not edit, can't fix them.
+    const draft = await existingDraft(
+      client,
+      siraj,
+      purchasing.id,
+      table.id,
+      'prices.xlsx',
+      buildSheet([
+        ['Code', 'Price'],
+        ['P-1', 'abc'],
+      ])
+    )
+    await finished(await start(client, siraj, draft))
+    const shown = await page(client, siraj, table.id)
+    const names = shown.assignees.map((p) => p.name)
+    assert.include(names, 'Ed')
+    assert.notInclude(names, 'Ada')
   })
 
   test('Comment on a row', async ({ client, assert }) => {
