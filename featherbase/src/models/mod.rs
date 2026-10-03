@@ -9,6 +9,7 @@ pub mod module_rights;
 pub mod modules;
 pub mod record_changes;
 pub mod records;
+pub mod row_comments;
 pub mod rows_to_fix;
 pub mod spreadsheet_import;
 pub mod table_design;

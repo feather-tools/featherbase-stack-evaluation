@@ -458,7 +458,120 @@ fn view(row: &Model, table: &TableDef, file_name: &str, access: &Access) -> RowT
         can_fix: can_fix(access, table.table.id),
         can_save: can_save(access, table.table.id, row),
         discarded_reason: row.discarded_reason.clone(),
+        assigned_to: None,
+        comments: Vec::new(),
     }
+}
+
+/// Fills in whom each row is assigned to and its comments.
+async fn decorate(db: &DatabaseConnection, views: &mut [RowToFixView], rows: &[Model], viewer: chrono_tz::Tz) -> Result<()> {
+    use super::_entities::row_comments;
+    let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+    let comments = row_comments::Entity::find()
+        .filter(row_comments::Column::RowsToFixId.is_in(ids))
+        .order_by_asc(row_comments::Column::Id)
+        .all(db)
+        .await?;
+    let mut people: Vec<i64> = rows.iter().filter_map(|r| r.assigned_to).collect();
+    people.extend(comments.iter().map(|c| c.user_id));
+    people.sort_unstable();
+    people.dedup();
+    let names: HashMap<i64, String> = users::Entity::find()
+        .filter(super::_entities::users::Column::Id.is_in(people))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|u| (u.id, u.name))
+        .collect();
+    for (view, row) in views.iter_mut().zip(rows) {
+        view.assigned_to = row.assigned_to.map(|id| crate::dtos::imports::NamedRef {
+            id,
+            name: names.get(&id).cloned().unwrap_or_default(),
+        });
+        view.comments = comments
+            .iter()
+            .filter(|c| c.rows_to_fix_id == row.id)
+            .map(|c| crate::dtos::rows_to_fix::CommentView {
+                who: names.get(&c.user_id).cloned().unwrap_or_default(),
+                when: crate::models::spreadsheet_import::run::when_text(c.created_at.with_timezone(&chrono::Utc), viewer),
+                text: c.text.clone(),
+            })
+            .collect();
+    }
+    Ok(())
+}
+
+/// People who can fix rows of a table: those who may add or edit its
+/// records (admins too).
+///
+/// # Errors
+/// 404 when I can't view the table.
+pub async fn assignees(db: &DatabaseConnection, access: &Access, table_id: i64) -> Result<Vec<crate::dtos::imports::NamedRef>> {
+    let table = TableDef::load(db, table_id).await.map_err(|_| Error::NotFound)?;
+    access.require(&table.table, Right::View)?;
+    let mut out = Vec::new();
+    for user in users::Entity::find()
+        .order_by_asc(super::_entities::users::Column::Name)
+        .all(db)
+        .await?
+    {
+        let theirs = Access::load(db, &user).await?;
+        if can_fix(&theirs, table_id) {
+            out.push(crate::dtos::imports::NamedRef { id: user.id, name: user.name });
+        }
+    }
+    Ok(out)
+}
+
+/// Assigns waiting rows to someone who holds every right they need.
+///
+/// # Errors
+/// 403 when I can't fix rows of the table; 400 when they can't.
+pub async fn assign(db: &DatabaseConnection, access: &Access, table_id: i64, row_ids: &[i64], user_id: i64) -> Result<u32> {
+    let table = TableDef::load(db, table_id).await.map_err(|_| Error::NotFound)?;
+    access.require(&table.table, Right::View)?;
+    if !can_fix(access, table_id) {
+        return Err(forbidden());
+    }
+    let person = users::Entity::find_by_id(user_id).one(db).await?.ok_or(Error::NotFound)?;
+    let theirs = Access::load(db, &person).await?;
+    let rows = Entity::find()
+        .filter(super::_entities::rows_to_fix::Column::TableId.eq(table_id))
+        .filter(super::_entities::rows_to_fix::Column::Id.is_in(row_ids.to_vec()))
+        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
+        .all(db)
+        .await?;
+    if !can_fix(&theirs, table_id) || rows.iter().any(|r| !can_save(&theirs, table_id, r)) {
+        return Err(Error::BadRequest(format!("{} can't fix these rows.", person.name)));
+    }
+    for row in &rows {
+        let mut active: ActiveModel = row.clone().into();
+        active.assigned_to = Set(Some(user_id));
+        active.update(db).await?;
+    }
+    Ok(u32::try_from(rows.len()).unwrap_or(u32::MAX))
+}
+
+/// A comment on a waiting row, by anyone who can view the table.
+///
+/// # Errors
+/// 404 when I can't view the table; 400 for an empty comment.
+pub async fn comment(db: &DatabaseConnection, access: &Access, user: &users::Model, row_id: i64, text: &str) -> Result<()> {
+    let (_, table) = load_row(db, row_id).await?;
+    access.require(&table.table, Right::View)?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(Error::BadRequest("Write a comment first.".into()));
+    }
+    super::_entities::row_comments::ActiveModel {
+        rows_to_fix_id: Set(row_id),
+        user_id: Set(user.id),
+        text: Set(text.to_string()),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+    Ok(())
 }
 
 async fn file_names(db: &DatabaseConnection, rows: &[Model]) -> Result<HashMap<i64, String>> {
@@ -473,11 +586,13 @@ async fn file_names(db: &DatabaseConnection, rows: &[Model]) -> Result<HashMap<i
 }
 
 /// What a filter asks for.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct Filter {
     pub status: Option<String>,
     pub import: Option<i64>,
     pub problem: Option<String>,
+    /// "me", or a person's id.
+    pub assigned: Option<String>,
 }
 
 async fn filtered(db: &DatabaseConnection, table_id: i64, filter: &Filter) -> Result<Vec<Model>> {
@@ -489,6 +604,9 @@ async fn filtered(db: &DatabaseConnection, table_id: i64, filter: &Filter) -> Re
         );
     if let Some(import) = filter.import {
         q = q.filter(super::_entities::rows_to_fix::Column::ImportId.eq(import));
+    }
+    if let Some(person) = filter.assigned.as_deref().and_then(|a| a.parse::<i64>().ok()) {
+        q = q.filter(super::_entities::rows_to_fix::Column::AssignedTo.eq(person));
     }
     let rows = q
         .order_by_asc(super::_entities::rows_to_fix::Column::ImportId)
@@ -607,11 +725,17 @@ pub async fn list(
     access: &Access,
     table_id: i64,
     filter: &Filter,
+    viewer: chrono_tz::Tz,
 ) -> Result<RowsToFixView> {
     let table = TableDef::load(db, table_id)
         .await
         .map_err(|_| Error::NotFound)?;
     access.require(&table.table, Right::View)?;
+    let mut filter = filter.clone();
+    if filter.assigned.as_deref() == Some("me") {
+        filter.assigned = Some(access.user_id.to_string());
+    }
+    let filter = &filter;
     let rows = filtered(db, table_id, filter).await?;
     let names = file_names(db, &rows).await?;
     let all_open = filtered(db, table_id, &Filter::default()).await?;
@@ -628,20 +752,15 @@ pub async fn list(
         .map(|(id, file_name)| ImportFilter { id, file_name })
         .collect();
     imports.sort_by_key(|i| i.id);
+    let mut views: Vec<RowToFixView> = rows
+        .iter()
+        .map(|r| view(r, &table, names.get(&r.import_id).map_or("", String::as_str), access))
+        .collect();
+    decorate(db, &mut views, &rows, viewer).await?;
     Ok(RowsToFixView {
         open_count: u32::try_from(all_open.len()).unwrap_or(u32::MAX),
         columns: headers(&table),
-        rows: rows
-            .iter()
-            .map(|r| {
-                view(
-                    r,
-                    &table,
-                    names.get(&r.import_id).map_or("", String::as_str),
-                    access,
-                )
-            })
-            .collect(),
+        rows: views,
         fixes: if can_fix(access, table_id) {
             fix_offers(&table, &all_open, access)
         } else {

@@ -40,6 +40,8 @@ pub enum Relation {
         on_delete = "Cascade"
     )]
     Imports,
+    #[sea_orm(has_many = "super::row_comments::Entity")]
+    RowComments,
     #[sea_orm(
         belongs_to = "super::tables::Entity",
         from = "Column::TableId",
@@ -69,6 +71,12 @@ pub enum Relation {
 impl Related<super::imports::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Imports.def()
+    }
+}
+
+impl Related<super::row_comments::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::RowComments.def()
     }
 }
 

@@ -22,6 +22,14 @@ pub struct CellView {
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct CommentView {
+    pub who: String,
+    pub when: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
 pub struct RowToFixView {
     #[ts(type = "number")]
     pub id: i64,
@@ -43,6 +51,10 @@ pub struct RowToFixView {
     pub can_save: bool,
     #[ts(optional)]
     pub discarded_reason: Option<String>,
+    /// Whom the row is assigned to.
+    #[ts(optional)]
+    pub assigned_to: Option<crate::dtos::imports::NamedRef>,
+    pub comments: Vec<CommentView>,
 }
 
 /// A fix offered for a group of rows with one problem.

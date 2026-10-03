@@ -8,6 +8,7 @@ pub use super::imports::Entity as Imports;
 pub use super::module_rights::Entity as ModuleRights;
 pub use super::modules::Entity as Modules;
 pub use super::record_changes::Entity as RecordChanges;
+pub use super::row_comments::Entity as RowComments;
 pub use super::rows_to_fix::Entity as RowsToFix;
 pub use super::table_rights::Entity as TableRights;
 pub use super::tables::Entity as Tables;

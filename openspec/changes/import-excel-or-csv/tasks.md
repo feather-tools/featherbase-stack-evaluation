@@ -71,7 +71,7 @@ Try it: undo an import that created a table and restore it from the trash;
 remove a table and find its imports on the app's Imports page.
 
 ## 7. People, rules and size
-- [ ] 7.1 Who can import: all scenarios; Rows to fix: Assign and discuss (all scenarios); Who can fix; Fix a row: Someone else changed the row
+- [x] 7.1 Who can import: all scenarios; Rows to fix: Assign and discuss (all scenarios); Who can fix; Fix a row: Someone else changed the row
 - [ ] 7.2 Import the rows: The table changed after the preview; A mapped column is gone; Someone took the name first; Waiting for another import; Changing the table during an import; A large file; Closing the browser; An interrupted import; Run again; Run again after a column is gone
 - [ ] 7.3 Automations during an import: all scenarios. This waits until automations exist; build the rest without it.
 

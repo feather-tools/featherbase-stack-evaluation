@@ -6,6 +6,7 @@ import type { RowToFixView } from "@/bindings/RowToFixView";
 import type { RowsToFixView } from "@/bindings/RowsToFixView";
 import type { FixOffer } from "@/bindings/FixOffer";
 import type { ColumnHeader } from "@/bindings/ColumnHeader";
+import type { NamedRef } from "@/bindings/NamedRef";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,6 +15,41 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
+
+/** A row's comments, and a box to add one (anyone who can view the table). */
+function Comments({ row, onAdded }: { row: RowToFixView; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const add = useMutation({
+    mutationFn: () => post(`/api/rows-to-fix/${row.id}/comments`, { text }),
+    onSuccess: () => {
+      setText("");
+      onAdded();
+    },
+  });
+  return (
+    <div className="text-xs">
+      <button type="button" className="text-primary hover:underline" onClick={() => setOpen(!open)}>
+        {row.comments.length === 0 ? "Comment" : `${row.comments.length} comment${row.comments.length === 1 ? "" : "s"}`}
+      </button>
+      {open && (
+        <div className="mt-1 space-y-1">
+          {row.comments.map((c, i) => (
+            <div key={i}>
+              <span className="font-medium">{c.who}</span> <span className="text-muted-foreground">{c.when}</span>: {c.text}
+            </div>
+          ))}
+          <div className="flex gap-1">
+            <Input aria-label={`Comment on row ${row.row_number}`} className="h-7" value={text} onChange={(e) => setText(e.target.value)} />
+            <Button size="sm" variant="outline" disabled={text.trim() === "" || add.isPending} onClick={() => add.mutate()}>
+              Add
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Asks why a row is discarded. Cancel closes it without discarding. */
 function DiscardDialog({ row, onClose, onDiscarded }: { row: RowToFixView | null; onClose: () => void; onDiscarded: () => void }) {
@@ -165,12 +201,15 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
   const [status, setStatus] = useState("open");
   const [importId, setImportId] = useState<number | undefined>(initialImport);
   const [problem, setProblem] = useState("");
+  const [assigned, setAssigned] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [discarding, setDiscarding] = useState<RowToFixView | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const params = new URLSearchParams({ status });
   if (importId) params.set("import", String(importId));
   if (problem) params.set("problem", problem);
+  if (assigned) params.set("assigned", assigned);
   const query = `?${params}`;
   const list = useQuery({ queryKey: ["rows-to-fix", table, query], queryFn: () => get<RowsToFixView>(`/api/tables/${table}/rows-to-fix${query}`) });
   const refresh = () => {
@@ -178,6 +217,11 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
     void qc.invalidateQueries({ queryKey: ["rows-to-fix", table] });
     void qc.invalidateQueries({ queryKey: ["table", String(table)] });
   };
+  const people = useQuery({ queryKey: ["assignees", table], queryFn: () => get<NamedRef[]>(`/api/tables/${table}/rows-to-fix/assignees`) });
+  const assign = useMutation({
+    mutationFn: () => post(`/api/tables/${table}/rows-to-fix/assign`, { rows: selected, user_id: Number(assignee) }),
+    onSuccess: refresh,
+  });
   const act = useMutation({
     mutationFn: ({ row }: { row: RowToFixView }) => post(`/api/rows-to-fix/${row.id}/save`, {}),
     onSuccess: refresh,
@@ -215,6 +259,32 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
             <option key={p}>{p}</option>
           ))}
         </select>
+        <select aria-label="Assigned" className={select} value={assigned} onChange={(e) => setAssigned(e.target.value)}>
+          <option value="">Anyone's</option>
+          <option value="me">Assigned to me</option>
+          {people.data?.map((p) => (
+            <option key={p.id} value={p.id}>
+              Assigned to {p.name}
+            </option>
+          ))}
+        </select>
+        {v.can_fix && selected.length > 0 && (
+          <span className="flex items-center gap-1">
+            <select aria-label="Assign to" className={select} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+              <option value="" disabled>
+                Assign to…
+              </option>
+              {people.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="outline" disabled={!assignee || assign.isPending} onClick={() => assign.mutate()}>
+              Assign {selected.length}
+            </Button>
+          </span>
+        )}
         <div className="flex-1" />
         <Button size="sm" variant="outline" onClick={() => void download(table, query)}>
           Export the list
@@ -222,6 +292,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
       </div>
       {status === "open" && v.can_fix && <GroupFixes table={table} fixes={v.fixes} selected={selected} onApplied={refresh} />}
       {act.isError && <p className="text-sm text-destructive">{(act.error as Error).message}</p>}
+      {assign.isError && <p className="text-sm text-destructive">{(assign.error as Error).message}</p>}
       <div className="rounded border">
         <Table>
           <TableHeader>
@@ -273,6 +344,8 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
                   <TableCell className="text-xs text-muted-foreground">{r.file_name}</TableCell>
                   <TableCell className="space-y-1">
                     <div className="text-xs">{r.reason}</div>
+                    {r.assigned_to && <div className="text-xs text-muted-foreground">Assigned to {r.assigned_to.name}</div>}
+                    <Comments row={r} onAdded={refresh} />
                     {r.status === "open" ? (
                       <div className="flex flex-wrap gap-1">
                         {r.fits_now && <Badge>Fits now</Badge>}

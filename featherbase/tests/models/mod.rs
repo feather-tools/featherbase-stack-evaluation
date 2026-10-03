@@ -18,3 +18,5 @@ mod import_columns;
 mod added_records;
 
 mod import_progresses;
+
+mod row_comments;

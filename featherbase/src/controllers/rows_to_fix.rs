@@ -37,7 +37,53 @@ async fn list(
     Query(filter): Query<Filter>,
 ) -> Result<Response> {
     let access = Access::load(&ctx.db, &auth.user).await?;
-    format::json(rows_to_fix::list(&ctx.db, &access, table, &filter).await?)
+    let viewer = user_settings(&auth.user, &BrowserSettings::default()).time_zone;
+    format::json(rows_to_fix::list(&ctx.db, &access, table, &filter, viewer).await?)
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AssignRequest {
+    pub rows: Vec<i64>,
+    pub user_id: i64,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct CommentRequest {
+    pub text: String,
+}
+
+#[debug_handler]
+async fn assignees(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(table): Path<i64>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    format::json(rows_to_fix::assignees(&ctx.db, &access, table).await?)
+}
+
+#[debug_handler]
+async fn assign(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(table): Path<i64>,
+    Json(req): Json<AssignRequest>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let n = rows_to_fix::assign(&ctx.db, &access, table, &req.rows, req.user_id).await?;
+    format::json(serde_json::json!({ "assigned": n }))
+}
+
+#[debug_handler]
+async fn comment(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Json(req): Json<CommentRequest>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    rows_to_fix::comment(&ctx.db, &access, &auth.user, id, &req.text).await?;
+    format::json(serde_json::json!({ "commented": true }))
 }
 
 #[debug_handler]
@@ -132,4 +178,7 @@ pub fn routes() -> Routes {
         .add("/rows-to-fix/{id}", patch(edit))
         .add("/rows-to-fix/{id}/save", post(save))
         .add("/rows-to-fix/{id}/discard", post(discard))
+        .add("/rows-to-fix/{id}/comments", post(comment))
+        .add("/tables/{table}/rows-to-fix/assignees", get(assignees))
+        .add("/tables/{table}/rows-to-fix/assign", post(assign))
 }
