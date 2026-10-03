@@ -137,4 +137,18 @@ test.group('See past imports', (group) => {
     assert.equal(line.tableName, 'Suppliers')
     assert.isTrue(line.tableRemoved)
   })
+
+  test('A line from an earlier year', async ({ client, assert }) => {
+    const { siraj, table, imp } = await productsImport(client)
+    await db
+      .from('imports')
+      .where('id', imp.id)
+      .update({
+        status: 'undone',
+        undone_by: siraj.id,
+        undone_at: new Date('2025-10-01T05:12:00Z'),
+      })
+    const [line] = await historyOf(client, siraj, table.id)
+    assert.equal(undoneText(line.undone!, 'Asia/Kolkata'), 'Undone by Siraj, 1 Oct 2025 10:42')
+  })
 })

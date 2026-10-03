@@ -136,8 +136,9 @@ function previewText(
         }
       : {}),
     // Q21: with no row fitting an existing table, the button says what it does.
+    // The button counts the rows that will be added or updated.
     button: !noneFit
-      ? `Import ${plural(fitting, 'row', 'rows')}`
+      ? `Import ${plural(added + updated, 'row', 'rows')}`
       : context.existing
         ? `Send ${plural(toFix, 'row', 'rows')} to Rows to fix`
         : `Create the table and send ${n(toFix)} rows to Rows to fix`,

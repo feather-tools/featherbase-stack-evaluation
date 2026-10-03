@@ -226,20 +226,23 @@ test.group('Review the columns of a new table', (group) => {
     assert.deepEqual(renamed.blockers, [])
   })
 
-  test('F5: a rename that clashes with another column gets " (2)"', async ({ client, assert }) => {
+  test('Two columns with one name', async ({ client, assert }) => {
     const { siraj, draft } = await setUp(client)
-    const clash = {
-      '2': { name: 'Supplier name' },
-      '1': { required: false },
-      '3': { type: 'text' as const },
-    }
-    const reviewed = await review(client, siraj, withColumns(draft, clash), 'columns')
-    assert.equal(card(reviewed, 'Code').name, 'Supplier name (2)')
+    const renamed = withColumns(draft, { '1': { name: 'Code' } })
+    const reviewed = await review(client, siraj, renamed, 'columns')
+    assert.equal(card(reviewed, 'Supplier name').name, 'Code (2)')
+    assert.equal(
+      card(reviewed, 'Supplier name').nameNote,
+      'Saved as “Code (2)”: another column is called Code.'
+    )
+    assert.equal(card(reviewed, 'Code').name, 'Code')
     assert.deepEqual(reviewed.blockers, [])
-    const imp = await finished(await start(client, siraj, withColumns(draft, clash)))
+    const imp = await finished(await start(client, siraj, renamed))
     assert.equal(imp.status, 'done')
     const made = await db.from('data_columns').where('table_id', imp.tableId!).orderBy('position')
-    const names = made.map((c) => c.name)
-    assert.deepEqual(names.slice(0, 2), ['Supplier name', 'Supplier name (2)'])
+    assert.deepEqual(
+      made.slice(0, 2).map((c) => c.name),
+      ['Code (2)', 'Code']
+    )
   })
 })

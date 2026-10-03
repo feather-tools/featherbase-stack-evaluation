@@ -14,9 +14,7 @@ export class StaleRowToFix extends UserFacingException {
     readonly current: RowToFixView,
     by: string
   ) {
-    super(
-      `${by} changed this row while you were editing it. Your change wasn't saved; here is the row as it is now.`
-    )
+    super(`${by} changed this row while you were editing it. Your change wasn't saved.`)
   }
 
   async handle(error: this, ctx: HttpContext) {

@@ -104,11 +104,7 @@ function ColumnCard({
           }
         />
       </div>
-      {column.nameNote && (
-        <p className="text-xs text-muted-foreground">
-          Saved as “{column.name}”: {column.nameNote.toLowerCase()}.
-        </p>
-      )}
+      {column.nameNote && <p className="text-xs text-muted-foreground">{column.nameNote}</p>}
       <TypeSelect column={column} update={update} linkTargets={linkTargets} chosen={chosen} />
       {column.skip ? <Badge variant="secondary">skipped</Badge> : <FitBadge column={column} />}
       {column.counts.map((line) => (

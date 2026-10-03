@@ -105,10 +105,7 @@ test.group('Rows to fix: Fix a row', (group) => {
     assert.lengthOf(await db.from(`data.t_${imp.tableId}`), 19)
   })
 
-  test('[R5] a save made from an old version is refused, naming who changed the row', async ({
-    client,
-    assert,
-  }) => {
+  test('Someone else changed the row', async ({ client, assert }) => {
     const { siraj, imp, rating } = await ratingsImport(client)
     const asha = await makeUser('Asha')
     await grantTable(asha, imp.tableId!, 'editor')
@@ -120,7 +117,7 @@ test.group('Rows to fix: Fix a row', (group) => {
     late.assertStatus(409)
     assert.equal(
       late.body().message,
-      "Asha changed this row while you were editing it. Your change wasn't saved; here is the row as it is now."
+      "Asha changed this row while you were editing it. Your change wasn't saved."
     )
     assert.equal(late.body().row.cells[rating.id], 'still bad')
     assert.lengthOf(await db.from(`data.t_${imp.tableId}`), 19)

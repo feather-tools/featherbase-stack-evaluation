@@ -272,32 +272,57 @@ test.group('Undo an import', (group) => {
     refused.assertStatus(403)
   })
 
-  test('Q18: undo is refused while other rows link to the rows it added', async ({
-    client,
-    assert,
-  }) => {
+  test('Other rows link to added rows', async ({ client, assert }) => {
     const { siraj, purchasing, table, imp, addedIds } = await productsImport(client)
     const { shape: orders } = await makeTable(purchasing, 'Orders', siraj, [
       'Order',
       { name: 'Product', type: 'link', linkTableId: table.id },
     ])
-    await db.table(`data.${orders.physical}`).insert({
-      [orders.columns[0].physical!]: 'O-1',
-      [orders.columns[1].physical!]: addedIds[0],
-      created_at: new Date(),
-      created_by: siraj.id,
-      updated_at: new Date(),
-      updated_by: siraj.id,
-    })
+    for (const [i, product] of [addedIds[0], addedIds[0], addedIds[1]].entries()) {
+      await db.table(`data.${orders.physical}`).insert({
+        [orders.columns[0].physical!]: `O-${i + 1}`,
+        [orders.columns[1].physical!]: product,
+        created_at: new Date(),
+        created_by: siraj.id,
+        updated_at: new Date(),
+        updated_by: siraj.id,
+      })
+    }
     const shown = await warning(client, siraj, imp.id)
     assert.isTrue(shown.blocked)
-    assert.include(
-      shown.lines,
-      '1 row in Orders links to these rows. Remove or change those links first.'
-    )
+    assert.include(shown.lines, '3 rows of Orders link to rows this import added.')
     const response = await undo(client, siraj, imp.id)
     response.assertStatus(409)
+    assert.equal(response.body().message, '3 rows of Orders link to rows this import added.')
     const left = await db.from(`data.t_${table.id}`).whereIn('id', addedIds)
     assert.lengthOf(left, 2)
+    const after = await db.from('imports').where('id', imp.id).first()
+    assert.equal(after.status, 'done')
+  })
+
+  test('Two people edited the rows', async ({ client, assert }) => {
+    const { siraj, imp } = await newSuppliers(client)
+    const sam = await makeUser('Sam')
+    const asha = await makeUser('Asha')
+    const firstRows = await db.from(`data.t_${imp.tableId}`).orderBy('id').limit(5)
+    const records = firstRows.map((r) => Number(r.id))
+    await changedBy(sam, imp.tableId!, records.slice(0, 3))
+    await changedBy(asha, imp.tableId!, records.slice(2, 5))
+    const shown = await warning(client, siraj, imp.id)
+    assert.include(shown.lines, 'Sam and Asha changed 5 rows since.')
+  })
+
+  test('Three or more people edited the rows', async ({ client, assert }) => {
+    const { siraj, imp } = await newSuppliers(client)
+    const sam = await makeUser('Sam')
+    const asha = await makeUser('Asha')
+    const ravi = await makeUser('Ravi')
+    const firstRows = await db.from(`data.t_${imp.tableId}`).orderBy('id').limit(7)
+    const records = firstRows.map((r) => Number(r.id))
+    await changedBy(sam, imp.tableId!, records.slice(0, 4))
+    await changedBy(asha, imp.tableId!, records.slice(4, 6))
+    await changedBy(ravi, imp.tableId!, records.slice(6, 7))
+    const shown = await warning(client, siraj, imp.id)
+    assert.include(shown.lines, 'Sam, Asha and 1 other changed 7 rows since.')
   })
 })

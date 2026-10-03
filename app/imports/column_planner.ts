@@ -30,6 +30,8 @@ export type PlannedColumn = {
   key: boolean
   /** Set when the name I gave clashed with another column's, so " (2)" was added (F5). */
   clashedWith?: string
+  /** I gave this column its name, so it yields to columns keeping their header. */
+  renamed?: boolean
   why: string
   column: ShapeColumn
   reading: ColumnReading
@@ -150,7 +152,8 @@ function mappedColumn(
 
 /**
  * Kept columns get names no other kept column has (ignoring letter case):
- * a later clash gets " (2)", " (3)" and so on, as repeated headers do.
+ * a clash gets " (2)", " (3)" and so on, as repeated headers do, given to
+ * a renamed column before one keeping its header, else to the later one.
  * `taken` are names already in use (an existing table's columns), and
  * `renames` picks the columns that may be renamed.
  */
@@ -160,15 +163,28 @@ function uniqueNames(
   renames: (planned: PlannedColumn) => boolean = () => true
 ): PlannedColumn[] {
   const used = new Set(taken.map((t) => t.toLowerCase()))
-  return columns.map((planned) => {
-    if (planned.skip || !renames(planned)) return planned
+  const named = new Map<PlannedColumn, PlannedColumn>()
+  // Columns keeping their header claim their names first; a column I renamed
+  // into a clash is the one that gets " (2)".
+  const order = [...columns.filter((c) => !c.renamed), ...columns.filter((c) => c.renamed)]
+  for (const planned of order) {
+    if (planned.skip || !renames(planned)) {
+      if (!planned.skip) used.add(planned.column.name.toLowerCase())
+      named.set(planned, planned)
+      continue
+    }
     const wanted = planned.column.name
     let name = wanted
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${wanted} (${n})`
     used.add(name.toLowerCase())
-    if (name === wanted) return planned
-    return { ...planned, clashedWith: wanted, column: { ...planned.column, name } }
-  })
+    named.set(
+      planned,
+      name === wanted
+        ? planned
+        : { ...planned, clashedWith: wanted, column: { ...planned.column, name } }
+    )
+  }
+  return columns.map((c) => named.get(c)!)
 }
 
 function planEach(input: PlanInput): PlannedColumn[] {
@@ -212,6 +228,7 @@ function planEach(input: PlanInput): PlannedColumn[] {
     return {
       position,
       header,
+      renamed: override.name !== undefined && override.name.trim() !== header,
       skip: override.skip ?? false,
       why: override.type && override.type !== suggestion.type ? 'Chosen by you' : suggestion.why,
       column: {
@@ -281,7 +298,9 @@ export function reviewColumn(
     phoneCountry: planned.reading.phoneCountry,
     linkTableId: planned.column.linkTableId ?? null,
     counts: [],
-    nameNote: planned.clashedWith ? `Another column is called ${planned.clashedWith}` : null,
+    nameNote: planned.clashedWith
+      ? `Saved as “${planned.column.name}”: another column is called ${planned.clashedWith}.`
+      : null,
   }
 }
 

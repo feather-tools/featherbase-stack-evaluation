@@ -128,9 +128,7 @@ function MapCard({
                 }
               />
               {column.nameNote && (
-                <p className="text-xs text-muted-foreground">
-                  Saved as “{column.name}”: {column.nameNote.toLowerCase()}.
-                </p>
+                <p className="text-xs text-muted-foreground">{column.nameNote}</p>
               )}
               <TypeSelect
                 column={column}

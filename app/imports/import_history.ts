@@ -218,28 +218,32 @@ export class ImportHistory {
     const lines: string[] = []
     let blocked = false
     if (!table) return { lines: ['The table is gone; undo only marks the import undone.'], blocked }
-    const others = async (recordIds?: number[]) => {
-      const query = client
+    // Who changed the rows since: everyone but the importer, earliest first,
+    // and how many distinct rows they changed between them.
+    const changedSince = async (recordIds?: number[]) => {
+      const changes = client
         .from('record_history')
-        .join('users', 'users.id', 'record_history.user_id')
         .where('record_history.table_id', table.id)
         .whereNot('record_history.user_id', imp.createdBy)
         .whereIn('record_history.action', ['added', 'updated'])
         .where('record_history.at', '>=', imp.createdAt.toJSDate())
+      if (recordIds) changes.whereIn('record_history.record_id', recordIds)
+      const people = (await changes
+        .clone()
+        .join('users', 'users.id', 'record_history.user_id')
         .groupBy('users.id', 'users.full_name', 'users.email')
         .select('users.full_name', 'users.email')
-        .countDistinct('record_history.record_id as rows')
-      if (recordIds) query.whereIn('record_history.record_id', recordIds)
-      return (await query) as { full_name: string | null; email: string; rows: string }[]
+        .min('record_history.id as first')
+        .orderBy('first')) as { full_name: string | null; email: string }[]
+      const [rows] = await changes.clone().countDistinct('record_history.record_id as n')
+      return { names: people.map((p) => p.full_name ?? p.email), rows: Number(rows.n) }
     }
     if (imp.createdTable) {
       const [count] = await client.from(`data.t_${table.id}`).count('* as n')
       lines.push(`This removes ${table.name} and its ${plural(Number(count.n), 'row', 'rows')}.`)
-      for (const person of await others()) {
-        const rows = Number(person.rows)
-        lines.push(
-          `${person.full_name ?? person.email} changed ${plural(rows, 'row', 'rows')} since.`
-        )
+      const since = await changedSince()
+      if (since.names.length) {
+        lines.push(`${peopleText(since.names)} changed ${plural(since.rows, 'row', 'rows')} since.`)
       }
     } else {
       const added = await ImportHistory.addedIds(imp.id, client)
@@ -254,9 +258,10 @@ export class ImportHistory {
         )
       }
       if (added.length) {
-        for (const person of await others(added)) {
+        const since = await changedSince(added)
+        if (since.names.length) {
           lines.push(
-            `${person.full_name ?? person.email} changed ${Number(person.rows)} of the ${plural(added.length, 'added row', 'added rows')} since.`
+            `${peopleText(since.names)} changed ${since.rows} of the ${plural(added.length, 'added row', 'added rows')} since.`
           )
         }
         const shape = await TableCatalog.shape(table, client)
@@ -280,10 +285,18 @@ export class ImportHistory {
   }
 }
 
-/** "1 row in Orders links to these rows. Remove or change those links first." (Q18) */
+/** "3 rows of Orders link to rows this import added." (Q18), one per linking table. */
 function linkLines(linked: { table: string; rows: number }[]) {
   return linked.map(
     (l) =>
-      `${plural(l.rows, 'row', 'rows')} in ${l.table} ${l.rows === 1 ? 'links' : 'link'} to these rows. Remove or change those links first.`
+      `${plural(l.rows, 'row', 'rows')} of ${l.table} ${l.rows === 1 ? 'links' : 'link'} to rows this import added.`
   )
+}
+
+/** "Sam", "Sam and Asha", "Sam, Asha and 1 other", "Sam, Asha and 2 others". */
+function peopleText(names: string[]) {
+  if (names.length <= 1) return names[0] ?? 'Someone'
+  if (names.length === 2) return `${names[0]} and ${names[1]}`
+  const others = names.length - 2
+  return `${names[0]}, ${names[1]} and ${plural(others, 'other', 'others')}`
 }

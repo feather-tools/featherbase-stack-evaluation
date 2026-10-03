@@ -26,9 +26,10 @@ export type ImportLine = {
   can: { download: boolean; undo: boolean; runAgain: boolean }
 }
 
-/** "1 Oct 10:42", in the viewer's time zone. */
-export function formatWhen(iso: string, timeZone: string): string {
-  return DateTime.fromISO(iso).setZone(timeZone).toFormat('d LLL HH:mm')
+/** "1 Oct 10:42" in the viewer's time zone, with the year when it isn't this year ("1 Oct 2025 10:42"). */
+export function formatWhen(iso: string, timeZone: string, now = DateTime.now()): string {
+  const at = DateTime.fromISO(iso).setZone(timeZone)
+  return at.toFormat(at.year === now.setZone(timeZone).year ? 'd LLL HH:mm' : 'd LLL yyyy HH:mm')
 }
 
 /** "Undone by Siraj, 1 Oct 10:42". */

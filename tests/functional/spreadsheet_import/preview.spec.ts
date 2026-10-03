@@ -143,6 +143,40 @@ test.group('Preview the import', (group) => {
     )
     assert.isUndefined(preview!.undoNote)
   })
+
+  test('Several counts', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeTable(
+      purchasing,
+      'Products',
+      siraj,
+      [
+        { name: 'Code', key: true },
+        { name: 'Price', type: 'currency', currency: 'INR', decimalPlaces: 2 },
+      ],
+      Array.from({ length: 11 }, (_, i) => ({ Code: `P-${101 + i}`, Price: '100.00' }))
+    )
+    const rows: ExcelCell[][] = [['Code', 'Price']]
+    for (let i = 1; i <= 8; i++) rows.push([`P-${100 + i}`, 500])
+    for (let i = 9; i <= 11; i++) rows.push([`P-${100 + i}`, 100])
+    rows.push(['P-901', 10], ['P-902', 12], ['P-903', 'abc'])
+    const draft = await existingDraft(
+      client,
+      siraj,
+      purchasing.id,
+      table.id,
+      'prices.xlsx',
+      buildSheet(rows),
+      { mode: 'update_and_add' }
+    )
+    const { preview } = await review(client, siraj, draft, 'preview')
+    assert.equal(
+      preview!.headline,
+      '2 will be added · 8 will be updated · 3 unchanged · 1 will go to Rows to fix'
+    )
+    assert.equal(preview!.button, 'Import 10 rows')
+  })
 })
 
 /** "Products" with Code (key) and Price, P-101 to P-110 at ₹100. */
