@@ -71,3 +71,40 @@ async fn discarding_needs_a_reason_and_a_waiting_row() {
     })
     .await;
 }
+
+/// VERIFY-3 K20: the waiting rows of a table in the trash can't be fixed,
+/// saved, discarded or group-fixed.
+#[tokio::test]
+#[serial]
+async fn a_trashed_tables_rows_refuse_fixes() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let (bytes, columns) = suppliers_with_problems();
+        let table = import(&request, &auth, "suppliers.xlsx", bytes, columns).await.table_id.unwrap();
+        let view = list(&request, &auth, table, "").await;
+        let r17 = row(&view, 17);
+        let rating = super::column_id(&view, "Rating");
+        let removed = request.delete(&format!("/api/tables/{table}")).add_header(auth.0.clone(), auth.1.clone()).await;
+        assert_eq!(removed.status_code(), 200);
+        let refused = "Suppliers is in the trash; restore it to fix its rows.";
+        let (status, body) = super::edit(&request, &auth, &r17, &[(rating, "3")]).await;
+        assert_eq!((status, body["description"].as_str()), (409, Some(refused)));
+        let saved = request.post(&format!("/api/rows-to-fix/{}/save", r17.id)).add_header(auth.0.clone(), auth.1.clone()).await;
+        assert_eq!((saved.status_code().as_u16(), crate::support::error_text(&saved.text())), (409, refused.to_string()));
+        let discarded = request
+            .post(&format!("/api/rows-to-fix/{}/discard", r17.id))
+            .add_header(auth.0.clone(), auth.1.clone())
+            .json(&serde_json::json!({"reason": "x"}))
+            .await;
+        assert_eq!(crate::support::error_text(&discarded.text()), refused);
+        let group = request
+            .post(&format!("/api/tables/{table}/rows-to-fix/fixes"))
+            .add_header(auth.0.clone(), auth.1.clone())
+            .json(&serde_json::json!({"kind": "fill", "column_id": super::column_id(&view, "Supplier name"), "value": "X"}))
+            .await;
+        assert_eq!(crate::support::error_text(&group.text()), refused);
+        assert!(!list(&request, &auth, table, "").await.can_fix, "Fix isn't offered");
+    })
+    .await;
+}

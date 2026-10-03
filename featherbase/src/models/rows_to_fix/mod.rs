@@ -423,6 +423,15 @@ fn can_save(access: &Access, table_id: i64, row: &Model) -> bool {
     }
 }
 
+/// A table in the trash keeps its waiting rows, but they can't be worked on
+/// until it is restored.
+fn refuse_if_trashed(table: &tables::Model) -> Result<()> {
+    if table.deleted_at.is_some() {
+        return Err(conflict(format!("{} is in the trash; restore it to fix its rows.", table.name)));
+    }
+    Ok(())
+}
+
 fn can_fix(access: &Access, table_id: i64) -> bool {
     access.can(table_id, Right::Add) || access.can(table_id, Right::Edit)
 }
@@ -459,8 +468,8 @@ fn view(row: &Model, table: &TableDef, file_name: &str, access: &Access) -> RowT
         cells,
         reason: reason_text(&problems),
         fits_now: row.fits_now,
-        can_fix: can_fix(access, table.table.id),
-        can_save: can_save(access, table.table.id, row),
+        can_fix: can_fix(access, table.table.id) && table.table.deleted_at.is_none(),
+        can_save: can_save(access, table.table.id, row) && table.table.deleted_at.is_none(),
         discarded_reason: row.discarded_reason.clone(),
         assigned_to: None,
         comments: Vec::new(),
@@ -537,6 +546,7 @@ pub async fn assign(db: &DatabaseConnection, access: &Access, table_id: i64, row
     if !can_fix(access, table_id) {
         return Err(forbidden());
     }
+    refuse_if_trashed(&table.table)?;
     let person = users::Entity::find_by_id(user_id).one(db).await?.ok_or(Error::NotFound)?;
     let theirs = Access::load(db, &person).await?;
     let rows = Entity::find()
@@ -765,14 +775,14 @@ pub async fn list(
         open_count: u32::try_from(all_open.len()).unwrap_or(u32::MAX),
         columns: headers(&table),
         rows: views,
-        fixes: if can_fix(access, table_id) {
+        fixes: if can_fix(access, table_id) && table.table.deleted_at.is_none() {
             fix_offers(&table, &all_open, access)
         } else {
             Vec::new()
         },
         imports,
         problems,
-        can_fix: can_fix(access, table_id),
+        can_fix: can_fix(access, table_id) && table.table.deleted_at.is_none(),
     })
 }
 
@@ -1015,6 +1025,7 @@ pub async fn edit(
     if !can_fix(access, table.table.id) {
         return Err(forbidden());
     }
+    refuse_if_trashed(&table.table)?;
     if row.status != "open" {
         return Err(conflict("This row is no longer waiting."));
     }
@@ -1134,6 +1145,7 @@ pub async fn save(
     if !can_save(access, table.table.id, &row) {
         return Err(forbidden());
     }
+    refuse_if_trashed(&table.table)?;
     let txn = begin_fix(db, &table.table).await?;
     refuse_if_undone(&txn, row.import_id).await?;
     let row = lock_open_row(&txn, &table, access, id, None).await?;
@@ -1175,6 +1187,7 @@ pub async fn discard(
     if !can_fix(access, table.table.id) {
         return Err(forbidden());
     }
+    refuse_if_trashed(&table.table)?;
     let reason = reason.trim();
     if reason.is_empty() {
         return Err(Error::CustomError(
@@ -1242,6 +1255,7 @@ pub async fn group_fix(
     if !can_fix(access, table_id) {
         return Err(forbidden());
     }
+    refuse_if_trashed(&table.table)?;
     let changes_columns = matches!(req.kind.as_str(), "add_option" | "long_text");
     if changes_columns && !access.can(table_id, Right::ChangeColumns) {
         return Err(forbidden());
