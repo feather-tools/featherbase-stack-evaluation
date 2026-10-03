@@ -320,7 +320,7 @@ export class ImportHistory {
       )
       if (imp.updated) {
         lines.push(
-          `${plural(imp.updated, 'row was', 'rows were')} updated; undo can't restore their old values.`
+          `${plural(imp.updated, 'row was', 'rows were')} updated; undo can't restore ${imp.updated === 1 ? 'its' : 'their'} old values.`
         )
       }
       if (added.length) {

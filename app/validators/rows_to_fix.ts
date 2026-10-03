@@ -1,4 +1,4 @@
-import vine from '@vinejs/vine'
+import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 
 /** "me", or a person's id. */
 const assignee = vine
@@ -48,6 +48,11 @@ export const assignValidator = vine.create({
 
 export const commentValidator = vine.create({
   body: vine.string().trim().minLength(1).maxLength(2000),
+})
+commentValidator.messagesProvider = new SimpleMessagesProvider({
+  'body.required': 'Write a comment first.',
+  'body.minLength': 'Write a comment first.',
+  'body.maxLength': 'A comment can be at most 2,000 characters.',
 })
 
 /** The assignee filter as RowsToFix takes it: "me", or a person's id. */

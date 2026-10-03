@@ -146,6 +146,23 @@ test.group('Rows to fix: Assign and discuss', (group) => {
     assert.notInclude(names, 'Ada')
   })
 
+  test('H11: a blank or overlong comment says why in plain words', async ({ client, assert }) => {
+    const { siraj, rowIds } = await suppliers(client)
+    const send = (body: string) =>
+      client
+        .post(`/rows-to-fix/${rowIds[0]}/comments`)
+        .accept('json')
+        .json({ body })
+        .withCsrfToken()
+        .loginAs(siraj)
+    const blank = await send('   ')
+    blank.assertStatus(422)
+    assert.equal(blank.body().errors[0].message, 'Write a comment first.')
+    const long = await send('x'.repeat(2001))
+    long.assertStatus(422)
+    assert.equal(long.body().errors[0].message, 'A comment can be at most 2,000 characters.')
+  })
+
   test('Comment on a row', async ({ client, assert }) => {
     const { sam, tableId, rowIds } = await suppliers(client)
     const row17 = rowIds[2]

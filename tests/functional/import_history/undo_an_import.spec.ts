@@ -347,4 +347,23 @@ test.group('Undo an import', (group) => {
     const after = await db.from('imports').where('id', imp.id).first()
     assert.equal(after.status, 'done')
   }).timeout(30_000)
+
+  test('H11: one updated row is "its" old values', async ({ client, assert }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeTable(
+      purchasing,
+      'Products',
+      siraj,
+      [{ name: 'Code', key: true }, 'Name'],
+      [{ Code: 'P-1', Name: 'Bolt' }]
+    )
+    const { imp } = await run(client, siraj, purchasing.id, table.id, [
+      ['Code', 'Name'],
+      ['P-1', 'Bolt 2'],
+      ['P-2', 'Nut'],
+    ])
+    const shown = await warning(client, siraj, imp.id)
+    assert.include(shown.lines, "1 row was updated; undo can't restore its old values.")
+  })
 })

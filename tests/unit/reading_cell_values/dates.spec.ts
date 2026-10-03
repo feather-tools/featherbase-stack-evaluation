@@ -132,4 +132,15 @@ test.group('Reading cell values: Dates and times', () => {
     const note = reading.notes.find((n) => n.kind === 'time_precision')
     assert.equal(note?.text, 'Shown to the second')
   })
+
+  test('How precisely times are shown: cells that show milliseconds', ({ assert }) => {
+    const { reading, results } = readColumn(column('date_time'), [
+      { t: 'n', v: excelDate(2024, 6, 15, 9, 45, 7, 250), z: 'dd/mm/yyyy hh:mm:ss.000' },
+    ])
+    assert.equal(
+      reading.notes.find((n) => n.kind === 'time_precision')?.text,
+      'Shown to the millisecond, as most cells show'
+    )
+    assert.equal(results[0].fits && results[0].shown, '15/06/2024 09:45:07.250')
+  })
 })
