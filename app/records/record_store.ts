@@ -103,12 +103,16 @@ export class RecordStore {
     })
   }
 
-  /** Decide again, then write the rows that fit: insert the adds, update the changed matches. */
+  /**
+   * Decide again, then write the rows that fit: insert the adds, update the
+   * changed matches. A row the unique index rejects (its value was saved by
+   * someone else after this check) comes back as "already exists".
+   */
   async save(rows: RowWrite[], by: User, context: { importId?: number; note?: string } = {}) {
     if (!this.table.id || !this.table.physical) throw new Error('save() needs a table that exists')
     const decisions = await this.decide(rows, this.seenInPass)
     const fitting = decisions.filter((d): d is Fits => 'fits' in d)
-    const ids = await this.insert(
+    const added = await this.insert(
       fitting.filter((d) => d.action === 'add'),
       by,
       context
@@ -120,10 +124,22 @@ export class RecordStore {
     )
     return decisions.map((d): RowOutcome => {
       if (!('fits' in d)) return d
-      if (d.action === 'add') return { ref: d.ref, result: 'added', recordId: ids.get(d.ref)! }
+      const rejected = added.rejected.get(d.ref) ?? updated.rejected.get(d.ref)
+      if (rejected) {
+        return {
+          ref: d.ref,
+          result: 'problems',
+          problems: [rejected],
+          action: d.action,
+          ...(d.recordId === undefined ? {} : { matchedRecordId: d.recordId }),
+        }
+      }
+      if (d.action === 'add') {
+        return { ref: d.ref, result: 'added', recordId: added.ids.get(d.ref)! }
+      }
       return {
         ref: d.ref,
-        result: updated.has(d.ref) ? 'updated' : 'unchanged',
+        result: updated.refs.has(d.ref) ? 'updated' : 'unchanged',
         recordId: d.recordId!,
       }
     })
@@ -356,116 +372,194 @@ export class RecordStore {
    * Update the matched records the file changes, in multi-row statements:
    * each given cell replaces the stored value, a blank keeps it, the version
    * moves on, and each changed record gets a history row. Rows that would
-   * change nothing are left alone (unchanged). Returns the updated refs.
+   * change nothing are left alone (unchanged). Returns the updated refs, and
+   * the rows a unique index rejected.
    */
   private async update(
     updates: Fits[],
     by: User,
     context: { importId?: number; note?: string }
-  ): Promise<Set<number>> {
-    const updated = new Set<number>()
+  ): Promise<{ refs: Set<number>; rejected: Map<number, Problem> }> {
+    const refs = new Set<number>()
+    const rejected = new Map<number, Problem>()
     const columns = this.writtenColumns(updates)
-    if (updates.length === 0 || columns.length === 0) return updated
+    if (updates.length === 0 || columns.length === 0) return { refs, rejected }
     const now = DateTime.now().toUTC().toISO()!
-    const client = this.client()
     const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / (columns.length + 2)))
     for (let i = 0; i < updates.length; i += chunkSize) {
       const chunk = updates.slice(i, i + chunkSize)
-      const { sql, bindings, changed } = this.matchedValues(chunk, columns)
-      const sets = columns
-        .map((c) => `"${c.physical}" = COALESCE(v."${c.physical}", t."${c.physical}")`)
-        .join(', ')
-      const result = await client.rawQuery(
-        `UPDATE "${DATA_SCHEMA}"."${this.table.physical}" AS t
-         SET ${sets}, version = t.version + 1, updated_at = ?, updated_by = ?
-         FROM ${sql}
-         WHERE t.id = v.id AND (${changed})
-         RETURNING v.ref, t.id, t.version`,
-        [now, by.id, ...bindings]
+      const refused = await this.writeWithFallback(
+        chunk,
+        (client, rows) => this.updateRows(client, rows, columns, by, context, now),
+        (written) => written.forEach((ref) => refs.add(ref))
       )
-      const byRef = new Map(chunk.map((u) => [u.ref, u]))
-      const history = result.rows.map((r: { ref: number; id: number; version: number }) => {
-        updated.add(Number(r.ref))
-        const values = byRef.get(Number(r.ref))!.values
-        return {
-          table_id: this.table.id,
-          record_id: r.id,
-          version: r.version,
-          user_id: by.id,
-          at: now,
-          action: 'updated',
-          changes: JSON.stringify(
-            Object.fromEntries(
-              columns
-                .filter((c) => (values.get(c.ref) ?? null) !== null)
-                .map((c) => [c.id, values.get(c.ref)])
-            )
-          ),
-          note: context.note ?? (context.importId ? 'imported' : null),
-        }
-      })
-      if (history.length) await client.insertQuery().table('record_history').multiInsert(history)
+      refused.forEach((problem, ref) => rejected.set(ref, problem))
     }
-    return updated
+    return { refs, rejected }
   }
 
+  private async updateRows(
+    client: TransactionClientContract,
+    rows: Fits[],
+    columns: ShapeColumn[],
+    by: User,
+    context: { importId?: number; note?: string },
+    now: string
+  ): Promise<number[]> {
+    const { sql, bindings, changed } = this.matchedValues(rows, columns)
+    const sets = columns
+      .map((c) => `"${c.physical}" = COALESCE(v."${c.physical}", t."${c.physical}")`)
+      .join(', ')
+    const result = await client.rawQuery(
+      `UPDATE "${DATA_SCHEMA}"."${this.table.physical}" AS t
+       SET ${sets}, version = t.version + 1, updated_at = ?, updated_by = ?
+       FROM ${sql}
+       WHERE t.id = v.id AND (${changed})
+       RETURNING v.ref, t.id, t.version`,
+      [now, by.id, ...bindings]
+    )
+    const byRef = new Map(rows.map((u) => [u.ref, u]))
+    const history = result.rows.map((r: { ref: number; id: number; version: number }) => {
+      const values = byRef.get(Number(r.ref))!.values
+      return {
+        table_id: this.table.id,
+        record_id: r.id,
+        version: r.version,
+        user_id: by.id,
+        at: now,
+        action: 'updated',
+        changes: JSON.stringify(
+          Object.fromEntries(
+            columns
+              .filter((c) => (values.get(c.ref) ?? null) !== null)
+              .map((c) => [c.id, values.get(c.ref)])
+          )
+        ),
+        note: context.note ?? (context.importId ? 'imported' : null),
+      }
+    })
+    if (history.length) await client.insertQuery().table('record_history').multiInsert(history)
+    return result.rows.map((r: { ref: number }) => Number(r.ref))
+  }
+
+  /**
+   * Write rows in a savepoint (its own transaction when the store has none),
+   * so a failure leaves the caller's transaction usable. When a unique index
+   * rejects them (another save committed one of their values after they were
+   * checked), write them one by one, each in its own savepoint; the rows it
+   * still rejects come back as "already exists" (design.md §2.4).
+   */
+  private async writeWithFallback<T>(
+    rows: Fits[],
+    write: (client: TransactionClientContract, rows: Fits[]) => Promise<T>,
+    done: (written: T) => void
+  ): Promise<Map<number, Problem>> {
+    const rejected = new Map<number, Problem>()
+    try {
+      done(await this.client().transaction((savepoint) => write(savepoint, rows)))
+      return rejected
+    } catch (error) {
+      if (!this.rejectedColumn(error)) throw error
+    }
+    for (const row of rows) {
+      try {
+        done(await this.client().transaction((savepoint) => write(savepoint, [row])))
+      } catch (error) {
+        const column = this.rejectedColumn(error)
+        if (!column) throw error
+        rejected.set(row.ref, {
+          column: column.name,
+          ...(column.id === undefined ? {} : { columnId: column.id }),
+          value: String(row.values.get(column.ref) ?? ''),
+          reason: { code: 'already_exists' },
+        })
+      }
+    }
+    return rejected
+  }
+
+  /** The column whose unique index (`<table>_<column>_unique`) rejected a write, if that was the error. */
+  private rejectedColumn(error: any): ShapeColumn | undefined {
+    if (error?.code !== '23505') return undefined
+    return this.table.columns.find(
+      (c) => c.physical && error.constraint === `${this.table.physical}_${c.physical}_unique`
+    )
+  }
+
+  /** Insert the rows that fit, with their history and Added record rows. */
   private async insert(
     adds: Fits[],
     by: User,
     context: { importId?: number; note?: string }
-  ): Promise<Map<number, number>> {
+  ): Promise<{ ids: Map<number, number>; rejected: Map<number, Problem> }> {
     const ids = new Map<number, number>()
-    if (adds.length === 0) return ids
+    const rejected = new Map<number, Problem>()
+    if (adds.length === 0) return { ids, rejected }
     const columns: ShapeColumn[] = this.table.columns.filter((c) => c.physical)
     const now = DateTime.now().toUTC().toISO()!
     const perRow = columns.length + 4
     const chunkSize = Math.max(1, Math.floor(MAX_PARAMETERS / perRow))
-    const client = this.client()
-
     for (let i = 0; i < adds.length; i += chunkSize) {
-      const chunk = adds.slice(i, i + chunkSize)
-      const records = chunk.map((add) => {
-        const record: Record<string, unknown> = {
-          created_at: now,
-          created_by: by.id,
-          updated_at: now,
-          updated_by: by.id,
-        }
-        for (const column of columns) record[column.physical!] = add.values.get(column.ref) ?? null
-        return record
-      })
-      const inserted: { id: string | number }[] = await client
-        .insertQuery()
-        .table(`${DATA_SCHEMA}.${this.table.physical}`)
-        .multiInsert(records)
-        .returning('id')
-      inserted.forEach((row, index) => ids.set(chunk[index].ref, Number(row.id)))
+      const refused = await this.writeWithFallback(
+        adds.slice(i, i + chunkSize),
+        (client, rows) => this.insertRows(client, rows, columns, by, context, now),
+        (written) => written.forEach((id, ref) => ids.set(ref, id))
+      )
+      refused.forEach((problem, ref) => rejected.set(ref, problem))
+    }
+    return { ids, rejected }
+  }
 
+  private async insertRows(
+    client: TransactionClientContract,
+    chunk: Fits[],
+    columns: ShapeColumn[],
+    by: User,
+    context: { importId?: number; note?: string },
+    now: string
+  ): Promise<Map<number, number>> {
+    const ids = new Map<number, number>()
+    const records = chunk.map((add) => {
+      const record: Record<string, unknown> = {
+        created_at: now,
+        created_by: by.id,
+        updated_at: now,
+        updated_by: by.id,
+      }
+      for (const column of columns) record[column.physical!] = add.values.get(column.ref) ?? null
+      return record
+    })
+    const inserted: { id: string | number }[] = await client
+      .insertQuery()
+      .table(`${DATA_SCHEMA}.${this.table.physical}`)
+      .multiInsert(records)
+      .returning('id')
+    inserted.forEach((row, index) => ids.set(chunk[index].ref, Number(row.id)))
+
+    await client
+      .insertQuery()
+      .table('record_history')
+      .multiInsert(
+        chunk.map((add) => ({
+          table_id: this.table.id,
+          record_id: ids.get(add.ref),
+          version: 1,
+          user_id: by.id,
+          at: now,
+          action: 'added',
+          changes: JSON.stringify(
+            Object.fromEntries(columns.map((c) => [c.id, add.values.get(c.ref) ?? null]))
+          ),
+          note: context.note ?? (context.importId ? 'imported' : null),
+        }))
+      )
+    if (context.importId) {
       await client
         .insertQuery()
-        .table('record_history')
+        .table('import_added_records')
         .multiInsert(
-          chunk.map((add) => ({
-            table_id: this.table.id,
-            record_id: ids.get(add.ref),
-            version: 1,
-            user_id: by.id,
-            at: now,
-            action: 'added',
-            changes: JSON.stringify(
-              Object.fromEntries(columns.map((c) => [c.id, add.values.get(c.ref) ?? null]))
-            ),
-            note: context.note ?? (context.importId ? 'imported' : null),
-          }))
+          chunk.map((add) => ({ import_id: context.importId, record_id: ids.get(add.ref) }))
         )
-      if (context.importId) {
-        await client
-          .insertQuery()
-          .table('import_added_records')
-          .multiInsert(
-            chunk.map((add) => ({ import_id: context.importId, record_id: ids.get(add.ref) }))
-          )
-      }
     }
     return ids
   }
