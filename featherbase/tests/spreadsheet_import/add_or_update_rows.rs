@@ -288,16 +288,21 @@ async fn keys_that_cant_update() {
             ["Code: is also in an earlier row (1)", "Code: is blank (1)", "Code: matches no row in Products (1)"]
         );
         assert_eq!(line.summary, "2 updated · 3 sent to Rows to fix");
-        // Row 6 waits as "is also in row 4"; once row 4 has updated P-101,
-        // the re-check finds it fits (it updates P-101 again only if saved).
+        // V15: row 6 keeps "is also in row 4" after the import; it can only
+        // be changed or discarded, never shown as fitting.
         assert_eq!(
             waiting(&request, &auth, table).await,
             [
                 (2, "update".to_string(), "Code: “P-900” matches no row in Products".to_string()),
                 (3, "update".to_string(), "Code: is blank".to_string()),
-                (6, "update".to_string(), String::new()),
+                (6, "update".to_string(), "Code: “P-101” is also in row 4".to_string()),
             ]
         );
+        let view = crate::rows_to_fix::list(&request, &auth, table, "").await;
+        let r6 = crate::rows_to_fix::row(&view, 6);
+        assert!(!r6.fits_now);
+        let (status, body) = crate::rows_to_fix::edit(&request, &auth, &r6, &[(crate::rows_to_fix::column_id(&view, "Code"), "P-105")]).await;
+        assert_eq!((status, body["status"].as_str()), (200, Some("updated")), "changing the key lets it match again");
     })
     .await;
 }

@@ -324,6 +324,11 @@ async fn evaluate(
             .map_or(0, |c| c.id);
         problems.push(StoredProblem { column_id, problem: p });
     }
+    for kept in &how.repeated {
+        if !problems.iter().any(|p| p.column_id == kept.column_id && p.problem.reason.is_table_rule()) {
+            problems.push(kept.clone());
+        }
+    }
     Ok((values, problems, decided.outcome))
 }
 
@@ -332,6 +337,30 @@ async fn evaluate(
 struct RowAction {
     action: String,
     match_column: Option<i64>,
+    /// V15: an update row repeating a key earlier in its file keeps "is
+    /// also in row <n>" while that cell holds the file's value; it can only
+    /// be changed or discarded.
+    repeated: Vec<StoredProblem>,
+}
+
+impl RowAction {
+    fn of(row: &Model, match_column: Option<i64>) -> Self {
+        let current = currents(row);
+        let repeated = if row.action == "update" {
+            problems_of(row)
+                .into_iter()
+                .filter(|p| matches!(p.problem.reason, Reason::AlsoInRow { .. }))
+                .filter(|p| current.get(&p.column_id).is_none_or(|c| c.typed.is_none()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self {
+            action: row.action.clone(),
+            match_column,
+            repeated,
+        }
+    }
 }
 
 async fn row_action(db: &impl ConnectionTrait, row: &Model) -> std::result::Result<RowAction, DbErr> {
@@ -339,10 +368,7 @@ async fn row_action(db: &impl ConnectionTrait, row: &Model) -> std::result::Resu
         .one(db)
         .await?
         .and_then(|i| i.match_column_id);
-    Ok(RowAction {
-        action: row.action.clone(),
-        match_column,
-    })
+    Ok(RowAction::of(row, match_column))
 }
 
 // ---------------------------------------------------------------------------
@@ -1433,10 +1459,7 @@ pub async fn recheck_import(
         .await?
         .and_then(|i| i.match_column_id);
     for (row, cells) in rows.iter().zip(&cell_sets) {
-        let how = RowAction {
-            action: row.action.clone(),
-            match_column,
-        };
+        let how = RowAction::of(row, match_column);
         let (_, problems, _) = evaluate(&txn, &table, &how, cells, &readings, &links).await?;
         let mut active: ActiveModel = row.clone().into();
         active.fits_now = Set(problems.is_empty());

@@ -71,11 +71,12 @@ The new column is optional and not unique (existing records have no value
 for it), last in the table's order, named apart from the table's columns
 with " (2)".
 
-## L17. A key twice in an update file — decided (slice 5)
-At preview the second row waits with "is also in row <n>". After the
-import the waiting rows are re-checked: in "Update matching rows" the
-second row then fits (it would update the same record again, only if
-someone presses Save); in "Add every row" it shows "already exists".
+## L17. A key twice in an update file — superseded by V15
+V15 (coordinator, VERIFY-3): the second row keeps "Code: “P-101” is also in
+row 3" after the import; it can only be changed or discarded, never shown as
+fitting. Changing its key cell lets it match again. In "Add every row" the
+re-check still shows "already exists" (spec: "A repeated key is checked
+against the table").
 
 ## L18. The update count to type — decided (slice 5, review item 22)
 More than 1,000 updates need the count typed; the server compares the typed

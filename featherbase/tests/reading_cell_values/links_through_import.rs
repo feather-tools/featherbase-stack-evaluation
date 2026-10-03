@@ -67,6 +67,8 @@ async fn a_link_survives_the_import() {
 
         // A waiting link cell can be fixed.
         let view = list(&request, &auth, orders, "").await;
+        // VERIFY-3 K24: the two-matches reason, as the spec words it.
+        assert_eq!(row(&view, 7).reason, "Product: “Gear” matches more than one row in Products");
         let r7 = row(&view, 8);
         assert_eq!(r7.reason, "Product: “nothing” matches no row in Products");
         let (status, body) = edit(&request, &auth, &r7, &[(column_id(&view, "Product"), "P-3")]).await;

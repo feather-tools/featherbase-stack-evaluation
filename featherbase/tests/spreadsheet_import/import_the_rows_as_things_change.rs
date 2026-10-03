@@ -331,3 +331,67 @@ async fn import_into_the_table_that_took_the_name() {
     })
     .await;
 }
+
+/// VERIFY-3 K24 (X2): the job re-checks the Edit right too.
+#[tokio::test]
+#[serial]
+async fn the_job_rechecks_my_right_to_edit() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let siraj = support::siraj(&request).await;
+        let table = existing::products(&request, &siraj).await;
+        support::grant(&ctx, table, 3, false, true, false).await;
+        let sam = support::sign_in(&request, "sam@example.com").await;
+        let file = existing::price_list(&[("P-101", Some(1.0))]);
+        let (upload, review) = existing::review(&request, &sam, "prices.xlsx", file, &into(table, vec![])).await;
+        assert_eq!(review.mode.as_ref().unwrap().mode, "update");
+        fail_after(Some(1));
+        let line = support::start(&request, &sam, &upload, &into(table, vec![]), &review.preview.to_fix_rows).await;
+        fail_after(None);
+        let line = line.unwrap();
+        sql(&ctx, &format!("UPDATE table_rights SET can_edit = false WHERE table_id = {table} AND user_id = 3")).await;
+        let (status, again) = run_again(&request, &sam, line.id).await;
+        assert_eq!(status, 200, "{again}");
+        assert_eq!(again["stopped_because"], "You can no longer edit records in Products.");
+    })
+    .await;
+}
+
+/// Scenario: Run again — its line shows "Queued" until it starts, then
+/// "Importing" ("<n> of <total> imported"), then "Done".
+#[tokio::test]
+#[serial]
+async fn run_again_goes_queued_then_importing_then_done() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = existing::products(&request, &auth).await;
+        let file = existing::price_list(&[("P-101", Some(1.0))]);
+        let (upload, review) = existing::review(&request, &auth, "prices.xlsx", file, &into(table, vec![])).await;
+        fail_after(Some(1));
+        let line = support::start(&request, &auth, &upload, &into(table, vec![]), &review.preview.to_fix_rows).await;
+        fail_after(None);
+        let id = line.unwrap().id;
+        // Another import holds Products, and then the job's progress row.
+        let mut other = ctx.db.get_postgres_connection_pool().acquire().await.unwrap();
+        sqlx::query("SELECT pg_advisory_lock($1, $2)").bind(LOCK_TABLE).bind(i32::try_from(table).unwrap()).execute(&mut *other).await.unwrap();
+        let again = run_again(&request, &auth, id);
+        let watching = async {
+            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            let queued = support::line(&request, &auth, id).await;
+            let mut progress = ctx.db.get_postgres_connection_pool().acquire().await.unwrap();
+            sqlx::query("BEGIN").execute(&mut *progress).await.unwrap();
+            sqlx::query("SELECT 1 FROM import_progresses WHERE import_id = $1 FOR UPDATE").bind(id).execute(&mut *progress).await.unwrap();
+            sqlx::query("SELECT pg_advisory_unlock_all()").execute(&mut *other).await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+            let importing = support::line(&request, &auth, id).await;
+            sqlx::query("COMMIT").execute(&mut *progress).await.unwrap();
+            (queued, importing)
+        };
+        let ((status, done), (queued, importing)) = tokio::join!(again, watching);
+        assert_eq!((queued.status.as_str(), queued.progress_text.as_deref()), ("queued", Some("Queued")));
+        assert_eq!((importing.status.as_str(), importing.progress_text.as_deref()), ("importing", Some("0 of 1 imported")));
+        assert_eq!((status, done["status"].as_str(), done["can_run_again"].as_bool()), (200, Some("done"), Some(false)));
+    })
+    .await;
+}
