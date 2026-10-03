@@ -106,3 +106,14 @@ wizard with that table chosen.
 
 ## L23. Automations (task 7.3) — not built
 Tables have no automations yet, so 7.3 is left open, as the task says.
+
+## L24. A fix that changes nothing — decided (VERIFY-4 K28)
+A waiting update row whose record already holds its values is done as
+"unchanged" (a fifth status beside open, added, updated and discarded), and
+undo doesn't count it as an update.
+
+## L25. Undo while an import links to the table — decided (VERIFY-4 K30)
+Undo waits up to 3 s for imports into the table or linking to it, then
+counts links ("<n> rows of <table> link to rows this import added."); if
+one still runs: "An import into or linking to <table> is running; try again
+in a moment."

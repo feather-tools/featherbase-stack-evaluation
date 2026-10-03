@@ -110,3 +110,12 @@
 - Built with CARGO_INCREMENTAL=0 and no debug info to keep target/ small
   (about 2.5 GB).
 - `./scripts/test.sh`: 49 unit + 234 integration; e2e 10; clippy clean.
+
+## 2026-10-03 — VERIFY-4 fixes
+- K29: the row editor takes its own save's new version. K31: the K19 row
+  lock, the K22 status-write guard and K23's try-lock each fail a named test
+  when removed. K27: one table's queued imports run in start order. K26:
+  re-checks after a save read only rows it can change; the Rows to fix list
+  is paged (a fix stays under 1 s with 50,000 waiting rows). K28: no-op
+  fixes are "unchanged". K30: Imports pages poll running lines; undo waits
+  for imports into or linking to the table.
