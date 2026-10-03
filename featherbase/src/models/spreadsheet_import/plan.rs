@@ -7,13 +7,13 @@ use std::collections::{HashMap, HashSet};
 
 use chrono_tz::Tz;
 
-use super::{header, suggest::Suggestion};
+use super::{header, links::LinkIndex, suggest::Suggestion};
 use crate::{
     dtos::imports::ColumnChoice,
     spreadsheet::{
         cell_values::{
             self, defaults::ColumnDefaults, keys::normalise_key, reasons::Problem, ColumnSpec,
-            ColumnType, Decimals, Reading, ReadingChoices, Reason, Tidy, Value,
+            ColumnType, Decimals, LinkLookup, Reading, ReadingChoices, Reason, Tidy, Value,
         },
         formats::{Currency, DateOrder, TimePrecision},
         Cell, Sheet, SheetRow,
@@ -142,6 +142,7 @@ pub fn resolve_new_columns(
                     },
                     time_shown_to: time_shown_to.unwrap_or(defaults.time_shown_to.value),
                     options,
+                    link_to: choice.and_then(|c| c.link_to),
                 },
                 reading: ReadingChoices {
                     time_zone: zone.unwrap_or(me.time_zone),
@@ -173,8 +174,18 @@ pub fn resolve_new_columns(
         .collect();
 
     // A name another kept column already has (ignoring letter case) gets " (2)".
+    // Columns keeping their header name are placed first, so the one I
+    // renamed onto an existing name is the one that gets " (2)".
+    let renamed = |p: &ColumnPlan| {
+        by_position
+            .get(&p.position)
+            .is_some_and(|c| c.name.is_some())
+    };
+    let mut order: Vec<usize> = (0..plans.len()).filter(|i| !plans[*i].skipped).collect();
+    order.sort_by_key(|i| renamed(&plans[*i]));
     let mut taken: Vec<String> = Vec::new();
-    for plan in plans.iter_mut().filter(|p| !p.skipped) {
+    for i in order {
+        let plan = &mut plans[i];
         let unique = header::unique_name(&plan.name, &taken);
         if unique != plan.name {
             plan.name_note = Some(format!(
@@ -237,6 +248,7 @@ pub fn key_of(value: &Value) -> String {
         Value::Date(d) => d.to_string(),
         Value::Instant(t) => t.timestamp_millis().to_string(),
         Value::Choices(c) => normalise_key(&c.join(",")),
+        Value::Link(id) => id.to_string(),
     }
 }
 
@@ -292,6 +304,7 @@ pub fn analyse(
     header_row: Option<u32>,
     columns: &[ColumnPlan],
     existing: &dyn ExistingValues,
+    links: &HashMap<u32, LinkIndex>,
     viewer: Tz,
 ) -> Analysis {
     let data = data_rows(sheet, header_row);
@@ -327,7 +340,17 @@ pub fn analyse(
                     _ => {}
                 }
             }
-            let value = match cell_values::read(cell, &col.spec, &col.reading) {
+            let link_index = links.get(&col.position);
+            let reading = match (col.spec.kind, link_index) {
+                (ColumnType::Link, Some(ix)) => {
+                    cell_values::read_link(cell, &col.spec, &col.reading, ix)
+                }
+                (ColumnType::Link, None) => {
+                    cell_values::read_link(cell, &col.spec, &col.reading, &LinkIndex::default())
+                }
+                _ => cell_values::read(cell, &col.spec, &col.reading),
+            };
+            let value = match reading {
                 Reading::Blank => None,
                 Reading::Fits { value, tidy } => {
                     match tidy {
@@ -337,8 +360,10 @@ pub fn analyse(
                         None => {}
                     }
                     if s.samples.len() < 3 {
-                        s.samples
-                            .push(cell_values::display(&value, &col.spec, viewer));
+                        s.samples.push(match (&value, link_index) {
+                            (Value::Link(id), Some(ix)) => ix.label(*id).unwrap_or_default(),
+                            _ => cell_values::display(&value, &col.spec, viewer),
+                        });
                     }
                     Some(value)
                 }
