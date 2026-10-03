@@ -8,9 +8,12 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { RecordStore } from '#records/record_store'
 import { TableCatalog } from '#tables/table_catalog'
-import { plural } from '#shared/messages'
+import { columnGone, plural } from '#shared/messages'
 import { RunAgainRefused, UndoRefused } from './exceptions.js'
 import { sweepStalledImports } from './sweep.js'
+import { isQueued } from './queued.js'
+import { canFill } from './destination_ranker.js'
+import { storeBytes } from './uploads.js'
 import ImportJob from '#jobs/import_job'
 import type { Actor } from '#access/actor'
 import Import from '#models/import'
@@ -91,10 +94,11 @@ export class ImportHistory {
           (!table || table.deletedAt !== null),
         createdBy: imp.creator.displayName,
         createdAt: imp.createdAt.toISO()!,
-        status: STATUS[imp.status],
+        status: isQueued(imp) ? 'Queued' : STATUS[imp.status],
         counts: countsOf(imp),
         leftToFix: shareOf(shares.get(imp.id)),
         stopReason: imp.status === 'interrupted' ? imp.stopReason : null,
+        importInto: await ImportHistory.importIntoOf(actor, imp),
         undone:
           imp.status === 'undone' && imp.undoneAt
             ? { by: imp.undoer?.displayName ?? 'Someone', at: imp.undoneAt.toISO()! }
@@ -107,6 +111,39 @@ export class ImportHistory {
       })
     }
     return lines
+  }
+
+  /**
+   * "Someone took the name first": a new-table import interrupted because
+   * the module now has a table with its name offers "Import into <it>".
+   */
+  private static async importIntoOf(actor: Actor, imp: Import) {
+    if (
+      imp.status !== 'interrupted' ||
+      imp.destination !== 'new' ||
+      imp.createdBy !== actor.user.id
+    )
+      return null
+    const taken = await DataTable.query()
+      .where('module_id', imp.moduleId)
+      .whereNull('deleted_at')
+      .whereRaw('lower(name) = lower(?)', [imp.tableName])
+      .first()
+    if (!taken || !(await canFill(actor, taken))) return null
+    return { tableId: taken.id, name: taken.name }
+  }
+
+  /**
+   * "Import into <table>": the stored file becomes a new upload of mine, and
+   * the wizard opens on it with that table as the destination.
+   */
+  static async importInto(actor: Actor, importId: number) {
+    const imp = await Import.findOrFail(importId)
+    const into = await ImportHistory.importIntoOf(actor, imp)
+    if (!into) throw new RunAgainRefused('There is no table to import this file into.')
+    const bytes = Buffer.from(await drive.use().getBytes(imp.originalFileKey))
+    const { uploadId } = await storeBytes(actor.user.id, imp.fileName, bytes, imp.contentType)
+    return { url: `/modules/${imp.moduleId}/import?upload=${uploadId}&into=${into.tableId}` }
   }
 
   /** The original file, exactly as uploaded, for people who can edit the table. */
@@ -150,15 +187,17 @@ export class ImportHistory {
         const result = await RecordStore.for(shape, trx).remove(added, actor.user, 'import undone')
         if ('linkedFrom' in result) throw new UndoRefused(linkLines(result.linkedFrom)[0])
       }
-      await trx
-        .from('rows_to_fix')
-        .where({ import_id: imp.id, status: 'open' })
-        .update({
-          status: 'discarded',
-          discarded_reason: 'import undone',
-          updated_at: new Date(),
-          version: db.raw('version + 1'),
-        })
+      // A table sent to the trash keeps its Rows to fix, which come back with it.
+      if (!imp.createdTable)
+        await trx
+          .from('rows_to_fix')
+          .where({ import_id: imp.id, status: 'open' })
+          .update({
+            status: 'discarded',
+            discarded_reason: 'import undone',
+            updated_at: new Date(),
+            version: db.raw('version + 1'),
+          })
       await trx.from('imports').where('id', imp.id).update({
         status: 'undone',
         undone_by: actor.user.id,
@@ -175,8 +214,21 @@ export class ImportHistory {
    * click can't start two runs.
    */
   static async runAgain(actor: Actor, importId: number) {
-    const imp = await Import.findOrFail(importId)
+    const imp = await Import.query()
+      .where('id', importId)
+      .preload('columns', (q) => q.orderBy('position'))
+      .firstOrFail()
     await actor.bouncer.with(ImportPolicy).authorize('runAgain', imp)
+    // A column it mapped into is gone: it can't run as it was chosen.
+    if (imp.destination === 'existing') {
+      const table = imp.tableId ? await DataTable.find(imp.tableId) : null
+      const gone = imp.columns.find((c) => c.action === 'mapped' && c.columnId === null)
+      if (gone) {
+        throw new RunAgainRefused(
+          columnGone(gone.name ?? gone.header, table?.name ?? imp.tableName)
+        )
+      }
+    }
     const claimed = await db.rawQuery(
       `UPDATE imports SET status = 'importing', attempt = attempt + 1, started_at = NULL,
          heartbeat_at = NULL, progress_at = NULL, progress_note = NULL, stop_reason = NULL,

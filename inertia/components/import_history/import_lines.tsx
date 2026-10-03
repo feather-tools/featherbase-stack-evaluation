@@ -22,6 +22,7 @@ const STATUS_VARIANT: Record<
   ImportLine['status'],
   'default' | 'secondary' | 'outline' | 'destructive'
 > = {
+  Queued: 'secondary',
   Importing: 'secondary',
   Done: 'outline',
   Interrupted: 'destructive',
@@ -88,6 +89,11 @@ export function ImportLines({
             {line.undone && <p className="text-sm">{undoneText(line.undone, viewer.timeZone)}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
+            {line.importInto && (
+              <Button variant="outline" size="sm" onClick={() => importInto(line.id)}>
+                Import into {line.importInto.name}
+              </Button>
+            )}
             {line.can.runAgain && (
               <Form route="imports.run_again" routeParams={{ id: line.id }}>
                 <Button type="submit" variant="outline" size="sm">
@@ -113,6 +119,14 @@ export function ImportLines({
       {undoing && <UndoDialog line={undoing} onClose={() => setUndoing(null)} />}
     </ul>
   )
+}
+
+/** "Import into <table>": the file again, into the table that took its name. */
+async function importInto(importId: number) {
+  const { url } = (await client.request('imports.import_into', {
+    params: { id: importId },
+  } as any)) as unknown as { url: string }
+  router.visit(url)
 }
 
 /** What undo will do, then Undo import; refused while other rows link to the rows it added (Q18). */

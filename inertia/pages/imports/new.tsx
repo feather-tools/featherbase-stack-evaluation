@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { router } from '@inertiajs/react'
 import AppLayout from '~/layouts/app'
 import { client, urlFor } from '~/client'
@@ -21,7 +21,7 @@ import { ColumnsStep } from '~/components/import/columns_step'
 import { MapStep } from '~/components/import/map_step'
 import { PreviewStep } from '~/components/import/preview_step'
 import { messageOf, useImportReview } from '~/components/import/use_import_review'
-import type { Review, ReviewStep } from '@shared/review'
+import type { ImportDraft, Review, ReviewStep } from '@shared/review'
 
 const TITLES: Record<ReviewStep, string> = {
   file: 'File',
@@ -41,9 +41,40 @@ function shownByStep(review: Review, step: ReviewStep, blocker: string) {
   )
 }
 
+/**
+ * The mapping I saw, sent with Import: each file column's table column by
+ * id and name, so a column removed since the preview is refused by name
+ * ("Notes no longer exists in Products") instead of silently skipped.
+ */
+function pinnedMapping(draft: ImportDraft, review: Review | null): ImportDraft {
+  if (!review?.table || !review.columns) return draft
+  const columns = { ...draft.columns }
+  for (const c of review.columns) {
+    if (typeof c.mapTo !== 'number') continue
+    columns[String(c.position)] = {
+      ...columns[String(c.position)],
+      mapTo: c.mapTo,
+      mapToName: c.name,
+    }
+  }
+  return { ...draft, columns }
+}
+
 /** The import wizard, started from a module. */
-export default function ImportNew({ module }: { module: { id: number; name: string } }) {
+export default function ImportNew({
+  module,
+  start,
+}: {
+  module: { id: number; name: string }
+  /** "Import into <table>": a file I already have, into that table. */
+  start: { uploadId: string; tableId: number } | null
+}) {
   const wizard = useImportReview(module.id)
+  useEffect(() => {
+    if (start) wizard.start(start.uploadId, { kind: 'existing', tableId: start.tableId })
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const { review, step, loading, error } = wizard
   const [starting, setStarting] = useState(false)
   /** More than 1,000 updates: the dialog where I type their number. */
@@ -60,7 +91,7 @@ export default function ImportNew({ module }: { module: { id: number; name: stri
     try {
       const { importId } = (await client.request('imports.store', {
         body: {
-          draft: wizard.draftRef.current,
+          draft: pinnedMapping(wizard.draftRef.current, shown),
           ...(mustType === undefined ? {} : { confirmUpdates: typed }),
         },
       } as any)) as unknown as { importId: number }

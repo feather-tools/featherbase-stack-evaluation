@@ -60,8 +60,14 @@ export function useImportReview(moduleId: number) {
   )
 
   const start = useCallback(
-    (uploadId: string) => {
-      draftRef.current = { uploadId, revision: 0, moduleId, browser: browserSettings() }
+    (uploadId: string, destination?: ImportDraft['destination']) => {
+      draftRef.current = {
+        uploadId,
+        revision: 0,
+        moduleId,
+        browser: browserSettings(),
+        ...(destination ? { destination } : {}),
+      }
       setDraft(draftRef.current)
       stepRef.current = 'header'
       setStepState('header')

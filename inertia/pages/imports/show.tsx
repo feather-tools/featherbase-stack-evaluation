@@ -24,6 +24,8 @@ type Line = {
   /** "No progress since 2 Oct 10:42." when the worker seems gone. */
   stalled: string | null
   canRunAgain: boolean
+  /** Not started by a worker yet, or waiting for another import into its table. */
+  queued: boolean
   createdBy: string
   createdAt: string
 }
@@ -44,7 +46,15 @@ export default function ImportShow({ line }: { line: Line }) {
       <CardHeader>
         <CardTitle>
           <h1 className="text-xl">
-            {running ? 'Importing' : line.status === 'done' ? 'Imported' : 'Interrupted'}{' '}
+            {line.queued
+              ? 'Queued'
+              : running
+                ? 'Importing'
+                : line.status === 'done'
+                  ? 'Imported'
+                  : line.status === 'undone'
+                    ? 'Undone'
+                    : 'Interrupted'}{' '}
             {line.fileName}
           </h1>
         </CardTitle>
@@ -57,7 +67,10 @@ export default function ImportShow({ line }: { line: Line }) {
               aria-label="Import progress"
             />
             <p>
-              {line.progressNote ?? `${n(line.processedRows)} of ${n(line.totalRows)} imported`}
+              {line.queued
+                ? (line.progressNote ?? 'Waiting for a worker to start it.')
+                : (line.progressNote ??
+                  `${n(line.processedRows)} of ${n(line.totalRows)} imported`)}
             </p>
             {line.stalled ? (
               <p className="text-sm text-warning">{line.stalled}</p>

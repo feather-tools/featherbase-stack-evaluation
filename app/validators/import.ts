@@ -28,6 +28,7 @@ const columnOverride = vine.object({
       vine.union.else(vine.enum(['add', 'skip'] as const)),
     ])
     .optional(),
+  mapToName: vine.string().maxLength(100).optional(),
   name: vine.string().trim().minLength(1).maxLength(100).optional(),
   type: vine.enum(COLUMN_TYPES).optional(),
   required: vine.boolean().optional(),
@@ -87,3 +88,9 @@ export const startValidator = vine.create({
 })
 
 export const tableSearchValidator = vine.create({ q: vine.string().trim().maxLength(100) })
+
+/** The wizard opened on a file I already have, into a table ("Import into <table>"). */
+export const wizardStartValidator = vine.create({
+  upload: vine.string().uuid().optional(),
+  into: vine.number().withoutDecimals().optional(),
+})

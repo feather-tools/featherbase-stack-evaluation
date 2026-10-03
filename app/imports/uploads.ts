@@ -33,6 +33,21 @@ export async function storeUpload(userId: number, file: MultipartFile) {
   return { uploadId, fileName: info.fileName }
 }
 
+/** Keep bytes I already have (a past import's file) as a new upload of mine. */
+export async function storeBytes(
+  userId: number,
+  fileName: string,
+  bytes: Buffer,
+  contentType: string | null
+) {
+  const uploadId = randomUUID()
+  const key = pendingKey(userId, uploadId)
+  const info: UploadInfo = { fileName, size: bytes.length, contentType }
+  await drive.use().put(key, bytes)
+  await drive.use().put(`${key}.json`, JSON.stringify(info))
+  return { uploadId }
+}
+
 export async function readUpload(userId: number, uploadId: string) {
   const key = pendingKey(userId, uploadId)
   const disk = drive.use()

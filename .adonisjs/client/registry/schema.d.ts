@@ -62,9 +62,9 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
-      query: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/import').wizardStartValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['create']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['create']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['create']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'imports.upload': {
@@ -185,6 +185,18 @@ export interface Registry {
       query: {}
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['runAgain']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['runAgain']>>>
+    }
+  }
+  'imports.import_into': {
+    methods: ["POST"]
+    pattern: '/imports/:id/import-into'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['importInto']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['importInto']>>>
     }
   }
   'tables.show': {

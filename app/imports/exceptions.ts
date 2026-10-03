@@ -61,7 +61,7 @@ export class UndoRefused extends UserFacingException {
 export class RunAgainRefused extends UserFacingException {
   static status = 409
   static code = 'E_RUN_AGAIN_REFUSED'
-  constructor() {
-    super('Only an interrupted import can be run again.')
+  constructor(message = 'Only an interrupted import can be run again.') {
+    super(message)
   }
 }

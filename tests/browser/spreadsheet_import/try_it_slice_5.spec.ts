@@ -56,7 +56,8 @@ test.group('Try it: into an existing table', (group) => {
     await again.getByRole('button', { name: 'Preview import' }).click()
     await again.getByText('7 will be updated · 3 unchanged').waitFor()
     await again.getByText("7 rows will be updated. Undo can't restore their old values.").waitFor()
-    await again.getByRole('button', { name: 'Import 10 rows' }).click()
+    // The button counts the rows added or updated ("Several counts").
+    await again.getByRole('button', { name: 'Import 7 rows' }).click()
     await again.getByText('7 updated · 3 unchanged').waitFor({ timeout: 20_000 })
 
     const table = await db.from('data_tables').where('name', 'Products').first()

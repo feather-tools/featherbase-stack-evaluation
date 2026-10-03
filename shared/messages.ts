@@ -82,3 +82,8 @@ export function problemGroup(problem: Problem): string {
 export function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 }
+
+/** "Notes no longer exists in Products; start a new import." */
+export function columnGone(column: string, table: string) {
+  return `${column} no longer exists in ${table}; start a new import.`
+}

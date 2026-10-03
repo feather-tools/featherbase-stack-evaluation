@@ -20,6 +20,8 @@ export type ColumnOverride = {
   skip?: boolean
   /** For an existing table only. */
   mapTo?: MapTarget
+  /** The table column's name as I saw it, so a column removed since can be named. */
+  mapToName?: string
   name?: string
   type?: ColumnType
   required?: boolean

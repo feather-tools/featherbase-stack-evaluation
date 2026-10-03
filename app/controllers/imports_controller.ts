@@ -8,9 +8,11 @@ import TablePolicy from '#policies/table_policy'
 import { Importer } from '#imports/importer'
 import { stalledLine, sweepStalledImports } from '#imports/sweep'
 import { ImportHistory } from '#imports/import_history'
+import { isQueued } from '#imports/queued'
 import ImportPolicy from '#policies/import_policy'
 import {
   reviewValidator,
+  wizardStartValidator,
   startValidator,
   tableSearchValidator,
   uploadValidator,
@@ -45,6 +47,10 @@ export default class ImportsController {
     return ctx.response.send(bytes)
   }
 
+  async importInto(ctx: HttpContext) {
+    return ImportHistory.importInto(actorOf(ctx), ctx.params.id)
+  }
+
   async runAgain(ctx: HttpContext) {
     await ImportHistory.runAgain(actorOf(ctx), ctx.params.id)
     if (ctx.request.accepts(['html', 'json']) === 'json') return { running: true }
@@ -62,9 +68,16 @@ export default class ImportsController {
   }
 
   /** The wizard, started from a module. */
-  async create({ params, inertia }: HttpContext) {
+  async create({ params, inertia, request }: HttpContext) {
     const module = await Module.findOrFail(params.id)
-    return inertia.render('imports/new', { module: { id: module.id, name: module.name } })
+    // "Import into <table>" opens the wizard on a file I already have.
+    const { upload, into } = await request.validateUsing(wizardStartValidator, {
+      data: request.qs(),
+    })
+    return inertia.render('imports/new', {
+      module: { id: module.id, name: module.name },
+      start: upload && into ? { uploadId: upload, tableId: into } : null,
+    })
   }
 
   async upload(ctx: HttpContext) {
@@ -118,6 +131,7 @@ export default class ImportsController {
         stopReason: imp.stopReason,
         progressNote: imp.progressNote,
         stalled: stalledLine(imp),
+        queued: isQueued(imp),
         canRunAgain:
           imp.status === 'interrupted' &&
           (await bouncer.with(ImportPolicy).allows('runAgain', imp)),

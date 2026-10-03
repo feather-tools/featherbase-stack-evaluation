@@ -20,6 +20,7 @@ export interface ApiDefinition {
     undoWarning: typeof routes['imports.undo_warning']
     undo: typeof routes['imports.undo']
     runAgain: typeof routes['imports.run_again']
+    importInto: typeof routes['imports.import_into']
   }
   tables: {
     show: typeof routes['tables.show']

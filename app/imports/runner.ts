@@ -36,6 +36,8 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { Actor } from '#access/actor'
 import { ImportCheckpoints } from './checkpoints.js'
 import { ImportStopped } from './exceptions.js'
+import { columnGone } from '#shared/messages'
+import { WAITING_NOTE } from './queued.js'
 import {
   claimRun,
   heartbeat,
@@ -259,7 +261,7 @@ export class ImportRunner {
         keyRef: columns.find((c) => !c.skip && c.key)?.column.ref ?? null,
       })
     } catch (error) {
-      if (error instanceof TableNameTaken) throw new ImportStopped(`Stopped: ${error.message}`)
+      if (error instanceof TableNameTaken) throw new ImportStopped(error.message)
       throw error
     }
     return { shape, writes, columnIds: columnIdsOf(columns, shape), createdTable: true }
@@ -280,12 +282,7 @@ export class ImportRunner {
   ): Promise<Destination> {
     // [O1]: when another import into the table holds it, say so while waiting.
     if (!(await tryLockTable(trx, imp.tableId!))) {
-      await reportProgress(
-        imp.id,
-        attempt,
-        0,
-        `Waiting for another import into ${imp.tableName} to finish`
-      )
+      await reportProgress(imp.id, attempt, 0, `${WAITING_NOTE} ${imp.tableName} to finish`)
       await lockTable(trx, imp.tableId!)
       await reportProgress(imp.id, attempt, 0)
     }
@@ -311,11 +308,7 @@ export class ImportRunner {
     const shape = await TableCatalog.shape(table, trx)
     for (const chosen of imp.columns.filter((c) => c.action === 'mapped')) {
       const now = shape.columns.find((c) => c.id === chosen.columnId)
-      if (!now) {
-        throw new ImportStopped(
-          `Stopped: the column ${chosen.name} was removed from ${table.name} after the preview.`
-        )
-      }
+      if (!now) throw new ImportStopped(columnGone(chosen.name ?? chosen.header, table.name))
       if (now.type !== chosen.type) {
         throw new ImportStopped(
           `Stopped: the column ${chosen.name} in ${table.name} changed type after the preview.`

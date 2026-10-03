@@ -103,8 +103,16 @@ test.group('Import the rows: interrupted, and run again', (group) => {
       .withCsrfToken()
       .loginAs(siraj)
     again.assertStatus(200)
-    const running = await historyLine(client, siraj, importId)
+    // "Queued" until a worker starts it, then "Importing".
+    const seen: string[] = []
+    let running = await historyLine(client, siraj, importId)
+    for (let i = 0; i < 100 && running.status !== 'Importing'; i++) {
+      seen.push(running.status)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      running = await historyLine(client, siraj, importId)
+    }
     assert.equal(running.status, 'Importing')
+    assert.isTrue(seen.every((status) => status === 'Queued'))
     assert.isFalse(running.can.runAgain)
     release()
     const imp = await finished(importId, 60_000)

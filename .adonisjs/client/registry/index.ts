@@ -96,6 +96,12 @@ const routes = {
     tokens: [{"old":"/imports/:id/run-again","type":0,"val":"imports","end":""},{"old":"/imports/:id/run-again","type":1,"val":"id","end":""},{"old":"/imports/:id/run-again","type":0,"val":"run-again","end":""}],
     types: placeholder as Registry['imports.run_again']['types'],
   },
+  'imports.import_into': {
+    methods: ["POST"],
+    pattern: '/imports/:id/import-into',
+    tokens: [{"old":"/imports/:id/import-into","type":0,"val":"imports","end":""},{"old":"/imports/:id/import-into","type":1,"val":"id","end":""},{"old":"/imports/:id/import-into","type":0,"val":"import-into","end":""}],
+    types: placeholder as Registry['imports.import_into']['types'],
+  },
   'tables.show': {
     methods: ["GET","HEAD"],
     pattern: '/tables/:id',

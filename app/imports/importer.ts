@@ -15,7 +15,7 @@ import type { Actor } from '#access/actor'
 import { RecordStore, type RowOutcome } from '#records/record_store'
 import type { ImportDraft, ImportMode, PreviewReview, Review, ReviewStep } from '#shared/review'
 import { REVIEW_STEPS } from '#shared/review'
-import { plural, problemGroup } from '#shared/messages'
+import { columnGone, plural, problemGroup } from '#shared/messages'
 import type { PersonSettings } from '#shared/types'
 import { forgetUpload, parsedUpload } from './parsed_upload.js'
 import { memo } from './memo.js'
@@ -441,6 +441,13 @@ export class Importer {
     if (destination.kind === 'existing') {
       const dataTable = await DataTable.findOrFail(destination.tableId)
       const shape = await TableCatalog.shape(dataTable)
+      // A column I mapped into that has been removed since: start again.
+      for (const [position, chosen] of Object.entries(overrides)) {
+        if (typeof chosen.mapTo !== 'number') continue
+        if (shape.columns.some((c) => c.id === chosen.mapTo)) continue
+        const gone = chosen.mapToName ?? names[Number(position) - 1]
+        blockers.push(columnGone(gone, shape.name))
+      }
       const linkedFromTable = shape.columns
         .filter((c) => c.type === 'link' && c.linkTableId)
         .map((c) => c.linkTableId!)
