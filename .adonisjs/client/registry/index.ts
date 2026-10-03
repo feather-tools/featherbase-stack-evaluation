@@ -78,6 +78,18 @@ const routes = {
     tokens: [{"old":"/imports/:id/file","type":0,"val":"imports","end":""},{"old":"/imports/:id/file","type":1,"val":"id","end":""},{"old":"/imports/:id/file","type":0,"val":"file","end":""}],
     types: placeholder as Registry['imports.file']['types'],
   },
+  'imports.undo_warning': {
+    methods: ["GET","HEAD"],
+    pattern: '/imports/:id/undo',
+    tokens: [{"old":"/imports/:id/undo","type":0,"val":"imports","end":""},{"old":"/imports/:id/undo","type":1,"val":"id","end":""},{"old":"/imports/:id/undo","type":0,"val":"undo","end":""}],
+    types: placeholder as Registry['imports.undo_warning']['types'],
+  },
+  'imports.undo': {
+    methods: ["POST"],
+    pattern: '/imports/:id/undo',
+    tokens: [{"old":"/imports/:id/undo","type":0,"val":"imports","end":""},{"old":"/imports/:id/undo","type":1,"val":"id","end":""},{"old":"/imports/:id/undo","type":0,"val":"undo","end":""}],
+    types: placeholder as Registry['imports.undo']['types'],
+  },
   'tables.show': {
     methods: ["GET","HEAD"],
     pattern: '/tables/:id',

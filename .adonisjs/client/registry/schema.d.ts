@@ -151,6 +151,30 @@ export interface Registry {
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['file']>>>
     }
   }
+  'imports.undo_warning': {
+    methods: ["GET","HEAD"]
+    pattern: '/imports/:id/undo'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['undoWarning']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['undoWarning']>>>
+    }
+  }
+  'imports.undo': {
+    methods: ["POST"]
+    pattern: '/imports/:id/undo'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['undo']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/imports_controller').default['undo']>>>
+    }
+  }
   'tables.show': {
     methods: ["GET","HEAD"]
     pattern: '/tables/:id'

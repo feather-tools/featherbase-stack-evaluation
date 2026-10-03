@@ -4,7 +4,7 @@
  * history and batching stay in here.
  */
 import db from '@adonisjs/lucid/services/db'
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { DateTime } from 'luxon'
 import type User from '#models/user'
 import type { CellRead } from '#values/types'
@@ -76,11 +76,11 @@ export class RecordStore {
 
   private constructor(
     private readonly table: TableShape,
-    private readonly trx: TransactionClientContract | undefined
+    private readonly trx: QueryClientContract | undefined
   ) {}
 
   /** A table that exists, or a planned one (id null, no rows yet). */
-  static for(table: TableShape, trx?: TransactionClientContract) {
+  static for(table: TableShape, trx?: QueryClientContract) {
     return new RecordStore(table, trx)
   }
 
@@ -143,6 +143,66 @@ export class RecordStore {
         recordId: d.recordId!,
       }
     })
+  }
+
+  /** Rows of any table that link to these records: each table's name and how many of its rows. */
+  async linkedFrom(recordIds: number[]): Promise<{ table: string; rows: number }[]> {
+    const client = this.client()
+    const linking = await client
+      .from('data_columns')
+      .join('data_tables', 'data_tables.id', 'data_columns.table_id')
+      .where('data_columns.link_table_id', this.table.id!)
+      .select('data_columns.id as column_id', 'data_tables.id as table_id', 'data_tables.name')
+    const found: { table: string; rows: number }[] = []
+    for (const link of linking) {
+      const [count] = await client
+        .from(`${DATA_SCHEMA}.t_${link.table_id}`)
+        .whereIn(`c_${link.column_id}`, recordIds)
+        .count('* as n')
+      if (Number(count.n)) found.push({ table: link.name, rows: Number(count.n) })
+    }
+    return found
+  }
+
+  /**
+   * Remove records, each with a "removed" history row carrying `note`.
+   * Refused, removing nothing, while rows of any table link to them (Q18):
+   * the result names each such table and how many of its rows link.
+   */
+  async remove(
+    recordIds: number[],
+    by: User,
+    note: string
+  ): Promise<{ removed: number } | { linkedFrom: { table: string; rows: number }[] }> {
+    if (!this.table.id || !this.table.physical)
+      throw new Error('remove() needs a table that exists')
+    if (recordIds.length === 0) return { removed: 0 }
+    const client = this.client()
+    const linkedFrom = await this.linkedFrom(recordIds)
+    if (linkedFrom.length) return { linkedFrom }
+    const records = await client
+      .from(`${DATA_SCHEMA}.${this.table.physical}`)
+      .whereIn('id', recordIds)
+      .select('id', 'version')
+    if (records.length === 0) return { removed: 0 }
+    const now = DateTime.now().toUTC().toISO()!
+    await client
+      .insertQuery()
+      .table('record_history')
+      .multiInsert(
+        records.map((r: { id: number; version: number }) => ({
+          table_id: this.table.id,
+          record_id: r.id,
+          version: r.version + 1,
+          user_id: by.id,
+          at: now,
+          action: 'removed',
+          changes: JSON.stringify({}),
+          note,
+        }))
+      )
+    await client.from(`${DATA_SCHEMA}.${this.table.physical}`).whereIn('id', recordIds).delete()
+    return { removed: records.length }
   }
 
   /**

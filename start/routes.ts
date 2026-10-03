@@ -34,6 +34,8 @@ router
     router.get('imports', [controllers.Imports, 'index']).as('imports.index')
     router.get('imports/:id', [controllers.Imports, 'show']).as('imports.show')
     router.get('imports/:id/file', [controllers.Imports, 'file']).as('imports.file')
+    router.get('imports/:id/undo', [controllers.Imports, 'undoWarning']).as('imports.undo_warning')
+    router.post('imports/:id/undo', [controllers.Imports, 'undo']).as('imports.undo')
 
     router.get('tables/:id', [controllers.Tables, 'show']).as('tables.show')
     router.post('tables/:id/remove', [controllers.Tables, 'remove']).as('tables.remove')

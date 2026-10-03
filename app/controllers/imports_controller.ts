@@ -45,6 +45,16 @@ export default class ImportsController {
     return ctx.response.send(bytes)
   }
 
+  /** What undo will do, before I confirm it. */
+  async undoWarning(ctx: HttpContext) {
+    return ImportHistory.undoWarning(actorOf(ctx), ctx.params.id)
+  }
+
+  async undo(ctx: HttpContext) {
+    await ImportHistory.undo(actorOf(ctx), ctx.params.id)
+    return { undone: true }
+  }
+
   /** The wizard, started from a module. */
   async create({ params, inertia }: HttpContext) {
     const module = await Module.findOrFail(params.id)

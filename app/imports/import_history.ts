@@ -1,9 +1,15 @@
 /**
  * ImportHistory (design.md §2.7): every import's history line, kept
  * forever, on the table's Imports tab and the app's Imports page, and the
- * original file. Undo arrives with 6.2.
+ * original file, and undo [R8].
  */
 import drive from '@adonisjs/drive/services/main'
+import db from '@adonisjs/lucid/services/db'
+import type { QueryClientContract } from '@adonisjs/lucid/types/database'
+import { RecordStore } from '#records/record_store'
+import { TableCatalog } from '#tables/table_catalog'
+import { plural } from '#shared/messages'
+import { UndoRefused } from './exceptions.js'
 import type { Actor } from '#access/actor'
 import Import from '#models/import'
 import DataTable from '#models/data_table'
@@ -82,4 +88,150 @@ export class ImportHistory {
     const bytes = Buffer.from(await drive.use().getBytes(imp.originalFileKey))
     return { bytes, fileName: imp.fileName, contentType: imp.contentType }
   }
+
+  /**
+   * What undo will do, before I confirm: what it removes, who changed those
+   * rows since, what it can't reverse, and whether it is blocked (Q18).
+   */
+  static async undoWarning(actor: Actor, importId: number) {
+    const { imp, table } = await ImportHistory.undoable(actor, importId)
+    return ImportHistory.describeUndo(imp, table, db.connection())
+  }
+
+  /**
+   * Undo an import [R8], in one transaction: the Import row FOR UPDATE
+   * (refused unless it is done), then the table to the trash (an import
+   * that created it) or its added rows removed (refused while rows link to
+   * them, Q18), its open waiting rows discarded with "import undone", and
+   * the Import marked undone. Rows it updated and columns it added stay.
+   */
+  static async undo(actor: Actor, importId: number) {
+    const { table } = await ImportHistory.undoable(actor, importId)
+    await db.transaction(async (trx) => {
+      const imp = await Import.query({ client: trx })
+        .where('id', importId)
+        .forUpdate()
+        .firstOrFail()
+      if (imp.status !== 'done') throw new UndoRefused(ImportHistory.notDone(imp))
+      if (imp.createdTable) {
+        if (table) await TableCatalog.trash(table, actor.user.id, trx)
+      } else if (table) {
+        const added = await ImportHistory.addedIds(imp.id, trx)
+        const shape = await TableCatalog.shape(table, trx)
+        const result = await RecordStore.for(shape, trx).remove(added, actor.user, 'import undone')
+        if ('linkedFrom' in result) throw new UndoRefused(linkLines(result.linkedFrom)[0])
+      }
+      await trx
+        .from('rows_to_fix')
+        .where({ import_id: imp.id, status: 'open' })
+        .update({
+          status: 'discarded',
+          discarded_reason: 'import undone',
+          updated_at: new Date(),
+          version: db.raw('version + 1'),
+        })
+      await trx.from('imports').where('id', imp.id).update({
+        status: 'undone',
+        undone_by: actor.user.id,
+        undone_at: new Date(),
+        updated_at: new Date(),
+      })
+    })
+  }
+
+  private static async undoable(actor: Actor, importId: number) {
+    const imp = await Import.findOrFail(importId)
+    const table = imp.tableId ? await DataTable.find(imp.tableId) : null
+    await actor.bouncer.with(ImportPolicy).authorize('undo', imp, table)
+    if (imp.status !== 'done') throw new UndoRefused(ImportHistory.notDone(imp))
+    return { imp, table }
+  }
+
+  private static notDone(imp: Import) {
+    return imp.status === 'undone'
+      ? 'This import has already been undone.'
+      : 'Only an import that has finished can be undone.'
+  }
+
+  private static async addedIds(importId: number, client: QueryClientContract) {
+    const rows = await client.from('import_added_records').where('import_id', importId)
+    return rows.map((r) => Number(r.record_id))
+  }
+
+  private static async describeUndo(
+    imp: Import,
+    table: DataTable | null,
+    client: QueryClientContract
+  ) {
+    const lines: string[] = []
+    let blocked = false
+    if (!table) return { lines: ['The table is gone; undo only marks the import undone.'], blocked }
+    const others = async (recordIds?: number[]) => {
+      const query = client
+        .from('record_history')
+        .join('users', 'users.id', 'record_history.user_id')
+        .where('record_history.table_id', table.id)
+        .whereNot('record_history.user_id', imp.createdBy)
+        .whereIn('record_history.action', ['added', 'updated'])
+        .where('record_history.at', '>=', imp.createdAt.toJSDate())
+        .groupBy('users.id', 'users.full_name', 'users.email')
+        .select('users.full_name', 'users.email')
+        .countDistinct('record_history.record_id as rows')
+      if (recordIds) query.whereIn('record_history.record_id', recordIds)
+      return (await query) as { full_name: string | null; email: string; rows: string }[]
+    }
+    if (imp.createdTable) {
+      const [count] = await client.from(`data.t_${table.id}`).count('* as n')
+      lines.push(`This removes ${table.name} and its ${plural(Number(count.n), 'row', 'rows')}.`)
+      for (const person of await others()) {
+        const rows = Number(person.rows)
+        lines.push(
+          `${person.full_name ?? person.email} changed ${plural(rows, 'row', 'rows')} since.`
+        )
+      }
+    } else {
+      const added = await ImportHistory.addedIds(imp.id, client)
+      lines.push(
+        added.length
+          ? `This removes the ${plural(added.length, 'row', 'rows')} it added.`
+          : 'It added no rows, so nothing is removed.'
+      )
+      if (imp.updated) {
+        lines.push(
+          `${plural(imp.updated, 'row was', 'rows were')} updated; undo can't restore their old values.`
+        )
+      }
+      if (added.length) {
+        for (const person of await others(added)) {
+          lines.push(
+            `${person.full_name ?? person.email} changed ${Number(person.rows)} of the ${plural(added.length, 'added row', 'added rows')} since.`
+          )
+        }
+        const shape = await TableCatalog.shape(table, client)
+        const linked = await RecordStore.for(shape, client).linkedFrom(added)
+        if (linked.length) {
+          blocked = true
+          lines.push(...linkLines(linked))
+        }
+      }
+    }
+    const [waiting] = await client
+      .from('rows_to_fix')
+      .where({ import_id: imp.id, status: 'open' })
+      .count('* as n')
+    if (Number(waiting.n)) {
+      lines.push(
+        `${plural(Number(waiting.n), 'row waiting', 'rows waiting')} in Rows to fix ${Number(waiting.n) === 1 ? 'is' : 'are'} discarded.`
+      )
+    }
+    return { lines, blocked }
+  }
+}
+
+/** "1 row in Orders links to these rows. Remove or change those links first." (Q18) */
+function linkLines(linked: { table: string; rows: number }[]) {
+  return linked.map(
+    (l) =>
+      `${plural(l.rows, 'row', 'rows')} in ${l.table} ${l.rows === 1 ? 'links' : 'link'} to these rows. Remove or change those links first.`
+  )
 }

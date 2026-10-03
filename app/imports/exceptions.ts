@@ -50,3 +50,9 @@ export class ImportStopped extends UserFacingException {
   static status = 409
   static code = 'E_IMPORT_STOPPED'
 }
+
+/** Undo is not possible: still running, interrupted, already undone, or rows link to its rows (Q18). */
+export class UndoRefused extends UserFacingException {
+  static status = 409
+  static code = 'E_UNDO_REFUSED'
+}

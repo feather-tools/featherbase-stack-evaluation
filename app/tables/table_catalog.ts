@@ -5,7 +5,7 @@
  * its metadata exist together or not at all.
  */
 import db from '@adonisjs/lucid/services/db'
-import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { QueryClientContract, TransactionClientContract } from '@adonisjs/lucid/types/database'
 import DataTable from '#models/data_table'
 import DataColumn from '#models/data_column'
 import TableGrant from '#models/table_grant'
@@ -174,7 +174,7 @@ export class TableCatalog {
   }
 
   /** The table's columns, key and display column, and physical names. */
-  static async shape(table: DataTable, client?: TransactionClientContract): Promise<TableShape> {
+  static async shape(table: DataTable, client?: QueryClientContract): Promise<TableShape> {
     const columns = await DataColumn.query({ client })
       .where('table_id', table.id)
       .orderBy('position')
