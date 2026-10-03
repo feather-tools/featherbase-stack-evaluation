@@ -757,6 +757,17 @@ pub async fn labels<C: ConnectionTrait>(
         .collect())
 }
 
+/// Records by id, read back typed.
+///
+/// # Errors
+/// On a database error.
+pub async fn find_by_ids<C: ConnectionTrait>(db: &C, table: &TableDef, ids: &[i64]) -> Result<Vec<StoredRecord>, DbErr> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(list_by_ids(db, table, ids).await?.0)
+}
+
 async fn list_by_ids<C: ConnectionTrait>(
     db: &C,
     table: &TableDef,

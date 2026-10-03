@@ -4,7 +4,11 @@ import type { FixOffer } from "./FixOffer";
 import type { ImportFilter } from "./ImportFilter";
 import type { RowToFixView } from "./RowToFixView";
 
-export type RowsToFixView = { open_count: number, columns: Array<ColumnHeader>, rows: Array<RowToFixView>, fixes: Array<FixOffer>, imports: Array<ImportFilter>, 
+export type RowsToFixView = { open_count: number, 
+/**
+ * Rows matching the filters (the list shows a page of them).
+ */
+total: number, page: number, page_size: number, columns: Array<ColumnHeader>, rows: Array<RowToFixView>, fixes: Array<FixOffer>, imports: Array<ImportFilter>, 
 /**
  * The problems present, for the filter.
  */

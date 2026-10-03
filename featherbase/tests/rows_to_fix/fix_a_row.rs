@@ -279,7 +279,8 @@ async fn a_saved_key_rechecks_the_other_waiting_rows() {
         ];
         let table = import(&request, &auth, "parts.xlsx", workbooks::table(&["Code", "Name"], rows), columns).await.table_id.unwrap();
         let view = list(&request, &auth, table, "").await;
-        assert!(row(&view, 9).fits_now, "P-101 isn't in the table yet");
+        // Row 9 repeats row 3's key, and row 3 isn't in the table yet.
+        assert_eq!(row(&view, 9).reason, "Code: “P-101” is also in row 3");
         let (status, body) = edit(&request, &auth, &row(&view, 3), &[(column_id(&view, "Name"), "Bolt")]).await;
         assert_eq!((status, body["status"].as_str()), (200, Some("added")));
         let r9 = row(&list(&request, &auth, table, "").await, 9);

@@ -119,3 +119,35 @@ async fn a_fix_and_a_save_on_rows_that_fit_now_add_each_once() {
     })
     .await;
 }
+
+/// VERIFY-4 K26: with 50,000 rows waiting, a fix that adds one answers in
+/// under a second, and the list comes a page at a time.
+#[tokio::test]
+#[serial]
+async fn a_fix_stays_fast_with_50_000_rows_waiting() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth: Auth = support::siraj(&request).await;
+        let rows = (1..=50_000).map(|i| vec![t(&format!("R{i}")), t("n/a")]).collect();
+        let columns = vec![
+            ColumnChoice { position: 0, key: Some(true), ..Default::default() },
+            ColumnChoice { position: 1, col_type: Some("Whole number".into()), ..Default::default() },
+        ];
+        let table = import(&request, &auth, "many.xlsx", workbooks::table(&["Ref", "Qty"], rows), columns).await.table_id.unwrap();
+        let started = std::time::Instant::now();
+        let page = list(&request, &auth, table, "?page=2&page_size=100").await;
+        let listed = started.elapsed();
+        assert_eq!((page.rows.len(), page.open_count, page.total), (100, 50_000, 50_000));
+        assert_eq!(page.rows[0].row_number, 102, "the second page");
+        assert!(listed < std::time::Duration::from_secs(1), "the list took {listed:?}");
+        let qty = column_id(&page, "Qty");
+        for r in page.rows.iter().take(3) {
+            let started = std::time::Instant::now();
+            let (status, body) = super::edit(&request, &auth, r, &[(qty, "3")]).await;
+            let took = started.elapsed();
+            assert_eq!((status, body["status"].as_str()), (200, Some("added")));
+            assert!(took < std::time::Duration::from_secs(1), "a fix took {took:?}");
+        }
+    })
+    .await;
+}

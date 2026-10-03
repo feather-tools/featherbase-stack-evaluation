@@ -84,6 +84,10 @@ pub struct ImportFilter {
 #[ts(export, export_to = "../frontend/src/bindings/")]
 pub struct RowsToFixView {
     pub open_count: u32,
+    /// Rows matching the filters (the list shows a page of them).
+    pub total: u32,
+    pub page: u32,
+    pub page_size: u32,
     pub columns: Vec<ColumnHeader>,
     pub rows: Vec<RowToFixView>,
     pub fixes: Vec<FixOffer>,

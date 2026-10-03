@@ -616,12 +616,59 @@ pub async fn comment(db: &DatabaseConnection, access: &Access, user: &users::Mod
 
 async fn file_names(db: &DatabaseConnection, rows: &[Model]) -> Result<HashMap<i64, String>> {
     let ids: Vec<i64> = rows.iter().map(|r| r.import_id).collect();
+    file_names_of(db, ids).await
+}
+
+async fn file_names_of(db: &DatabaseConnection, mut ids: Vec<i64>) -> Result<HashMap<i64, String>> {
+    ids.sort_unstable();
+    ids.dedup();
     Ok(imports::Entity::find()
         .filter(imports::Column::Id.is_in(ids))
         .all(db)
         .await?
         .into_iter()
         .map(|i| (i.id, i.file_name))
+        .collect())
+}
+
+/// A waiting row's id, import and problems, without its cells.
+struct LightRow {
+    id: i64,
+    import_id: i64,
+    problems: Vec<StoredProblem>,
+}
+
+/// The rows a filter asks for, in list order, light.
+async fn light_rows(db: &DatabaseConnection, table_id: i64, filter: &Filter) -> Result<Vec<LightRow>> {
+    use super::_entities::rows_to_fix::Column as C;
+    let mut q = Entity::find()
+        .select_only()
+        .column(C::Id)
+        .column(C::ImportId)
+        .column(C::Problems)
+        .filter(C::TableId.eq(table_id))
+        .filter(C::Status.eq(filter.status.clone().unwrap_or_else(|| "open".into())));
+    if let Some(import) = filter.import {
+        q = q.filter(C::ImportId.eq(import));
+    }
+    if let Some(person) = filter.assigned.as_deref().and_then(|a| a.parse::<i64>().ok()) {
+        q = q.filter(C::AssignedTo.eq(person));
+    }
+    let rows: Vec<(i64, i64, serde_json::Value)> = q
+        .order_by_asc(C::ImportId)
+        .order_by_asc(C::RowNumber)
+        .into_tuple()
+        .all(db)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, import_id, problems)| LightRow { id, import_id, problems: cells::load(&problems) })
+        .filter(|r| {
+            filter
+                .problem
+                .as_ref()
+                .is_none_or(|p| r.problems.iter().any(|s| s.problem.reason.group_text() == *p))
+        })
         .collect())
 }
 
@@ -635,6 +682,9 @@ pub struct Filter {
     pub assigned: Option<String>,
     /// The browser's time zone, for times when my profile has none.
     pub tz: Option<String>,
+    /// The list's page (from 1) and its size (100 when not given).
+    pub page: Option<u32>,
+    pub page_size: Option<u32>,
 }
 
 async fn filtered(db: &DatabaseConnection, table_id: i64, filter: &Filter) -> Result<Vec<Model>> {
@@ -681,14 +731,14 @@ pub async fn open_count(db: &DatabaseConnection, table_id: i64) -> Result<u32> {
     Ok(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-fn fix_offers(table: &TableDef, rows: &[Model], access: &Access) -> Vec<FixOffer> {
+fn fix_offers(table: &TableDef, rows: &[Vec<StoredProblem>], access: &Access) -> Vec<FixOffer> {
     let changes_columns = access.can(table.table.id, Right::ChangeColumns);
     let mut round: BTreeMap<i64, u32> = BTreeMap::new();
     let mut options: BTreeMap<(i64, String), u32> = BTreeMap::new();
     let mut blanks: BTreeMap<i64, u32> = BTreeMap::new();
     let mut long: BTreeMap<i64, u32> = BTreeMap::new();
     for row in rows {
-        for p in problems_of(row) {
+        for p in row.iter().cloned() {
             match p.problem.reason {
                 Reason::HasDecimals | Reason::TooManyDecimals { .. } => {
                     *round.entry(p.column_id).or_default() += 1;
@@ -784,13 +834,38 @@ pub async fn list(
         filter.assigned = Some(access.user_id.to_string());
     }
     let filter = &filter;
-    let rows = filtered(db, table_id, filter).await?;
+    // Every matching row's id and problems (light), then one page in full.
+    let all_open = light_rows(db, table_id, &Filter::default()).await?;
+    let unfiltered = filter.status.as_deref().is_none_or(|s| s == "open")
+        && filter.import.is_none()
+        && filter.problem.is_none()
+        && filter.assigned.is_none();
+    let filtered_rows;
+    let matching: &[LightRow] = if unfiltered {
+        &all_open
+    } else {
+        filtered_rows = light_rows(db, table_id, filter).await?;
+        &filtered_rows
+    };
+    let page_size = filter.page_size.unwrap_or(100).clamp(1, 1_000);
+    let page = filter.page.unwrap_or(1).max(1);
+    let total = u32::try_from(matching.len()).unwrap_or(u32::MAX);
+    let page_ids: Vec<i64> = matching
+        .iter()
+        .skip(usize::try_from((page - 1) * page_size).unwrap_or(usize::MAX))
+        .take(usize::try_from(page_size).unwrap_or(100))
+        .map(|r| r.id)
+        .collect();
+    let mut rows = Entity::find()
+        .filter(super::_entities::rows_to_fix::Column::Id.is_in(page_ids.clone()))
+        .all(db)
+        .await?;
+    rows.sort_by_key(|r| page_ids.iter().position(|id| *id == r.id));
     let names = file_names(db, &rows).await?;
-    let all_open = filtered(db, table_id, &Filter::default()).await?;
-    let all_names = file_names(db, &all_open).await?;
+    let all_names = file_names_of(db, all_open.iter().map(|r| r.import_id).collect()).await?;
     let mut problems: Vec<String> = all_open
         .iter()
-        .flat_map(problems_of)
+        .flat_map(|r| r.problems.iter())
         .map(|p| p.problem.reason.group_text())
         .collect();
     problems.sort();
@@ -800,17 +875,21 @@ pub async fn list(
         .map(|(id, file_name)| ImportFilter { id, file_name })
         .collect();
     imports.sort_by_key(|i| i.id);
+    let open_problems: Vec<Vec<StoredProblem>> = all_open.into_iter().map(|r| r.problems).collect();
     let mut views: Vec<RowToFixView> = rows
         .iter()
         .map(|r| view(r, &table, names.get(&r.import_id).map_or("", String::as_str), access))
         .collect();
     decorate(db, &mut views, &rows, viewer).await?;
     Ok(RowsToFixView {
-        open_count: u32::try_from(all_open.len()).unwrap_or(u32::MAX),
+        open_count: u32::try_from(open_problems.len()).unwrap_or(u32::MAX),
+        total,
+        page,
+        page_size,
         columns: headers(&table),
         rows: views,
         fixes: if can_fix(access, table_id) && table.table.deleted_at.is_none() {
-            fix_offers(&table, &all_open, access)
+            fix_offers(&table, &open_problems, access)
         } else {
             Vec::new()
         },
@@ -1097,8 +1176,8 @@ pub async fn edit(
     let result = check_and_save(&txn, &table, &kept, &cells, &fixer, None).await;
     let saved = result.map_err(|e| map_lock_error(&table.table, e))?;
     txn.commit().await.map_err(|e| map_lock_error(&table.table, e))?;
-    if saved.status == "added" {
-        recheck_table(db, table.table.id).await?;
+    if let (true, Some(record)) = (matches!(saved.status.as_str(), "added" | "updated"), saved.record_id) {
+        recheck_saved(db, table.table.id, &[record]).await?;
     }
     let names = file_names(db, std::slice::from_ref(&saved)).await?;
     Ok(view(
@@ -1200,8 +1279,8 @@ pub async fn save(
     .await
     .map_err(|e| map_lock_error(&table.table, e))?;
     txn.commit().await.map_err(|e| map_lock_error(&table.table, e))?;
-    if saved.status == "added" {
-        recheck_table(db, table.table.id).await?;
+    if let (true, Some(record)) = (matches!(saved.status.as_str(), "added" | "updated"), saved.record_id) {
+        recheck_saved(db, table.table.id, &[record]).await?;
     }
     Ok(view(&saved, &table, "", access))
 }
@@ -1360,6 +1439,7 @@ pub async fn group_fix(
         .await
         .map_err(|e| map_lock_error(&table.table, e))?;
     let mut saved = 0u32;
+    let mut saved_records: Vec<i64> = Vec::new();
     for row in rows {
         if undone.contains(&row.import_id) {
             continue;
@@ -1404,34 +1484,102 @@ pub async fn group_fix(
         )
         .await
         .map_err(|e| map_lock_error(&table.table, e))?;
-        if after.status == "added" {
+        if matches!(after.status.as_str(), "added" | "updated") {
             saved += 1;
+            saved_records.extend(after.record_id);
         }
     }
     txn.commit().await?;
-    if saved > 0 {
-        recheck_table(db, table_id).await?;
-    }
+    recheck_saved(db, table_id, &saved_records).await?;
     Ok(saved)
 }
 
-/// Re-checks every open row of a table after a fix added a row to it: a key,
-/// unique or linked value saved by one fix can change whether others fit.
+/// Re-checks the waiting rows a save of these records can change (K14,
+/// K26): in the table, open rows that fit now or have a key, unique or
+/// "changed meanwhile" problem and hold one of the saved key or unique
+/// values; in tables linking to it, open rows whose link didn't match and
+/// names one of the saved records. Everything else can't change, so it isn't
+/// read.
 ///
 /// # Errors
 /// A database error.
-pub async fn recheck_table(db: &DatabaseConnection, table_id: i64) -> std::result::Result<(), DbErr> {
-    let imports: Vec<i64> = Entity::find()
-        .select_only()
-        .column(super::_entities::rows_to_fix::Column::ImportId)
-        .distinct()
-        .filter(super::_entities::rows_to_fix::Column::TableId.eq(table_id))
-        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
-        .into_tuple()
+pub async fn recheck_saved(db: &DatabaseConnection, table_id: i64, record_ids: &[i64]) -> std::result::Result<(), DbErr> {
+    use std::collections::HashSet;
+    use super::_entities::rows_to_fix::Column as C;
+    use crate::spreadsheet::cell_values::keys::normalise_key;
+    if record_ids.is_empty() {
+        return Ok(());
+    }
+    let Ok(table) = TableDef::load(db, table_id).await else {
+        return Ok(());
+    };
+    let mut keys: HashMap<i64, HashSet<String>> = HashMap::new();
+    let mut labels: HashSet<String> = HashSet::new();
+    let shown_by = table.display_column().map(|c| c.id);
+    for chunk in record_ids.chunks(5_000) {
+        for record in records::find_by_ids(db, &table, chunk).await? {
+            for (column, value) in table.columns.iter().zip(&record.values) {
+                let Some(v) = value else { continue };
+                if column.unique {
+                    keys.entry(column.id).or_default().insert(super::table_rules::key_of(v));
+                }
+                if column.key || Some(column.id) == shown_by {
+                    labels.insert(normalise_key(&cell_values::display(v, &column.spec, chrono_tz::Tz::UTC)));
+                }
+            }
+        }
+    }
+    let may_change = |r: &Model| -> bool {
+        let current = currents(r);
+        table.columns.iter().filter(|c| c.unique).any(|c| match current.get(&c.id) {
+            Some(cell) if c.spec.kind.is_textual() => keys
+                .get(&c.id)
+                .is_some_and(|k| k.contains(&normalise_key(&cell.text()))),
+            Some(_) => true,
+            None => false,
+        }) || problems_of(r).iter().any(|p| p.problem.reason == Reason::ChangedMeanwhile)
+    };
+    let candidates = Entity::find()
+        .filter(C::TableId.eq(table_id))
+        .filter(C::Status.eq("open"))
+        .filter(sea_orm::sea_query::Expr::cust(
+            "(fits_now OR problems::text ~ '\"kind\": ?\"(AlreadyExists|AlsoInRow|KeyNoMatch|ChangedMeanwhile)\"')",
+        ))
         .all(db)
         .await?;
-    for import_id in imports {
-        recheck_import(db, table_id, import_id).await?;
+    let mut by_import: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    for r in candidates.iter().filter(|r| may_change(r)) {
+        by_import.entry(r.import_id).or_default().push(r.id);
+    }
+    for (import_id, ids) in by_import {
+        recheck_rows(db, table_id, import_id, Some(&ids)).await?;
+    }
+    // Rows elsewhere whose link to this table matched nothing (or more than
+    // one record) and names one of the saved records.
+    let linking = super::_entities::columns::Entity::find()
+        .filter(super::_entities::columns::Column::LinkToTableId.eq(table_id))
+        .filter(super::_entities::columns::Column::TableId.ne(table_id))
+        .all(db)
+        .await?;
+    for column in linking {
+        let rows = Entity::find()
+            .filter(C::TableId.eq(column.table_id))
+            .filter(C::Status.eq("open"))
+            .filter(sea_orm::sea_query::Expr::cust(
+                "problems::text ~ '\"kind\": ?\"(NoMatch|SeveralMatches)\"'",
+            ))
+            .all(db)
+            .await?;
+        let mut by_import: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+        for r in rows {
+            let named = currents(&r).get(&column.id).is_some_and(|c| labels.contains(&normalise_key(&c.text())));
+            if named {
+                by_import.entry(r.import_id).or_default().push(r.id);
+            }
+        }
+        for (import_id, ids) in by_import {
+            recheck_rows(db, column.table_id, import_id, Some(&ids)).await?;
+        }
     }
     Ok(())
 }
@@ -1446,13 +1594,28 @@ pub async fn recheck_import(
     table_id: i64,
     import_id: i64,
 ) -> std::result::Result<(), DbErr> {
+    recheck_rows(db, table_id, import_id, None).await
+}
+
+/// Re-checks open rows of one import (all, or those given), skipping rows
+/// someone is fixing.
+async fn recheck_rows(
+    db: &DatabaseConnection,
+    table_id: i64,
+    import_id: i64,
+    only: Option<&[i64]>,
+) -> std::result::Result<(), DbErr> {
     let txn = db.begin().await?;
     let Ok(table) = TableDef::load(&txn, table_id).await else {
         return Ok(());
     };
-    let rows = Entity::find()
+    let mut q = Entity::find()
         .filter(super::_entities::rows_to_fix::Column::ImportId.eq(import_id))
-        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
+        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"));
+    if let Some(ids) = only {
+        q = q.filter(super::_entities::rows_to_fix::Column::Id.is_in(ids.to_vec()));
+    }
+    let rows = q
         .lock_with_behavior(
             sea_orm::sea_query::LockType::Update,
             sea_orm::sea_query::LockBehavior::SkipLocked,

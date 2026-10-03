@@ -215,6 +215,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
   const [importId, setImportId] = useState<number | undefined>(initialImport);
   const [problem, setProblem] = useState("");
   const [assigned, setAssigned] = useState("");
+  const [page, setPage] = useState(1);
   const [assignee, setAssignee] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [discarding, setDiscarding] = useState<RowToFixView | null>(null);
@@ -224,6 +225,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
   if (problem) params.set("problem", problem);
   if (assigned) params.set("assigned", assigned);
   params.set("tz", browserTimeZone());
+  params.set("page", String(page));
   const query = `?${params}`;
   const list = useQuery({ queryKey: ["rows-to-fix", table, query], queryFn: () => get<RowsToFixView>(`/api/tables/${table}/rows-to-fix${query}`) });
   const refresh = () => {
@@ -253,7 +255,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
         }}
       />
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <select aria-label="Status" className={select} value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select aria-label="Status" className={select} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="open">Open</option>
           <option value="added">Added</option>
           <option value="updated">Updated</option>
@@ -267,13 +269,13 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
             </option>
           ))}
         </select>
-        <select aria-label="Problem" className={select} value={problem} onChange={(e) => setProblem(e.target.value)}>
+        <select aria-label="Problem" className={select} value={problem} onChange={(e) => { setProblem(e.target.value); setPage(1); }}>
           <option value="">Every problem</option>
           {v.problems.map((p) => (
             <option key={p}>{p}</option>
           ))}
         </select>
-        <select aria-label="Assigned" className={select} value={assigned} onChange={(e) => setAssigned(e.target.value)}>
+        <select aria-label="Assigned" className={select} value={assigned} onChange={(e) => { setAssigned(e.target.value); setPage(1); }}>
           <option value="">Anyone's</option>
           <option value="me">Assigned to me</option>
           {people.data?.map((p) => (
@@ -393,6 +395,19 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
         </Table>
         {v.rows.length === 0 && <p className="p-4 text-sm text-muted-foreground">No rows here.</p>}
       </div>
+      {v.total > v.page_size && (
+        <div className="flex items-center gap-2 text-sm">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <span>
+            Page {v.page} of {Math.ceil(v.total / v.page_size)} · {v.total.toLocaleString("en")} rows
+          </span>
+          <Button variant="outline" size="sm" disabled={page * v.page_size >= v.total} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

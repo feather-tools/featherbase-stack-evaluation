@@ -637,6 +637,8 @@ async fn run_claimed(
     let previewed: std::collections::HashSet<u32> =
         serde_json::from_value(line.previewed_to_fix_rows.clone()).unwrap_or_default();
     let mut more_to_fix = 0i64;
+    // Records this import saved, to re-check the waiting rows they touch.
+    let mut saved_records: Vec<i64> = Vec::new();
     let note = SaveNote {
         actor: user.id,
         note: Some(format!("imported from {}", line.file_name)),
@@ -680,12 +682,14 @@ async fn run_claimed(
         let mut ids = Vec::new();
         for (r, row) in results.into_iter().zip(fitting) {
             match r {
-                SaveResult::Saved { .. } if matches!(row.outcome, plan::Outcome::Update { .. }) => {
+                SaveResult::Saved { id } if matches!(row.outcome, plan::Outcome::Update { .. }) => {
                     updated += 1;
+                    saved_records.push(id);
                 }
                 SaveResult::Saved { id } => {
                     added += 1;
                     ids.push(id);
+                    saved_records.push(id);
                 }
                 // A rule the plan didn't see (someone saved the same key
                 // meanwhile): the row waits too.
@@ -769,7 +773,7 @@ async fn run_claimed(
     // Rows this import saved can make others' waiting rows fit (a key
     // that now matches) or stop fitting (one now taken).
     if added + updated + sent_to_fix > 0 {
-        rows_to_fix::recheck_table(&ctx.db, table.table.id).await?;
+        rows_to_fix::recheck_saved(&ctx.db, table.table.id, &saved_records).await?;
     }
     Ok(Ran::Done)
 }
