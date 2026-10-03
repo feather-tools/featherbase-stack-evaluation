@@ -28,5 +28,26 @@ fn main() {
     // Windows-1252, separated by semicolons.
     let csv = "Name;Code;City\r\nCafé Noir;00042;Chennai\r\nBharat Metals;SUP-007;Pune\r\n";
     write("windows.csv", csv.chars().map(|c| if c == 'é' { 0xE9 } else { c as u8 }).collect());
+    // Slice 5: Products, then a price list updating them (P-104's Discount
+    // blank), then suppliers whose City has options and more with "Pune".
+    let products = (1..=10)
+        .map(|i: u32| vec![t(&format!("P-1{i:02}")), t(&format!("Part {i}")), C::Num(f64::from(i * 100)), C::Num(5.0)])
+        .collect();
+    write("products.xlsx", workbooks::table(&["Code", "Name", "Price", "Discount"], products));
+    let prices = (1..=10)
+        .map(|i: u32| {
+            let discount = if i == 4 { C::Blank } else { C::Num(5.0) };
+            vec![t(&format!("P-1{i:02}")), C::Num(f64::from(i * 100 + 50)), discount]
+        })
+        .collect();
+    write("prices.xlsx", workbooks::table(&["Code", "Price", "Discount"], prices));
+    let cities = (1..=20)
+        .map(|i: u32| vec![t(&format!("Vendor {i}")), t(["Chennai", "Mumbai"][i as usize % 2])])
+        .collect();
+    write("vendors.xlsx", workbooks::table(&["Name", "City"], cities));
+    let more = (21..=24)
+        .map(|i: u32| vec![t(&format!("Vendor {i}")), t(if i % 2 == 0 { "Pune" } else { "Chennai" })])
+        .collect();
+    write("more-vendors.xlsx", workbooks::table(&["Name", "City"], more));
     write("problems.xlsx", workbooks::table(&["Supplier name", "Code", "Rating", "City"], rows));
 }

@@ -55,7 +55,7 @@ left.
 - [x] 5.4 Import the rows: A large update needs typing; A smaller update needs no typing
 - [x] 5.5 Rows to fix, Fix a row: A fixed row updates its record; A corrected key is matched again; A row that starts to fit
 - [x] 5.6 Reasons a value doesn't fit: Each reason, for the key, unique and no-match reasons
-- [ ] 5.7 Rows to fix, Fix a group at once: Add as an option, checked in the browser (it can't arise in a new-table import, so slice 4 covers it by an API test only)
+- [x] 5.7 Rows to fix, Fix a group at once: Add as an option, checked in the browser (it can't arise in a new-table import, so slice 4 covers it by an API test only)
 
 Try it: import a price list into Products; see "Update matching rows" on
 Code; check that only prices changed and the blank Discount kept its value.

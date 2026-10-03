@@ -21,7 +21,7 @@ export function PreviewStep({ review, uploadId, choices, onBack, onStarted }: { 
         choices,
         browser: browserSettings(),
         previewed_to_fix_rows: r?.preview.to_fix_rows ?? [],
-        typed_count: r?.preview.confirm_count !== undefined ? Number(typed) : undefined,
+        typed_count: r?.preview.confirm_count != null ? Number(typed) : undefined,
       }),
     onSuccess: (line) => onStarted(line.id),
   });
@@ -45,7 +45,7 @@ export function PreviewStep({ review, uploadId, choices, onBack, onStarted }: { 
         )}
         {p.left_out && <p className="text-sm text-muted-foreground">{p.left_out}</p>}
         {p.warning && <p className="text-sm text-amber-700">{p.warning}</p>}
-        {p.confirm_count !== undefined && (
+        {p.confirm_count != null && (
           <label className="flex items-center gap-2 text-sm">
             Type {p.confirm_count} to confirm
             <Input aria-label="Number of rows to update" className="h-8 w-32" inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} />
@@ -53,7 +53,7 @@ export function PreviewStep({ review, uploadId, choices, onBack, onStarted }: { 
         )}
         <Blocking messages={r.blocking} />
         {start.isError && <p className="text-sm text-destructive">{(start.error as Error).message}</p>}
-        <Nav onBack={onBack} onNext={() => start.mutate()} nextLabel={start.isPending ? "Starting…" : p.button_label} nextDisabled={!review.settled || !r.can_import || start.isPending || (p.confirm_count !== undefined && typed.trim() !== String(p.confirm_count))} />
+        <Nav onBack={onBack} onNext={() => start.mutate()} nextLabel={start.isPending ? "Starting…" : p.button_label} nextDisabled={!review.settled || !r.can_import || start.isPending || (p.confirm_count != null && typed.trim() !== String(p.confirm_count))} />
       </CardContent>
     </Card>
   );

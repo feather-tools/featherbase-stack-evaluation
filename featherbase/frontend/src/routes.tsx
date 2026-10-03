@@ -3,7 +3,14 @@ import { App } from "./App";
 import { Login } from "./auth/Login";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Home } from "./pages/Home";
+import { useLocation } from "react-router";
 import { ImportWizard } from "./pages/import/ImportWizard";
+
+/** Each visit to "Import a file…" starts a fresh import, even from a finished one. */
+function FreshImport() {
+  const location = useLocation();
+  return <ImportWizard key={location.key} />;
+}
 import { Profile } from "./pages/Profile";
 import { TablePage } from "./pages/TablePage";
 
@@ -17,7 +24,7 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           { index: true, element: <Home /> },
-          { path: "import", element: <ImportWizard /> },
+          { path: "import", element: <FreshImport /> },
           { path: "tables/:id", element: <TablePage /> },
           { path: "profile", element: <Profile /> },
         ],
