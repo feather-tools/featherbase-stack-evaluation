@@ -5,23 +5,26 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 /** An error from the server, carrying the sentence a person should see. */
 export class ApiClientError extends Error {
   readonly status: number;
+  /** The `errors` the server sent with it, e.g. a row as it is now. */
+  readonly details: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, details?: unknown) {
     super(message);
     this.name = "ApiClientError";
     this.status = status;
+    this.details = details;
   }
 }
 
 // Loco renders errors as { error, description }; the description is the
 // sentence the spec words.
-async function messageOf(res: Response): Promise<string> {
+async function errorOf(res: Response): Promise<ApiClientError> {
   try {
-    const data = (await res.json()) as { description?: string; error?: string };
-    return data.description ?? data.error ?? `Request failed (${res.status})`;
+    const data = (await res.json()) as { description?: string; error?: string; errors?: unknown };
+    return new ApiClientError(res.status, data.description ?? data.error ?? `Request failed (${res.status})`, data.errors);
   } catch {
-    if (res.status === 413) return "This file is larger than 50 MB.";
-    return `Request failed (${res.status})`;
+    if (res.status === 413) return new ApiClientError(res.status, "This file is larger than 50 MB.");
+    return new ApiClientError(res.status, `Request failed (${res.status})`);
   }
 }
 
@@ -38,7 +41,7 @@ async function handle<T>(res: Response): Promise<T> {
     clearToken();
     window.location.href = "/login";
   }
-  throw new ApiClientError(res.status, await messageOf(res));
+  throw await errorOf(res);
 }
 
 export async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {

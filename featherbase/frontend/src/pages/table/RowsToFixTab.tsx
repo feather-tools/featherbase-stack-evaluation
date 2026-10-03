@@ -61,6 +61,7 @@ function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: Colum
   const [opened] = useState(row);
   const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(opened.cells.map((c) => [String(c.column_id), c.text])));
   const [message, setMessage] = useState<string | null>(null);
+  const [now, setNow] = useState<RowToFixView | null>(null);
   const save = useMutation({
     mutationFn: () =>
       request<RowToFixView>("PATCH", `/api/rows-to-fix/${opened.id}`, {
@@ -71,7 +72,12 @@ function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: Colum
       if (r.status === "open" && r.reason) setMessage(r.reason);
       else onDone();
     },
-    onError: (e) => setMessage(e instanceof ApiClientError ? e.message : "The change wasn't saved."),
+    onError: (e) => {
+      setMessage(e instanceof ApiClientError ? e.message : "The change wasn't saved.");
+      // A stale save: the server sends the row as it is now.
+      const current = e instanceof ApiClientError && e.status === 409 ? (e.details as RowToFixView | undefined) : undefined;
+      setNow(current?.cells ? current : null);
+    },
   });
   return (
     <TableRow className="bg-amber-50/60 dark:bg-amber-950/20">
@@ -97,6 +103,12 @@ function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: Colum
           </Button>
         </div>
         {message && <p className="mt-1 text-xs text-destructive">{message}</p>}
+        {now && (
+          <p className="mt-1 text-xs text-muted-foreground" aria-label="The row as it is now">
+            Now: {now.cells.map((c) => `${columns.find((col) => col.id === c.column_id)?.name ?? ""} “${c.text}”`).join(" · ")}
+            {now.reason ? ` — ${now.reason}` : ""}
+          </p>
+        )}
       </TableCell>
     </TableRow>
   );
