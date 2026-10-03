@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
-import { column, problemsOf } from '#tests/support/read_cells'
+import { column, INDIA, problemsOf } from '#tests/support/read_cells'
+import { decideReading, readCell } from '#values/main'
+import { describeProblem } from '#shared/messages'
 import type { ExcelCell } from '#tests/support/workbook_builder'
 import type { ColumnShape } from '#values/types'
 
@@ -94,4 +96,17 @@ test.group("Reasons a value doesn't fit", () => {
     .run(({ assert }, c) => {
       assert.deepEqual(problemsOf(c.column, c.cells), [c.problem])
     })
+
+  test('Each reason', ({ assert }) => {
+    // The one reason a test workbook can't carry: a null character, read straight from the cell.
+    const shape = named('Code', 'text')
+    const cell = { kind: 'text' as const, text: 'x\u0000y' }
+    const read = readCell(cell, shape, decideReading([cell], shape, INDIA, {}))
+    assert.isFalse(read.fits)
+    assert.equal(
+      !read.fits &&
+        describeProblem({ column: 'Code', value: read.written ?? null, reason: read.reason }),
+      "Code: “x␀y” has a character that can't be stored"
+    )
+  })
 })

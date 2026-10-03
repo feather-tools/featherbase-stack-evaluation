@@ -1,5 +1,17 @@
 import { test } from '@japa/runner'
-import { column, readColumn, readOne } from '#tests/support/read_cells'
+import { column, INDIA, readColumn, readOne } from '#tests/support/read_cells'
+import { decideReading, readCell } from '#values/main'
+import { reasonText } from '#shared/messages'
+import type { ColumnShape } from '#values/types'
+
+/** Read a text cell as the reader gets it, without a workbook in between. */
+function readSource(shape: ColumnShape, text: string) {
+  const cell = { kind: 'text' as const, text }
+  const read = readCell(cell, shape, decideReading([cell], shape, INDIA, {}))
+  return read.fits
+    ? { fits: true, stored: read.value }
+    : { fits: false, reason: reasonText(read.reason) }
+}
 
 test.group('Reading cell values: Text', () => {
   test('Each Text case')
@@ -10,9 +22,14 @@ test.group('Reading cell values: Text', () => {
       { type: 'text', cell: 'x'.repeat(300), reason: 'is longer than 255 characters' },
       { type: 'long_text', cell: '  Main road ', stored: '  Main road ' },
       { type: 'long_text', cell: 'Main road\nChennai', stored: 'Main road\nChennai' },
+      // A null character can't be written into a test workbook; read straight from the cell.
+      { type: 'text', source: 'x\u0000y', reason: "has a character that can't be stored" },
     ] as const)
     .run(({ assert }, c) => {
-      const result = readOne(column(c.type), c.cell as any)
+      const result =
+        'source' in c
+          ? readSource(column(c.type), c.source)
+          : readOne(column(c.type), c.cell as any)
       if ('reason' in c) {
         assert.deepEqual(result, { fits: false, reason: c.reason })
       } else {

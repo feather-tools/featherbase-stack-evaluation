@@ -10,6 +10,7 @@ test.group('Reading cell values: Email, URL and Phone', () => {
       { type: 'url' as const, cell: 'acme.in', stored: 'https://acme.in' },
       { type: 'phone' as const, cell: '+91 98000 40001', stored: '+91 98000 40001' },
       { type: 'phone' as const, cell: '044-2345 6789', stored: '+91 44 2345 6789' },
+      { type: 'phone' as const, cell: '9800040001', stored: '+91 98000 40001' },
       { type: 'phone' as const, cell: '12', reason: "isn't a phone number" },
     ])
     .run(({ assert }, c) => {

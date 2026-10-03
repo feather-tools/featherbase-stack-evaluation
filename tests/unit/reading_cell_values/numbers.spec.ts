@@ -102,8 +102,12 @@ test.group('Reading cell values: Numbers and currency', () => {
 
   test('I change the decimal places', ({ assert }) => {
     const cells: ExcelCell[] = [{ t: 'n', v: 12.345, z: '0.00' }]
-    const { results } = readColumn(column('number'), cells, { overrides: { decimalPlaces: 3 } })
+    const { reading, results } = readColumn(column('number'), cells, {
+      overrides: { decimalPlaces: 3 },
+    })
     assert.deepEqual(results[0], { fits: true, stored: '12.345', shown: '12.345' })
+    const note = reading.notes.find((n) => n.kind === 'decimal_places')
+    assert.equal(note?.text, '3 decimal places')
   })
 
   test('Cells in General format', ({ assert }) => {

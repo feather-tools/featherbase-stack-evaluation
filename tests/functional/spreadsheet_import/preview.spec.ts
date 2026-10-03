@@ -141,6 +141,7 @@ test.group('Preview the import', (group) => {
       preview!.headline,
       'No rows would be added or updated; all 10 would go to Rows to fix.'
     )
+    assert.equal(preview!.button, 'Send 10 rows to Rows to fix')
     assert.isUndefined(preview!.undoNote)
   })
 
