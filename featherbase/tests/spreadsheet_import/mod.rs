@@ -5,4 +5,5 @@ mod choose_a_file;
 mod choose_where_the_rows_go;
 mod find_the_header_row;
 mod how_a_type_is_suggested;
+mod preview_the_import;
 mod review_the_columns_of_a_new_table;
