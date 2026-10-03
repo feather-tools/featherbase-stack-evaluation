@@ -8,11 +8,49 @@ import type { FixOffer } from "@/bindings/FixOffer";
 import type { ColumnHeader } from "@/bindings/ColumnHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
+
+/** Asks why a row is discarded. Cancel closes it without discarding. */
+function DiscardDialog({ row, onClose, onDiscarded }: { row: RowToFixView | null; onClose: () => void; onDiscarded: () => void }) {
+  const [reason, setReason] = useState("");
+  const discard = useMutation({
+    mutationFn: (r: RowToFixView) => post(`/api/rows-to-fix/${r.id}/discard`, { reason }),
+    onSuccess: () => {
+      setReason("");
+      onDiscarded();
+    },
+  });
+  const close = () => {
+    setReason("");
+    discard.reset();
+    onClose();
+  };
+  return (
+    <Dialog open={row !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Discard row {row?.row_number}?</DialogTitle>
+          <DialogDescription>It won't be added to the table. Say why, so others know.</DialogDescription>
+        </DialogHeader>
+        <Input aria-label="Reason" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+        {discard.error && <p className="text-sm text-destructive">{discard.error instanceof ApiClientError ? discard.error.message : String(discard.error)}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={reason.trim() === "" || discard.isPending} onClick={() => row && discard.mutate(row)}>
+            Discard
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /**
  * One waiting row being edited. The editor keeps the version it opened with
@@ -116,6 +154,7 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
   const [importId, setImportId] = useState<number | undefined>(initialImport);
   const [problem, setProblem] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
+  const [discarding, setDiscarding] = useState<RowToFixView | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const params = new URLSearchParams({ status });
   if (importId) params.set("import", String(importId));
@@ -128,14 +167,21 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
     void qc.invalidateQueries({ queryKey: ["table", String(table)] });
   };
   const act = useMutation({
-    mutationFn: ({ row, kind }: { row: RowToFixView; kind: "save" | "discard" }) =>
-      kind === "save" ? post(`/api/rows-to-fix/${row.id}/save`, {}) : post(`/api/rows-to-fix/${row.id}/discard`, { reason: window.prompt("Why discard this row?") ?? "" }),
+    mutationFn: ({ row }: { row: RowToFixView }) => post(`/api/rows-to-fix/${row.id}/save`, {}),
     onSuccess: refresh,
   });
   const v = list.data;
   if (!v) return <p className="text-muted-foreground">Loading…</p>;
   return (
     <div className="space-y-3">
+      <DiscardDialog
+        row={discarding}
+        onClose={() => setDiscarding(null)}
+        onDiscarded={() => {
+          setDiscarding(null);
+          refresh();
+        }}
+      />
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <select aria-label="Status" className={select} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="open">Open</option>
@@ -224,12 +270,12 @@ export function RowsToFixTab({ table, initialImport }: { table: number; initialI
                           </Button>
                         )}
                         {r.fits_now && r.can_save && (
-                          <Button size="sm" onClick={() => act.mutate({ row: r, kind: "save" })}>
+                          <Button size="sm" onClick={() => act.mutate({ row: r })}>
                             Save
                           </Button>
                         )}
                         {r.can_fix && (
-                          <Button size="sm" variant="ghost" onClick={() => act.mutate({ row: r, kind: "discard" })}>
+                          <Button size="sm" variant="ghost" onClick={() => setDiscarding(r)}>
                             Discard
                           </Button>
                         )}

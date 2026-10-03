@@ -15,7 +15,7 @@ pub use super::_entities::rows_to_fix::{ActiveModel, Entity, Model};
 use loco_rs::prelude::*;
 use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseTransaction,
-    EntityTrait, QueryFilter, QueryOrder, Statement, TransactionTrait,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Statement, TransactionTrait,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -798,6 +798,9 @@ pub async fn edit(
     .await;
     let saved = result.map_err(|e| map_lock_error(&table.table, e))?;
     txn.commit().await?;
+    if saved.status == "added" {
+        recheck_table(db, table.table.id).await?;
+    }
     let names = file_names(db, std::slice::from_ref(&saved)).await?;
     Ok(view(
         &saved,
@@ -860,6 +863,9 @@ pub async fn save(
     .await
     .map_err(|e| map_lock_error(&table.table, e))?;
     txn.commit().await?;
+    if saved.status == "added" {
+        recheck_table(db, table.table.id).await?;
+    }
     Ok(view(&saved, &table, "", access))
 }
 
@@ -879,12 +885,29 @@ pub async fn discard(
     if !can_fix(access, table.table.id) {
         return Err(forbidden());
     }
-    let mut active: ActiveModel = row.clone().into();
+    let reason = reason.trim();
+    if reason.is_empty() {
+        return Err(Error::CustomError(
+            axum::http::StatusCode::BAD_REQUEST,
+            loco_rs::controller::ErrorDetail::new("reason", "Give a reason to discard this row."),
+        ));
+    }
+    let txn = db.begin().await?;
+    let locked = Entity::find_by_id(row.id)
+        .lock_exclusive()
+        .one(&txn)
+        .await?
+        .ok_or(Error::NotFound)?;
+    if locked.status != "open" {
+        return Err(conflict("This row is no longer waiting."));
+    }
+    let mut active: ActiveModel = locked.clone().into();
     active.status = Set("discarded".into());
-    active.discarded_reason = Set(Some(reason.trim().to_string()));
-    active.version = Set(row.version + 1);
+    active.discarded_reason = Set(Some(reason.to_string()));
+    active.version = Set(locked.version + 1);
     active.updated_by = Set(Some(user.id));
-    let saved = active.update(db).await?;
+    let saved = active.update(&txn).await?;
+    txn.commit().await?;
     Ok(view(&saved, &table, "", access))
 }
 
@@ -1030,7 +1053,31 @@ pub async fn group_fix(
         }
     }
     txn.commit().await?;
+    if saved > 0 {
+        recheck_table(db, table_id).await?;
+    }
     Ok(saved)
+}
+
+/// Re-checks every open row of a table after a fix added a row to it: a key,
+/// unique or linked value saved by one fix can change whether others fit.
+///
+/// # Errors
+/// A database error.
+pub async fn recheck_table(db: &DatabaseConnection, table_id: i64) -> std::result::Result<(), DbErr> {
+    let imports: Vec<i64> = Entity::find()
+        .select_only()
+        .column(super::_entities::rows_to_fix::Column::ImportId)
+        .distinct()
+        .filter(super::_entities::rows_to_fix::Column::TableId.eq(table_id))
+        .filter(super::_entities::rows_to_fix::Column::Status.eq("open"))
+        .into_tuple()
+        .all(db)
+        .await?;
+    for import_id in imports {
+        recheck_import(db, table_id, import_id).await?;
+    }
+    Ok(())
 }
 
 /// Re-checks the open rows of one import against the table as it now is

@@ -6,6 +6,7 @@ mod fix_a_group_at_once;
 mod fix_a_row;
 mod held_values;
 mod rows_wait_until_they_are_fixed;
+mod who_can_fix;
 
 use axum::http::{HeaderName, HeaderValue};
 use featherbase::dtos::{

@@ -41,6 +41,9 @@ fn each_text_case() {
         None,
         "300 characters don't fit Text"
     );
+    // The limit is 255 characters: 255 fit, 256 don't.
+    assert_eq!(stored(&Cell::text("y".repeat(255)), &text), s(&"y".repeat(255)));
+    assert_eq!(stored(&Cell::text("y".repeat(256)), &text), None, "256 don't fit");
     assert_eq!(
         stored(&Cell::text("bad\0value"), &text),
         None,
