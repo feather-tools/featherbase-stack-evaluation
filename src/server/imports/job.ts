@@ -1,6 +1,6 @@
 // The import job (design.md §2.6, §4). Phase A (parse, read, build intents) runs with
 // nothing locked; phase B is one transaction holding only what must be atomic.
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { PgBoss } from 'pg-boss'
 import { normalise } from '../../shared/normalise'
 import { canCreateTablesIn, readingDefaults, rightsOn, storedDefaults } from '../access'
@@ -105,6 +105,13 @@ export async function runAgain(deps: JobDeps, importId: number, actor: { id: str
     if (!imp) throw new NotFound()
     if (!mayRunAgain(actor, imp)) throw new Forbidden('Only the person who ran this import or an admin can run it again.')
     if (imp.status !== 'interrupted') throw new Refused('Only an interrupted import can be run again.')
+    // a column it mapped into is gone: it can't run as it was (Import the rows)
+    if (imp.destination === 'existing' && imp.tableId) {
+      const design = await getDesign(tx, imp.tableId)
+      const mapped = await tx.select().from(importColumns).where(and(eq(importColumns.importId, importId), eq(importColumns.action, 'mapped')))
+      const gone = mapped.find((m) => m.columnId === null || !design.columns.some((c) => c.id === m.columnId))
+      if (gone) throw new Refused(`${(gone.rule as { name?: string }).name ?? gone.header} no longer exists in ${design.name}; start a new import.`)
+    }
     const attempt = imp.attempt + 1
     await tx.update(imports).set({ status: 'importing', interruptedReason: null, attempt }).where(eq(imports.id, importId))
     await tx.update(importProgress).set({ done: 0, startedAt: null, updatedAt: new Date() }).where(eq(importProgress.importId, importId))

@@ -8,7 +8,7 @@ import type { ReadingDefaults } from '../cells'
 import type { Db } from '../db/client'
 import { importColumns, importProgress, imports, storedFiles, user } from '../db/schema'
 import { checkRows } from '../records'
-import { findLiveTableByName } from '../designs'
+import { findLiveTableByName, getDesign } from '../designs'
 import { FileRefused, openWorkbook } from '../spreadsheet'
 import type { ImportChoices, PreviewStamp } from './choices'
 import { forget, loadFile, storeUpload } from './files'
@@ -65,7 +65,10 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
     canAddColumns: p.destination.kind === 'existing' ? p.destination.rights.change_columns : true,
     columns: columnReviews(p, viewer, outcomes),
     preview,
-    stamp: { designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated } satisfies PreviewStamp,
+    stamp: {
+      designVersion: preview.designVersion, toFix: preview.counts.toFix, updated: preview.counts.updated,
+      mapped: p.columns.filter((c) => c.choice.action === 'map').map((c) => ({ columnId: c.choice.columnId!, name: c.choice.name })),
+    } satisfies PreviewStamp,
   }
 }
 
@@ -101,6 +104,12 @@ async function evaluate(db: Db, choices: ImportChoices, actor: Actor, defaults: 
 /** Press Import: re-plan on the server, then create the line and queue its job together. */
 export async function start(deps: JobDeps, choices: ImportChoices, previewed: PreviewStamp & { confirmedCount?: number }, actor: Actor, defaults: ReadingDefaults) {
   const { db, boss } = deps
+  // a column the preview mapped into is gone: this can't be done any more (Import the rows)
+  if (choices.destination?.kind === 'existing' && previewed.mapped?.length) {
+    const design = await getDesign(db, choices.destination.tableId)
+    const gone = previewed.mapped.find((m) => !design.columns.some((c) => c.id === m.columnId))
+    if (gone) throw new Refused(`${gone.name} no longer exists in ${design.name}; start a new import.`)
+  }
   const { p, preview } = await evaluate(db, choices, actor, defaults)
   if (preview.problem) throw new Refused(preview.problem)
   if (p.destination.problem) throw new Refused(p.destination.problem)

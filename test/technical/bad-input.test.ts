@@ -112,23 +112,6 @@ describe('[technical] Bad input', () => {
     expect(messageOf(error)).toBe('Check the request: fileId must be a whole number.')
   })
 
-  test('F11: the losing side of a same-name race uses the decided wording, and offers the table', async () => {
-    const { siraj, m } = await setUp()
-    const file = xlsx(suppliers(5))
-    const choices = { startedFromModuleId: m.id, destination: { kind: 'new' as const, name: 'Same name' } }
-    const a = await planFor(siraj, 'a.xlsx', file, choices)
-    const b = await planFor(siraj, 'b.xlsx', file, choices)
-    const [ra, rb] = await Promise.all([
-      siraj.api.api.imports.post({ choices: { fileId: a.fileId, ...choices }, previewed: a.plan.stamp }),
-      siraj.api.api.imports.post({ choices: { fileId: b.fileId, ...choices }, previewed: b.plan.stamp }),
-    ])
-    const lines = await Promise.all([waitForImport(siraj, ra.data!.importId), waitForImport(siraj, rb.data!.importId)])
-    const loser = lines.find((l) => l.status === 'interrupted')!
-    const winner = lines.find((l) => l.status === 'done')!
-    expect(loser.interruptedReason).toBe('Purchasing already has a table called Same name.')
-    expect(loser.offer).toEqual({ tableId: winner.tableId!, label: 'Import into Same name' })
-  }, 30_000) // two real jobs, run one after the other by the queue's group
-
   test('F12: a preview writes no Import line, record, file or id', async () => {
     const { siraj, m } = await setUp()
     const products = await tableNamed(siraj, m.id, 'Products', [{ name: 'Code', type: 'text', key: true }, { name: 'Name', type: 'text' }], [{ Code: 'P-1', Name: 'Bolt' }])

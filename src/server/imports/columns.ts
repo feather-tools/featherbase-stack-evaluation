@@ -120,7 +120,7 @@ function resolveChoice(given: ColumnChoice, name: string, suggestion: Suggestion
   const action = given.action ?? (given.columnId || sameName ? 'map' : 'skip')
   if (action === 'map') {
     const col = existing.columns.find((c) => c.id === (given.columnId ?? sameName?.id))
-    if (!col) throw new PlanRefused(given.columnId ? `That column isn't in ${existing.name} any more.` : `Choose the column ${name} goes into.`)
+    if (!col) throw new PlanRefused(given.columnId ? `${given.name ?? name} no longer exists in ${existing.name}; start a new import.` : `Choose the column ${name} goes into.`)
     return {
       action, skip: false, columnId: col.id, name: col.name, type: col.type, required: col.required, unique: col.unique,
       key: col.id === existing.keyColumnId, settings: col.settings, reading: given.reading ?? {},

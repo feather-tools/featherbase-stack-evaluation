@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import {
   bigint, boolean, date, integer, numeric, pgTable, text, timestamp, type PgColumnBuilderBase,
 } from 'drizzle-orm/pg-core'
+import { normalise } from '../../shared/normalise'
 import type { ColumnSettings, ColumnType } from '../../shared/types'
 import type { Executor, Tx } from '../db/client'
 import { columns, tables } from '../db/schema'
@@ -104,6 +105,23 @@ export async function inTableTransaction<T>(db: { transaction: Tx['transaction']
     const [t] = await (db as unknown as Executor).select({ name: tables.name }).from(tables).where(eq(tables.id, tableId))
     throw new Busy(`An import into ${t?.name ?? 'this table'} is running; try again in a moment.`)
   }
+}
+
+/**
+ * A column added by hand (the right to change columns is checked by the route). It waits for the
+ * table like any change, so it is refused while an import runs (Import the rows).
+ */
+export async function addColumnByHand(db: { transaction: Tx['transaction'] }, tableId: number, spec: { name: string; type: ColumnType }) {
+  return inTableTransaction(db, tableId, async (tx) => {
+    const design = await getDesign(tx, tableId)
+    const name = spec.name.trim()
+    if (!name) throw new Refused('Give the column a name.')
+    if (name.length > 100) throw new Refused(`The column name “${name}” is longer than 100 characters. Rename it.`)
+    const taken = design.columns.find((c) => normalise(c.name) === normalise(name))
+    if (taken) throw new Refused(`${design.name} already has a column called ${taken.name}.`)
+    const { added } = await addColumns(tx, tableId, [{ name, type: spec.type }])
+    return { column: added[0] }
+  })
 }
 
 /** Serialise creating a table of this name in this module (design.md §6, Q14). */

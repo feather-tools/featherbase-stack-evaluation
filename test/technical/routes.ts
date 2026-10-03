@@ -15,5 +15,6 @@ export const BODIES: Record<string, () => BodyInit> = {
   'POST /api/imports/:importId/run-again': () => JSON.stringify({}),
   'POST /api/tables/:tableId/rows-to-fix/assign': () => JSON.stringify({ rowIds: [1], userId: null }),
   'POST /api/tables/:tableId/rows-to-fix/:rowId/comments': () => JSON.stringify({ body: 'x' }),
+  'POST /api/tables/:tableId/columns': () => JSON.stringify({ name: 'x', type: 'text' }),
 }
 export const QUERIES: Record<string, string> = { 'GET /api/imports/destinations': '?q=x' }

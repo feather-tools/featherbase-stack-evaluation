@@ -65,6 +65,8 @@ export const PreviewStamp = t.Object({
   designVersion: t.Union([t.Integer(), t.Null()]),
   toFix: t.Integer({ minimum: 0 }),
   updated: t.Integer({ minimum: 0 }),
+  /** the table columns the preview mapped file columns into, so start can say which one is gone */
+  mapped: t.Optional(t.Array(t.Object({ columnId: Id, name: t.String({ maxLength: 1000 }) }), { maxItems: 16_384 })),
 })
 export type PreviewStamp = typeof PreviewStamp.static
 

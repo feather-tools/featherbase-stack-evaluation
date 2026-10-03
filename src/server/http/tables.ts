@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
 import { accessPlugin, canCreateTablesIn, isTimeZone, readingDefaults, validCountry } from '../access'
 import { Refused } from '../errors'
+import { addColumnByHand } from '../designs'
+import { COLUMN_TYPES } from '../../shared/types'
 import { modules, tableGrants, tables } from '../db/schema'
 import { listRecords } from '../records'
 import { openCount } from '../rows-to-fix'
@@ -48,6 +50,11 @@ export const tableRoutes = (deps: AppDeps) =>
     .get('/api/tables/:tableId', async ({ table, rights }) => ({ ...table, rights, rowsToFixTab: rowsToFixTab(await openCount(deps.db, table.id)) }), {
       table: 'view',
       detail: { summary: "A table's design and my rights on it" },
+    })
+    .post('/api/tables/:tableId/columns', ({ table, body }) => addColumnByHand(deps.db, table.id, body), {
+      table: 'change_columns',
+      body: t.Object({ name: t.String({ maxLength: 1000 }), type: t.UnionEnum(COLUMN_TYPES.filter((c) => c !== 'link') as [Exclude<(typeof COLUMN_TYPES)[number], 'link'>]) }),
+      detail: { summary: 'Add a column by hand (needs the right to change columns; refused while an import runs)' },
     })
     .get('/api/tables/:tableId/records', ({ table, query }) =>
       listRecords(deps.db, table, { offset: query.offset ?? 0, limit: Math.min(query.limit ?? 100, 500) }), {
