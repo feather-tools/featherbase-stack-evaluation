@@ -1,0 +1,253 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiClientError, get, post, request } from "@/api/client";
+import { getToken } from "@/auth/token";
+import type { RowToFixView } from "@/bindings/RowToFixView";
+import type { RowsToFixView } from "@/bindings/RowsToFixView";
+import type { FixOffer } from "@/bindings/FixOffer";
+import type { ColumnHeader } from "@/bindings/ColumnHeader";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
+
+/**
+ * One waiting row being edited. The editor keeps the version it opened with
+ * and its typed text: a refetch never replaces either, so a stale save is
+ * refused by the server ("Asha changed this row…") with the typed text kept.
+ */
+function RowEditor({ row, columns, onDone }: { row: RowToFixView; columns: ColumnHeader[]; onDone: () => void }) {
+  const [opened] = useState(row);
+  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(opened.cells.map((c) => [String(c.column_id), c.text])));
+  const [message, setMessage] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () =>
+      request<RowToFixView>("PATCH", `/api/rows-to-fix/${opened.id}`, {
+        version: opened.version,
+        cells: opened.cells.filter((c) => texts[String(c.column_id)] !== c.text).map((c) => ({ column_id: c.column_id, text: texts[String(c.column_id)] })),
+      }),
+    onSuccess: (r) => {
+      if (r.status === "open" && r.reason) setMessage(r.reason);
+      else onDone();
+    },
+    onError: (e) => setMessage(e instanceof ApiClientError ? e.message : "The change wasn't saved."),
+  });
+  return (
+    <TableRow className="bg-amber-50/60 dark:bg-amber-950/20">
+      <TableCell className="text-muted-foreground">{opened.row_number}</TableCell>
+      {columns.map((col) => (
+        <TableCell key={col.id}>
+          <Input
+            aria-label={`${col.name} of row ${opened.row_number}`}
+            className="h-8 min-w-24"
+            value={texts[String(col.id)] ?? ""}
+            onChange={(e) => setTexts((t) => ({ ...t, [String(col.id)]: e.target.value }))}
+            onKeyDown={(e) => e.key === "Enter" && save.mutate()}
+          />
+        </TableCell>
+      ))}
+      <TableCell colSpan={2}>
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
+            Save changes
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+        </div>
+        {message && <p className="mt-1 text-xs text-destructive">{message}</p>}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function GroupFixes({ table, fixes, selected, onApplied }: { table: number; fixes: FixOffer[]; selected: number[]; onApplied: () => void }) {
+  const [fillWith, setFillWith] = useState<Record<number, string>>({});
+  const apply = useMutation({
+    mutationFn: (f: FixOffer) =>
+      post(`/api/tables/${table}/rows-to-fix/fixes`, {
+        kind: f.kind,
+        column_id: f.column_id,
+        value: f.kind === "fill" ? fillWith[f.column_id] ?? "" : f.value,
+        rows: selected.length > 0 ? selected : undefined,
+      }),
+    onSuccess: onApplied,
+  });
+  if (fixes.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded border bg-muted/30 p-2 text-sm">
+      <span className="text-muted-foreground">{selected.length > 0 ? `For the ${selected.length} selected rows:` : "Fix a group:"}</span>
+      {fixes.map((f) =>
+        f.kind === "fill" ? (
+          <span key={`${f.kind}-${f.column_id}`} className="flex items-center gap-1">
+            <Input aria-label="Fill with" placeholder="value" className="h-8 w-28" value={fillWith[f.column_id] ?? ""} onChange={(e) => setFillWith((m) => ({ ...m, [f.column_id]: e.target.value }))} />
+            <Button size="sm" variant="outline" onClick={() => apply.mutate(f)} disabled={!fillWith[f.column_id]}>
+              {f.label}
+            </Button>
+          </span>
+        ) : (
+          <Button key={`${f.kind}-${f.column_id}-${f.value ?? ""}`} size="sm" variant="outline" onClick={() => apply.mutate(f)}>
+            {f.label}
+          </Button>
+        ),
+      )}
+      {apply.isError && <span className="text-destructive">{(apply.error as Error).message}</span>}
+    </div>
+  );
+}
+
+async function download(table: number, query: string) {
+  // The token travels in a header, never in a URL.
+  const res = await fetch(`/api/tables/${table}/rows-to-fix/export${query}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rows-to-fix.xlsx";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function RowsToFixTab({ table, initialImport }: { table: number; initialImport?: number }) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState("open");
+  const [importId, setImportId] = useState<number | undefined>(initialImport);
+  const [problem, setProblem] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const params = new URLSearchParams({ status });
+  if (importId) params.set("import", String(importId));
+  if (problem) params.set("problem", problem);
+  const query = `?${params}`;
+  const list = useQuery({ queryKey: ["rows-to-fix", table, query], queryFn: () => get<RowsToFixView>(`/api/tables/${table}/rows-to-fix${query}`) });
+  const refresh = () => {
+    setSelected([]);
+    void qc.invalidateQueries({ queryKey: ["rows-to-fix", table] });
+    void qc.invalidateQueries({ queryKey: ["table", String(table)] });
+  };
+  const act = useMutation({
+    mutationFn: ({ row, kind }: { row: RowToFixView; kind: "save" | "discard" }) =>
+      kind === "save" ? post(`/api/rows-to-fix/${row.id}/save`, {}) : post(`/api/rows-to-fix/${row.id}/discard`, { reason: window.prompt("Why discard this row?") ?? "" }),
+    onSuccess: refresh,
+  });
+  const v = list.data;
+  if (!v) return <p className="text-muted-foreground">Loading…</p>;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <select aria-label="Status" className={select} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="open">Open</option>
+          <option value="added">Added</option>
+          <option value="updated">Updated</option>
+          <option value="discarded">Discarded</option>
+        </select>
+        <select aria-label="Import" className={select} value={importId ?? ""} onChange={(e) => setImportId(e.target.value ? Number(e.target.value) : undefined)}>
+          <option value="">Every import</option>
+          {v.imports.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.file_name}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Problem" className={select} value={problem} onChange={(e) => setProblem(e.target.value)}>
+          <option value="">Every problem</option>
+          {v.problems.map((p) => (
+            <option key={p}>{p}</option>
+          ))}
+        </select>
+        <div className="flex-1" />
+        <Button size="sm" variant="outline" onClick={() => void download(table, query)}>
+          Export the list
+        </Button>
+      </div>
+      {status === "open" && v.can_fix && <GroupFixes table={table} fixes={v.fixes} selected={selected} onApplied={refresh} />}
+      {act.isError && <p className="text-sm text-destructive">{(act.error as Error).message}</p>}
+      <div className="rounded border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-16">Row</TableHead>
+              {v.columns.map((c) => (
+                <TableHead key={c.id}>{c.name}</TableHead>
+              ))}
+              <TableHead>File</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {v.rows.map((r) =>
+              editing === r.id ? (
+                <RowEditor key={r.id} row={r} columns={v.columns} onDone={() => { setEditing(null); refresh(); }} />
+              ) : (
+                <TableRow key={r.id}>
+                  <TableCell className="text-muted-foreground">
+                    <label className="flex items-center gap-1">
+                      {status === "open" && v.can_fix && (
+                        <input type="checkbox" aria-label={`Select row ${r.row_number}`} checked={selected.includes(r.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} />
+                      )}
+                      {r.row_number}
+                    </label>
+                  </TableCell>
+                  {r.cells.map((c) => {
+                    const cell = (
+                      <span className={c.problem ? "rounded bg-destructive/15 px-1 text-destructive" : ""}>
+                        {c.text || (c.problem ? "—" : "")}
+                      </span>
+                    );
+                    return (
+                      <TableCell key={c.column_id} className="whitespace-pre-wrap">
+                        {c.original !== undefined || c.problem ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>{cell}</TooltipTrigger>
+                            <TooltipContent>
+                              {c.problem && <div>{c.problem}</div>}
+                              {c.original !== undefined && <div>In the file: {c.original || "(blank)"}</div>}
+                            </TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          cell
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                  <TableCell className="text-xs text-muted-foreground">{r.file_name}</TableCell>
+                  <TableCell className="space-y-1">
+                    <div className="text-xs">{r.reason}</div>
+                    {r.status === "open" ? (
+                      <div className="flex flex-wrap gap-1">
+                        {r.fits_now && <Badge>Fits now</Badge>}
+                        {r.can_fix && (
+                          <Button size="sm" variant="outline" onClick={() => setEditing(r.id)}>
+                            Fix
+                          </Button>
+                        )}
+                        {r.fits_now && r.can_save && (
+                          <Button size="sm" onClick={() => act.mutate({ row: r, kind: "save" })}>
+                            Save
+                          </Button>
+                        )}
+                        {r.can_fix && (
+                          <Button size="sm" variant="ghost" onClick={() => act.mutate({ row: r, kind: "discard" })}>
+                            Discard
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <Badge variant="secondary">
+                        {r.status}
+                        {r.discarded_reason ? `: ${r.discarded_reason}` : ""}
+                      </Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ),
+            )}
+          </TableBody>
+        </Table>
+        {v.rows.length === 0 && <p className="p-4 text-sm text-muted-foreground">No rows here.</p>}
+      </div>
+    </div>
+  );
+}

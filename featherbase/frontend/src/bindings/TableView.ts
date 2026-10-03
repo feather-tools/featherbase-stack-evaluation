@@ -2,4 +2,8 @@
 import type { ColumnHeader } from "./ColumnHeader";
 import type { RecordView } from "./RecordView";
 
-export type TableView = { id: number, name: string, module: string, columns: Array<ColumnHeader>, records: Array<RecordView>, total: number, page: number, page_size: number, };
+export type TableView = { id: number, name: string, module: string, columns: Array<ColumnHeader>, records: Array<RecordView>, total: number, 
+/**
+ * Open rows in Rows to fix: the tab reads "Rows to fix (n)".
+ */
+rows_to_fix_open: number, page: number, page_size: number, };

@@ -9,3 +9,5 @@ pub mod tables;
 pub mod modules;
 
 pub mod me;
+
+pub mod rows_to_fix;

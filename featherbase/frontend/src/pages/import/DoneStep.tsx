@@ -33,9 +33,16 @@ export function DoneStep({ lineId }: { lineId: number }) {
               {l.summary}
             </p>
             {l.table_id !== undefined && (
-              <Button asChild>
-                <Link to={`/tables/${l.table_id}`}>Open table</Link>
-              </Button>
+              <div className="flex gap-2">
+                <Button asChild>
+                  <Link to={`/tables/${l.table_id}`}>Open table</Link>
+                </Button>
+                {l.sent_to_fix > 0 && (
+                  <Button asChild variant="outline">
+                    <Link to={`/tables/${l.table_id}?tab=fix&import=${l.id}`}>{l.sent_to_fix.toLocaleString("en")} sent to Rows to fix</Link>
+                  </Button>
+                )}
+              </div>
             )}
           </>
         )}

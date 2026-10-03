@@ -1,4 +1,5 @@
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
+import { RowsToFixTab } from "./table/RowsToFixTab";
 import { useQuery } from "@tanstack/react-query";
 import { get } from "@/api/client";
 import type { TableView } from "@/bindings/TableView";
@@ -13,7 +14,10 @@ const PAGE = 50;
 
 export function TablePage() {
   const { id } = useParams();
+  const [search, setSearch] = useSearchParams();
   const [page, setPage] = useState(1);
+  const tab = search.get("tab") ?? "rows";
+  const fromImport = search.get("import") ? Number(search.get("import")) : undefined;
   const table = useQuery({
     queryKey: ["table", id, page],
     queryFn: () =>
@@ -29,10 +33,14 @@ export function TablePage() {
         <div className="text-sm text-muted-foreground">{t.module}</div>
         <h1 className="text-2xl font-semibold">{t.name}</h1>
       </div>
-      <Tabs defaultValue="rows">
+      <Tabs value={tab} onValueChange={(v) => setSearch({ tab: v })}>
         <TabsList>
           <TabsTrigger value="rows">Rows ({t.total.toLocaleString("en")})</TabsTrigger>
+          <TabsTrigger value="fix">Rows to fix ({t.rows_to_fix_open.toLocaleString("en")})</TabsTrigger>
         </TabsList>
+        <TabsContent value="fix">
+          <RowsToFixTab table={t.id} initialImport={fromImport} />
+        </TabsContent>
         <TabsContent value="rows">
           <div className="rounded border">
             <Table>
