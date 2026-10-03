@@ -1,8 +1,14 @@
 //! tables/reading-cell-values: one module per requirement, one test per
 //! scenario, named after it. Value tables are table-driven.
 
+mod choices;
 mod dates_and_times;
+mod dates_written_as_text;
+mod email_url_and_phone;
+mod formulas;
 mod numbers_and_currency;
+mod percent;
+mod reasons_a_value_doesnt_fit;
 mod text;
 mod yes_no;
 
@@ -20,6 +26,7 @@ pub fn column_for(kind: ColumnType, cells: &[&Cell]) -> ColumnSpec {
         currency: Some(d.currency.value),
         date_display: d.date_display,
         time_shown_to: d.time_shown_to.value,
+        options: Vec::new(),
     }
 }
 
