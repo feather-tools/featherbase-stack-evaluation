@@ -22,7 +22,7 @@ import {
 } from '#tests/support/api_import'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import { ImportCheckpoints } from '#imports/checkpoints'
-import { lockTable } from '#tables/table_lock'
+import { lockNewTable, lockTable } from '#tables/table_lock'
 import type { ImportLine } from '#shared/history'
 
 async function lineOf(client: any, user: User, importId: number) {
@@ -261,5 +261,49 @@ test.group('Import the rows (final spec)', (group) => {
       .withInertia()
       .loginAs(siraj)
     assert.equal(page.inertiaProps.rowsToFixCount, 2)
+  })
+
+  test('H8: a run waiting behind a frozen attempt on a new table says so', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj', { admin: true })
+    const purchasing = await makeModule('Purchasing')
+    await letCreateTables(siraj, purchasing)
+    const uploaded = await upload(client, siraj, 'suppliers.xlsx', buildSheet([['Name'], ['Acme']]))
+    const draft = {
+      uploadId: uploaded.body().uploadId,
+      revision: 1,
+      moduleId: purchasing.id,
+      browser: BROWSER,
+    }
+    // A frozen earlier attempt still holds the new table's lock.
+    const frozen = await db.transaction()
+    let importId = 0
+    try {
+      await lockNewTable(frozen, purchasing.id, 'Suppliers')
+      await startWorker()
+      importId = await start(client, siraj, draft)
+      let note: string | null = null
+      for (let i = 0; i < 50 && !note; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        const row = await db.from('imports').where('id', importId).first()
+        note = row.progress_note
+      }
+      assert.equal(note, 'Waiting for another import into Suppliers to finish')
+      const line = await lineOf(client, siraj, importId)
+      assert.equal(line.status, 'Queued')
+    } finally {
+      await frozen.rollback()
+    }
+    const done = await finished(importId)
+    assert.equal(done.status, 'done')
+  }).timeout(30_000)
+
+  test("H8: the app's connections end a transaction left idle", async ({ assert }) => {
+    // Set on each connection: 60 s in the app, 25 s under the test runner
+    // (bin/test.ts), distinct from the test database's own 20 s default.
+    const { rows } = await db.rawQuery('SHOW idle_in_transaction_session_timeout')
+    assert.equal(rows[0].idle_in_transaction_session_timeout, '25s')
   })
 })

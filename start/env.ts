@@ -33,6 +33,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   DRIVE_DISK: Env.schema.enum(['fs'] as const),
   /** The fs disk's folder; defaults to storage/. Test runs set their own. */
   DRIVE_ROOT: Env.schema.string.optional(),
+  /** How long a transaction may sit idle before Postgres ends it (H8); 60 s by default. */
+  DB_IDLE_TX_TIMEOUT_MS: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------

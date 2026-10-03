@@ -23,7 +23,7 @@ import { RecordStore } from '#records/record_store'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog, TableNameTaken } from '#tables/table_catalog'
-import { lockNewTable, lockTable, tryLockTable } from '#tables/table_lock'
+import { lockNewTable, lockTable, tryLockNewTable, tryLockTable } from '#tables/table_lock'
 import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
@@ -161,7 +161,7 @@ export class ImportRunner {
       const { shape, writes, columnIds, createdTable } =
         imp.destination === 'existing'
           ? await this.intoExistingTable(trx, imp, actor, source, attempt)
-          : await this.intoNewTable(trx, imp, actor, source)
+          : await this.intoNewTable(trx, imp, actor, source, attempt)
 
       const store = RecordStore.for(shape, trx)
       const rowsByNumber = new Map(data.map((r) => [r.rowNumber, r]))
@@ -234,9 +234,15 @@ export class ImportRunner {
     trx: TransactionClientContract,
     imp: Import,
     actor: Actor,
-    source: Source
+    source: Source,
+    attempt: number
   ): Promise<Destination> {
-    await lockNewTable(trx, imp.moduleId, imp.tableName)
+    // [O1], H8: while another run holds the new table's name, say so while waiting.
+    if (!(await tryLockNewTable(trx, imp.moduleId, imp.tableName))) {
+      await reportProgress(imp.id, attempt, 0, `${WAITING_NOTE} ${imp.tableName} to finish`)
+      await lockNewTable(trx, imp.moduleId, imp.tableName)
+      await reportProgress(imp.id, attempt, 0)
+    }
     // Links are read against the linked tables as they are now, inside the transaction.
     const linked = imp.columns.filter((c) => c.linkToTableId).map((c) => c.linkToTableId!)
     const columns = planColumns({
