@@ -36,6 +36,8 @@ pub enum Relation {
     Modules,
     #[sea_orm(has_many = "super::record_changes::Entity")]
     RecordChanges,
+    #[sea_orm(has_many = "super::rows_to_fix::Entity")]
+    RowsToFix,
     #[sea_orm(has_many = "super::table_rights::Entity")]
     TableRights,
     #[sea_orm(
@@ -77,6 +79,12 @@ impl Related<super::modules::Entity> for Entity {
 impl Related<super::record_changes::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::RecordChanges.def()
+    }
+}
+
+impl Related<super::rows_to_fix::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::RowsToFix.def()
     }
 }
 

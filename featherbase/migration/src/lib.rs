@@ -16,6 +16,7 @@ mod m20261003_032814_import_columns;
 mod m20261003_032920_added_records;
 mod m20261003_033028_import_progresses;
 mod m20261003_050017_add_phase_to_import_progresses;
+mod m20261003_053954_rows_to_fix;
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -36,6 +37,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261003_032920_added_records::Migration),
             Box::new(m20261003_033028_import_progresses::Migration),
             Box::new(m20261003_050017_add_phase_to_import_progresses::Migration),
+            Box::new(m20261003_053954_rows_to_fix::Migration),
             // inject-above (do not remove this comment)
         ]
     }

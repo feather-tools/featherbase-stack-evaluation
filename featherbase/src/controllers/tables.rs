@@ -114,6 +114,7 @@ async fn show(
             })
             .collect(),
         total,
+        rows_to_fix_open: crate::models::rows_to_fix::open_count(&ctx.db, table.table.id).await?,
         page,
         page_size,
     })

@@ -54,6 +54,8 @@ pub enum Relation {
         on_delete = "SetNull"
     )]
     Modules,
+    #[sea_orm(has_many = "super::rows_to_fix::Entity")]
+    RowsToFix,
     #[sea_orm(
         belongs_to = "super::tables::Entity",
         from = "Column::TableId",
@@ -101,6 +103,12 @@ impl Related<super::import_progresses::Entity> for Entity {
 impl Related<super::modules::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Modules.def()
+    }
+}
+
+impl Related<super::rows_to_fix::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::RowsToFix.def()
     }
 }
 

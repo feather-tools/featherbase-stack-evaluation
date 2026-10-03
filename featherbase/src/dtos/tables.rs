@@ -57,6 +57,8 @@ pub struct TableView {
     pub records: Vec<RecordView>,
     #[ts(type = "number")]
     pub total: u64,
+    /// Open rows in Rows to fix: the tab reads "Rows to fix (n)".
+    pub rows_to_fix_open: u32,
     #[ts(type = "number")]
     pub page: u64,
     #[ts(type = "number")]

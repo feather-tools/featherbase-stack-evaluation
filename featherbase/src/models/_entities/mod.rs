@@ -10,6 +10,7 @@ pub mod imports;
 pub mod module_rights;
 pub mod modules;
 pub mod record_changes;
+pub mod rows_to_fix;
 pub mod table_rights;
 pub mod tables;
 pub mod uploads;

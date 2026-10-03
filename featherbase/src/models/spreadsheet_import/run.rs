@@ -31,6 +31,7 @@ use crate::{
         _entities::{added_records, import_columns, import_progresses, imports, modules, users},
         access::Access,
         records::{self, RowWrite, SaveNote, SaveResult},
+        rows_to_fix,
         table_design::{self, CreateProblem, NewColumn},
     },
     workers::import::{Worker as ImportWorker, WorkerArgs},
@@ -70,10 +71,7 @@ pub async fn start(
             resolved.module.name, t.name
         )
     });
-    let analysis = review::analyse(&resolved).await?;
-    if let Some(reason) =
-        review::blocking(&resolved, name_problem.as_ref(), access, &analysis).first()
-    {
+    if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
         return Err(Error::BadRequest(reason.clone()));
     }
     let total = review::rows_below_header(&resolved.sheet, resolved.header_row);
@@ -404,6 +402,20 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         }
     };
     txn.execute_unprepared("SET LOCAL lock_timeout = 0").await?;
+    // Each stored file column now knows its table column (fixes read typed
+    // text with its choices).
+    for (plan, info) in columns.iter().filter(|c| !c.skipped).zip(&table.columns) {
+        txn.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE import_columns SET column_id = $1 WHERE import_id = $2 AND position = $3",
+            [
+                info.id.into(),
+                import_id.into(),
+                i64::from(plan.position).into(),
+            ],
+        ))
+        .await?;
+    }
 
     // Batches.
     let kept_index: Vec<usize> = columns
@@ -428,26 +440,44 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     let mut done = 0usize;
     for chunk in analysis.rows.chunks(BATCH) {
         let mut writes = Vec::new();
+        let mut fitting = Vec::new();
+        let mut waiting = Vec::new();
+        let values_of = |row: &plan::PlannedRow| -> Vec<_> {
+            kept_index.iter().map(|i| row.values[*i].clone()).collect()
+        };
         for row in chunk {
             if row.fits() {
-                writes.push(RowWrite::Add(
-                    kept_index.iter().map(|i| row.values[*i].clone()).collect(),
-                ));
+                writes.push(RowWrite::Add(values_of(row)));
+                fitting.push(row);
             } else {
-                sent_to_fix += 1;
+                waiting.push(rows_to_fix::Waiting {
+                    row_number: row.number,
+                    original: &row.original,
+                    values: values_of(row),
+                    problems: row.problems.clone(),
+                });
             }
         }
         let results = records::save(&txn, &table, &writes, &note).await?;
         let mut ids = Vec::new();
-        for r in results {
+        for (r, row) in results.into_iter().zip(fitting) {
             match r {
                 SaveResult::Saved { id } => {
                     added += 1;
                     ids.push(id);
                 }
-                SaveResult::Refused(_) => sent_to_fix += 1,
+                // A rule the plan didn't see (someone saved the same key
+                // meanwhile): the row waits too.
+                SaveResult::Refused(problems) => waiting.push(rows_to_fix::Waiting {
+                    row_number: row.number,
+                    original: &row.original,
+                    values: values_of(row),
+                    problems,
+                }),
             }
         }
+        sent_to_fix += i64::try_from(waiting.len()).unwrap_or(i64::MAX);
+        rows_to_fix::insert(&txn, &table, import_id, &columns, waiting).await?;
         if !ids.is_empty() {
             added_records::Entity::insert_many(ids.into_iter().map(|id| {
                 added_records::ActiveModel {
@@ -473,11 +503,6 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
             ))
             .await?;
     }
-    if sent_to_fix > 0 {
-        return Err(Stop(
-            "Some rows don't fit, and Rows to fix isn't built yet in this version.".into(),
-        ));
-    }
 
     // Finish inside the transaction, so "done" and the rows commit together.
     let finished = txn
@@ -492,6 +517,12 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         return Err(Stop("The import line changed while it ran.".into()));
     }
     txn.commit().await?;
+    // After commit, in its own transaction: waiting rows re-checked against
+    // the table as it now is (a repeated key whose first row went in now
+    // "already exists"). Rows someone is fixing are skipped.
+    if sent_to_fix > 0 {
+        rows_to_fix::recheck_import(&ctx.db, table.table.id, import_id).await?;
+    }
     Ok(())
 }
 
