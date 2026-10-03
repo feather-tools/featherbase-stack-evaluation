@@ -213,3 +213,49 @@ fn a_row_with_two_bad_cells() {
         "Rating: “n/a” isn't a whole number; Supplier name: is blank"
     );
 }
+
+/// Scenario: Each reason, for the key, unique and no-match reasons, as the
+/// table's rules report them through an import into an existing table.
+#[tokio::test]
+#[serial_test::serial]
+async fn each_reason_for_keys_and_unique_values() {
+    use featherbase::app::App;
+    use loco_rs::testing::prelude::*;
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = crate::support::siraj(&request).await;
+        let existing = crate::spreadsheet_import::existing::products(&request, &auth).await;
+        let file = crate::spreadsheet_import::existing::price_list(&[
+            ("", Some(1.0)),
+            ("P-900", Some(2.0)),
+        ]);
+        let choices = crate::spreadsheet_import::existing::into(existing, vec![]);
+        let (_, review) = crate::spreadsheet_import::existing::review(&request, &auth, "prices.xlsx", file, &choices).await;
+        assert_eq!(review.preview.groups, ["Code: is blank (1)", "Code: matches no row in Products (1)"]);
+        let adding = crate::spreadsheet_import::existing::mode(existing, "add");
+        let file = crate::spreadsheet_import::existing::price_list(&[("P-101", Some(1.0)), ("Q-1", Some(2.0)), ("q-1", Some(3.0))]);
+        let (review, _) = crate::spreadsheet_import::existing::import(&request, &auth, "new.xlsx", file, &adding).await;
+        assert_eq!(review.preview.groups, ["Code: already exists (1)", "Code: is also in an earlier row (1)"]);
+        let vendors = crate::spreadsheet_import::existing::vendors(&request, &auth).await;
+        let file = crate::support::workbooks::table(&["Name", "Email"], vec![vec![t("Again"), t("A@acme.in ")]]);
+        crate::spreadsheet_import::existing::import(&request, &auth, "vendors.xlsx", file, &crate::spreadsheet_import::existing::mode(vendors, "add")).await;
+        let mut reasons: Vec<String> = Vec::new();
+        for table in [existing, vendors] {
+            reasons.extend(
+                crate::spreadsheet_import::existing::waiting(&request, &auth, table)
+                    .await
+                    .into_iter()
+                    .map(|(_, _, r)| r),
+            );
+        }
+        assert_eq!(
+            reasons,
+            [
+                "Code: “P-101” already exists",
+                "Code: “q-1” already exists",
+                "Email: “A@acme.in ” already exists", // the value as written in the file
+            ]
+        );
+    })
+    .await;
+}
