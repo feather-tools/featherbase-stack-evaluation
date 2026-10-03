@@ -43,6 +43,13 @@
       "when": 1790930745555,
       "tag": "0005_import_attempt",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791000120189,
+      "tag": "0006_rows_to_fix_updated_by",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,2 @@
+ALTER TABLE "rows_to_fix" ADD COLUMN "updated_by" text;--> statement-breakpoint
+ALTER TABLE "rows_to_fix" ADD CONSTRAINT "rows_to_fix_updated_by_user_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."user"("id") ON DELETE no action ON UPDATE no action;

@@ -54,7 +54,7 @@ describe('[technical] Checkpoint 2', () => {
     const supplier = columnId(view, 'Supplier name')
     await siraj.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [supplier]: 'First edit' }, version: row.version })
     const stale = await siraj.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [supplier]: 'Stale edit' }, version: row.version })
-    expect([stale.error?.status as number, message(stale.error)]).toEqual([409, "Someone else changed this row while you were editing it. Your change wasn't saved."])
+    expect([stale.error?.status as number, message(stale.error)]).toEqual([409, "Siraj changed this row while you were editing it. Your change wasn't saved."]) // names who saved it (spec 80c8cec)
     expect((await waitingRow(siraj, tableId, 17)).row.cells[supplier].shown).toBe('First edit')
   })
 

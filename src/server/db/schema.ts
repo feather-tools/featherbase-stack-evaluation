@@ -178,6 +178,8 @@ export const rowsToFix = pgTable('rows_to_fix', {
   status: text('status').notNull(), // open | added | updated | discarded
   recordId: bigint('record_id', { mode: 'number' }),
   assignedTo: userRef('assigned_to'),
+  /** who last saved this waiting row, for "<name> changed this row…" */
+  updatedBy: userRef('updated_by'),
   discardedReason: text('discarded_reason'),
   version: integer('version').notNull().default(1),
   createdAt: createdAt(),

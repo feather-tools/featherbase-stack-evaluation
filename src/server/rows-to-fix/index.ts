@@ -64,22 +64,40 @@ export async function saveIntoTable(
 }
 
 /** Save waiting rows that are being fixed; the ones that still don't fit stay open with fresh problems. */
-async function saveWaiting(tx: Tx, design: TableDesign, rows: WaitingRow[], actorId: string, edits: Map<number, { cells?: Record<string, SourceCell>; note?: string }>) {
+async function saveWaiting(
+  tx: Tx, design: TableDesign, rows: WaitingRow[], actorId: string, edits: Map<number, { cells?: Record<string, SourceCell>; note?: string }>,
+  rights?: Rights,
+) {
   const fresh = rows.map((r) => ({ ...r, currentCells: { ...(r.currentCells as Record<string, SourceCell>), ...(edits.get(r.id)?.cells ?? {}) } }))
-  const intents = await intentsFor(tx, design, fresh)
+  let intents = await intentsFor(tx, design, fresh)
   // the same save as an import's, row by row: each waiting row carries its import into its history
   intents.forEach((it) => { it.note = edits.get(it.ref.rowToFixId)?.note; it.importId = it.ref.importId })
+  // a row that fits is saved only by someone with the right for its action: adding, or editing.
+  // Without it, the edit is kept and the row stays open, fitting ("Editing isn't enough to add")
+  let held: { o: SavedOutcome<FixRef>; row: (typeof fresh)[number] }[] = []
+  if (rights) {
+    const checked = await checkRows(tx, targetOf(design), intents)
+    const blocked = new Set(checked.filter((o) => o.kind !== 'fix' && !rights[rightFor(o.resolvedAction)]).map((o) => o.index))
+    held = checked.filter((o) => blocked.has(o.index)).map((o) => ({ o: { ...o, problems: [] }, row: fresh[o.index] }))
+    intents = intents.filter((_, i) => !blocked.has(i))
+  }
+  const kept = fresh.filter((r) => !held.some((h) => h.row.id === r.id))
   const outcomes = await saveRows(tx, design, intents, actorId, {})
+  for (const { o, row } of held)
+    await tx.update(rowsToFix).set({
+      currentCells: row.currentCells, problems: [], resolvedAction: o.resolvedAction, updatedBy: actorId,
+      matchedRecord: o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
+    }).where(eq(rowsToFix.id, row.id))
   for (const o of outcomes) {
-    const row = fresh[o.index]
+    const row = kept[o.index]
     if (o.kind === 'fix') {
       await tx.update(rowsToFix).set({
-        currentCells: row.currentCells, problems: o.problems, resolvedAction: o.resolvedAction,
+        currentCells: row.currentCells, problems: o.problems, resolvedAction: o.resolvedAction, updatedBy: actorId,
         matchedRecord: o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
       }).where(eq(rowsToFix.id, row.id))
     } else {
       await tx.update(rowsToFix).set({
-        currentCells: row.currentCells, problems: [], status: o.kind === 'add' ? 'added' : 'updated',
+        currentCells: row.currentCells, problems: [], status: o.kind === 'add' ? 'added' : 'updated', updatedBy: actorId,
         recordId: o.recordId ?? o.matchedRecordId ?? null, version: sql`${rowsToFix.version} + 1`,
       }).where(eq(rowsToFix.id, row.id))
       // a row later added from an import's Rows to fix is that import's too, so undo removes it
@@ -220,7 +238,9 @@ function rowView(row: WaitingRow, fileName: string, design: TableDesign, positio
     action: row.resolvedAction as 'add' | 'update', status: row.status as 'open' | 'added' | 'updated' | 'discarded',
     problems: problems.map(problemText), problemText: problemsText(problems),
     fitsNow: row.status === 'open' && problems.length === 0,
-    canFix: row.status === 'open' && rights[rightFor(row.resolvedAction)],
+    // anyone who can add or edit records edits a waiting row; saving it needs the right for its action
+    canFix: row.status === 'open' && (rights.add || rights.edit),
+    canSave: row.status === 'open' && rights[rightFor(row.resolvedAction)],
     discardedReason: row.discardedReason, recordId: row.recordId, assignedTo: row.assignedTo, cells,
   }
 }
@@ -316,14 +336,17 @@ export async function editRow(db: Executor & { transaction: Tx['transaction'] },
     const design = await getDesign(tx, tableId)
     const [row] = await tx.select().from(rowsToFix).where(and(eq(rowsToFix.id, rowId), eq(rowsToFix.tableId, tableId)))
     if (!row) throw new NotFound()
-    if (row.version !== input.version || row.status !== 'open') throw new Conflict('Someone else changed this row while you were editing it. Your change wasn\'t saved.')
-    if (!rights[rightFor(row.resolvedAction)]) throw new Forbidden()
+    if (!(rights.add || rights.edit)) throw new Forbidden()
+    if (row.version !== input.version || row.status !== 'open') {
+      const [by] = row.updatedBy ? await tx.select({ name: user.name }).from(user).where(eq(user.id, row.updatedBy)) : []
+      throw new Conflict(`${by?.name ?? 'Someone else'} changed this row while you were editing it. Your change wasn't saved.`)
+    }
     const cells: Record<string, SourceCell> = {}
     for (const [k, text] of Object.entries(input.cells)) {
       if (!design.columns.some((c) => String(c.id) === k)) throw new Refused('No such column.')
       cells[k] = text === '' ? BLANK : { kind: 'text', text }
     }
-    await saveWaiting(tx, design, [row], actorId, new Map([[row.id, { cells }]]))
+    await saveWaiting(tx, design, [row], actorId, new Map([[row.id, { cells }]]), rights)
     const [after] = await tx.select({ row: rowsToFix, fileName: imports.fileName }).from(rowsToFix).innerJoin(imports, eq(imports.id, rowsToFix.importId)).where(eq(rowsToFix.id, rowId))
     return { row: rowView(after.row, after.fileName, design, (await filePositions(tx, [row.importId])).get(row.importId) ?? new Map(), rights) }
   })
@@ -358,6 +381,11 @@ export async function assign(db: Executor & { transaction: Tx['transaction'] }, 
     if (!u) throw new NotFound()
     const theirs = await rightsOn(db, toActor(u), design.id)
     if (!(theirs.add || theirs.edit)) throw new Refused(`${u.name} can't fix rows in ${design.name}.`)
+    // they must hold every right these rows need to be saved (V11): adding, editing, or both
+    const needs = new Set((await db.select({ action: rowsToFix.resolvedAction }).from(rowsToFix)
+      .where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds)))).map((r) => rightFor(r.action)))
+    if (needs.has('add') && !theirs.add) throw new Refused(`${u.name} can't add rows to ${design.name}, and these rows are to be added.`)
+    if (needs.has('edit') && !theirs.edit) throw new Refused(`${u.name} can't edit rows in ${design.name}, and these rows are to be updated.`)
   }
   const res = await db.update(rowsToFix).set({ assignedTo: userId, version: sql`${rowsToFix.version} + 1` })
     .where(and(eq(rowsToFix.tableId, design.id), eq(rowsToFix.status, 'open'), inArray(rowsToFix.id, rowIds))).returning({ id: rowsToFix.id })

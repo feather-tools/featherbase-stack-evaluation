@@ -199,7 +199,7 @@ function WaitingRow({ tableId, row: r, columns, selectable, selected, onSelect, 
       </TableCell>
       <TableCell className="whitespace-nowrap">
         <Button size="xs" variant="ghost" aria-expanded={talking} onClick={() => setTalking((t) => !t)}>Comments ({r.comments.length})</Button>
-        {r.status === 'open' && r.canFix && r.fitsNow && <Button size="xs" onClick={() => save.mutate({})}>Save</Button>}
+        {r.status === 'open' && r.canSave && r.fitsNow && <Button size="xs" onClick={() => save.mutate({})}>Save</Button>}
         {r.status === 'open' && r.canFix && !discarding && <Button size="xs" variant="ghost" onClick={() => setDiscarding(true)}>Discard</Button>}
         {discarding && (
           <span className="flex items-center gap-1">

@@ -45,3 +45,15 @@ describe('Export the list', () => {
     ])
   })
 })
+
+describe('Export the list', () => {
+  test('Skipped columns in the export', async () => {
+    const rows = supplierRows((r) => { r[16][2] = 'n/a' }).map((r, i) => [...r, i === 0 ? 'Notes' : `note ${i}`])
+    const { siraj, tableId, importId } = await importSuppliers(rows, { columns: { '4': { skip: true } } })
+    const res = await fetchAs(siraj, `/api/tables/${tableId}/rows-to-fix/export?importId=${importId}`)
+    expect(cellsOf(await res.arrayBuffer())).toEqual([
+      ['Row', 'Reason', 'Supplier name', 'Code', 'Rating', 'Notes'],
+      [17, "Rating: “n/a” isn't a whole number", 'Supplier 16', 'SUP-016', 'n/a', 'note 16'],
+    ])
+  })
+})

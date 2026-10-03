@@ -69,3 +69,32 @@ describe('Who can fix', () => {
     expect(assign.error?.status).toBe(403)
   })
 })
+
+describe('Who can fix', () => {
+  test("Editing isn't enough to add", async () => {
+    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const asha = await person('Asha')
+    await grant(tableId, asha, ['view', 'edit'])
+    const { row, view } = await waitingRow(asha, tableId, 17)
+    expect([row.action, row.canFix, row.canSave]).toEqual(['add', true, false])
+    const rating = columnId(view, 'Rating')
+    const { data, error } = await asha.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: '3' }, version: row.version })
+    expect(error).toBeNull()
+    expect([data!.row.status, data!.row.cells[rating].shown, data!.row.fitsNow, data!.row.canSave]).toEqual(['open', '3', true, false]) // kept, no Save
+    expect((await rowsToFix(siraj, tableId)).rows).toHaveLength(1)
+    expect((await asha.api.api.tables({ tableId })['rows-to-fix'].discard.post({ rowIds: [row.id], reason: 'duplicate' })).error).toBeNull() // she can discard it
+  })
+})
+
+describe('[technical] Assigning needs every right the rows need (V11)', () => {
+  test('rows to be added are assigned only to people who can add; owners and admins can be assigned', async () => {
+    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const asha = await person('Asha')
+    await grant(tableId, asha, ['view', 'edit'])
+    const admin = await person('Admin', { admin: true })
+    const ids = (await rowsToFix(siraj, tableId)).rows.map((r) => r.id)
+    const refused = await siraj.api.api.tables({ tableId })['rows-to-fix'].assign.post({ rowIds: ids, userId: asha.id })
+    expect((refused.error?.value as { message: string }).message).toBe("Asha can't add rows to Suppliers, and these rows are to be added.")
+    for (const who of [siraj, admin]) expect((await siraj.api.api.tables({ tableId })['rows-to-fix'].assign.post({ rowIds: ids, userId: who.id })).error).toBeNull()
+  })
+})

@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { harness, waitForImport } from '../harness'
-import { recordsByName } from '../imports'
-import { planInto } from '../spreadsheet-import/existing-table'
-import { columnId, importSuppliers, supplierRows, waitingRow } from './helpers'
+import { grant, harness, moduleNamed, person, waitForImport } from '../harness'
+import { recordsByName, runImport } from '../imports'
+import { xlsx } from '../files'
+import { importInto, planInto, products } from '../spreadsheet-import/existing-table'
+import { columnId, importSuppliers, rowsToFix, supplierRows, waitingRow } from './helpers'
 
 describe('Fix a row', () => {
   test('A fixed row joins the table', async () => {
@@ -94,4 +95,46 @@ describe('Fix a row', () => {
       letGo()
     }
   }, 30_000)
+})
+
+describe('Fix a row', () => {
+  test('A row that starts to fit', async () => {
+    const { siraj, table } = await products()
+    await importInto(siraj, table.id, [['Code', 'Price'], ['P-900', 5]], { mode: 'update' })
+    const before = (await rowsToFix(siraj, table.id)).rows[0]
+    expect(before.problems).toEqual(['Code: “P-900” matches no row in Products'])
+    // someone then adds P-900
+    await importInto(siraj, table.id, [['Code', 'Name'], ['P-900', 'Spring']], { mode: 'add' })
+    const after = (await rowsToFix(siraj, table.id)).rows.find((r) => r.id === before.id)!
+    expect([after.status, after.problems, after.fitsNow, after.canSave]).toEqual(['open', [], true, true]) // "Fits now" with "Save"
+    const { total } = await recordsByName(siraj, table.id)
+    expect(total).toBe(11) // not saved until someone chooses Save
+  })
+
+  test('Typed text is read as the import read it', async () => {
+    // the importer's own order is month/day, but the file's text dates are day/month
+    const siraj = await person('Siraj', { dateOrder: 'month/day' })
+    const m = await moduleNamed('Purchasing', [siraj])
+    const file = [['Supplier name', 'Since'], ['Acme', '25/12/2020'], ['Bharat', '13/01/2021'], ['Kovai', '31/31/2020']]
+    const { line } = await runImport(siraj, 'since.xlsx', xlsx(file), { startedFromModuleId: m.id, destination: { kind: 'new', name: 'Suppliers' }, columns: { '2': { type: 'date' } } })
+    const tableId = line.tableId!
+    const { row, view } = await waitingRow(siraj, tableId, 4)
+    const { data } = await siraj.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [columnId(view, 'Since')]: '11/02/2021' }, version: row.version })
+    expect(data!.row.status).toBe('added')
+    const { rows } = await recordsByName(siraj, tableId)
+    expect(rows.find((r) => r['Supplier name'] === 'Kovai')!.Since).toBe('2021-02-11')
+  })
+
+  test('Someone else changed the row', async () => {
+    const { siraj, tableId } = await importSuppliers(supplierRows((r) => { r[16][2] = 'n/a' }))
+    const asha = await person('Asha')
+    await grant(tableId, asha, ['view', 'add', 'edit'])
+    const { row, view } = await waitingRow(siraj, tableId, 17) // I start editing row 17
+    const rating = columnId(view, 'Rating')
+    await asha.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: 'x' }, version: row.version }) // Asha saves it
+    const mine = await siraj.api.api.tables({ tableId })['rows-to-fix']({ rowId: row.id }).patch({ cells: { [rating]: '3' }, version: row.version })
+    expect([mine.error?.status as number, (mine.error?.value as { message: string }).message])
+      .toEqual([409, "Asha changed this row while you were editing it. Your change wasn't saved."])
+    expect((await waitingRow(siraj, tableId, 17)).row.cells[rating].shown).toBe('x') // the row as it is now
+  })
 })
