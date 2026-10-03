@@ -23,7 +23,7 @@ import { RecordStore } from '#records/record_store'
 import { RowsToFix } from '#rows_to_fix/rows_to_fix'
 import { loadLinkIndexes } from '#records/link_index'
 import { TableCatalog, TableNameTaken } from '#tables/table_catalog'
-import { lockNewTable, lockTable } from '#tables/table_lock'
+import { lockNewTable, lockTable, tryLockTable } from '#tables/table_lock'
 import type { ColumnOverride } from '#shared/review'
 import { openWorkbook } from './workbook.js'
 import { columnNames, splitRows } from './header_finder.js'
@@ -157,7 +157,7 @@ export class ImportRunner {
     await db.transaction(async (trx) => {
       const { shape, writes, columnIds, createdTable } =
         imp.destination === 'existing'
-          ? await this.intoExistingTable(trx, imp, actor, source)
+          ? await this.intoExistingTable(trx, imp, actor, source, attempt)
           : await this.intoNewTable(trx, imp, actor, source)
 
       const store = RecordStore.for(shape, trx)
@@ -275,9 +275,20 @@ export class ImportRunner {
     trx: TransactionClientContract,
     imp: Import,
     actor: Actor,
-    source: Source
+    source: Source,
+    attempt: number
   ): Promise<Destination> {
-    await lockTable(trx, imp.tableId!)
+    // [O1]: when another import into the table holds it, say so while waiting.
+    if (!(await tryLockTable(trx, imp.tableId!))) {
+      await reportProgress(
+        imp.id,
+        attempt,
+        0,
+        `Waiting for another import into ${imp.tableName} to finish`
+      )
+      await lockTable(trx, imp.tableId!)
+      await reportProgress(imp.id, attempt, 0)
+    }
     const table = await DataTable.query({ client: trx })
       .where('id', imp.tableId!)
       .whereNull('deleted_at')

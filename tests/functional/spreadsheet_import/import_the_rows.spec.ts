@@ -12,6 +12,7 @@ import { startWorker, stopWorker } from '#tests/support/worker'
 import { existingDraft, finished, importSheet, review, start } from '#tests/support/api_import'
 import { buildSheet, type ExcelCell } from '#tests/support/workbook_builder'
 import { ImportCheckpoints } from '#imports/checkpoints'
+import { lockTable } from '#tables/table_lock'
 
 test.group('Import the rows', (group) => {
   group.each.setup(async () => {
@@ -81,4 +82,40 @@ test.group('Import the rows', (group) => {
       app.container.restore(ImportCheckpoints)
     }
   }).timeout(120_000)
+
+  test('design [O1]: an import waiting for another import into its table says so', async ({
+    client,
+    assert,
+  }) => {
+    const siraj = await makeUser('Siraj')
+    const purchasing = await makeModule('Purchasing')
+    const { table } = await makeTable(purchasing, 'Products', siraj, [{ name: 'Code', key: true }])
+    const draft = await existingDraft(
+      client,
+      siraj,
+      purchasing.id,
+      table.id,
+      'codes.xlsx',
+      buildSheet([['Code'], ['P-1']])
+    )
+    const other = await db.transaction()
+    let importId = 0
+    try {
+      await lockTable(other, table.id)
+      await startWorker()
+      importId = await start(client, siraj, draft)
+      let note: string | null = null
+      for (let i = 0; i < 50 && !note; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        const row = await db.from('imports').where('id', importId).first()
+        note = row.progress_note
+      }
+      assert.equal(note, 'Waiting for another import into Products to finish')
+    } finally {
+      await other.commit()
+    }
+    const imp = await finished(importId)
+    assert.equal(imp.status, 'done')
+    assert.isNull(imp.progressNote)
+  }).timeout(30_000)
 })

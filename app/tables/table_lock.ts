@@ -14,6 +14,15 @@ export async function lockTable(trx: QueryClientContract, tableId: number) {
   await trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [EXISTING_TABLE, tableId])
 }
 
+/** Take the lock if it is free; false while another transaction holds it. */
+export async function tryLockTable(trx: QueryClientContract, tableId: number): Promise<boolean> {
+  const result = await trx.rawQuery('SELECT pg_try_advisory_xact_lock(?, ?) AS locked', [
+    EXISTING_TABLE,
+    tableId,
+  ])
+  return Boolean(result.rows[0]?.locked)
+}
+
 /** The same for a table an import is about to create: its module and lowercased name. */
 export async function lockNewTable(trx: QueryClientContract, moduleId: number, name: string) {
   await trx.rawQuery('SELECT pg_advisory_xact_lock(?, hashtext(?))', [
