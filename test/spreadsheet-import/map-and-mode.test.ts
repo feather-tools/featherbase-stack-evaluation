@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { and, eq } from 'drizzle-orm'
+import { recordHistory } from '../../src/server/db/schema'
+import { harness } from '../harness'
 import { waitingRow } from '../rows-to-fix/helpers'
 import { byCode, importInto, planInto, products } from './existing-table'
 
@@ -158,6 +161,10 @@ describe('Add or update rows', () => {
     const { line } = await importInto(siraj, table.id, [['Code', 'Price'], ['p-104 ', 777]], { mode: 'update' })
     expect(line.summary).toBe('1 updated')
     expect((await byCode(siraj, table.id)).rows['P-104'].Price).toBe('777')
+    // the update's history holds only what changed: the Price, never the match column (V7)
+    const { db } = await harness()
+    const [h] = await db.select().from(recordHistory).where(and(eq(recordHistory.tableId, table.id), eq(recordHistory.kind, 'updated')))
+    expect(Object.keys(h.changes as object)).toEqual([String(table.columns.find((c) => c.name === 'Price')!.id)])
     // all spaces are ignored: "p 101 " matches P101, while P-101 and P101 differ
     const spaced = await products([{ Code: 'P101', Name: 'Bolt', Price: '1' }], undefined, 'Spaced')
     expect((await planInto(spaced.siraj, spaced.table.id, [['Code', 'Price'], ['p 101 ', 2], ['P-101', 3]], { mode: 'update' })).plan.preview.counts)
