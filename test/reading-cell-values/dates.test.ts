@@ -31,6 +31,24 @@ describe('Dates and times', () => {
     expect(plan.columns[0].notes).toContainEqual({ kind: 'timeZone', text: 'Times read as India Standard Time', action: 'Change' })
   })
 
+  const precise = () => xlsx([['Logged'], ...[[9, 45, 7, 250], [10, 5, 0, 0], [11, 30, 12, 0]].map(([h, mi, s, ms], i) =>
+    [excelDate(2024, 6, 14 + i, h, mi, s, ms, i === 2 ? 'dd/mm/yyyy hh:mm:ss' : 'dd/mm/yyyy hh:mm')])])
+
+  test('How precisely times are shown', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const { plan } = await planFor(siraj, 'log.xlsx', precise(), { startedFromModuleId: m.id })
+    expect(plan.columns[0].notes).toContainEqual({ kind: 'timeShownTo', text: 'Shown to the minute, as most cells show', action: 'Change' })
+  })
+
+  test('I show seconds', async () => {
+    const siraj = await person('Siraj')
+    const m = await moduleNamed('Purchasing', [siraj])
+    const { plan } = await planFor(siraj, 'log.xlsx', precise(), { startedFromModuleId: m.id, columns: { '1': { settings: { timeShownTo: 'seconds' } } } })
+    expect(plan.columns[0].samples[0]).toBe('14/06/2024 09:45:07')
+    expect(plan.columns[0].notes).toContainEqual({ kind: 'timeShownTo', text: 'Shown to the second', action: 'Change' })
+  })
+
   test('I change the time zone', async () => {
     const siraj = await person('Siraj', { timeZone: 'Asia/Kolkata' })
     const m = await moduleNamed('Purchasing', [siraj])

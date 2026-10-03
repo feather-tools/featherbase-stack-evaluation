@@ -53,9 +53,11 @@ function settle(cells: SourceCell[], rule: ColumnRule, defaults: ReadingDefaults
 
   if (rule.type === 'percent' && rule.isNew && settings.decimals === undefined)
     settings.decimals = mostCommon(formats.flatMap((f) => (f.kind === 'percent' ? [f.decimals] : f.kind === 'general' ? [null] : []))) ?? null
-  if (rule.type === 'number' && rule.isNew && settings.decimals === undefined) {
-    settings.decimals = mostCommon(formats.map(decimalsOf).filter((d) => d !== undefined)) ?? null
-    if (settings.decimals !== null) notes.push({ kind: 'decimals', places: settings.decimals })
+  if (rule.type === 'number' && rule.isNew) {
+    // once I change a format, its note no longer says "as most cells show"
+    const chosen = settings.decimals !== undefined && settings.decimals !== null
+    if (!chosen) settings.decimals = mostCommon(formats.map(decimalsOf).filter((d) => d !== undefined)) ?? null
+    if (settings.decimals !== null && settings.decimals !== undefined) notes.push({ kind: 'decimals', places: settings.decimals, ...(chosen ? { chosen } : {}) })
   }
   if (rule.type === 'currency') {
     const currencyFormats = formats.filter((f) => f.kind === 'currency')
@@ -63,13 +65,15 @@ function settle(cells: SourceCell[], rule: ColumnRule, defaults: ReadingDefaults
       const found = mostCommon(currencyFormats.map((f) => f.currency))
       settings.currency = found ?? currencyForCountry(defaults.country)
       if (found && rule.isNew) notes.push({ kind: 'currency', currency: found })
-    }
+    } else if (rule.isNew) notes.push({ kind: 'currency', currency: settings.currency, chosen: true })
     if (settings.decimals === undefined || settings.decimals === null)
       settings.decimals = mostCommon(currencyFormats.map((f) => f.decimals)) ?? 2
   }
   if (rule.type === 'datetime') {
-    if (rule.isNew && !settings.timeShownTo)
+    const chosen = Boolean(settings.timeShownTo)
+    if (rule.isNew && !chosen)
       settings.timeShownTo = mostCommon(formats.flatMap((f) => (f.kind === 'datetime' ? [f.timeShownTo] : []))) ?? 'minutes'
+    if (rule.isNew) notes.push({ kind: 'timeShownTo', to: settings.timeShownTo!, ...(chosen ? { chosen } : {}) })
     notes.push({ kind: 'timeZone', timeZone: reading.timeZone })
   }
   // a date is shown in the order its cells show it (decision 1f, V8); text dates as they were written

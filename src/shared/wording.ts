@@ -21,6 +21,7 @@ export const REASONS = {
   link_many: 'matches more than one row in {table}',
   no_saved_value: 'has no saved value',
   excel_error: 'is an Excel error',
+  bad_character: "has a character that can't be stored",
   other_currency: 'is in {found}, not {expected}',
   blank: 'is blank',
   repeated_in_file: 'is also in row {row}',
@@ -175,8 +176,9 @@ const countryName = (code: string) => new Intl.DisplayNames(['en'], { type: 'reg
 export function noteView(note: ColumnNote, callingCode?: (country: string) => string): { kind: ColumnNote['kind']; text: string; action?: string } {
   switch (note.kind) {
     case 'trimmed': return { kind: note.kind, text: `${n(note.count)} values had spaces around them; trimmed`, action: 'Keep them' }
-    case 'decimals': return { kind: note.kind, text: `${note.places} decimal places, as most cells show` }
-    case 'currency': return { kind: note.kind, text: `${currencySymbol(note.currency)}, as most cells show` }
+    case 'decimals': return { kind: note.kind, text: `${note.places} decimal places${note.chosen ? '' : ', as most cells show'}` }
+    case 'currency': return { kind: note.kind, text: `${currencySymbol(note.currency)}${note.chosen ? '' : ', as most cells show'}` }
+    case 'timeShownTo': return { kind: note.kind, text: `Shown to the ${note.to === 'minutes' ? 'minute' : note.to === 'seconds' ? 'second' : 'millisecond'}${note.chosen ? '' : ', as most cells show'}`, action: 'Change' }
     case 'timeZone': return { kind: note.kind, text: `Times read as ${timeZoneName(note.timeZone)}`, action: 'Change' }
     case 'percentReading': return note.reading === 'percentages'
       ? { kind: note.kind, text: 'Plain numbers read as percentages (12.5 = 12.5%)', action: 'Read as fractions' }

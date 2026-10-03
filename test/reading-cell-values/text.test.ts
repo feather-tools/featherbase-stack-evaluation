@@ -15,6 +15,9 @@ describe('Text', () => {
     test('Text: a number cell 42 formatted as 00042 is stored "00042"', () => {
       expect(readCase('text', { v: 42, z: '00000' }).stored).toBe('00042')
     })
+    test("Text: a value holding a null character doesn't fit", () => {
+      expect(readCase('text', 'Acme\u0000Traders')).toEqual({ stored: "doesn't fit", reason: "has a character that can't be stored" })
+    })
     test("Text: 300 characters doesn't fit", () => {
       expect(readCase('text', 'x'.repeat(300))).toEqual({ stored: "doesn't fit", reason: 'is longer than 255 characters' })
     })

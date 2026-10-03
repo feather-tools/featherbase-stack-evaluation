@@ -43,7 +43,7 @@ describe('Numbers and currency', () => {
     })
   })
 
-  async function planNumbers(cells: object[], choices: object = {}) {
+  async function planNumbers(cells: unknown[], choices: object = {}) {
     const siraj = await person('Siraj')
     const m = await moduleNamed('Purchasing', [siraj])
     const { plan } = await planFor(siraj, 'prices.xlsx', xlsx([['Price'], ...cells.map((c) => [c as never])]), { startedFromModuleId: m.id, ...choices })
@@ -86,5 +86,23 @@ describe('Numbers and currency', () => {
     const after = await planNumbers(cells, { columns: { '1': { type: 'number', settings: { decimals: 3 } } } })
     expect(after.settings.decimals).toBe(3)
     expect(after.samples[0]).toBe('12.345')
+    expect(after.notes.map((n) => n.text)).toContain('3 decimal places')
+  })
+
+  test('Cells in General format', async () => {
+    const col = await planNumbers([12.5, 1.23e-16, 3, 4.75], { columns: { '1': { type: 'number' } } })
+    expect(col.settings.decimals).toBeNull()
+    expect(col.samples).toEqual(['12.5', '1.23E-16', '3'])
+  })
+
+  test('A column changed to Currency', async () => {
+    const col = await planNumbers([12.5, 3, 4.75], { columns: { '1': { type: 'currency' } } })
+    expect([col.settings.currency, col.settings.decimals, col.samples]).toEqual(['INR', 2, ['₹12.50', '₹3.00', '₹4.75']])
+    const changed = await planNumbers([12.5, 3, 4.75], { columns: { '1': { type: 'currency', settings: { currency: 'USD', decimals: 0 } } } })
+    expect([changed.settings.currency, changed.settings.decimals]).toEqual(['USD', 0])
+  })
+
+  test('Rs means rupees', () => {
+    expect(readCase('currency', 'Rs 1,200', { settings: { currency: 'INR', decimals: 2 } })).toEqual({ stored: '1200.00', shown: '₹1,200.00' })
   })
 })

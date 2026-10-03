@@ -196,6 +196,9 @@ export function readOne(type: ColumnType, cell: SourceCell, s: Settled): Reading
   if (cell.kind === 'blank') return { kind: 'blank' }
   const reader = READERS[type]
   if (!reader) throw new Error(`No reader for ${type} yet`)
-  const r = cell.kind === 'error' ? misfit('excel_error') : cell.kind === 'no-saved-value' ? misfit('no_saved_value') : reader(cell, s)
+  const r = cell.kind === 'error' ? misfit('excel_error') : cell.kind === 'no-saved-value' ? misfit('no_saved_value')
+    // Postgres text can't hold a null character, whatever the column
+    : cell.kind === 'text' && cell.text.includes('\u0000') ? misfit('bad_character')
+    : reader(cell, s)
   return r.kind === 'misfit' ? { ...r, written: shownText(cell) } : r
 }

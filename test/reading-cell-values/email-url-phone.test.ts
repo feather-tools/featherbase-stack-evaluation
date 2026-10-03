@@ -9,6 +9,7 @@ describe('Email, URL and Phone', () => {
     test('URL: acme.in is stored https://acme.in', () => expect(readCase('url', 'acme.in').stored).toBe('https://acme.in'))
     test('Phone: +91 98000 40001 is stored +91 98000 40001', () => expect(readCase('phone', '+91 98000 40001').stored).toBe('+91 98000 40001'))
     test('Phone: 044-2345 6789 is stored +91 44 2345 6789, when my country is India', () => expect(readCase('phone', '044-2345 6789').stored).toBe('+91 44 2345 6789'))
+    test('Phone: 9800040001 is stored +91 98000 40001, when my country is India', () => expect(readCase('phone', '9800040001').stored).toBe('+91 98000 40001'))
     test("Phone: 12 doesn't fit", () => expect(readCase('phone', '12')).toEqual({ stored: "doesn't fit", reason: "isn't a phone number" }))
   })
 
