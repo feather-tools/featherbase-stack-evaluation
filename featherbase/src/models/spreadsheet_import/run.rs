@@ -29,10 +29,10 @@ use crate::{
     dtos::imports::{ImportLineView, StartRequest},
     models::{
         _entities::{added_records, import_columns, import_progresses, imports, modules, users},
-        access::Access,
+        access::{Access, Right},
         records::{self, RowWrite, SaveNote, SaveResult},
         rows_to_fix,
-        table_design::{self, CreateProblem, NewColumn},
+        table_design::{self, CreateProblem, NewColumn, TableDef},
     },
     workers::import::{Worker as ImportWorker, WorkerArgs},
 };
@@ -63,8 +63,11 @@ pub async fn start(
 ) -> Result<imports::Model> {
     let (resolved, _) =
         review::resolve(ctx, user, access, &req.upload, &req.choices, &req.browser).await?;
-    let taken =
-        table_design::find_by_name(&ctx.db, resolved.module.id, &resolved.table_name).await?;
+    let existing = resolved.table.as_ref();
+    let taken = match existing {
+        Some(_) => None,
+        None => table_design::find_by_name(&ctx.db, resolved.module.id, &resolved.table_name).await?,
+    };
     let name_problem = taken.map(|t| {
         format!(
             "{} already has a table called {}.",
@@ -78,10 +81,11 @@ pub async fn start(
 
     let txn = ctx.db.begin().await?;
     let line = imports::ActiveModel {
-        destination: Set("new".into()),
-        module_id: Set(Some(resolved.module.id)),
-        table_name: Set(resolved.table_name.clone()),
-        created_table: Set(true),
+        destination: Set(if existing.is_some() { "existing" } else { "new" }.into()),
+        module_id: Set(Some(existing.map_or(resolved.module.id, |t| t.table.module_id))),
+        table_name: Set(existing.map_or_else(|| resolved.table_name.clone(), |t| t.table.name.clone())),
+        table_id: Set(existing.map(|t| t.table.id)),
+        created_table: Set(existing.is_none()),
         original_key: Set(String::new()),
         file_name: Set(resolved.upload.file_name.clone()),
         sheet: Set(Some(resolved.sheet_name.clone()).filter(|s| !s.is_empty())),
@@ -292,138 +296,60 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     )
     .await?;
     let header_row = line.header_row.and_then(|h| u32::try_from(h).ok());
-    let columns = import_columns::Model::plans(&column_rows);
+    let mut columns = import_columns::Model::plans(&column_rows);
+    let into_existing = line.destination == "existing";
 
     set_phase(&ctx.db, import_id, "waiting").await?;
     let txn = ctx.db.begin().await?;
-    // Locks in the one order (design 6.1): link-target tables shared, in
-    // ascending id, then the destination.
-    let mut targets: Vec<i64> = columns
+    // Locks in the one order (design 6.1): tables in ascending id (link
+    // targets shared, an existing destination exclusive), then a new
+    // table's name.
+    let destination = line.table_id.filter(|_| into_existing);
+    let mut tables: Vec<(i64, bool)> = columns
         .iter()
         .filter(|c| !c.skipped)
         .filter_map(|c| c.spec.link_to)
+        .filter(|t| Some(*t) != destination)
+        .map(|t| (t, false))
+        .chain(destination.map(|t| (t, true)))
         .collect();
-    targets.sort_unstable();
-    targets.dedup();
-    for target in &targets {
+    tables.sort_unstable();
+    tables.dedup();
+    for (table_id, exclusive) in &tables {
+        let sql = if *exclusive {
+            "SELECT pg_advisory_xact_lock($1, $2)"
+        } else {
+            "SELECT pg_advisory_xact_lock_shared($1, $2)"
+        };
         txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "SELECT pg_advisory_xact_lock_shared($1, $2)",
-            [LOCK_TABLE.into(), as_i32(*target).into()],
+            sql,
+            [LOCK_TABLE.into(), as_i32(*table_id).into()],
         ))
         .await?;
     }
-    // Destination lock: a new table's module and name.
-    txn.execute_raw(Statement::from_sql_and_values(
-        DatabaseBackend::Postgres,
-        "SELECT pg_advisory_xact_lock($1, hashtext($2))",
-        [
-            LOCK_NEW_TABLE_NAME.into(),
-            format!("{}:{}", module.id, line.table_name.to_lowercase()).into(),
-        ],
-    ))
-    .await?;
-    set_status(&ctx.db, import_id, "importing", &["queued"], None).await?;
-    set_phase(&ctx.db, import_id, "writing").await?;
-
-    let access = Access::load(&txn, &user).await?;
-    if !access.can_create_tables(module.id) {
-        return Err(Stop(format!(
-            "You can no longer create tables in {}.",
-            module.name
-        )));
-    }
-
-    // Plan: reads only.
-    let links = super::links::for_columns(&txn, &access, &sheet, header_row, &columns).await?;
-    let resolved_columns = columns.clone();
-    let sheet_for_plan = sheet.clone();
-    let analysis = tokio::task::spawn_blocking(move || {
-        plan::analyse(
-            &sheet_for_plan,
-            header_row,
-            &resolved_columns,
-            &NoExistingValues,
-            &links,
-            chrono_tz::Tz::UTC,
-        )
-    })
-    .await
-    .map_err(|e| Stop(e.to_string()))?;
-
-    // DDL, late, with a bounded lock wait.
-    txn.execute_unprepared("SET LOCAL lock_timeout = '30s'")
-        .await?;
-    let kept: Vec<&ColumnPlan> = columns.iter().filter(|c| !c.skipped).collect();
-    let new_columns: Vec<NewColumn> = kept
-        .iter()
-        .map(|c| NewColumn {
-            name: c.name.clone(),
-            spec: c.spec.clone(),
-            required: c.required,
-            unique: c.unique,
-            key: c.key,
-            display: c.display,
-        })
-        .collect();
-    // A lock timeout (someone held the table) is retried once, inside a
-    // savepoint so the import's transaction survives the failed attempt.
-    let mut attempt = 0;
-    let table = loop {
-        attempt += 1;
-        let savepoint = txn.begin().await?;
-        match table_design::create_table(
-            &savepoint,
-            user.id,
-            module.id,
-            &module.name,
-            &line.table_name,
-            &new_columns,
-        )
-        .await
-        {
-            Ok(t) => {
-                savepoint.commit().await?;
-                break t;
-            }
-            Err(CreateProblem::NameTaken {
-                module_name,
-                table_name,
-                ..
-            }) => {
-                return Err(Stop(format!(
-                    "{module_name} already has a table called {table_name}."
-                )))
-            }
-            Err(CreateProblem::Db(e)) if attempt == 1 && is_lock_timeout(&e) => {
-                savepoint.rollback().await?;
-            }
-            Err(CreateProblem::Db(e)) => return Err(e.into()),
-        }
-    };
-    txn.execute_unprepared("SET LOCAL lock_timeout = 0").await?;
-    // Each stored file column now knows its table column (fixes read typed
-    // text with its choices).
-    for (plan, info) in columns.iter().filter(|c| !c.skipped).zip(&table.columns) {
+    if destination.is_none() {
         txn.execute_raw(Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
-            "UPDATE import_columns SET column_id = $1 WHERE import_id = $2 AND position = $3",
+            "SELECT pg_advisory_xact_lock($1, hashtext($2))",
             [
-                info.id.into(),
-                import_id.into(),
-                i64::from(plan.position).into(),
+                LOCK_NEW_TABLE_NAME.into(),
+                format!("{}:{}", module.id, line.table_name.to_lowercase()).into(),
             ],
         ))
         .await?;
     }
+    set_status(&ctx.db, import_id, "importing", &["queued"], None).await?;
+    set_phase(&ctx.db, import_id, "writing").await?;
+
+    let access = Access::load(&txn, &user).await?;
+    let (table, analysis) = if into_existing {
+        into_existing_table(&txn, &access, &line, &sheet, header_row, &mut columns).await?
+    } else {
+        into_new_table(&txn, &access, &user, &module, &line, &sheet, header_row, &mut columns).await?
+    };
 
     // Batches.
-    let kept_index: Vec<usize> = columns
-        .iter()
-        .enumerate()
-        .filter(|(_, c)| !c.skipped)
-        .map(|(i, _)| i)
-        .collect();
     let fail_after = ctx
         .config
         .settings
@@ -443,9 +369,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         let mut fitting = Vec::new();
         let mut waiting = Vec::new();
         let mut refused_held: Vec<RefusedRow> = Vec::new();
-        let values_of = |row: &plan::PlannedRow| -> Vec<_> {
-            kept_index.iter().map(|i| row.values[*i].clone()).collect()
-        };
+        let values_of = |row: &plan::PlannedRow| -> Vec<_> { row.values.clone() };
         for row in chunk {
             if row.fits() {
                 writes.push(RowWrite::Add(values_of(row)));
@@ -532,6 +456,210 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     // "already exists"). Rows someone is fixing are skipped.
     if sent_to_fix > 0 {
         rows_to_fix::recheck_table(&ctx.db, table.table.id).await?;
+    }
+    Ok(())
+}
+
+/// A new table: re-check the right to create it, plan, then create it late.
+#[allow(clippy::too_many_arguments)]
+async fn into_new_table(
+    txn: &sea_orm::DatabaseTransaction,
+    access: &Access,
+    user: &users::Model,
+    module: &modules::Model,
+    line: &imports::Model,
+    sheet: &Arc<crate::spreadsheet::Sheet>,
+    header_row: Option<u32>,
+    columns: &mut [ColumnPlan],
+) -> std::result::Result<(TableDef, plan::Analysis), Stop> {
+    if !access.can_create_tables(module.id) {
+        return Err(Stop(format!(
+            "You can no longer create tables in {}.",
+            module.name
+        )));
+    }
+    // Plan: reads only.
+    let links = super::links::for_columns(txn, access, sheet, header_row, columns).await?;
+    let resolved_columns = columns.to_vec();
+    let sheet_for_plan = sheet.clone();
+    let analysis = tokio::task::spawn_blocking(move || {
+        plan::analyse(
+            &sheet_for_plan,
+            header_row,
+            &resolved_columns,
+            &NoExistingValues,
+            &links,
+            chrono_tz::Tz::UTC,
+        )
+    })
+    .await
+    .map_err(|e| Stop(e.to_string()))?;
+
+    // DDL, late, with a bounded lock wait.
+    txn.execute_unprepared("SET LOCAL lock_timeout = '30s'").await?;
+    let new_columns: Vec<NewColumn> = columns
+        .iter()
+        .filter(|c| !c.skipped)
+        .map(|c| NewColumn {
+            name: c.name.clone(),
+            spec: c.spec.clone(),
+            required: c.required,
+            unique: c.unique,
+            key: c.key,
+            display: c.display,
+        })
+        .collect();
+    // A lock timeout (someone held the table) is retried once, inside a
+    // savepoint so the import's transaction survives the failed attempt.
+    let mut attempt = 0;
+    let table = loop {
+        attempt += 1;
+        let savepoint = txn.begin().await?;
+        match table_design::create_table(
+            &savepoint,
+            user.id,
+            module.id,
+            &module.name,
+            &line.table_name,
+            &new_columns,
+        )
+        .await
+        {
+            Ok(t) => {
+                savepoint.commit().await?;
+                break t;
+            }
+            Err(CreateProblem::NameTaken {
+                module_name,
+                table_name,
+                ..
+            }) => {
+                return Err(Stop(format!(
+                    "{module_name} already has a table called {table_name}."
+                )))
+            }
+            Err(CreateProblem::Db(e)) if attempt == 1 && is_lock_timeout(&e) => {
+                savepoint.rollback().await?;
+            }
+            Err(CreateProblem::Db(e)) => return Err(e.into()),
+        }
+    };
+    txn.execute_unprepared("SET LOCAL lock_timeout = 0").await?;
+    let kept: Vec<&mut ColumnPlan> = columns.iter_mut().filter(|c| !c.skipped).collect();
+    for (plan, info) in kept.into_iter().zip(&table.columns) {
+        plan.column_id = Some(info.id);
+    }
+    store_column_ids(txn, line.id, columns).await?;
+    Ok((table, analysis))
+}
+
+/// An existing table: re-check it, its mapped columns and my rights, plan
+/// against it as it is now, then add the new columns late.
+async fn into_existing_table(
+    txn: &sea_orm::DatabaseTransaction,
+    access: &Access,
+    line: &imports::Model,
+    sheet: &Arc<crate::spreadsheet::Sheet>,
+    header_row: Option<u32>,
+    columns: &mut [ColumnPlan],
+) -> std::result::Result<(TableDef, plan::Analysis), Stop> {
+    let gone = || Stop(format!("{} has been removed; start a new import.", line.table_name));
+    let table = TableDef::load(txn, line.table_id.unwrap_or_default())
+        .await
+        .map_err(|_| gone())?;
+    if table.table.deleted_at.is_some() {
+        return Err(gone());
+    }
+    if let Some(reason) = mapped_column_gone(&table, columns) {
+        return Err(Stop(reason));
+    }
+    if !access.can(table.table.id, Right::Add) {
+        return Err(Stop(format!("You can no longer add records to {}.", table.table.name)));
+    }
+    let adds_columns = columns.iter().any(|c| !c.skipped && c.added);
+    if adds_columns && !access.can(table.table.id, Right::ChangeColumns) {
+        return Err(Stop(format!(
+            "You can no longer change the columns of {}.",
+            table.table.name
+        )));
+    }
+
+    // Plan: reads only, against the table as it is now.
+    let links = super::links::for_columns(txn, access, sheet, header_row, columns).await?;
+    let dest = plan::dest_existing(&table, columns);
+    let plans = columns.to_vec();
+    let sheet_for_plan = sheet.clone();
+    let dest_for_read = dest.clone();
+    let reads = tokio::task::spawn_blocking(move || {
+        plan::read_rows(&sheet_for_plan, header_row, &plans, &dest_for_read, &links, chrono_tz::Tz::UTC)
+    })
+    .await
+    .map_err(|e| Stop(e.to_string()))?;
+    let cells: Vec<&[crate::models::table_rules::Checked]> =
+        reads.rows.iter().map(|r| r.cells.as_slice()).collect();
+    let existing = records::existing(txn, &table, &cells).await?;
+    let analysis = plan::decide(reads, columns, &dest, &existing);
+
+    // DDL, late: the added columns, last in the table's order.
+    if adds_columns {
+        txn.execute_unprepared("SET LOCAL lock_timeout = '30s'").await?;
+        for plan in columns.iter_mut().filter(|c| !c.skipped && c.added) {
+            let info = table_design::add_column(
+                txn,
+                table.table.id,
+                &NewColumn {
+                    name: plan.name.clone(),
+                    spec: plan.spec.clone(),
+                    required: false,
+                    unique: false,
+                    key: false,
+                    display: false,
+                },
+            )
+            .await?;
+            plan.column_id = Some(info.id);
+        }
+        txn.execute_unprepared("SET LOCAL lock_timeout = 0").await?;
+        store_column_ids(txn, line.id, columns).await?;
+    }
+    let table = TableDef::load(txn, table.table.id).await?;
+    Ok((table, analysis))
+}
+
+/// "Notes no longer exists in Products; start a new import." for the first
+/// mapped column the table no longer has.
+#[must_use]
+pub fn mapped_column_gone(table: &TableDef, columns: &[ColumnPlan]) -> Option<String> {
+    columns
+        .iter()
+        .filter(|c| !c.skipped && !c.added)
+        .find(|c| c.column_id.is_none_or(|id| !table.columns.iter().any(|t| t.id == id)))
+        .map(|c| {
+            format!(
+                "{} no longer exists in {}; start a new import.",
+                c.name, table.table.name
+            )
+        })
+}
+
+/// Each stored file column learns its table column (fixes read typed text
+/// with its choices).
+async fn store_column_ids(
+    txn: &sea_orm::DatabaseTransaction,
+    import_id: i64,
+    columns: &[ColumnPlan],
+) -> std::result::Result<(), DbErr> {
+    for plan in columns.iter().filter(|c| c.column_id.is_some()) {
+        txn.execute_raw(Statement::from_sql_and_values(
+            DatabaseBackend::Postgres,
+            "UPDATE import_columns SET column_id = $1 WHERE import_id = $2 AND position = $3",
+            [
+                plan.column_id.into(),
+                import_id.into(),
+                i64::from(plan.position).into(),
+            ],
+        ))
+        .await?;
     }
     Ok(())
 }

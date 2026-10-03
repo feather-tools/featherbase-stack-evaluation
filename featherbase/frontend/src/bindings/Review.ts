@@ -2,7 +2,9 @@
 import type { ColumnView } from "./ColumnView";
 import type { DestinationView } from "./DestinationView";
 import type { GridRow } from "./GridRow";
+import type { ModeView } from "./ModeView";
 import type { PreviewView } from "./PreviewView";
+import type { TableColumnView } from "./TableColumnView";
 import type { TableRefView } from "./TableRefView";
 import type { UploadView } from "./UploadView";
 
@@ -10,7 +12,19 @@ export type Review = { upload: UploadView, sheet: string, first_rows: Array<Grid
 /**
  * Tables a column can link to (those I can view).
  */
-link_targets: Array<TableRefView>, preview: PreviewView, 
+link_targets: Array<TableRefView>, 
+/**
+ * Into an existing table: its columns, to map file columns to.
+ */
+table_columns: Array<TableColumnView>, 
+/**
+ * Into an existing table: whether I may add a file column as a new one.
+ */
+can_add_columns: boolean, 
+/**
+ * Into an existing table: add, update or both, and the match column.
+ */
+mode?: ModeView, preview: PreviewView, 
 /**
  * Why I can't continue, if anything stops me.
  */

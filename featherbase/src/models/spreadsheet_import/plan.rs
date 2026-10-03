@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use chrono_tz::Tz;
 
 use super::{header, links::LinkIndex, suggest::Suggestion};
+use crate::models::table_design::TableDef;
 use crate::models::table_rules::{self, Checked, RuleColumn, RuleRow};
 use crate::{
     dtos::imports::ColumnChoice,
@@ -71,6 +72,12 @@ pub struct ColumnPlan {
     pub chosen: Chosen,
     /// Choice spellings merged into one option: (spellings, kept).
     pub merged_spellings: Vec<(Vec<String>, String)>,
+    /// The table column it goes into: an existing table's mapped column, or
+    /// (once created) the column made for it.
+    pub column_id: Option<i64>,
+    /// It becomes a new column (every kept column of a new table; "Add as a
+    /// new column" into an existing table).
+    pub added: bool,
 }
 
 /// Resolves each file column for a new table: the suggestion and the
@@ -170,6 +177,8 @@ pub fn resolve_new_columns(
                     date_order: date_order.is_some(),
                 },
                 merged_spellings,
+                column_id: None,
+                added: !choice.and_then(|c| c.skip).unwrap_or(false),
             }
         })
         .collect();
@@ -224,6 +233,84 @@ pub fn resolve_new_columns(
     plans
 }
 
+/// Resolves each file column for an existing table: mapped to the table
+/// column with the same name (ignoring letter case and all spaces) or the
+/// one I chose, added as a new column when I asked and may, else skipped.
+/// A mapped column takes its type and rules from the table; how its cells
+/// read (date order, time zone, phone country, kept as written) stays mine.
+#[must_use]
+pub fn resolve_existing_columns(
+    sheet: &Sheet,
+    header_row: Option<u32>,
+    choices: &[ColumnChoice],
+    table: &TableDef,
+    can_add_columns: bool,
+    me: &UserSettings,
+) -> Vec<ColumnPlan> {
+    let by_position: HashMap<u32, &ColumnChoice> =
+        choices.iter().map(|c| (c.position, c)).collect();
+    let key = |n: &str| super::destination::name_key(n);
+    let mut plans = resolve_new_columns(sheet, header_row, choices, None, me);
+    let mut taken: Vec<String> = table.columns.iter().map(|c| c.name.to_lowercase()).collect();
+    for plan in &mut plans {
+        let choice = by_position.get(&plan.position).copied();
+        plan.added = false;
+        plan.display = false;
+        plan.name_note = None;
+        if choice.and_then(|c| c.skip).unwrap_or(false) {
+            plan.skipped = true;
+            continue;
+        }
+        if choice.and_then(|c| c.add_column).unwrap_or(false) && can_add_columns {
+            // A new column: optional, never the key, named apart from the
+            // table's columns.
+            plan.added = true;
+            plan.skipped = false;
+            plan.required = false;
+            plan.unique = false;
+            plan.key = false;
+            let unique = header::unique_name(&plan.name, &taken);
+            if unique != plan.name {
+                let lower = plan.name.to_lowercase();
+                let other = table
+                    .columns
+                    .iter()
+                    .find(|c| c.name.to_lowercase() == lower)
+                    .map_or_else(|| plan.name.clone(), |c| c.name.clone());
+                plan.name_note = Some(format!(
+                    "Saved as “{unique}”: another column is called {other}."
+                ));
+                plan.name = unique;
+            }
+            taken.push(plan.name.to_lowercase());
+            continue;
+        }
+        let target = choice
+            .and_then(|c| c.map_to)
+            .and_then(|id| table.columns.iter().find(|c| c.id == id))
+            .or_else(|| table.columns.iter().find(|c| key(&c.name) == key(&plan.header)));
+        match target {
+            Some(t) => {
+                plan.skipped = false;
+                plan.column_id = Some(t.id);
+                plan.name = t.name.clone();
+                plan.spec = t.spec.clone();
+                plan.required = t.required;
+                plan.unique = t.unique;
+                plan.key = t.key;
+                plan.suggestion = Suggestion {
+                    kind: t.spec.kind,
+                    reason: format!("{}'s column", table.table.name),
+                };
+                plan.chosen = Chosen::default();
+                plan.merged_spellings = Vec::new();
+            }
+            None => plan.skipped = true,
+        }
+    }
+    plans
+}
+
 /// The rows below the header (all rows when there is none).
 #[must_use]
 pub fn data_rows(sheet: &Sheet, header_row: Option<u32>) -> Vec<&SheetRow> {
@@ -240,7 +327,7 @@ pub use crate::models::table_rules::{key_of, ExistingValues, NoExistingValues};
 #[derive(Clone, Debug)]
 pub struct PlannedRow {
     pub number: u32,
-    /// Per kept column (in `ColumnPlan` order), the value read, if any.
+    /// Per destination column (the table's order), the value read, if any.
     pub values: Vec<Option<Value>>,
     /// Value problems first, then table-rule problems, each in column order.
     pub problems: Vec<Problem>,
@@ -282,39 +369,107 @@ pub struct Analysis {
     pub stats: Vec<ColumnStats>,
 }
 
-/// Reads every cell (the one reader) and checks every row (the one rule
-/// checker), deciding what each row will do.
+/// One column of the destination, in the table's order: a new table's
+/// kept columns, or an existing table's columns followed by those added.
+#[derive(Clone, Debug)]
+pub struct DestColumn {
+    pub name: String,
+    pub required: bool,
+    pub unique: bool,
+    /// The file column (index into the plans) whose values go here.
+    pub source: Option<usize>,
+}
+
+/// A new table's columns: the kept file columns, in order.
 #[must_use]
-pub fn analyse(
+pub fn dest_new(columns: &[ColumnPlan]) -> Vec<DestColumn> {
+    columns
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.skipped)
+        .map(|(i, c)| DestColumn {
+            name: c.name.clone(),
+            required: c.required,
+            unique: c.unique,
+            source: Some(i),
+        })
+        .collect()
+}
+
+/// An existing table's columns, each fed by the file column mapped to it
+/// (if any), then the file columns added as new ones.
+#[must_use]
+pub fn dest_existing(table: &TableDef, columns: &[ColumnPlan]) -> Vec<DestColumn> {
+    let mut out: Vec<DestColumn> = table
+        .columns
+        .iter()
+        .map(|t| DestColumn {
+            name: t.name.clone(),
+            required: t.required,
+            unique: t.unique,
+            source: columns
+                .iter()
+                .position(|c| !c.skipped && !c.added && c.column_id == Some(t.id)),
+        })
+        .collect();
+    out.extend(
+        columns
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| !c.skipped && c.added)
+            .map(|(i, c)| DestColumn {
+                name: c.name.clone(),
+                required: false,
+                unique: false,
+                source: Some(i),
+            }),
+    );
+    out
+}
+
+/// Every cell of the file read with the one reader, before the table's rules.
+#[derive(Clone, Debug)]
+pub struct Reads {
+    pub rows: Vec<RowRead>,
+    /// Per `ColumnPlan`, same order.
+    pub stats: Vec<ColumnStats>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RowRead {
+    pub number: u32,
+    /// Per destination column.
+    pub values: Vec<Option<Value>>,
+    pub cells: Vec<Checked>,
+    pub written: Vec<Option<String>>,
+    /// Value problems, in file column order.
+    pub problems: Vec<Problem>,
+    pub held: Vec<(u32, crate::spreadsheet::HeldCell)>,
+}
+
+/// Reads every cell (the one reader), into the destination's columns.
+#[must_use]
+pub fn read_rows(
     sheet: &Sheet,
     header_row: Option<u32>,
     columns: &[ColumnPlan],
-    existing: &dyn ExistingValues,
+    dest: &[DestColumn],
     links: &HashMap<u32, LinkIndex>,
     viewer: Tz,
-) -> Analysis {
+) -> Reads {
     let data = data_rows(sheet, header_row);
     let mut stats: Vec<ColumnStats> = columns.iter().map(|_| ColumnStats::default()).collect();
-    struct Read {
-        values: Vec<Option<Value>>,
-        cells: Vec<Checked>,
-        written: Vec<Option<String>>,
-        problems: Vec<Problem>,
-    }
-    let mut reads = Vec::with_capacity(data.len());
+    let mut rows = Vec::with_capacity(data.len());
     for row in &data {
-        let mut r = Read {
-            values: Vec::with_capacity(columns.len()),
-            cells: Vec::with_capacity(columns.len()),
-            written: Vec::with_capacity(columns.len()),
-            problems: Vec::new(),
-        };
+        // Per file column: the value, how it checks, and as written.
+        let mut per_plan: Vec<(Option<Value>, Checked, Option<String>)> =
+            Vec::with_capacity(columns.len());
+        let mut problems = Vec::new();
         for (i, col) in columns.iter().enumerate() {
             let cell = row.cell(col.position);
-            r.written.push(cell.map(Cell::written));
+            let written = cell.map(Cell::written);
             if col.skipped {
-                r.values.push(None);
-                r.cells.push(Checked::Blank);
+                per_plan.push((None, Checked::Blank, written));
                 continue;
             }
             let s = &mut stats[i];
@@ -341,10 +496,7 @@ pub fn analyse(
                 None => &NoLinks,
             };
             match cell_values::read(cell, &col.spec, &col.reading, lookup) {
-                Reading::Blank => {
-                    r.values.push(None);
-                    r.cells.push(Checked::Blank);
-                }
+                Reading::Blank => per_plan.push((None, Checked::Blank, written)),
                 Reading::Fits { value, tidy } => {
                     match tidy {
                         Some(Tidy::TrimmedSpaces) => s.trimmed += 1,
@@ -358,52 +510,80 @@ pub fn analyse(
                             _ => cell_values::display(&value, &col.spec, viewer),
                         });
                     }
-                    r.values.push(Some(value.clone()));
-                    r.cells.push(Checked::Value(value));
+                    per_plan.push((Some(value.clone()), Checked::Value(value), written));
                 }
                 Reading::DoesNotFit(reason) => {
-                    let written = cell.map(Cell::written).unwrap_or_default();
+                    let w = written.clone().unwrap_or_default();
                     if s.samples.len() < 3 {
-                        s.samples.push(written.clone());
+                        s.samples.push(w.clone());
                     }
-                    s.dont_fit.push((row.number, written.clone()));
-                    r.problems.push(Problem {
+                    s.dont_fit.push((row.number, w.clone()));
+                    problems.push(Problem {
                         column: col.name.clone(),
-                        value: Some(written),
+                        value: Some(w),
                         reason,
                     });
-                    r.values.push(None);
-                    r.cells.push(Checked::Misfit);
+                    per_plan.push((None, Checked::Misfit, written));
                 }
             }
         }
-        reads.push(r);
+        let mut values = Vec::with_capacity(dest.len());
+        let mut cells = Vec::with_capacity(dest.len());
+        let mut written = Vec::with_capacity(dest.len());
+        for d in dest {
+            match d.source.and_then(|i| per_plan.get(i)) {
+                Some((v, c, w)) => {
+                    values.push(v.clone());
+                    cells.push(c.clone());
+                    written.push(w.clone());
+                }
+                None => {
+                    values.push(None);
+                    cells.push(Checked::Blank);
+                    written.push(None);
+                }
+            }
+        }
+        rows.push(RowRead {
+            number: row.number,
+            values,
+            cells,
+            written,
+            problems,
+            held: row.cells.iter().map(|(c, cell)| (*c, cell.to_held())).collect(),
+        });
     }
-    let rule_columns: Vec<RuleColumn> = columns
+    Reads { rows, stats }
+}
+
+/// Checks every row with the table's rules (the one rule checker) and
+/// decides what it will do.
+#[must_use]
+pub fn decide(reads: Reads, columns: &[ColumnPlan], dest: &[DestColumn], existing: &dyn ExistingValues) -> Analysis {
+    let Reads { rows: reads, mut stats } = reads;
+    let rule_columns: Vec<RuleColumn> = dest
         .iter()
-        .map(|c| RuleColumn {
-            name: c.name.clone(),
-            required: !c.skipped && c.required,
-            unique: !c.skipped && c.unique,
+        .map(|d| RuleColumn {
+            name: d.name.clone(),
+            required: d.required,
+            unique: d.unique,
         })
         .collect();
-    let rule_rows: Vec<RuleRow<'_>> = data
+    let rule_rows: Vec<RuleRow<'_>> = reads
         .iter()
-        .zip(&reads)
-        .map(|(row, r)| RuleRow {
-            number: row.number,
+        .map(|r| RuleRow {
+            number: r.number,
             cells: &r.cells,
             written: &r.written,
         })
         .collect();
     let rules = table_rules::check(&rule_columns, &rule_rows, existing);
-    let rows = data
-        .iter()
-        .zip(reads)
+    let rows = reads
+        .into_iter()
         .zip(rules)
-        .map(|((row, mut r), rule_problems)| {
+        .map(|(mut r, rule_problems)| {
             for p in &rule_problems {
-                if let Some(i) = columns.iter().position(|c| c.name == p.column) {
+                if let Some(i) = columns.iter().position(|c| !c.skipped && c.name == p.column) {
                     match p.reason {
                         Reason::Blank => stats[i].blank_required += 1,
                         Reason::AlsoInRow { .. } => stats[i].repeated += 1,
@@ -412,13 +592,9 @@ pub fn analyse(
                 }
             }
             r.problems.extend(rule_problems);
-            let held = if r.problems.is_empty() {
-                Vec::new()
-            } else {
-                row.cells.iter().map(|(c, cell)| (*c, cell.to_held())).collect()
-            };
+            let held = if r.problems.is_empty() { Vec::new() } else { r.held };
             PlannedRow {
-                number: row.number,
+                number: r.number,
                 values: r.values,
                 problems: r.problems,
                 held,
@@ -426,6 +602,21 @@ pub fn analyse(
         })
         .collect();
     Analysis { rows, stats }
+}
+
+/// A new table's plan: read, then the rules (nothing is in the table yet).
+#[must_use]
+pub fn analyse(
+    sheet: &Sheet,
+    header_row: Option<u32>,
+    columns: &[ColumnPlan],
+    existing: &dyn ExistingValues,
+    links: &HashMap<u32, LinkIndex>,
+    viewer: Tz,
+) -> Analysis {
+    let dest = dest_new(columns);
+    let reads = read_rows(sheet, header_row, columns, &dest, links, viewer);
+    decide(reads, columns, &dest, existing)
 }
 
 /// Rows the import leaves out: above the header, and empty rows among the data.

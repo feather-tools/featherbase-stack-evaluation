@@ -57,7 +57,16 @@ impl Model {
             import_id: Set(import_id),
             position: Set(i64::from(c.position)),
             header: Set(c.header.clone()),
-            action: Set(if c.skipped { "skipped" } else { "added" }.into()),
+            // "added": becomes a new column; "mapped": goes into an existing one.
+            action: Set(if c.skipped {
+                "skipped"
+            } else if c.added {
+                "added"
+            } else {
+                "mapped"
+            }
+            .into()),
+            column_id: Set(c.column_id),
             name: Set(Some(c.name.clone())),
             col_type: Set(Some(c.spec.kind.label().to_string())),
             required: Set(c.required),
@@ -171,6 +180,8 @@ impl Model {
                     defaults: defaults::infer(std::iter::empty(), kind, &country),
                     chosen: Chosen::default(),
                     merged_spellings: Vec::new(),
+                    column_id: r.column_id,
+                    added: r.action == "added",
                     spec,
                 }
             })

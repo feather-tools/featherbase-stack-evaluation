@@ -26,4 +26,12 @@ blank_required?: string,
 /**
  * "1 repeated key"
  */
-repeated?: string, };
+repeated?: string, 
+/**
+ * Into an existing table: the table column it goes into.
+ */
+maps_to?: number, 
+/**
+ * Into an existing table: added as a new column.
+ */
+added: boolean, };

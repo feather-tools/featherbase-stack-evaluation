@@ -113,8 +113,12 @@ pub async fn insert(
     if rows.is_empty() {
         return Ok(());
     }
-    // Table columns in order are the kept file columns in order.
-    let kept: Vec<&ColumnPlan> = file_columns.iter().filter(|c| !c.skipped).collect();
+    // Each kept file column knows its table column.
+    let by_column: HashMap<i64, u32> = file_columns
+        .iter()
+        .filter(|c| !c.skipped)
+        .filter_map(|c| c.column_id.map(|id| (id, c.position)))
+        .collect();
     let by_name: HashMap<&str, i64> = table
         .columns
         .iter()
@@ -127,11 +131,10 @@ pub async fn insert(
             let current: Cells = table
                 .columns
                 .iter()
-                .enumerate()
-                .map(|(i, column)| {
-                    let cell = kept
-                        .get(i)
-                        .and_then(|plan| held.get(&plan.position))
+                .map(|column| {
+                    let cell = by_column
+                        .get(&column.id)
+                        .and_then(|position| held.get(position))
                         .map(|h| (*h).clone());
                     (column.id, Current { held: cell, typed: None })
                 })

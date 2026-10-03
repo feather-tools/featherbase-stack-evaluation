@@ -3,9 +3,11 @@
 
 mod choose_a_file;
 mod choose_where_the_rows_go;
+mod existing;
 mod find_the_header_row;
 mod how_a_type_is_suggested;
 mod import_the_rows;
+mod map_the_columns_of_an_existing_table;
 mod never_lose_or_silently_change_a_value;
 mod preview_the_import;
 mod review_the_columns_of_a_new_table;

@@ -49,7 +49,7 @@ to fix; fix one row by hand, "Round all", "Fill all with…"; export what's
 left.
 
 ## 5. Into an existing table
-- [ ] 5.1 Map the columns of an existing table: all scenarios
+- [x] 5.1 Map the columns of an existing table: all scenarios
 - [ ] 5.2 Add or update rows: all scenarios
 - [ ] 5.3 Preview the import: Updates can't be undone; No row fits an existing table; Several counts
 - [ ] 5.4 Import the rows: A large update needs typing; A smaller update needs no typing

@@ -116,3 +116,41 @@ pub async fn candidates<C: ConnectionTrait>(
     });
     Ok(found.into_iter().map(|(c, _)| c).collect())
 }
+
+/// A table I chose by searching, if I can add to or edit it, with how many
+/// of the file's columns match.
+///
+/// # Errors
+/// On a database error.
+pub async fn chosen<C: ConnectionTrait>(
+    db: &C,
+    access: &Access,
+    table_id: i64,
+    headers: &[String],
+) -> Result<Option<Candidate>, DbErr> {
+    let Some(table) = tables::Entity::find_by_id(table_id).one(db).await? else {
+        return Ok(None);
+    };
+    if table.deleted_at.is_some() || !(access.can(table.id, Right::Add) || access.can(table.id, Right::Edit)) {
+        return Ok(None);
+    }
+    let theirs: Vec<String> = columns::Entity::find()
+        .filter(columns::Column::TableId.eq(table.id))
+        .all(db)
+        .await?
+        .iter()
+        .map(|c| name_key(&c.name))
+        .collect();
+    let matching = headers.iter().filter(|h| theirs.contains(&name_key(h))).count();
+    let module = modules::Entity::find_by_id(table.module_id)
+        .one(db)
+        .await?
+        .map(|m| m.name)
+        .unwrap_or_default();
+    Ok(Some(Candidate {
+        table,
+        module,
+        matching,
+        of: headers.len(),
+    }))
+}

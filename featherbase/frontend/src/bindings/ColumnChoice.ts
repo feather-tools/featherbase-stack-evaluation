@@ -23,4 +23,12 @@ phone_country?: string,
 /**
  * For a Link column: the table it links to.
  */
-link_to?: number, };
+link_to?: number, 
+/**
+ * Into an existing table: the table column this file column goes into.
+ */
+map_to?: number, 
+/**
+ * Into an existing table: add this file column as a new column.
+ */
+add_column?: boolean, };

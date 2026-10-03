@@ -21,7 +21,8 @@ use super::{
 use crate::{
     dtos::imports::{
         BrowserSettings, ColumnView, DestinationChoice, DestinationView, GridRow, HeaderChoice,
-        ImportChoices, NamedRef, Note, Review, RowValue, SheetView, TableRefView, UploadView,
+        ImportChoices, NamedRef, Note, Review, RowValue, SheetView, TableColumnView, TableRefView,
+        UploadView,
     },
     models::{
         _entities::{modules, uploads, users},
@@ -123,6 +124,8 @@ pub struct Resolved {
     pub destination: Destination,
     /// Existing tables matching at least half the file's columns, best first.
     pub candidates: Vec<Candidate>,
+    /// The existing table the rows go into, as it is now.
+    pub table: Option<table_design::TableDef>,
 }
 
 /// Where the rows go.
@@ -189,15 +192,6 @@ pub async fn resolve(
         .clone()
         .map(|n| n.trim().to_string())
         .unwrap_or_else(|| name_from_file(&upload.file_name));
-    let columns = resolve_new_columns(
-        &sheet,
-        header_row,
-        &choices.columns,
-        choices.display_column,
-        &me,
-    );
-    let links =
-        Arc::new(super::links::for_columns(&ctx.db, access, &sheet, header_row, &columns).await?);
     let headers = header::names(&sheet, header_row);
     let started_from = choices.module_id.unwrap_or(module.id);
     let candidates =
@@ -205,16 +199,47 @@ pub async fn resolve(
             .await?;
     let destination = match &choices.destination {
         Some(DestinationChoice::New) => Destination::New,
-        Some(DestinationChoice::Existing { table_id }) => candidates
-            .iter()
-            .find(|c| c.table.id == *table_id)
-            .cloned()
-            .map_or(Destination::New, Destination::Existing),
+        Some(DestinationChoice::Existing { table_id }) => {
+            match candidates.iter().find(|c| c.table.id == *table_id).cloned() {
+                Some(c) => Destination::Existing(c),
+                // A table found by searching: any I can add to or edit.
+                None => super::destination::chosen(&ctx.db, access, *table_id, &headers)
+                    .await?
+                    .map_or(Destination::New, Destination::Existing),
+            }
+        }
         None => candidates
             .first()
             .cloned()
             .map_or(Destination::New, Destination::Existing),
     };
+    let table = match &destination {
+        Destination::New => None,
+        Destination::Existing(c) => Some(
+            table_design::TableDef::load(&ctx.db, c.table.id)
+                .await
+                .map_err(|_| Error::NotFound)?,
+        ),
+    };
+    let columns = match &table {
+        None => resolve_new_columns(
+            &sheet,
+            header_row,
+            &choices.columns,
+            choices.display_column,
+            &me,
+        ),
+        Some(t) => plan::resolve_existing_columns(
+            &sheet,
+            header_row,
+            &choices.columns,
+            t,
+            access.can(t.table.id, Right::ChangeColumns),
+            &me,
+        ),
+    };
+    let links =
+        Arc::new(super::links::for_columns(&ctx.db, access, &sheet, header_row, &columns).await?);
     Ok((
         Resolved {
             upload,
@@ -228,6 +253,7 @@ pub async fn resolve(
             candidates,
             columns,
             me,
+            table,
         },
         summary,
     ))
@@ -456,6 +482,8 @@ fn column_view(plan: &ColumnPlan, stats: &ColumnStats) -> ColumnView {
                 format!("{} repeated {noun}s", count(stats.repeated))
             }
         }),
+        maps_to: plan.column_id.filter(|_| !plan.added && !plan.skipped),
+        added: plan.added && !plan.skipped,
     }
 }
 
@@ -509,12 +537,26 @@ pub fn blocking(
             ));
         }
     }
-    if let Destination::Existing(c) = &resolved.destination {
-        // Interim until slice 5 (mapping into an existing table).
-        out.push(format!(
-            "Importing into an existing table ({}) comes in a later version; choose “A new table”.",
-            c.table.name
-        ));
+    if let (Destination::Existing(_), Some(table)) = (&resolved.destination, &resolved.table) {
+        let kept: Vec<&ColumnPlan> = resolved.columns.iter().filter(|c| !c.skipped).collect();
+        if kept.is_empty() {
+            out.push("Every column is skipped.".into());
+        }
+        for t in &table.columns {
+            let feeding: Vec<&&ColumnPlan> = kept
+                .iter()
+                .filter(|c| !c.added && c.column_id == Some(t.id))
+                .collect();
+            if feeding.len() > 1 {
+                out.push(format!(
+                    "{} and {} both go into {}; skip one.",
+                    feeding[0].header, feeding[1].header, t.name
+                ));
+            }
+        }
+        if !access.can(table.table.id, Right::Add) {
+            out.push(format!("You can't add records to {}.", table.table.name));
+        }
         return out;
     }
     if let Some(p) = name_problem {
@@ -548,7 +590,7 @@ pub async fn review(
     browser: &BrowserSettings,
 ) -> Result<Review> {
     let (resolved, summary) = resolve(ctx, user, access, upload_pid, choices, browser).await?;
-    let analysis = analyse(&resolved).await?;
+    let analysis = analyse(&ctx.db, &resolved).await?;
 
     let taken =
         table_design::find_by_name(&ctx.db, resolved.module.id, &resolved.table_name).await?;
@@ -630,34 +672,70 @@ pub async fn review(
             .map(|t| t.label().to_string())
             .collect(),
         link_targets: link_targets(&ctx.db, access).await?,
+        table_columns: resolved
+            .table
+            .as_ref()
+            .map(|t| {
+                t.columns
+                    .iter()
+                    .map(|c| TableColumnView {
+                        id: c.id,
+                        name: c.name.clone(),
+                        col_type: c.spec.kind.label().to_string(),
+                        required: c.required,
+                        unique: c.unique,
+                        key: c.key,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        can_add_columns: resolved
+            .table
+            .as_ref()
+            .is_some_and(|t| access.can(t.table.id, Right::ChangeColumns)),
+        mode: None,
         preview,
         blocking,
         can_import,
     })
 }
 
-/// Reads every cell on the blocking pool.
+/// The destination's columns for this import.
+#[must_use]
+pub fn dest(resolved: &Resolved) -> Vec<plan::DestColumn> {
+    match &resolved.table {
+        None => plan::dest_new(&resolved.columns),
+        Some(t) => plan::dest_existing(t, &resolved.columns),
+    }
+}
+
+/// Reads every cell on the blocking pool, then checks the table's rules
+/// against the table as it is now.
 ///
 /// # Errors
-/// If the blocking task fails.
-pub async fn analyse(resolved: &Resolved) -> Result<Analysis> {
+/// If the blocking task or the database fails.
+pub async fn analyse<C: sea_orm::ConnectionTrait>(db: &C, resolved: &Resolved) -> Result<Analysis> {
     let sheet = resolved.sheet.clone();
     let header_row = resolved.header_row;
     let columns = resolved.columns.clone();
     let viewer = resolved.me.time_zone;
     let links = resolved.links.clone();
-    tokio::task::spawn_blocking(move || {
-        plan::analyse(
-            &sheet,
-            header_row,
-            &columns,
-            &NoExistingValues,
-            &links,
-            viewer,
-        )
+    let dest = dest(resolved);
+    let dest_for_read = dest.clone();
+    let reads = tokio::task::spawn_blocking(move || {
+        plan::read_rows(&sheet, header_row, &columns, &dest_for_read, &links, viewer)
     })
     .await
-    .map_err(|e| Error::Message(e.to_string()))
+    .map_err(|e| Error::Message(e.to_string()))?;
+    Ok(match &resolved.table {
+        None => plan::decide(reads, &resolved.columns, &dest, &NoExistingValues),
+        Some(table) => {
+            let cells: Vec<&[crate::models::table_rules::Checked]> =
+                reads.rows.iter().map(|r| r.cells.as_slice()).collect();
+            let existing = crate::models::records::existing(db, table, &cells).await?;
+            plan::decide(reads, &resolved.columns, &dest, &existing)
+        }
+    })
 }
 
 /// The modules list as named refs (used by the upload screen).

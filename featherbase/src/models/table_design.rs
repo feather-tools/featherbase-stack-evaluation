@@ -213,34 +213,7 @@ pub async fn create_table<C: ConnectionTrait>(
     let mut key_id = None;
     let mut display_id = None;
     for (i, c) in new_columns.iter().enumerate() {
-        let model = columns::ActiveModel {
-            table_id: Set(table.id),
-            position: Set(i64::try_from(i).unwrap_or(i64::MAX) + 1),
-            name: Set(c.name.clone()),
-            col_type: Set(c.spec.kind.label().to_string()),
-            required: Set(c.required || c.key),
-            is_unique: Set(c.unique || c.key),
-            decimal_places: Set(match c.spec.decimals {
-                Decimals::General => None,
-                Decimals::Places(p) => Some(i64::from(p)),
-            }),
-            currency: Set(match c.spec.kind {
-                ColumnType::Currency => c.spec.currency.map(|cur| cur.symbol().to_string()),
-                _ => None,
-            }),
-            date_order: Set(Some(c.spec.date_display.label().to_string())),
-            options: Set((!c.spec.options.is_empty()).then(|| json!(c.spec.options))),
-            link_to_table_id: Set(c.spec.link_to.filter(|_| c.spec.kind == ColumnType::Link)),
-            time_shown_to: Set(Some(
-                serde_json::to_value(c.spec.time_shown_to)
-                    .ok()
-                    .and_then(|v| v.as_str().map(ToString::to_string))
-                    .unwrap_or_else(|| "minutes".into()),
-            )),
-            ..Default::default()
-        }
-        .insert(db)
-        .await?;
+        let model = insert_column(db, table.id, i64::try_from(i).unwrap_or(i64::MAX) + 1, c).await?;
         if c.key {
             key_id = Some(model.id);
         }
@@ -279,6 +252,92 @@ pub async fn create_table<C: ConnectionTrait>(
         table,
         columns: infos,
     })
+}
+
+/// The `columns` row for a column to create.
+async fn insert_column<C: ConnectionTrait>(
+    db: &C,
+    table_id: i64,
+    position: i64,
+    c: &NewColumn,
+) -> Result<columns::Model, DbErr> {
+    columns::ActiveModel {
+        table_id: Set(table_id),
+        position: Set(position),
+        name: Set(c.name.clone()),
+        col_type: Set(c.spec.kind.label().to_string()),
+        required: Set(c.required || c.key),
+        is_unique: Set(c.unique || c.key),
+        decimal_places: Set(match c.spec.decimals {
+            Decimals::General => None,
+            Decimals::Places(p) => Some(i64::from(p)),
+        }),
+        currency: Set(match c.spec.kind {
+            ColumnType::Currency => c.spec.currency.map(|cur| cur.symbol().to_string()),
+            _ => None,
+        }),
+        date_order: Set(Some(c.spec.date_display.label().to_string())),
+        options: Set((!c.spec.options.is_empty()).then(|| json!(c.spec.options))),
+        link_to_table_id: Set(c.spec.link_to.filter(|_| c.spec.kind == ColumnType::Link)),
+        time_shown_to: Set(Some(
+            serde_json::to_value(c.spec.time_shown_to)
+                .ok()
+                .and_then(|v| v.as_str().map(ToString::to_string))
+                .unwrap_or_else(|| "minutes".into()),
+        )),
+        ..Default::default()
+    }
+    .insert(db)
+    .await
+}
+
+/// Adds an optional, non-unique column to an existing table (after the
+/// caller's table lock), last in order.
+///
+/// # Errors
+/// On a database error.
+pub async fn add_column<C: ConnectionTrait>(
+    db: &C,
+    table_id: i64,
+    column: &NewColumn,
+) -> Result<ColumnInfo, DbErr> {
+    change_design(db, table_id).await?;
+    let last = columns::Entity::find()
+        .filter(columns::Column::TableId.eq(table_id))
+        .order_by_desc(columns::Column::Position)
+        .one(db)
+        .await?
+        .map_or(0, |c| c.position);
+    let optional = NewColumn {
+        required: false,
+        unique: false,
+        key: false,
+        display: false,
+        ..column.clone()
+    };
+    let model = insert_column(db, table_id, last + 1, &optional).await?;
+    let info = ColumnInfo {
+        id: model.id,
+        name: model.name,
+        spec: column.spec.clone(),
+        required: false,
+        unique: false,
+        key: false,
+    };
+    let mut alter = Table::alter();
+    alter.table(table_ref(table_id)).add_column(column_def(&info));
+    db.execute(&alter).await?;
+    if let (ColumnType::Link, Some(target)) = (info.spec.kind, info.spec.link_to) {
+        let fk = ForeignKey::create()
+            .name(format!("t_{table_id}_l_{}", info.id))
+            .from(table_ref(table_id), value_column(info.id))
+            .to(table_ref(target), Alias::new("id"))
+            .on_delete(ForeignKeyAction::Restrict)
+            .on_update(ForeignKeyAction::Restrict)
+            .to_owned();
+        db.execute(&fk).await?;
+    }
+    Ok(info)
 }
 
 fn column_def(column: &ColumnInfo) -> ColumnDef {

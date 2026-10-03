@@ -10,4 +10,12 @@ export type ImportChoices = { sheet?: string, header?: HeaderChoice, module_id?:
 /**
  * Which file column is the display column (records show as it).
  */
-display_column?: number, columns: Array<ColumnChoice>, };
+display_column?: number, columns: Array<ColumnChoice>, 
+/**
+ * Into an existing table: "add", "update" or "update_or_add".
+ */
+mode?: string, 
+/**
+ * The column rows match on (the key, or a unique column I choose).
+ */
+match_column?: number, };

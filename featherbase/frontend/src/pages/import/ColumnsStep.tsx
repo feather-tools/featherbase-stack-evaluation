@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ColumnChoice } from "@/bindings/ColumnChoice";
 import type { ColumnView } from "@/bindings/ColumnView";
 import type { ImportChoices } from "@/bindings/ImportChoices";
+import type { Review } from "@/bindings/Review";
 import type { TableRefView } from "@/bindings/TableRefView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,101 @@ function NoteControl({ column, action, changeColumn }: { column: ColumnView; act
     default:
       return null;
   }
+}
+
+function ColumnNotes({ column, changeColumn, open, setOpen }: { column: ColumnView; changeColumn: (p: Partial<ColumnChoice>) => void; open: string | null; setOpen: (a: string | null) => void }) {
+  return (
+    <>
+            {column.notes.map((n) => (
+        <div key={n.text} className="flex flex-wrap items-center gap-2 rounded bg-muted/50 px-2 py-1 text-xs">
+          <span>{n.text}</span>
+          {n.action === "keep_spaces" || n.action === "keep_as_written" || n.action === "percent_fractions" ? (
+            <Button
+              variant="link"
+              size="sm"
+              className="h-auto p-0 text-xs"
+              onClick={() =>
+                changeColumn(
+                  n.action === "keep_spaces"
+                    ? { keep_spaces: !column.keep_spaces }
+                    : n.action === "keep_as_written"
+                      ? { keep_as_written: !column.keep_as_written }
+                      : { percent_fractions: !column.percent_fractions },
+                )
+              }
+            >
+              {n.action_label}
+            </Button>
+          ) : open === n.action ? (
+            <NoteControl column={column} action={n.action!} changeColumn={changeColumn} />
+          ) : (
+            n.action && (
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpen(n.action!)}>
+                {n.action_label}
+              </Button>
+            )
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** A file column going into an existing table: which column it goes into. */
+function ExistingColumnCard({ column, review, types, changeColumn }: { column: ColumnView; review: Review; types: string[]; changeColumn: (p: Partial<ColumnChoice>) => void }) {
+  const [showBad, setShowBad] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const bad = column.fit < column.total;
+  const value = column.skipped ? "skip" : column.added ? "add" : String(column.maps_to ?? "skip");
+  const choose = (v: string) =>
+    changeColumn(v === "skip" ? { skip: true, add_column: false, map_to: undefined } : v === "add" ? { skip: false, add_column: true, map_to: undefined } : { skip: false, add_column: false, map_to: Number(v) });
+  return (
+    <Card className={column.skipped ? "opacity-50" : ""}>
+      <CardContent className="space-y-2 p-4 text-sm">
+        <div className="font-medium">{column.header}</div>
+        <select aria-label={`Where ${column.header} goes`} className={select} value={value} onChange={(e) => choose(e.target.value)}>
+          {review.table_columns.map((t) => (
+            <option key={t.id} value={t.id}>
+              Into {t.name}
+            </option>
+          ))}
+          <option value="skip">Skip</option>
+          {review.can_add_columns && <option value="add">Add as a new column</option>}
+        </select>
+        {column.name_note && <p className="text-xs text-amber-700">{column.name_note}</p>}
+        {!column.skipped && (
+          <>
+            <div className="flex items-center gap-2">
+              {column.added ? (
+                <select aria-label={`Type of ${column.name}`} className={select} value={column.col_type} onChange={(e) => changeColumn({ col_type: e.target.value })}>
+                  {types.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              ) : (
+                <Badge variant="outline">{column.col_type}</Badge>
+              )}
+              <button type="button" onClick={() => setShowBad(!showBad)} disabled={!bad}>
+                <Badge variant={bad ? "destructive" : "secondary"}>{column.fit_text}</Badge>
+              </button>
+            </div>
+            <div className="text-muted-foreground">{column.type_reason}</div>
+            {showBad && (
+              <ul className="rounded bg-muted p-2 text-xs">
+                {column.dont_fit.map((d) => (
+                  <li key={d.row}>
+                    Row {d.row}: {d.value}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="truncate">{column.samples.join(" · ")}</div>
+            <ColumnNotes column={column} changeColumn={changeColumn} open={open} setOpen={setOpen} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function ColumnCard({ column, types, targets, changeColumn, makeDisplay }: { column: ColumnView; types: string[]; targets: TableRefView[]; changeColumn: (p: Partial<ColumnChoice>) => void; makeDisplay: () => void }) {
@@ -118,37 +214,7 @@ function ColumnCard({ column, types, targets, changeColumn, makeDisplay }: { col
                 ))}
               </div>
             )}
-            {column.notes.map((n) => (
-              <div key={n.text} className="flex flex-wrap items-center gap-2 rounded bg-muted/50 px-2 py-1 text-xs">
-                <span>{n.text}</span>
-                {n.action === "keep_spaces" || n.action === "keep_as_written" || n.action === "percent_fractions" ? (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0 text-xs"
-                    onClick={() =>
-                      changeColumn(
-                        n.action === "keep_spaces"
-                          ? { keep_spaces: !column.keep_spaces }
-                          : n.action === "keep_as_written"
-                            ? { keep_as_written: !column.keep_as_written }
-                            : { percent_fractions: !column.percent_fractions },
-                      )
-                    }
-                  >
-                    {n.action_label}
-                  </Button>
-                ) : open === n.action ? (
-                  <NoteControl column={column} action={n.action!} changeColumn={changeColumn} />
-                ) : (
-                  n.action && (
-                    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setOpen(n.action!)}>
-                      {n.action_label}
-                    </Button>
-                  )
-                )}
-              </div>
-            ))}
+            <ColumnNotes column={column} changeColumn={changeColumn} open={open} setOpen={setOpen} />
             {column.blank_required && <Badge variant="outline">{column.blank_required}</Badge>}
             {column.repeated && <Badge variant="outline">{column.repeated}</Badge>}
             <div className="flex flex-wrap gap-3 pt-1 text-xs">
@@ -173,18 +239,32 @@ function ColumnCard({ column, types, targets, changeColumn, makeDisplay }: { col
 export function ColumnsStep({ review, changeColumn, change, onBack, onNext }: { review: ReturnType<typeof useReview>; changeColumn: (position: number, p: Partial<ColumnChoice>) => void; change: (p: Partial<ImportChoices>) => void; onBack: () => void; onNext: () => void }) {
   const r = review.data;
   if (!r) return <p className="text-muted-foreground">Loading…</p>;
+  const existing = r.destination.kind === "existing";
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Columns of the new table "{r.destination.table_name}"</CardTitle>
-          <p className="text-sm text-muted-foreground">Each type is chosen for you, with the reason. Change any of them.</p>
+          {existing ? (
+            <>
+              <CardTitle>Columns into "{r.destination.table?.name}"</CardTitle>
+              <p className="text-sm text-muted-foreground">Each file column goes into the table column with the same name. Change any of them.</p>
+            </>
+          ) : (
+            <>
+              <CardTitle>Columns of the new table "{r.destination.table_name}"</CardTitle>
+              <p className="text-sm text-muted-foreground">Each type is chosen for you, with the reason. Change any of them.</p>
+            </>
+          )}
         </CardHeader>
       </Card>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {r.columns.map((c) => (
-          <ColumnCard key={c.position} column={c} types={r.types} targets={r.link_targets} changeColumn={(p) => changeColumn(c.position, p)} makeDisplay={() => change({ display_column: c.position })} />
-        ))}
+        {r.columns.map((c) =>
+          existing ? (
+            <ExistingColumnCard key={c.position} column={c} review={r} types={r.types} changeColumn={(p) => changeColumn(c.position, p)} />
+          ) : (
+            <ColumnCard key={c.position} column={c} types={r.types} targets={r.link_targets} changeColumn={(p) => changeColumn(c.position, p)} makeDisplay={() => change({ display_column: c.position })} />
+          ),
+        )}
       </div>
       <Blocking messages={r.blocking} />
       <Nav onBack={onBack} onNext={onNext} nextLabel="Preview import" nextDisabled={!review.settled} />

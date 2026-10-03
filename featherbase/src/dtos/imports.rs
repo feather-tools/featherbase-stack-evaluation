@@ -84,6 +84,12 @@ pub struct ColumnChoice {
     /// For a Link column: the table it links to.
     #[ts(optional, type = "number")]
     pub link_to: Option<i64>,
+    /// Into an existing table: the table column this file column goes into.
+    #[ts(optional, type = "number")]
+    pub map_to: Option<i64>,
+    /// Into an existing table: add this file column as a new column.
+    #[ts(optional)]
+    pub add_column: Option<bool>,
 }
 
 /// Everything I changed on the review; the server fills in the rest.
@@ -105,6 +111,12 @@ pub struct ImportChoices {
     pub display_column: Option<u32>,
     #[serde(default)]
     pub columns: Vec<ColumnChoice>,
+    /// Into an existing table: "add", "update" or "update_or_add".
+    #[ts(optional)]
+    pub mode: Option<String>,
+    /// The column rows match on (the key, or a unique column I choose).
+    #[ts(optional, type = "number")]
+    pub match_column: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -231,6 +243,11 @@ pub struct ColumnView {
     /// "1 repeated key"
     #[ts(optional)]
     pub repeated: Option<String>,
+    /// Into an existing table: the table column it goes into.
+    #[ts(optional, type = "number")]
+    pub maps_to: Option<i64>,
+    /// Into an existing table: added as a new column.
+    pub added: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
@@ -301,10 +318,53 @@ pub struct Review {
     pub types: Vec<String>,
     /// Tables a column can link to (those I can view).
     pub link_targets: Vec<TableRefView>,
+    /// Into an existing table: its columns, to map file columns to.
+    pub table_columns: Vec<TableColumnView>,
+    /// Into an existing table: whether I may add a file column as a new one.
+    pub can_add_columns: bool,
+    /// Into an existing table: add, update or both, and the match column.
+    #[ts(optional)]
+    pub mode: Option<ModeView>,
     pub preview: PreviewView,
     /// Why I can't continue, if anything stops me.
     pub blocking: Vec<String>,
     pub can_import: bool,
+}
+
+/// A column of the destination table.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct TableColumnView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub name: String,
+    pub col_type: String,
+    pub required: bool,
+    pub unique: bool,
+    pub key: bool,
+}
+
+/// How rows go into an existing table.
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ModeView {
+    /// "add", "update" or "update_or_add".
+    pub mode: String,
+    pub chosen_by_you: bool,
+    /// The modes offered, in order.
+    pub offered: Vec<NamedMode>,
+    /// The column rows match on, when updating.
+    #[ts(optional, type = "number")]
+    pub match_column: Option<i64>,
+    /// Columns rows can match on: the key, then unique columns.
+    pub match_columns: Vec<NamedRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct NamedMode {
+    pub mode: String,
+    pub label: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
