@@ -13,7 +13,7 @@ use crate::support::{
 };
 
 fn reason(cell: &Cell, column: &ColumnSpec, how: &ReadingChoices) -> Reason {
-    match cell_values::read(Some(cell), column, how) {
+    match cell_values::read(Some(cell), column, how, &cell_values::NoLinks) {
         Reading::DoesNotFit(r) => r,
         other => panic!("expected a misfit, got {other:?}"),
     }

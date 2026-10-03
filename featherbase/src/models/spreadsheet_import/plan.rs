@@ -8,12 +8,13 @@ use std::collections::{HashMap, HashSet};
 use chrono_tz::Tz;
 
 use super::{header, links::LinkIndex, suggest::Suggestion};
+use crate::models::table_rules::{self, Checked, RuleColumn, RuleRow};
 use crate::{
     dtos::imports::ColumnChoice,
     spreadsheet::{
         cell_values::{
-            self, defaults::ColumnDefaults, keys::normalise_key, reasons::Problem, ColumnSpec,
-            ColumnType, Decimals, LinkLookup, Reading, ReadingChoices, Reason, Tidy, Value,
+            self, defaults::ColumnDefaults, reasons::Problem, ColumnSpec,
+            ColumnType, Decimals, LinkLookup, NoLinks, Reading, ReadingChoices, Reason, Tidy, Value,
         },
         formats::{Currency, DateOrder, TimePrecision},
         Cell, Sheet, SheetRow,
@@ -225,32 +226,7 @@ pub fn data_rows(sheet: &Sheet, header_row: Option<u32>) -> Vec<&SheetRow> {
         .collect()
 }
 
-/// Values already in the table, for "already exists" (none for a new table).
-pub trait ExistingValues {
-    fn exists(&self, column_position: u32, key: &str) -> bool;
-}
-
-pub struct NoExistingValues;
-impl ExistingValues for NoExistingValues {
-    fn exists(&self, _: u32, _: &str) -> bool {
-        false
-    }
-}
-
-/// The comparable form of a key or unique value.
-#[must_use]
-pub fn key_of(value: &Value) -> String {
-    match value {
-        Value::Text(s) => normalise_key(s),
-        Value::Decimal(d) => d.normalized().to_string(),
-        Value::Whole(i) => i.to_string(),
-        Value::YesNo(b) => b.to_string(),
-        Value::Date(d) => d.to_string(),
-        Value::Instant(t) => t.timestamp_millis().to_string(),
-        Value::Choices(c) => normalise_key(&c.join(",")),
-        Value::Link(id) => id.to_string(),
-    }
-}
+pub use crate::models::table_rules::{key_of, ExistingValues, NoExistingValues};
 
 /// What one row of the file will do.
 #[derive(Clone, Debug)]
@@ -260,8 +236,9 @@ pub struct PlannedRow {
     pub values: Vec<Option<Value>>,
     /// Value problems first, then table-rule problems, each in column order.
     pub problems: Vec<Problem>,
-    /// The file's cells as written, by file column.
-    pub original: Vec<(u32, String)>,
+    /// The file's cells as held (value and format), by file column; kept
+    /// only for a row that waits in Rows to fix.
+    pub held: Vec<(u32, crate::spreadsheet::HeldCell)>,
 }
 
 impl PlannedRow {
@@ -297,7 +274,8 @@ pub struct Analysis {
     pub stats: Vec<ColumnStats>,
 }
 
-/// Reads every cell and decides every row.
+/// Reads every cell (the one reader) and checks every row (the one rule
+/// checker), deciding what each row will do.
 #[must_use]
 pub fn analyse(
     sheet: &Sheet,
@@ -309,19 +287,28 @@ pub fn analyse(
 ) -> Analysis {
     let data = data_rows(sheet, header_row);
     let mut stats: Vec<ColumnStats> = columns.iter().map(|_| ColumnStats::default()).collect();
-    let mut seen: Vec<HashMap<String, u32>> = columns.iter().map(|_| HashMap::new()).collect();
-    let mut rows = Vec::with_capacity(data.len());
-
-    for row in data {
-        let mut values = Vec::with_capacity(columns.len());
-        let mut value_problems = Vec::new();
-        let mut rule_problems = Vec::new();
+    struct Read {
+        values: Vec<Option<Value>>,
+        cells: Vec<Checked>,
+        written: Vec<Option<String>>,
+        problems: Vec<Problem>,
+    }
+    let mut reads = Vec::with_capacity(data.len());
+    for row in &data {
+        let mut r = Read {
+            values: Vec::with_capacity(columns.len()),
+            cells: Vec::with_capacity(columns.len()),
+            written: Vec::with_capacity(columns.len()),
+            problems: Vec::new(),
+        };
         for (i, col) in columns.iter().enumerate() {
+            let cell = row.cell(col.position);
+            r.written.push(cell.map(Cell::written));
             if col.skipped {
-                values.push(None);
+                r.values.push(None);
+                r.cells.push(Checked::Blank);
                 continue;
             }
-            let cell = row.cell(col.position);
             let s = &mut stats[i];
             s.total += 1;
             if let Some(c) = cell {
@@ -340,18 +327,16 @@ pub fn analyse(
                     _ => {}
                 }
             }
-            let link_index = links.get(&col.position);
-            let reading = match (col.spec.kind, link_index) {
-                (ColumnType::Link, Some(ix)) => {
-                    cell_values::read_link(cell, &col.spec, &col.reading, ix)
-                }
-                (ColumnType::Link, None) => {
-                    cell_values::read_link(cell, &col.spec, &col.reading, &LinkIndex::default())
-                }
-                _ => cell_values::read(cell, &col.spec, &col.reading),
+            let link_index: Option<&LinkIndex> = links.get(&col.position);
+            let lookup: &dyn LinkLookup = match link_index {
+                Some(ix) => ix,
+                None => &NoLinks,
             };
-            let value = match reading {
-                Reading::Blank => None,
+            match cell_values::read(cell, &col.spec, &col.reading, lookup) {
+                Reading::Blank => {
+                    r.values.push(None);
+                    r.cells.push(Checked::Blank);
+                }
                 Reading::Fits { value, tidy } => {
                     match tidy {
                         Some(Tidy::TrimmedSpaces) => s.trimmed += 1,
@@ -365,68 +350,73 @@ pub fn analyse(
                             _ => cell_values::display(&value, &col.spec, viewer),
                         });
                     }
-                    Some(value)
+                    r.values.push(Some(value.clone()));
+                    r.cells.push(Checked::Value(value));
                 }
                 Reading::DoesNotFit(reason) => {
-                    let written = cell.map(Cell::shown).unwrap_or_default();
+                    let written = cell.map(Cell::written).unwrap_or_default();
                     if s.samples.len() < 3 {
                         s.samples.push(written.clone());
                     }
                     s.dont_fit.push((row.number, written.clone()));
-                    value_problems.push(Problem {
+                    r.problems.push(Problem {
                         column: col.name.clone(),
                         value: Some(written),
                         reason,
                     });
-                    values.push(None);
-                    continue;
+                    r.values.push(None);
+                    r.cells.push(Checked::Misfit);
                 }
-            };
-            match &value {
-                None if col.required => {
-                    s.blank_required += 1;
-                    rule_problems.push(Problem {
-                        column: col.name.clone(),
-                        value: None,
-                        reason: Reason::Blank,
-                    });
-                }
-                Some(v) if col.unique => {
-                    let k = key_of(v);
-                    if let Some(first) = seen[i].get(&k) {
-                        s.repeated += 1;
-                        rule_problems.push(Problem {
-                            column: col.name.clone(),
-                            value: cell.map(Cell::shown),
-                            reason: Reason::AlsoInRow { row: *first },
-                        });
-                    } else {
-                        seen[i].insert(k.clone(), row.number);
-                        if existing.exists(col.position, &k) {
-                            rule_problems.push(Problem {
-                                column: col.name.clone(),
-                                value: cell.map(Cell::shown),
-                                reason: Reason::AlreadyExists,
-                            });
-                        }
+            }
+        }
+        reads.push(r);
+    }
+    let rule_columns: Vec<RuleColumn> = columns
+        .iter()
+        .map(|c| RuleColumn {
+            name: c.name.clone(),
+            required: !c.skipped && c.required,
+            unique: !c.skipped && c.unique,
+        })
+        .collect();
+    let rule_rows: Vec<RuleRow<'_>> = data
+        .iter()
+        .zip(&reads)
+        .map(|(row, r)| RuleRow {
+            number: row.number,
+            cells: &r.cells,
+            written: &r.written,
+        })
+        .collect();
+    let rules = table_rules::check(&rule_columns, &rule_rows, existing);
+    let rows = data
+        .iter()
+        .zip(reads)
+        .zip(rules)
+        .map(|((row, mut r), rule_problems)| {
+            for p in &rule_problems {
+                if let Some(i) = columns.iter().position(|c| c.name == p.column) {
+                    match p.reason {
+                        Reason::Blank => stats[i].blank_required += 1,
+                        Reason::AlsoInRow { .. } => stats[i].repeated += 1,
+                        _ => {}
                     }
                 }
-                _ => {}
             }
-            values.push(value);
-        }
-        value_problems.extend(rule_problems);
-        rows.push(PlannedRow {
-            number: row.number,
-            values,
-            problems: value_problems,
-            original: row
-                .cells
-                .iter()
-                .map(|(c, cell)| (*c, cell.shown()))
-                .collect(),
-        });
-    }
+            r.problems.extend(rule_problems);
+            let held = if r.problems.is_empty() {
+                Vec::new()
+            } else {
+                row.cells.iter().map(|(c, cell)| (*c, cell.to_held())).collect()
+            };
+            PlannedRow {
+                number: row.number,
+                values: r.values,
+                problems: r.problems,
+                held,
+            }
+        })
+        .collect();
     Analysis { rows, stats }
 }
 

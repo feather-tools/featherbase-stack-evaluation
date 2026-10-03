@@ -16,3 +16,4 @@ pub mod table_rights;
 pub mod tables;
 pub mod uploads;
 pub mod users;
+pub mod table_rules;

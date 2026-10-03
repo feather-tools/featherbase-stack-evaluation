@@ -442,6 +442,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
         let mut writes = Vec::new();
         let mut fitting = Vec::new();
         let mut waiting = Vec::new();
+        let mut refused_held: Vec<RefusedRow> = Vec::new();
         let values_of = |row: &plan::PlannedRow| -> Vec<_> {
             kept_index.iter().map(|i| row.values[*i].clone()).collect()
         };
@@ -452,8 +453,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
             } else {
                 waiting.push(rows_to_fix::Waiting {
                     row_number: row.number,
-                    original: &row.original,
-                    values: values_of(row),
+                    held: &row.held,
                     problems: row.problems.clone(),
                 });
             }
@@ -468,13 +468,23 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
                 }
                 // A rule the plan didn't see (someone saved the same key
                 // meanwhile): the row waits too.
-                SaveResult::Refused(problems) => waiting.push(rows_to_fix::Waiting {
-                    row_number: row.number,
-                    original: &row.original,
-                    values: values_of(row),
-                    problems,
-                }),
+                SaveResult::Refused(problems) => {
+                    let held = sheet
+                        .rows
+                        .iter()
+                        .find(|r| r.number == row.number)
+                        .map(|r| r.cells.iter().map(|(c, cell)| (*c, cell.to_held())).collect())
+                        .unwrap_or_default();
+                    refused_held.push((row.number, held, problems));
+                }
             }
+        }
+        for (number, held, problems) in &refused_held {
+            waiting.push(rows_to_fix::Waiting {
+                row_number: *number,
+                held,
+                problems: problems.clone(),
+            });
         }
         sent_to_fix += i64::try_from(waiting.len()).unwrap_or(i64::MAX);
         rows_to_fix::insert(&txn, &table, import_id, &columns, waiting).await?;
@@ -638,3 +648,11 @@ pub fn when_text(at: chrono::DateTime<Utc>, viewer: chrono_tz::Tz) -> String {
         local.format("%-d %b %Y %H:%M").to_string()
     }
 }
+
+/// A row `records::save` refused at write time: its number, held cells and
+/// problems, sent to Rows to fix after the batch.
+type RefusedRow = (
+    u32,
+    Vec<(u32, crate::spreadsheet::HeldCell)>,
+    Vec<crate::spreadsheet::cell_values::reasons::Problem>,
+);

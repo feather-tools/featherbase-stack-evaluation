@@ -6,4 +6,4 @@ pub mod formats;
 pub mod workbook;
 mod xlsx_formats;
 
-pub use workbook::{Cell, FileProblem, Held, Sheet, SheetInfo, SheetRow, Workbook};
+pub use workbook::{Cell, FileProblem, Held, HeldCell, Sheet, SheetInfo, SheetRow, Workbook};

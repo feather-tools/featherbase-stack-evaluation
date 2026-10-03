@@ -18,7 +18,7 @@ async fn read(ctx: &loco_rs::app::AppContext, table: i64, value: &str) -> Readin
         link_to: Some(table),
         ..ColumnSpec::of(ColumnType::Link)
     };
-    cell_values::read_link(
+    cell_values::read(
         Some(&Cell::text(value)),
         &column,
         &ReadingChoices::default(),

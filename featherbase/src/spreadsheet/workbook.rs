@@ -18,7 +18,8 @@ pub const ROW_LIMIT: usize = 50_000;
 const ROWS_KEPT: usize = ROW_LIMIT + 1_000;
 
 /// What a cell holds, before any column reads it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+#[serde(tag = "t", content = "v")]
 pub enum Held {
     Text(String),
     Number(f64),
@@ -29,6 +30,15 @@ pub enum Held {
     Error(String),
     /// A formula saved with no value.
     FormulaWithoutValue,
+}
+
+/// A cell as kept with a waiting row: what it holds and its format code.
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
+pub struct HeldCell {
+    pub held: Held,
+    pub format: String,
+    #[serde(default)]
+    pub is_1904: bool,
 }
 
 /// One non-empty cell.
@@ -47,6 +57,45 @@ impl Cell {
             held: Held::Text(s.into()),
             format: general(),
             is_1904: false,
+        }
+    }
+
+    /// The value as the file holds it, for messages and Rows to fix: a
+    /// number cell gives its held number (3.5 shown as "4" is "3.5"), except
+    /// percent and date cells, which read as they show.
+    #[must_use]
+    pub fn written(&self) -> String {
+        use super::formats::FormatKind;
+        match (&self.held, &self.format.kind) {
+            (Held::Number(n), FormatKind::Number { .. } | FormatKind::Currency { .. } | FormatKind::General) => {
+                super::cell_values::display::general_number_f64(*n)
+            }
+            _ => self.shown(),
+        }
+    }
+
+    /// The cell as stored with a waiting row: its held value and its format.
+    #[must_use]
+    pub fn to_held(&self) -> HeldCell {
+        HeldCell {
+            held: self.held.clone(),
+            format: self.format.code.clone(),
+            is_1904: self.is_1904,
+        }
+    }
+
+    /// A stored cell back as a cell.
+    #[must_use]
+    pub fn from_held(h: &HeldCell) -> Self {
+        let format = if h.format == "General" || h.format.is_empty() {
+            general()
+        } else {
+            Arc::new(CellFormat::parse(&h.format))
+        };
+        Self {
+            held: h.held.clone(),
+            format,
+            is_1904: h.is_1904,
         }
     }
 

@@ -58,7 +58,7 @@ fn i_read_them_as_fractions() {
         .cell(0)
         .unwrap()
         .clone();
-    let Reading::Fits { value, .. } = cell_values::read(Some(&cell), &column, &fractions) else {
+    let Reading::Fits { value, .. } = cell_values::read(Some(&cell), &column, &fractions, &cell_values::NoLinks) else {
         panic!("0.125 fits");
     };
     assert_eq!(value, pct("12.5"));

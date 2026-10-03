@@ -7,6 +7,7 @@ mod dates_written_as_text;
 mod email_url_and_phone;
 mod formulas;
 mod links;
+mod links_through_import;
 mod numbers_and_currency;
 mod percent;
 mod reasons_a_value_doesnt_fit;
@@ -42,7 +43,7 @@ pub fn india() -> ReadingChoices {
 /// Reads a cell into a column; returns the stored value and how it shows,
 /// or `None` when it doesn't fit.
 pub fn stored_and_shown(cell: &Cell, column: &ColumnSpec) -> Option<(Value, String)> {
-    match cell_values::read(Some(cell), column, &india()) {
+    match cell_values::read(Some(cell), column, &india(), &cell_values::NoLinks) {
         Reading::Fits { value, .. } => {
             let shown = cell_values::display(&value, column, chrono_tz::Asia::Kolkata);
             Some((value, shown))

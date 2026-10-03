@@ -20,7 +20,7 @@ fn each_formula_case() {
     let sheet = support::sheet(bytes);
     let whole = ColumnSpec::of(ColumnType::WholeNumber);
     let read =
-        |row: usize| cell_values::read(sheet.rows[row].cell(0), &whole, &ReadingChoices::default());
+        |row: usize| cell_values::read(sheet.rows[row].cell(0), &whole, &ReadingChoices::default(), &cell_values::NoLinks);
     assert_eq!(
         read(0),
         Reading::Fits {

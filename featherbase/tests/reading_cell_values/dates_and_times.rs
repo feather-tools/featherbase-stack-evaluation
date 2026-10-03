@@ -106,7 +106,7 @@ fn i_change_the_time_zone() {
         ..ReadingChoices::default()
     };
     assert_eq!(
-        cell_values::read(Some(c), &column, &utc),
+        cell_values::read(Some(c), &column, &utc, &cell_values::NoLinks),
         Reading::Fits {
             value: Value::Instant(Utc.with_ymd_and_hms(2026, 3, 1, 9, 15, 0).unwrap()),
             tidy: None

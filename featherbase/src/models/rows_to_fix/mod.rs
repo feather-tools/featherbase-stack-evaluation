@@ -3,10 +3,11 @@
 //! it fits. Fixing re-reads a cell with the choices its import made, re-checks
 //! the table's rules, and saves through `records::save`, the one row-save path.
 //!
-//! The interface is the functions on [`Model`]-free module level: `insert`
-//! (from an import), `list`, `edit`, `save`, `discard`, `group_fix`,
-//! `export` and `recheck`. Cells are stored as text plus, when they fit, the
-//! typed value, so a cell nobody edits is never re-parsed.
+//! The interface is module-level functions: `insert` (from an import),
+//! `list`, `edit`, `save`, `discard`, `group_fix`, `export` and `recheck`.
+//! Each cell keeps what the file held; reading and the table's rules go
+//! through the same reader and checker the import uses (`cell_values::read`,
+//! `table_rules::check`), so a re-check can never read a value differently.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -16,15 +17,16 @@ use sea_orm::{
     ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseTransaction,
     EntityTrait, QueryFilter, QueryOrder, Statement, TransactionTrait,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 
 use super::{
-    _entities::{added_records, columns, import_columns, imports, tables, users},
+    _entities::{added_records, import_columns, imports, tables, users},
     access::{Access, Right},
     records::{self, RowWrite, SaveNote, SaveResult},
+    table_rules::{Checked, RuleRow},
     spreadsheet_import::{links::LinkIndex, plan::ColumnPlan, run::LOCK_TABLE},
-    table_design::{ColumnInfo, TableDef},
+    table_design::{self, ColumnInfo, TableDef},
 };
 use crate::{
     dtos::{
@@ -36,11 +38,11 @@ use crate::{
     },
     spreadsheet::{
         cell_values::{
-            self, numbers, reasons::Problem, ColumnType, Decimals, Reading, ReadingChoices, Reason,
-            Value,
+            self, numbers, reasons::Problem, ColumnType, Decimals, LinkLookup, NoLinks, Reading,
+            ReadingChoices, Reason, Value,
         },
         formats::Currency,
-        Cell,
+        Cell, HeldCell,
     },
 };
 
@@ -62,134 +64,28 @@ impl ActiveModelBehavior for ActiveModel {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Storage: Postgres jsonb can't hold a NUL, so text is escaped reversibly.
+mod cells;
 
-fn escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\0', "\\0")
+use cells::{load_cells, load_originals, reason_text, store_cells, Cells, Current, StoredProblem};
+
+fn currents(row: &Model) -> Cells {
+    load_cells(&row.current_cells)
 }
 
-fn unescape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('0') => out.push('\0'),
-                Some(other) => out.push(other),
-                None => out.push('\\'),
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// A current cell: the text as written or typed, and its value when it fits.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-struct Current {
-    text: String,
-    #[serde(default)]
-    value: Option<Value>,
-    /// The file's text for this column, kept for "see the original".
-    #[serde(default)]
-    original: Option<String>,
-}
-
-/// An original cell: the file column's header and its text.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct Original {
-    header: String,
-    text: String,
-}
-
-/// One stored problem, with the column it belongs to.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-struct StoredProblem {
-    column_id: i64,
-    problem: Problem,
-}
-
-fn currents(row: &Model) -> BTreeMap<i64, Current> {
-    serde_json::from_value::<BTreeMap<String, Current>>(row.current_cells.clone())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(k, v)| {
-            Some((
-                k.parse().ok()?,
-                Current {
-                    text: unescape(&v.text),
-                    value: v.value,
-                    original: v.original.map(|o| unescape(&o)),
-                },
-            ))
-        })
-        .collect()
-}
-
-fn currents_json(cells: &BTreeMap<i64, Current>) -> serde_json::Value {
-    serde_json::Value::Object(
-        cells
-            .iter()
-            .map(|(k, v)| {
-                (
-                    k.to_string(),
-                    json!({
-                        "text": escape(&v.text),
-                        "value": v.value,
-                        "original": v.original.as_deref().map(escape),
-                    }),
-                )
-            })
-            .collect(),
-    )
-}
-
-fn originals(row: &Model) -> BTreeMap<u32, Original> {
-    serde_json::from_value::<BTreeMap<String, Original>>(row.original_cells.clone())
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(k, v)| {
-            Some((
-                k.parse().ok()?,
-                Original {
-                    header: v.header,
-                    text: unescape(&v.text),
-                },
-            ))
-        })
-        .collect()
+fn originals(row: &Model) -> BTreeMap<u32, cells::Original> {
+    load_originals(&row.original_cells)
 }
 
 fn problems_of(row: &Model) -> Vec<StoredProblem> {
-    serde_json::from_value::<Vec<StoredProblem>>(row.problems.clone())
-        .unwrap_or_default()
-        .into_iter()
-        .map(|mut p| {
-            p.problem.value = p.problem.value.map(|v| unescape(&v));
-            p
-        })
-        .collect()
+    cells::load(&row.problems)
 }
 
 fn problems_json(problems: &[StoredProblem]) -> serde_json::Value {
-    json!(problems
-        .iter()
-        .map(|p| {
-            let mut p = p.clone();
-            p.problem.value = p.problem.value.map(|v| escape(&v));
-            p
-        })
-        .collect::<Vec<_>>())
+    cells::store(&problems.to_vec())
 }
 
-fn reason_text(problems: &[StoredProblem]) -> String {
-    problems
-        .iter()
-        .map(|p| p.problem.to_string())
-        .collect::<Vec<_>>()
-        .join("; ")
+fn currents_json(cells: &Cells) -> serde_json::Value {
+    store_cells(cells)
 }
 
 // ---------------------------------------------------------------------------
@@ -198,10 +94,8 @@ fn reason_text(problems: &[StoredProblem]) -> String {
 /// One row the import sends here.
 pub struct Waiting<'a> {
     pub row_number: u32,
-    /// The file's cells as written, by file column.
-    pub original: &'a [(u32, String)],
-    /// Values read, aligned with the table's columns.
-    pub values: Vec<Option<Value>>,
+    /// The file's cells as held, by file column.
+    pub held: &'a [(u32, HeldCell)],
     pub problems: Vec<Problem>,
 }
 
@@ -226,61 +120,57 @@ pub async fn insert(
         .iter()
         .map(|c| (c.name.as_str(), c.id))
         .collect();
-    let models = rows.into_iter().map(|w| {
-        let original: BTreeMap<u32, &String> = w.original.iter().map(|(c, t)| (*c, t)).collect();
-        let mut current = BTreeMap::new();
-        for (i, column) in table.columns.iter().enumerate() {
-            let text = kept
-                .get(i)
-                .and_then(|plan| original.get(&plan.position))
-                .map(|t| (*t).clone())
-                .unwrap_or_default();
-            current.insert(
-                column.id,
-                Current {
-                    original: Some(text.clone()),
-                    text,
-                    value: w.values.get(i).cloned().flatten(),
-                },
-            );
-        }
-        let originals: serde_json::Value = serde_json::Value::Object(
-            file_columns
+    let models: Vec<ActiveModel> = rows
+        .into_iter()
+        .map(|w| {
+            let held: HashMap<u32, &HeldCell> = w.held.iter().map(|(c, h)| (*c, h)).collect();
+            let current: Cells = table
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(i, column)| {
+                    let cell = kept
+                        .get(i)
+                        .and_then(|plan| held.get(&plan.position))
+                        .map(|h| (*h).clone());
+                    (column.id, Current { held: cell, typed: None })
+                })
+                .collect();
+            let originals: BTreeMap<String, cells::Original> = file_columns
                 .iter()
                 .map(|plan| {
                     (
                         plan.position.to_string(),
-                        json!({
-                            "header": plan.header,
-                            "text": escape(original.get(&plan.position).map_or("", |t| t.as_str())),
-                        }),
+                        cells::Original {
+                            header: plan.header.clone(),
+                            held: held.get(&plan.position).map(|h| (*h).clone()),
+                        },
                     )
                 })
-                .collect(),
-        );
-        let problems: Vec<StoredProblem> = w
-            .problems
-            .into_iter()
-            .map(|p| StoredProblem {
-                column_id: by_name.get(p.column.as_str()).copied().unwrap_or_default(),
-                problem: p,
-            })
-            .collect();
-        ActiveModel {
-            table_id: Set(table.table.id),
-            import_id: Set(import_id),
-            row_number: Set(i64::from(w.row_number)),
-            original_cells: Set(originals),
-            current_cells: Set(currents_json(&current)),
-            action: Set("add".into()),
-            problems: Set(problems_json(&problems)),
-            status: Set("open".into()),
-            version: Set(1),
-            fits_now: Set(false),
-            ..Default::default()
-        }
-    });
-    let models: Vec<ActiveModel> = models.collect();
+                .collect();
+            let problems: Vec<StoredProblem> = w
+                .problems
+                .into_iter()
+                .map(|p| StoredProblem {
+                    column_id: by_name.get(p.column.as_str()).copied().unwrap_or_default(),
+                    problem: p,
+                })
+                .collect();
+            ActiveModel {
+                table_id: Set(table.table.id),
+                import_id: Set(import_id),
+                row_number: Set(i64::from(w.row_number)),
+                original_cells: Set(cells::store(&originals)),
+                current_cells: Set(currents_json(&current)),
+                action: Set("add".into()),
+                problems: Set(problems_json(&problems)),
+                status: Set("open".into()),
+                version: Set(1),
+                fits_now: Set(false),
+                ..Default::default()
+            }
+        })
+        .collect();
     for chunk in models.chunks(1_000) {
         Entity::insert_many(chunk.to_vec()).exec(txn).await?;
     }
@@ -319,7 +209,7 @@ async fn readings(
 async fn link_indexes(
     db: &impl ConnectionTrait,
     table: &TableDef,
-    rows: &[&BTreeMap<i64, Current>],
+    rows: &[&Cells],
 ) -> std::result::Result<HashMap<i64, LinkIndex>, DbErr> {
     let mut out = HashMap::new();
     for column in table
@@ -333,77 +223,80 @@ async fn link_indexes(
         let Ok(target) = TableDef::load(db, target).await else {
             continue;
         };
-        let texts: Vec<&str> = rows
+        let texts: Vec<String> = rows
             .iter()
-            .filter_map(|r| r.get(&column.id).map(|c| c.text.as_str()))
+            .filter_map(|r| r.get(&column.id).map(Current::text))
             .collect();
-        out.insert(column.id, LinkIndex::load(db, &target, texts).await?);
+        out.insert(
+            column.id,
+            LinkIndex::load(db, &target, texts.iter().map(String::as_str)).await?,
+        );
     }
     Ok(out)
 }
 
-/// Reads every cell and checks the table's rules: the values, and the
-/// problems (value problems first, then rules).
+/// Reads every cell with the one reader (held cells exactly as the import
+/// read them, typed text as typed) and checks the table's rules with the one
+/// checker: the values, and the problems (value problems first).
 async fn evaluate(
     db: &impl ConnectionTrait,
     table: &TableDef,
-    cells: &BTreeMap<i64, Current>,
+    cells: &Cells,
     readings: &HashMap<i64, ReadingChoices>,
     links: &HashMap<i64, LinkIndex>,
 ) -> std::result::Result<(Vec<Option<Value>>, Vec<StoredProblem>), DbErr> {
     let mut values = Vec::with_capacity(table.columns.len());
+    let mut checked = Vec::with_capacity(table.columns.len());
+    let mut written = Vec::with_capacity(table.columns.len());
     let mut problems = Vec::new();
     for column in &table.columns {
         let current = cells.get(&column.id).cloned().unwrap_or_default();
-        if current.text.trim().is_empty() {
-            values.push(None);
-            continue;
-        }
-        if let Some(v) = current.value {
-            values.push(Some(v));
-            continue;
-        }
-        let cell = Cell::text(current.text.clone());
+        let cell = current.cell();
+        written.push(cell.as_ref().map(Cell::written));
         let how = readings.get(&column.id).cloned().unwrap_or_default();
-        let reading = match (column.spec.kind, links.get(&column.id)) {
-            (ColumnType::Link, Some(ix)) => {
-                cell_values::read_link(Some(&cell), &column.spec, &how, ix)
-            }
-            _ => cell_values::read(Some(&cell), &column.spec, &how),
+        let lookup: &dyn LinkLookup = match links.get(&column.id) {
+            Some(ix) => ix,
+            None => &NoLinks,
         };
-        match reading {
-            Reading::Fits { value, .. } => values.push(Some(value)),
-            Reading::Blank => values.push(None),
+        match cell_values::read(cell.as_ref(), &column.spec, &how, lookup) {
+            Reading::Fits { value, .. } => {
+                values.push(Some(value.clone()));
+                checked.push(Checked::Value(value));
+            }
+            Reading::Blank => {
+                values.push(None);
+                checked.push(Checked::Blank);
+            }
             Reading::DoesNotFit(reason) => {
                 problems.push(StoredProblem {
                     column_id: column.id,
                     problem: Problem {
                         column: column.name.clone(),
-                        value: Some(current.text.clone()),
+                        value: Some(current.text()),
                         reason,
                     },
                 });
                 values.push(None);
+                checked.push(Checked::Misfit);
             }
         }
     }
-    let value_problem_columns: Vec<i64> = problems.iter().map(|p| p.column_id).collect();
-    let rules = records::check_new_rows(db, table, std::slice::from_ref(&values)).await?;
-    for p in rules.into_iter().flatten() {
+    let rule_row = RuleRow {
+        number: 0,
+        cells: &checked,
+        written: &written,
+    };
+    for p in records::check_rows(db, table, std::slice::from_ref(&rule_row))
+        .await?
+        .into_iter()
+        .flatten()
+    {
         let column_id = table
             .columns
             .iter()
             .find(|c| c.name == p.column)
             .map_or(0, |c| c.id);
-        // A blank that is only blank because its value didn't fit isn't
-        // reported twice.
-        if p.reason == Reason::Blank && value_problem_columns.contains(&column_id) {
-            continue;
-        }
-        problems.push(StoredProblem {
-            column_id,
-            problem: p,
-        });
+        problems.push(StoredProblem { column_id, problem: p });
     }
     Ok((values, problems))
 }
@@ -494,8 +387,8 @@ fn view(row: &Model, table: &TableDef, file_name: &str, access: &Access) -> RowT
         .iter()
         .map(|c| {
             let cell = current.get(&c.id);
-            let text = cell.map(|v| v.text.clone()).unwrap_or_default();
-            let original = cell.and_then(|v| v.original.clone()).filter(|o| *o != text);
+            let text = cell.map(Current::text).unwrap_or_default();
+            let original = cell.and_then(Current::original).filter(|o| *o != text);
             CellView {
                 column_id: c.id,
                 problem: problems
@@ -744,14 +637,14 @@ pub struct Fixer<'a> {
 }
 
 /// A checked row: its values and its problems.
-type Checked = (Vec<Option<Value>>, Vec<StoredProblem>);
+type RowCheck = (Vec<Option<Value>>, Vec<StoredProblem>);
 
 async fn save_if_fits(
     txn: &DatabaseTransaction,
     table: &TableDef,
     row: &Model,
-    cells: &BTreeMap<i64, Current>,
-    (values, problems): Checked,
+    cells: &Cells,
+    (values, problems): RowCheck,
     fixer: &Fixer<'_>,
     note: Option<String>,
 ) -> std::result::Result<Model, DbErr> {
@@ -877,15 +770,8 @@ pub async fn edit(
     let mut cells = currents(&locked);
     for e in edits {
         if table.columns.iter().any(|c| c.id == e.column_id) {
-            let original = cells.get(&e.column_id).and_then(|c| c.original.clone());
-            cells.insert(
-                e.column_id,
-                Current {
-                    text: e.text.clone(),
-                    value: None,
-                    original,
-                },
-            );
+            let typed = cells.get(&e.column_id).cloned().unwrap_or_default().typed_as(e.text.clone());
+            cells.insert(e.column_id, typed);
         }
     }
     let mut active: ActiveModel = locked.clone().into();
@@ -925,7 +811,7 @@ async fn check_and_save(
     txn: &DatabaseTransaction,
     table: &TableDef,
     row: &Model,
-    cells: &BTreeMap<i64, Current>,
+    cells: &Cells,
     fixer: &Fixer<'_>,
     note: Option<String>,
 ) -> std::result::Result<Model, DbErr> {
@@ -1054,42 +940,19 @@ pub async fn group_fix(
         .cloned()
         .ok_or(Error::NotFound)?;
     let txn = begin_fix(db, &table.table).await?;
-    // Design changes take the tables row next (lock order 6.1).
-    if changes_columns {
-        txn.execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "SELECT id FROM tables WHERE id = $1 FOR UPDATE",
-            [table_id.into()],
-        ))
-        .await
-        .map_err(|e| map_lock_error(&table.table, e))?;
-        let model = columns::Entity::find_by_id(column.id)
-            .one(&txn)
-            .await?
-            .ok_or(Error::NotFound)?;
-        let mut active: columns::ActiveModel = model.clone().into();
-        match req.kind.as_str() {
-            "add_option" => {
-                let value = req.value.clone().unwrap_or_default().trim().to_string();
-                let mut options: Vec<String> = model
-                    .options
-                    .as_ref()
-                    .and_then(|o| serde_json::from_value(o.clone()).ok())
-                    .unwrap_or_default();
-                if !options.iter().any(|o| o.eq_ignore_ascii_case(&value)) {
-                    options.push(value);
-                }
-                active.options = Set(Some(json!(options)));
-            }
-            _ => active.col_type = Set(ColumnType::LongText.label().to_string()),
+    // A column change goes through table_design, the only module that
+    // changes a table's design (it takes the tables row next, lock order 6.1).
+    match req.kind.as_str() {
+        "add_option" => {
+            let value = req.value.clone().unwrap_or_default();
+            table_design::add_option(&txn, table_id, column.id, &value)
+                .await
+                .map_err(|e| map_lock_error(&table.table, e))?;
         }
-        active.update(&txn).await?;
-        txn.execute_raw(Statement::from_sql_and_values(
-            DatabaseBackend::Postgres,
-            "UPDATE tables SET design_version = design_version + 1, updated_at = now() WHERE id = $1",
-            [table_id.into()],
-        ))
-        .await?;
+        "long_text" => table_design::make_long_text(&txn, table_id, column.id)
+            .await
+            .map_err(|e| map_lock_error(&table.table, e))?,
+        _ => {}
     }
     let table = TableDef::load(&txn, table_id)
         .await
@@ -1131,44 +994,22 @@ pub async fn group_fix(
         let mut cells = currents(&row);
         let note = match req.kind.as_str() {
             "round" => {
-                let text = cells
-                    .get(&column.id)
-                    .map(|c| c.text.clone())
-                    .unwrap_or_default();
+                let current = cells.get(&column.id).cloned().unwrap_or_default();
+                let text = current.text();
                 let Some(r) = rounded(&text, &column) else {
                     continue;
                 };
-                let original = cells.get(&column.id).and_then(|c| c.original.clone());
-                cells.insert(
-                    column.id,
-                    Current {
-                        text: r,
-                        value: None,
-                        original,
-                    },
-                );
+                cells.insert(column.id, current.typed_as(r));
                 Some(format!("rounded from {text}"))
             }
             "fill" => {
                 let value = req.value.clone().unwrap_or_default();
-                let original = cells.get(&column.id).and_then(|c| c.original.clone());
-                cells.insert(
-                    column.id,
-                    Current {
-                        text: value,
-                        value: None,
-                        original,
-                    },
-                );
+                let current = cells.get(&column.id).cloned().unwrap_or_default();
+                cells.insert(column.id, current.typed_as(value));
                 Some("filled in Rows to fix".into())
             }
-            _ => {
-                // The column changed: its cell is read again.
-                if let Some(c) = cells.get_mut(&column.id) {
-                    c.value = None;
-                }
-                None
-            }
+            // The column changed: its held cell is read again with it.
+            _ => None,
         };
         let after = check_and_save(
             &txn,
@@ -1216,8 +1057,8 @@ pub async fn recheck_import(
         .all(&txn)
         .await?;
     let readings = readings(&txn, &table, import_id, &ReadingChoices::default()).await?;
-    let cell_sets: Vec<BTreeMap<i64, Current>> = rows.iter().map(currents).collect();
-    let refs: Vec<&BTreeMap<i64, Current>> = cell_sets.iter().collect();
+    let cell_sets: Vec<Cells> = rows.iter().map(currents).collect();
+    let refs: Vec<&Cells> = cell_sets.iter().collect();
     let links = link_indexes(&txn, &table, &refs).await?;
     for (row, cells) in rows.iter().zip(&cell_sets) {
         let (_, problems) = evaluate(&txn, &table, cells, &readings, &links).await?;
@@ -1280,8 +1121,8 @@ pub async fn export(
             for c in &file_columns {
                 let position = u32::try_from(c.position).unwrap_or(u32::MAX);
                 let text = match c.column_id {
-                    Some(id) if c.action != "skipped" => current.get(&id).map(|v| v.text.clone()),
-                    _ => originals.get(&position).map(|o| o.text.clone()),
+                    Some(id) if c.action != "skipped" => current.get(&id).map(Current::text),
+                    _ => originals.get(&position).map(cells::Original::text),
                 };
                 line.push(text.unwrap_or_default());
             }
@@ -1299,10 +1140,7 @@ pub async fn export(
                 reason_text(&problems_of(row)),
             ];
             line.extend(table.columns.iter().map(|c| {
-                current
-                    .get(&c.id)
-                    .map(|v| v.text.clone())
-                    .unwrap_or_default()
+                current.get(&c.id).map(Current::text).unwrap_or_default()
             }));
             sheet.push(line);
         }

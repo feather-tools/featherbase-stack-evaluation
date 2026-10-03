@@ -64,6 +64,7 @@ impl Model {
             is_unique: Set(c.unique),
             is_key: Set(c.key),
             is_display: Set(c.display),
+            link_to_table_id: Set(c.spec.link_to.filter(|_| c.spec.kind == ColumnType::Link)),
             decimal_places: Set(match c.spec.decimals {
                 Decimals::General => None,
                 Decimals::Places(p) => Some(i64::from(p)),

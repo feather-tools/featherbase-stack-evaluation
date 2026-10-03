@@ -231,9 +231,48 @@ impl Reading {
     }
 }
 
-/// Reads a cell (or no cell) into a column.
+/// How a Link value finds its record (key column first, then display
+/// column, ignoring letter case; never by the record's id).
+pub trait LinkLookup {
+    fn find(&self, text: &str) -> LinkMatch;
+    /// The linked table's name, for messages.
+    fn table_name(&self) -> &str;
+    /// How a linked record shows (its display column, else its key).
+    fn label(&self, id: i64) -> Option<String>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkMatch {
+    One(i64),
+    Several,
+    None,
+}
+
+/// For columns that aren't links: every lookup matches nothing.
+pub struct NoLinks;
+
+impl LinkLookup for NoLinks {
+    fn find(&self, _: &str) -> LinkMatch {
+        LinkMatch::None
+    }
+    fn table_name(&self) -> &str {
+        ""
+    }
+    fn label(&self, _: i64) -> Option<String> {
+        None
+    }
+}
+
+/// The one reader: a cell (or no cell) into a column, with the reading
+/// choices made for that column and, for a Link column, its link lookup.
+/// The import's planner and Rows to fix both read through here.
 #[must_use]
-pub fn read(cell: Option<&Cell>, column: &ColumnSpec, how: &ReadingChoices) -> Reading {
+pub fn read(
+    cell: Option<&Cell>,
+    column: &ColumnSpec,
+    how: &ReadingChoices,
+    links: &dyn LinkLookup,
+) -> Reading {
     let Some(cell) = cell else {
         return Reading::Blank;
     };
@@ -255,60 +294,23 @@ pub fn read(cell: Option<&Cell>, column: &ColumnSpec, how: &ReadingChoices) -> R
         ColumnType::Email => contact::read_email(cell),
         ColumnType::Url => contact::read_url(cell, how),
         ColumnType::Phone => contact::read_phone(cell, how),
-        // Links read against their table: slice 3.
-        ColumnType::Link => text::read(cell, &ColumnSpec::of(ColumnType::Text), how),
-    }
-}
-
-/// How a Link value finds its record (key column first, then display
-/// column, ignoring letter case; never by the record's id).
-pub trait LinkLookup {
-    fn find(&self, text: &str) -> LinkMatch;
-    /// The linked table's name, for messages.
-    fn table_name(&self) -> &str;
-    /// How a linked record shows (its display column, else its key).
-    fn label(&self, id: i64) -> Option<String>;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LinkMatch {
-    One(i64),
-    Several,
-    None,
-}
-
-/// Reads a cell into a Link column.
-#[must_use]
-pub fn read_link(
-    cell: Option<&Cell>,
-    column: &ColumnSpec,
-    how: &ReadingChoices,
-    links: &dyn LinkLookup,
-) -> Reading {
-    let _ = (column, how);
-    let Some(cell) = cell else {
-        return Reading::Blank;
-    };
-    if matches!(cell.held, Held::FormulaWithoutValue) {
-        return Reading::DoesNotFit(Reason::NoSavedValue);
-    }
-    if matches!(cell.held, Held::Error(_)) {
-        return Reading::DoesNotFit(Reason::ExcelError);
-    }
-    let text = cell.shown();
-    if text.trim().is_empty() {
-        return Reading::Blank;
-    }
-    let table = links.table_name().to_string();
-    match links.find(&text) {
-        LinkMatch::One(id) => Reading::fits(Value::Link(id)),
-        LinkMatch::Several => Reading::DoesNotFit(Reason::SeveralMatches { table }),
-        LinkMatch::None => Reading::DoesNotFit(Reason::NoMatch { table }),
+        ColumnType::Link => {
+            let text = cell.written();
+            if text.trim().is_empty() {
+                return Reading::Blank;
+            }
+            let table = links.table_name().to_string();
+            match links.find(&text) {
+                LinkMatch::One(id) => Reading::fits(Value::Link(id)),
+                LinkMatch::Several => Reading::DoesNotFit(Reason::SeveralMatches { table }),
+                LinkMatch::None => Reading::DoesNotFit(Reason::NoMatch { table }),
+            }
+        }
     }
 }
 
 /// The value written in the file, for messages and rows to fix.
 #[must_use]
 pub fn as_written(cell: &Cell) -> String {
-    cell.shown()
+    cell.written()
 }

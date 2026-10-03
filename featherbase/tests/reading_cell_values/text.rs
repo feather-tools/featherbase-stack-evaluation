@@ -49,7 +49,7 @@ fn each_text_case() {
     assert_eq!(stored(&cell(4), &long_text), s("  Main road "));
     assert_eq!(stored(&cell(5), &long_text), s("Main road\nChennai"));
     assert!(matches!(
-        cell_values::read(Some(&cell(3)), &text, &india()),
+        cell_values::read(Some(&cell(3)), &text, &india(), &cell_values::NoLinks),
         Reading::DoesNotFit(_)
     ));
 }

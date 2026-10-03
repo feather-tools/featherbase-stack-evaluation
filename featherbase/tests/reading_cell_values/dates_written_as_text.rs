@@ -33,7 +33,7 @@ fn read_column(texts: &[&str], mine: DateOrder) -> (DateOrder, Vec<Option<Value>
     let values = sheet.rows[1..]
         .iter()
         .map(
-            |r| match cell_values::read(r.cell(0), &plan.spec, &plan.reading) {
+            |r| match cell_values::read(r.cell(0), &plan.spec, &plan.reading, &cell_values::NoLinks) {
                 Reading::Fits { value, .. } => Some(value),
                 _ => None,
             },

@@ -20,8 +20,8 @@ use super::{
     table_design::{key_column, table_ref, value_column, ColumnInfo, TableDef},
 };
 use crate::{
-    models::spreadsheet_import::plan::key_of,
-    spreadsheet::cell_values::{keys::normalise_key, reasons::Problem, ColumnType, Reason, Value},
+    models::table_rules::{self, key_of, Checked, ExistingValues, RuleColumn, RuleRow},
+    spreadsheet::cell_values::{keys::normalise_key, reasons::Problem, ColumnType, Value},
 };
 
 /// One write. Values are aligned with `TableDef::columns`; `None` is blank.
@@ -129,55 +129,105 @@ fn normalise_stored(s: &str) -> String {
         .map_or_else(|_| s.to_string(), |d| d.normalized().to_string())
 }
 
-/// Checks the table's rules for a batch of new rows, without writing.
+/// Values already in the table, for the unique columns, among those given:
+/// the table rules' "already exists" answers, from the database.
+pub struct DbExisting {
+    sets: Vec<HashSet<String>>,
+}
+
+impl ExistingValues for DbExisting {
+    fn exists(&self, column: usize, key: &str) -> bool {
+        self.sets.get(column).is_some_and(|s| s.contains(key))
+    }
+}
+
+/// Loads, for each unique column, which of the rows' values the table holds.
 ///
 /// # Errors
 /// On a database error.
-pub async fn check_new_rows<C: ConnectionTrait>(
+pub async fn existing<C: ConnectionTrait>(
     db: &C,
     table: &TableDef,
-    rows: &[Vec<Option<Value>>],
-) -> Result<Vec<Vec<Problem>>, DbErr> {
-    let mut problems: Vec<Vec<Problem>> = rows.iter().map(|_| Vec::new()).collect();
+    rows: &[&[Checked]],
+) -> Result<DbExisting, DbErr> {
+    let mut sets = Vec::with_capacity(table.columns.len());
     for (ci, column) in table.columns.iter().enumerate() {
-        if column.required {
-            for (ri, row) in rows.iter().enumerate() {
-                if row.get(ci).and_then(Option::as_ref).is_none() {
-                    problems[ri].push(Problem {
-                        column: column.name.clone(),
-                        value: None,
-                        reason: Reason::Blank,
-                    });
-                }
-            }
-        }
         if !column.unique {
+            sets.push(HashSet::new());
             continue;
         }
-        let present: Vec<&Value> = rows.iter().filter_map(|r| r.get(ci)?.as_ref()).collect();
-        let existing = existing_unique(db, table, column, &present).await?;
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for (ri, row) in rows.iter().enumerate() {
-            let Some(value) = row.get(ci).and_then(Option::as_ref) else {
-                continue;
-            };
-            let k = key_of(value);
-            if existing.contains(&k) || seen.contains_key(&k) {
-                problems[ri].push(Problem {
-                    column: column.name.clone(),
-                    value: Some(crate::spreadsheet::cell_values::display(
-                        value,
-                        &column.spec,
-                        chrono_tz::Tz::UTC,
-                    )),
-                    reason: Reason::AlreadyExists,
-                });
-            } else {
-                seen.insert(k, ri);
-            }
-        }
+        let present: Vec<&Value> = rows.iter().filter_map(|r| r.get(ci)?.value()).collect();
+        sets.push(existing_unique(db, table, column, &present).await?);
     }
-    Ok(problems)
+    Ok(DbExisting { sets })
+}
+
+/// The rules' view of a table's columns.
+#[must_use]
+pub fn rule_columns(table: &TableDef) -> Vec<RuleColumn> {
+    table
+        .columns
+        .iter()
+        .map(|c| RuleColumn {
+            name: c.name.clone(),
+            required: c.required,
+            unique: c.unique,
+        })
+        .collect()
+}
+
+/// Checks the table's rules for rows about to be saved (the one checker,
+/// with the table's own values).
+///
+/// # Errors
+/// On a database error.
+pub async fn check_rows<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    rows: &[RuleRow<'_>],
+) -> Result<Vec<Vec<Problem>>, DbErr> {
+    let cells: Vec<&[Checked]> = rows.iter().map(|r| r.cells).collect();
+    let existing = existing(db, table, &cells).await?;
+    Ok(table_rules::check(&rule_columns(table), rows, &existing))
+}
+
+fn checked(values: &[Option<Value>]) -> Vec<Checked> {
+    values
+        .iter()
+        .map(|v| v.clone().map_or(Checked::Blank, Checked::Value))
+        .collect()
+}
+
+fn written(table: &TableDef, values: &[Option<Value>]) -> Vec<Option<String>> {
+    table
+        .columns
+        .iter()
+        .zip(values)
+        .map(|(c, v)| {
+            v.as_ref()
+                .map(|v| crate::spreadsheet::cell_values::display(v, &c.spec, chrono_tz::Tz::UTC))
+        })
+        .collect()
+}
+
+async fn check_writes<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    adds: &[Vec<Option<Value>>],
+) -> Result<Vec<Vec<Problem>>, DbErr> {
+    let cells: Vec<Vec<Checked>> = adds.iter().map(|v| checked(v)).collect();
+    let texts: Vec<Vec<Option<String>>> = adds.iter().map(|v| written(table, v)).collect();
+    let rows: Vec<RuleRow<'_>> = cells
+        .iter()
+        .zip(&texts)
+        .enumerate()
+        .map(|(i, (c, w))| RuleRow {
+            number: u32::try_from(i + 1).unwrap_or(u32::MAX),
+            cells: c,
+            written: w,
+        })
+        .collect();
+    check_rows(db, table, &rows).await
 }
 
 async fn insert_rows<C: ConnectionTrait>(
@@ -264,7 +314,7 @@ pub async fn save(
             RowWrite::Add(v) => v.clone(),
         })
         .collect();
-    let problems = check_new_rows(db, table, &adds).await?;
+    let problems = check_writes(db, table, &adds).await?;
     let fitting: Vec<usize> = (0..adds.len())
         .filter(|i| problems[*i].is_empty())
         .collect();
@@ -295,7 +345,7 @@ pub async fn save(
                     Err(e) if is_unique_violation(&e) => {
                         one.rollback().await?;
                         results[i] = SaveResult::Refused(
-                            check_new_rows(db, table, &[adds[i].clone()])
+                            check_writes(db, table, &[adds[i].clone()])
                                 .await?
                                 .pop()
                                 .unwrap_or_default(),

@@ -376,3 +376,73 @@ async fn create_real_table<C: ConnectionTrait>(
     }
     Ok(())
 }
+
+/// Locks a table's design for a change (the `tables` row, after the
+/// caller's advisory table lock) and bumps its design version.
+async fn change_design<C: ConnectionTrait>(db: &C, table_id: i64) -> Result<(), DbErr> {
+    db.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "SELECT id FROM tables WHERE id = $1 FOR UPDATE",
+        [table_id.into()],
+    ))
+    .await?;
+    db.execute_raw(sea_orm::Statement::from_sql_and_values(
+        sea_orm::DatabaseBackend::Postgres,
+        "UPDATE tables SET design_version = design_version + 1, updated_at = now() WHERE id = $1",
+        [table_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Adds an option to a choice column (unless one with that spelling,
+/// ignoring letter case, is there).
+///
+/// # Errors
+/// On a database error.
+pub async fn add_option<C: ConnectionTrait>(
+    db: &C,
+    table_id: i64,
+    column_id: i64,
+    value: &str,
+) -> Result<(), DbErr> {
+    change_design(db, table_id).await?;
+    let model = columns::Entity::find_by_id(column_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound("column".into()))?;
+    let value = value.trim().to_string();
+    let mut options: Vec<String> = model
+        .options
+        .as_ref()
+        .and_then(|o| serde_json::from_value(o.clone()).ok())
+        .unwrap_or_default();
+    if !value.is_empty() && !options.iter().any(|o| o.to_lowercase() == value.to_lowercase()) {
+        options.push(value);
+    }
+    let mut active: columns::ActiveModel = model.into();
+    active.options = Set(Some(json!(options)));
+    active.update(db).await?;
+    Ok(())
+}
+
+/// Makes a Text column Long text (both are stored as text: a design change
+/// only).
+///
+/// # Errors
+/// On a database error.
+pub async fn make_long_text<C: ConnectionTrait>(
+    db: &C,
+    table_id: i64,
+    column_id: i64,
+) -> Result<(), DbErr> {
+    change_design(db, table_id).await?;
+    let model = columns::Entity::find_by_id(column_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| DbErr::RecordNotFound("column".into()))?;
+    let mut active: columns::ActiveModel = model.into();
+    active.col_type = Set(ColumnType::LongText.label().to_string());
+    active.update(db).await?;
+    Ok(())
+}

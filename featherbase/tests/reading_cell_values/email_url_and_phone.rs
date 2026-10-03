@@ -18,7 +18,7 @@ use crate::support::{
 };
 
 fn stored(kind: ColumnType, cell: &Cell, how: &ReadingChoices) -> Option<Value> {
-    match featherbase::spreadsheet::cell_values::read(Some(cell), &ColumnSpec::of(kind), how) {
+    match featherbase::spreadsheet::cell_values::read(Some(cell), &ColumnSpec::of(kind), how, &featherbase::spreadsheet::cell_values::NoLinks) {
         featherbase::spreadsheet::cell_values::Reading::Fits { value, .. } => Some(value),
         _ => None,
     }
