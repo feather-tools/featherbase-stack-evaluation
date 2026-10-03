@@ -2,3 +2,4 @@
 //! scenario, named after it.
 
 mod choose_a_file;
+mod find_the_header_row;
