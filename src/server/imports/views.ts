@@ -51,7 +51,7 @@ export function columnReviews(p: Prepared, viewer: Viewer, outcomes: RowOutcome[
     if (!c.choice.skip && (c.choice.required || c.choice.key) && count('blank')) ruleNotes.push(RULE_NOTES.blankRequired(count('blank')))
     if (!c.choice.skip && c.choice.key && count('repeated_in_file')) ruleNotes.push(RULE_NOTES.repeatedKey(count('repeated_in_file')))
     else if (!c.choice.skip && c.choice.unique && count('repeated_in_file')) ruleNotes.push(RULE_NOTES.repeatedValue(count('repeated_in_file')))
-    const notes = (c.reading?.notes ?? []).map((note) => noteView(note, callingCode))
+    const notes = [...(c.renamed ? [{ kind: 'renamed' as const, ...c.renamed }] : []), ...(c.reading?.notes ?? [])].map((note) => noteView(note, callingCode))
     return {
       position: c.position, header: c.header, skip: c.choice.skip, action: c.choice.action, columnId: c.choice.columnId ?? null,
       name: c.choice.name, type: c.choice.type,

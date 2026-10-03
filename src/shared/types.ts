@@ -42,6 +42,7 @@ export type Right = (typeof RIGHTS)[number]
 /** What the review says was done to a column, with the override it offers. */
 export type ColumnNote =
   | { kind: 'trimmed'; count: number }
+  | { kind: 'renamed'; as: string; other: string }
   | { kind: 'decimals'; places: number; chosen?: boolean }
   | { kind: 'currency'; currency: string; chosen?: boolean }
   | { kind: 'timeShownTo'; to: TimeShownTo; chosen?: boolean }

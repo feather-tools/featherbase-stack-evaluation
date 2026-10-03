@@ -41,7 +41,8 @@ export type ColumnSpec = {
   settings?: ColumnSettings
 }
 
-export type NewTableSpec = { moduleId: number; name: string; columns: ColumnSpec[] }
+/** displayColumn: the index in columns that records show as; absent or -1, the default (Q30) */
+export type NewTableSpec = { moduleId: number; name: string; columns: ColumnSpec[]; displayColumn?: number }
 
 export { NotFound } from '../errors'
 import { Busy, NotFound, Refused } from '../errors'
@@ -121,7 +122,7 @@ export async function createTable(tx: Tx, spec: NewTableSpec, actorId: string): 
   const keyIndex = spec.columns.findIndex((c) => c.key)
   const keyColumnId = keyIndex >= 0 ? cols[keyIndex].id : null
   // what a record shows as: the first Text column that isn't the key, else the key, else the first column
-  const displayColumnId = (cols.find((c) => c.type === 'text' && c.id !== keyColumnId) ?? cols.find((c) => c.id === keyColumnId) ?? cols[0])?.id ?? null
+  const displayColumnId = (cols[spec.displayColumn ?? -1] ?? cols.find((c) => c.type === 'text' && c.id !== keyColumnId) ?? cols.find((c) => c.id === keyColumnId) ?? cols[0])?.id ?? null
   await tx.update(tables).set({ keyColumnId, displayColumnId }).where(eq(tables.id, t.id))
 
   const defs = cols.map((c) => {

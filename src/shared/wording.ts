@@ -175,6 +175,7 @@ const countryName = (code: string) => new Intl.DisplayNames(['en'], { type: 'reg
 /** What the review says on a column, and the override it offers (policy P: shown, overridable). */
 export function noteView(note: ColumnNote, callingCode?: (country: string) => string): { kind: ColumnNote['kind']; text: string; action?: string } {
   switch (note.kind) {
+    case 'renamed': return { kind: note.kind, text: `Saved as “${note.as}”: another column is called ${note.other}.` }
     case 'trimmed': return { kind: note.kind, text: `${n(note.count)} values had spaces around them; trimmed`, action: 'Keep them' }
     case 'decimals': return { kind: note.kind, text: `${note.places} decimal places${note.chosen ? '' : ', as most cells show'}` }
     case 'currency': return { kind: note.kind, text: `${currencySymbol(note.currency)}${note.chosen ? '' : ', as most cells show'}` }

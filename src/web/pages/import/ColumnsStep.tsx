@@ -30,9 +30,18 @@ export function ColumnsStep({ plan, choices, update }: StepProps) {
       <CardHeader>
         <CardTitle>{plan.destination.kind === 'new' ? `Columns of the new table "${plan.destination.name}"` : `Columns going into "${plan.destination.tableName}"`}</CardTitle>
         <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
+        {plan.displayColumn && (
+          <label className="flex items-center gap-2 text-sm">
+            Records show as
+            <select aria-label="Display column" className="h-8 rounded-md border bg-background px-2 text-sm" value={plan.displayColumn.position}
+              onChange={(e) => update({ displayColumn: Number(e.target.value) })}>
+              {plan.columns.filter((c) => !c.skip).map((c) => <option key={c.position} value={c.position}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {plan.columns.map((c) => <ColumnCard key={c.position} column={c} existing={plan.destination.kind === 'existing'} set={(p) => setColumn(c.position, p)} />)}
+        {plan.columns.map((c) => <ColumnCard key={`${c.position}:${c.name}`} column={c} existing={plan.destination.kind === 'existing'} set={(p) => setColumn(c.position, p)} />)}
       </CardContent>
     </Card>
   )
@@ -142,6 +151,12 @@ function NoteAction({ column: c, kind, label, set }: { column: Column; kind: str
     case 'dateOrder': return (
       <select aria-label={`Date order of ${c.name}`} className={select} value={c.reading.dateOrder} onChange={(e) => done({ dateOrder: e.target.value as 'day/month' | 'month/day' })}>
         <option value="day/month">day/month</option><option value="month/day">month/day</option>
+      </select>
+    )
+    case 'timeShownTo': return (
+      <select aria-label={`Times of ${c.name} shown to`} className={select} value={c.settings.timeShownTo}
+        onChange={(e) => { set({ settings: { ...c.settings, timeShownTo: e.target.value as 'minutes' | 'seconds' | 'milliseconds' } }); setOpen(false) }}>
+        <option value="minutes">the minute</option><option value="seconds">the second</option><option value="milliseconds">the millisecond</option>
       </select>
     )
     case 'phoneCountry': return (

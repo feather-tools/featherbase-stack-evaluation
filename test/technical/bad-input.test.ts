@@ -74,8 +74,8 @@ describe('[technical] Bad input', () => {
     const { plan } = await planFor(siraj, 's.xlsx', xlsx([['Name', 'name', 'Rating'], ['a', 'b', 1]]), { startedFromModuleId: m.id })
     expect(plan.columns.map((c) => c.name)).toEqual(['Name', 'name (2)', 'Rating'])
     const renamed = await planFor(siraj, 's.xlsx', xlsx([['Name', 'Town'], ['a', 'b']]), { startedFromModuleId: m.id, columns: { '2': { name: ' NAME ' } } })
-    expect(renamed.plan.preview.canImport).toBe(false)
-    expect(renamed.plan.preview.problem).toBe('Two columns are called Name. Give each column its own name.')
+    // a clash is saved with " (2)" rather than refused (spec 80c8cec, "Two columns with one name")
+    expect([renamed.plan.columns[1].name, renamed.plan.preview.canImport]).toEqual(['NAME (2)', true])
     // anything the job can still hit marks the import Interrupted with a reason
     const s = await harness()
     s.faults.failAfterRow = 1

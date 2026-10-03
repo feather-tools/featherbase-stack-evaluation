@@ -101,6 +101,51 @@ describe('Review the columns of a new table', () => {
   })
 })
 
+describe('Review the columns of a new table', () => {
+  async function plan(rows: unknown[][], choices: object = {}, who?: Awaited<ReturnType<typeof person>>) {
+    const siraj = who ?? (await person('Siraj'))
+    const m = await moduleNamed('Purchasing', [siraj])
+    return { siraj, m, ...(await planFor(siraj, 's.xlsx', xlsx(rows as never), { startedFromModuleId: m.id, ...choices })) }
+  }
+  const suppliersWithCity = () => [['Code', 'Name', 'City'], ...Array.from({ length: 8 }, (_, i) => [`S-${i + 1}`, `Supplier ${i + 1}`, ['Chennai', 'Pune'][i % 2]])]
+
+  test('Samples as they will be stored', async () => {
+    const { plan: p } = await plan([['Phone'], ['044-2345 6789'], ['12']], { columns: { '1': { type: 'phone' } } }, await person('Siraj', { country: 'IN' }))
+    expect(p.columns[0].samples).toEqual(['+91 44 2345 6789', '12'])
+  })
+
+  test('Two columns with one name', async () => {
+    const { plan: p } = await plan([['Supplier name', 'Code'], ['Acme', 'S-1']], { columns: { '1': { name: 'Code' } } })
+    expect(p.columns.map((c) => c.name)).toEqual(['Code (2)', 'Code'])
+    expect(p.columns[0].notes.map((n) => n.text)).toContain('Saved as “Code (2)”: another column is called Code.')
+    expect(p.preview.canImport).toBe(true)
+  })
+
+  test('A column name that is too long', async () => {
+    const long = 'N'.repeat(101)
+    const { plan: p } = await plan([['Name', 'Code'], ['Acme', 'S-1']], { columns: { '1': { name: long } } })
+    expect([p.preview.problem, p.preview.canImport]).toEqual([`The column name “${long}” is longer than 100 characters. Rename it.`, false])
+  })
+
+  test('The display column is chosen', async () => {
+    const choices = { columns: { '1': { key: true } }, destination: { kind: 'new' as const, name: 'Suppliers' } }
+    const { siraj, m, plan: p } = await plan(suppliersWithCity(), choices)
+    expect(p.displayColumn).toEqual({ position: 2, name: 'Name' })
+    const { line } = await runImport(siraj, 's.xlsx', xlsx(suppliersWithCity() as never), { startedFromModuleId: m.id, ...choices })
+    const { data } = await siraj.api.api.tables({ tableId: line.tableId! }).get()
+    expect(data!.columns.find((c) => c.id === data!.displayColumnId)?.name).toBe('Name')
+  })
+
+  test('I choose another display column', async () => {
+    const choices = { columns: { '1': { key: true } }, displayColumn: 3, destination: { kind: 'new' as const, name: 'Suppliers' } }
+    const { siraj, m, plan: p } = await plan(suppliersWithCity(), choices)
+    expect(p.displayColumn).toEqual({ position: 3, name: 'City' })
+    const { line } = await runImport(siraj, 's.xlsx', xlsx(suppliersWithCity() as never), { startedFromModuleId: m.id, ...choices })
+    const { data } = await siraj.api.api.tables({ tableId: line.tableId! }).get()
+    expect(data!.columns.find((c) => c.id === data!.displayColumnId)?.name).toBe('City')
+  })
+})
+
 describe('[technical] Repeated keys across write batches', () => {
   test('a key repeated at rows 3 and 1,500 of 2,001 is caught once, over the whole set', async () => {
     const siraj = await person('Siraj')

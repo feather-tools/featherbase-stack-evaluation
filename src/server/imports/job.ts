@@ -132,6 +132,7 @@ export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
     header: imp.headerRow ? { row: imp.headerRow } : { none: true },
     destination: intoExisting ? { kind: 'existing', tableId: imp.tableId! } : { kind: 'new', moduleId: imp.moduleId!, name: imp.tableName },
     startedFromModuleId: imp.startedFromModuleId ?? undefined,
+    ...(imp.displayColumn ? { displayColumn: imp.displayColumn } : {}),
     columns: Object.fromEntries(cols.map((c) => [String(c.position), c.rule as ResolvedColumn])),
     ...(intoExisting ? { mode: imp.mode as Mode, ...(imp.matchColumnId ? { matchColumnId: imp.matchColumnId } : {}) } : {}),
   }
@@ -177,6 +178,7 @@ export async function runImport(deps: JobDeps, importId: number, attempt = 1) {
         design = await createTable(tx, {
           moduleId: imp.moduleId!, name: imp.tableName,
           columns: kept.map((c) => ({ name: c.choice.name, type: c.choice.type, required: c.choice.required, unique: c.choice.unique, key: c.choice.key, settings: c.choice.settings })),
+          displayColumn: kept.findIndex((c) => c.position === prepared.displayColumn?.position),
         }, actor.id)
         added = kept.map((c, i) => ({ position: c.position, id: design.columns[i].id }))
       }

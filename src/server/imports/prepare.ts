@@ -15,6 +15,8 @@ import { workbookOf } from './files'
 import { NEW_TABLE_MODE, resolveMode, type ModeView } from './mode'
 
 export type Prepared = {
+  /** for a new table: the column its records show as (position in the file, and its name) */
+  displayColumn: { position: number; name: string } | null
   fileName: string
   /** choices an existing table sets aside, said in the plan */
   ignored: string[]
@@ -88,6 +90,10 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     }
   })
 
+  // what a new table's records show as: my choice, else the first Text column that isn't the key, else the key, else the first
+  const displayOf = existing ? undefined : kept.find((c) => c.position === choices.displayColumn)
+    ?? kept.find((c) => c.choice.type === 'text' && !c.choice.key) ?? kept.find((c) => c.choice.key) ?? kept[0]
+  const displayColumn = displayOf ? { position: displayOf.position, name: displayOf.choice.name } : null
   const resolved: ImportChoices = {
     fileId: choices.fileId,
     sheet,
@@ -95,6 +101,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     destination: destination.kind === 'new' ? { kind: 'new', moduleId: destination.moduleId, name: destination.name } : { kind: 'existing', tableId: destination.tableId },
     startedFromModuleId: choices.startedFromModuleId,
     columns: Object.fromEntries(columns.map((c) => [String(c.position), c.choice])),
+    ...(displayColumn ? { displayColumn: displayColumn.position } : {}),
     ...(existing ? { mode: mode.chosen, ...(mode.matchColumnId ? { matchColumnId: mode.matchColumnId } : {}) } : {}),
   }
   const problem = dataRows.length > ROW_LIMIT ? `This sheet has ${n(dataRows.length)} rows; the limit is ${n(ROW_LIMIT)} per import.` : undefined
@@ -105,7 +112,7 @@ export async function prepare(db: Executor, choices: ImportChoices, actor: Actor
     return g && (g.name !== undefined || g.type !== undefined || g.required !== undefined || g.unique !== undefined || g.key !== undefined || g.settings !== undefined)
       ? [`${c.header} keeps the name and type it has in ${existing.name}.`] : []
   }) : []
-  return { ignored, mode, links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
+  return { displayColumn, ignored, mode, links, columnsProblem, fileName, fileKind: workbook.kind, problem, sheets, sheet, grid, headerRow, dataRows, emptyRows, destination, columns, target, intents, resolved }
 }
 
 /**

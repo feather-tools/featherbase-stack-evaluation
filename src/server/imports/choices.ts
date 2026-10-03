@@ -30,7 +30,8 @@ export const ColumnChoice = t.Object({
   /** for an existing table: go into a column, skip, or add as a new column */
   action: t.Optional(t.Union([t.Literal('map'), t.Literal('skip'), t.Literal('add')])),
   columnId: t.Optional(Id),
-  name: t.Optional(t.String({ minLength: 1, maxLength: 100 })),
+  // longer than 100 characters is refused by the plan, in the spec's words
+  name: t.Optional(t.String({ minLength: 1, maxLength: 1000 })),
   type: t.Optional(t.UnionEnum([...COLUMN_TYPES])),
   required: t.Optional(t.Boolean()),
   unique: t.Optional(t.Boolean()),
@@ -53,6 +54,8 @@ export const ImportChoices = t.Object({
   /** for an existing table: Add every row, Update matching rows, or both */
   mode: t.Optional(t.Union([t.Literal('add'), t.Literal('update'), t.Literal('add-or-update')])),
   matchColumnId: t.Optional(Id),
+  /** for a new table: the file column position its records show as */
+  displayColumn: t.Optional(t.Integer({ minimum: 1, maximum: 16_384 })),
 })
 
 export type ImportChoices = typeof ImportChoices.static

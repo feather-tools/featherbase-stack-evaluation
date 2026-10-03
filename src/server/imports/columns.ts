@@ -31,6 +31,8 @@ export type PreparedColumn = {
   reading: ColumnReading | null
   /** for a link column: the linked table's name */
   linkTableName?: string
+  /** a name I gave that another column already had, saved with " (2)" */
+  renamed?: { as: string; other: string }
 }
 
 type DataRow = { rowNumber: number; cells: SourceCell[] }
@@ -57,12 +59,13 @@ export async function settleColumns(db: Executor, actor: Actor, input: SettleInp
     const cells = dataRows.map((r) => r.cells[i] ?? BLANK)
     const suggestion = remember(grid, `suggest:${headerRow}:${position}`, () => suggestColumn(cells, defaults))
     const choice = resolveChoice(choices.columns?.[String(position)] ?? {}, names[i], suggestion, destination, byName[i])
-    return { position, header, cells, suggestion, choice }
+    return { position, header, cells, suggestion, choice } as { position: number; header: string; cells: SourceCell[]; suggestion: Suggestion; choice: ResolvedColumn; renamed?: { as: string; other: string } }
   })
+  if (destination.kind === 'new') giveOwnNames(settled, choices)
   // 2. the linked tables' records these cells name, from the settled types
   const links = await linkIndexes(db, actor, settled)
   // 3. every kept column read by its rule
-  const columns = settled.map(({ position, header, cells, suggestion, choice }): PreparedColumn => {
+  const columns = settled.map(({ position, header, cells, suggestion, choice, renamed }): PreparedColumn => {
     let reading: ColumnReading | null = null
     if (!choice.skip) {
       const rule = { type: choice.type, isNew: choice.action === 'add', settings: choice.settings, reading: choice.reading }
@@ -74,9 +77,30 @@ export async function settleColumns(db: Executor, actor: Actor, input: SettleInp
       choice.reading = { ...reading.reading }
     }
     const linkTableName = choice.type === 'link' && choice.settings.linkTableId ? links[choice.settings.linkTableId]?.tableName : undefined
-    return { position, header, suggestion, choice, cells, reading, linkTableName }
+    return { position, header, suggestion, choice, cells, reading, linkTableName, ...(renamed ? { renamed } : {}) }
   })
   return { columns, links }
+}
+
+/**
+ * A new table's columns each get their own name, ignoring letter case and skipped columns: the names
+ * that came from the file stay, and a name I gave that another column has gets " (2)", " (3)"…
+ */
+function giveOwnNames(settled: { position: number; choice: ResolvedColumn; renamed?: { as: string; other: string } }[], choices: ImportChoices) {
+  const mine = (c: { position: number }) => choices.columns?.[String(c.position)]?.name !== undefined
+  const kept = settled.filter((c) => !c.choice.skip)
+  const taken = new Map<string, string>()
+  for (const c of kept.filter((c) => !mine(c))) taken.set(normalise(c.choice.name), c.choice.name)
+  for (const c of kept.filter(mine)) {
+    const other = taken.get(normalise(c.choice.name))
+    if (other !== undefined && c.choice.name.trim()) {
+      let n = 2
+      while (taken.has(normalise(`${c.choice.name} (${n})`))) n++
+      c.choice.name = `${c.choice.name} (${n})`
+      c.renamed = { as: c.choice.name, other }
+    }
+    taken.set(normalise(c.choice.name), c.choice.name)
+  }
 }
 
 /** A new table's column as chosen; an existing table's column as the table has it (only its reading is chosen). */
@@ -170,6 +194,8 @@ function isTimeZone(tz: string) {
 /** A new table's column names must be filled in and differ, ignoring letter case and spaces. */
 export function namesProblem(names: string[]): string | undefined {
   if (names.some((n) => !n.trim())) return 'Give every column a name.'
+  const long = names.find((n) => n.trim().length > 100)
+  if (long !== undefined) return `The column name “${long.trim()}” is longer than 100 characters. Rename it.`
   const seen = new Map<string, string>()
   for (const n of names) {
     const k = normalise(n)

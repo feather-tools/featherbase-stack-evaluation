@@ -116,6 +116,8 @@ export const imports = pgTable('imports', {
   headerRow: integer('header_row'),
   mode: text('mode').notNull(), // add | update | add-or-update
   matchColumnId: integer('match_column_id'),
+  /** for a new table: the file column position records show as */
+  displayColumn: integer('display_column'),
   automationsOff: boolean('automations_off').notNull().default(false),
   added: integer('added').notNull().default(0),
   updated: integer('updated').notNull().default(0),

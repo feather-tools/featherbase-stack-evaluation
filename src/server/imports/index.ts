@@ -59,6 +59,7 @@ export async function plan(db: Db, choices: ImportChoices, actor: Actor, default
     },
     destination: viewOfDestination(p.destination),
     mode: p.mode,
+    displayColumn: p.displayColumn,
     ignored: p.ignored,
     tableColumns: p.destination.kind === 'existing' ? p.destination.design.columns.map((c) => ({ id: c.id, name: c.name, type: c.type })) : [],
     canAddColumns: p.destination.kind === 'existing' ? p.destination.rights.change_columns : true,
@@ -121,7 +122,7 @@ export async function start(deps: JobDeps, choices: ImportChoices, previewed: Pr
         ? { destination: 'new', moduleId: d.moduleId, tableName: d.name, createdTable: true }
         : { destination: 'existing', moduleId: d.moduleId, tableId: d.tableId, tableName: d.tableName, createdTable: false }),
       fileId: choices.fileId, fileName: p.fileName, sheet: p.fileKind === 'csv' ? null : p.sheet,
-      headerRow: p.headerRow, mode: p.mode.chosen, matchColumnId: p.mode.matchColumnId, status: 'importing',
+      headerRow: p.headerRow, mode: p.mode.chosen, matchColumnId: p.mode.matchColumnId, displayColumn: p.displayColumn?.position ?? null, status: 'importing',
       // what the person saw, for "<n> more rows went to Rows to fix because the table changed after the preview"
       previewedDesignVersion: previewed.designVersion, previewedToFix: previewed.toFix,
       startedFromModuleId: choices.startedFromModuleId ?? null, createdBy: actor.id,
