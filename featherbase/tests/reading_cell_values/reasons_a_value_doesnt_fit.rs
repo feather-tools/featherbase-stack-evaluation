@@ -156,3 +156,60 @@ fn each_reason() {
         t("x"),
     );
 }
+
+/// Scenario: A row with two bad cells
+#[test]
+fn a_row_with_two_bad_cells() {
+    use featherbase::dtos::imports::ColumnChoice;
+    use featherbase::models::spreadsheet_import::plan::{
+        analyse, resolve_new_columns, NoExistingValues, UserSettings,
+    };
+    let rows = (2..=20)
+        .map(|r| {
+            let name = if r == 17 {
+                C::Blank
+            } else {
+                t(&format!("S{r}"))
+            };
+            vec![name, if r == 17 { t("n/a") } else { C::Num(3.0) }]
+        })
+        .collect();
+    let sheet = support::sheet(workbooks::table(&["Supplier name", "Rating"], rows));
+    let me = UserSettings {
+        time_zone: chrono_tz::UTC,
+        date_order: DateOrder::DayMonth,
+        country: "IN".into(),
+    };
+    let choices = vec![
+        ColumnChoice {
+            position: 0,
+            required: Some(true),
+            ..Default::default()
+        },
+        ColumnChoice {
+            position: 1,
+            col_type: Some("Whole number".into()),
+            ..Default::default()
+        },
+    ];
+    let columns = resolve_new_columns(&sheet, Some(1), &choices, None, &me);
+    let analysis = analyse(
+        &sheet,
+        Some(1),
+        &columns,
+        &NoExistingValues,
+        &Default::default(),
+        chrono_tz::UTC,
+    );
+    let waiting: Vec<_> = analysis.rows.iter().filter(|r| !r.fits()).collect();
+    assert_eq!(waiting.len(), 1, "counts once");
+    let text: Vec<String> = waiting[0]
+        .problems
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        text.join("; "),
+        "Rating: “n/a” isn't a whole number; Supplier name: is blank"
+    );
+}
