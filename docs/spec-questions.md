@@ -32,10 +32,9 @@ is running; try again in a moment." and keeps the edit.
 A link shows as the linked record shows: its display column, else its key
 (review samples and the table view alike).
 
-## L8. An existing table chosen before slice 5 — interim
-Until mapping into an existing table is built (slice 5), choosing one shows
-"Importing into an existing table (<name>) comes in a later version; choose
-“A new table”." and Import isn't offered. Removed in slice 5.
+## L8. An existing table chosen before slice 5 — interim, removed
+Until slice 5 an existing table couldn't be imported into; slice 5 removed
+the interim message.
 
 ## L9. When does a fixed row save? — decided
 "As soon as it fits": an edit that makes the row fit saves it at once (if I
@@ -56,3 +55,29 @@ A CSV has one sheet with no name; the import line's sheet is blank.
 ## L13. A NUL in a value — decided (review item 17)
 The value doesn't fit ("has a character that can't be stored"); the row
 waits holding it (escaped in storage, shown and exported as it was).
+
+## L14. Two file columns into one table column — decided (slice 5)
+The review refuses it: "Vendor and Supplier both go into Supplier Name; skip
+one." Nothing in the spec allows one column to take two.
+
+## L15. A mapped column's type reason — decided (slice 5)
+A file column mapped to an existing column shows the table's type with the
+reason "<Table>'s column"; only reading choices (date order, time zone,
+phone country, kept as written) stay mine. Number, currency and time-shown
+notes aren't offered for it: they are the table's design.
+
+## L16. "Add as a new column" — decided (slice 5)
+The new column is optional and not unique (existing records have no value
+for it), last in the table's order, named apart from the table's columns
+with " (2)".
+
+## L17. A key twice in an update file — decided (slice 5)
+At preview the second row waits with "is also in row <n>". After the
+import the waiting rows are re-checked: in "Update matching rows" the
+second row then fits (it would update the same record again, only if
+someone presses Save); in "Add every row" it shows "already exists".
+
+## L18. The update count to type — decided (slice 5, review item 22)
+More than 1,000 updates need the count typed; the server compares the typed
+number with the update count as it is when Import is pressed and refuses
+otherwise with "Type 1200 to confirm updating 1,200 rows."

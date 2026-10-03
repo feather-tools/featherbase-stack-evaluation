@@ -55,3 +55,27 @@
   50,000-row tests dominate); clippy -D warnings clean.
 - target/ reached 16 GB; removed target/debug/incremental (back to 13 GB).
 - Next: slice 5 (into an existing table), then 6, 7.
+
+## 2026-10-03 — VERIFY-2 fixes; slice 5
+- VERIFY-2 (NOT YET) fixes, each test written first and seen red, or proved
+  by sabotage where it guards code that already existed:
+  - K12 structurally: waiting rows keep held values (value plus format
+    code) and only typed text; one reader (`cell_values::read`) and one rule
+    checker (`table_rules`) shared by import and Rows to fix.
+  - K15: the link target is stored, FK ON DELETE RESTRICT, matched ids.
+  - K13 (discard needs a reason and an open row; a dialog whose Cancel
+    doesn't discard), K14 (saved keys re-check the table's waiting rows),
+    K16 (UTF-8 with or without BOM, UTF-16, Windows-1252; comma, semicolon
+    or tab), K17 (255/256, row version, edit-only; a Playwright suite run by
+    `scripts/e2e.sh`), K9 (sidecar streams and stops at the last kept row;
+    the probe reads no formats), K18 cheap fixes, item 9 (group fixes that
+    change a column go through `table_design`).
+- Slice 5 (5.1–5.7): mapping, add/update modes with matching through
+  `table_rules::decide` (V7, review item 14), the preview's counts, warning
+  and typed confirmation, update rows in Rows to fix, and the Try it as
+  browser tests (`frontend/e2e/slice-5-existing-table.spec.ts`).
+- Browser: `scripts/e2e.sh` (6 tests, real clicks in Chromium) found two UI
+  bugs, both fixed: a null confirm count disabled Import; "Import a file…"
+  from a finished import didn't start a new one.
+- target/ reached 17 GB; removed the crate's own stale artefacts (6 GB).
+- Next: slice 6 (history and undo), then 7.

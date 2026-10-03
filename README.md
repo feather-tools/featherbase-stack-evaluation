@@ -78,3 +78,20 @@ to Rows to fix" with the reasons grouped. After the import, "m sent to Rows
 to fix" opens the table's Rows to fix tab: fix a row with Fix (it joins the
 table when it fits), use "Round all", "Fill all with…" (all or the selected
 rows), Discard with a reason, and "Export the list".
+
+**Slice 5 — into an existing table.** Import a price list into Products: it
+is chosen because its columns match, "Update matching rows" on Code is
+chosen, the preview says "10 will be updated" with "Undo can't restore their
+old values", and after the import only the prices changed (a blank Discount
+kept its value). Import suppliers with "Pune" into a table whose City has
+fixed options and use "Add Pune as an option" in Rows to fix. Each file
+column can go into another column, be skipped or be added as a new one.
+
+## Browser tests
+
+```sh
+cd featherbase
+DATABASE_URL=… ./scripts/e2e.sh          # builds, creates fb2_loco_t_e2e_<run>, starts the server on a free port, runs frontend/e2e, drops it
+```
+Playwright 1.63.0 uses the Chromium already installed under
+~/Library/Caches/ms-playwright (revision 1243); nothing is downloaded.
