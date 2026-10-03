@@ -10,9 +10,12 @@ use crate::spreadsheet::workbook::Cell;
 
 fn find<'a>(options: &'a [String], value: &str) -> Option<&'a String> {
     let v = value.trim();
+    // The exact spelling first (spellings kept apart are different options),
+    // then ignoring letter case.
     options
         .iter()
-        .find(|o| o.eq_ignore_ascii_case(v) || o.to_lowercase() == v.to_lowercase())
+        .find(|o| o.as_str() == v)
+        .or_else(|| options.iter().find(|o| o.to_lowercase() == v.to_lowercase()))
 }
 
 /// The parts of a cell, split on commas for Multiple choice.
