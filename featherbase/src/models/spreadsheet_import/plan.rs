@@ -671,11 +671,12 @@ pub fn count(n: u32) -> String {
     cell_values::display::group(&n.to_string())
 }
 
-/// The preview's counts line and Import button, for a new table.
+/// The preview's counts line, Import button and update warning.
 #[must_use]
-pub fn preview_new_table(
+pub fn preview(
     analysis: &Analysis,
     columns: &[ColumnPlan],
+    into_existing: bool,
 ) -> crate::dtos::imports::PreviewView {
     let total = u32::try_from(analysis.rows.len()).unwrap_or(u32::MAX);
     let to_fix_rows: Vec<u32> = analysis
@@ -704,23 +705,34 @@ pub fn preview_new_table(
     if to_fix > 0 {
         parts.push(format!("{} will go to Rows to fix", count(to_fix)));
     }
-    let counts_text = if to_fix == total && total > 0 {
-        format!(
+    let none_fits = to_fix == total && total > 0;
+    let counts_text = match (none_fits, into_existing) {
+        (true, false) => format!(
             "No rows would be added; all {} would go to Rows to fix.",
             count(total)
-        )
-    } else {
-        parts.join(" · ")
+        ),
+        (true, true) => format!(
+            "No rows would be added or updated; all {} would go to Rows to fix.",
+            count(total)
+        ),
+        (false, _) => parts.join(" · "),
     };
-    let button_label = if to_fix == total && total > 0 {
-        format!(
+    let button_label = match (none_fits, into_existing) {
+        (true, false) => format!(
             "Create the table and send {} rows to Rows to fix",
             count(total)
-        )
-    } else if will_add + will_update == 1 {
-        "Import 1 row".to_string()
-    } else {
-        format!("Import {} rows", count(will_add + will_update))
+        ),
+        (true, true) => format!("Send {} rows to Rows to fix", count(total)),
+        _ if will_add + will_update == 1 => "Import 1 row".to_string(),
+        _ => format!("Import {} rows", count(will_add + will_update)),
+    };
+    let warning = match will_update {
+        0 => None,
+        1 => Some("1 row will be updated. Undo can't restore its old values.".to_string()),
+        n => Some(format!(
+            "{} rows will be updated. Undo can't restore their old values.",
+            count(n)
+        )),
     };
     crate::dtos::imports::PreviewView {
         will_add,
@@ -730,7 +742,7 @@ pub fn preview_new_table(
         counts_text,
         groups: group_problems(analysis, columns),
         left_out: None,
-        warning: None,
+        warning,
         button_label,
         to_fix_rows,
     }

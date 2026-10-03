@@ -238,3 +238,72 @@ async fn count(ctx: &loco_rs::app::AppContext, sql: &str) -> i64 {
     .try_get_by_index(0)
     .unwrap()
 }
+
+/// Products with codes P-101 to P-111, priced 100 to 1,100.
+async fn eleven_products(request: &loco_rs::TestServer, auth: &super::existing::Auth) -> i64 {
+    use featherbase::dtos::imports::ColumnChoice;
+    let rows = (1..=11).map(|i| vec![t(&format!("P-1{i:02}")), C::Num(f64::from(i * 100))]).collect();
+    let columns = vec![
+        ColumnChoice { position: 0, key: Some(true), ..Default::default() },
+        ColumnChoice { position: 1, col_type: Some("Number".into()), ..Default::default() },
+    ];
+    super::existing::new_table(request, auth, "products.xlsx", workbooks::table(&["Code", "Price"], rows), columns).await
+}
+
+/// 2 to add, 8 to update, 3 unchanged and 1 that doesn't fit.
+fn several() -> Vec<u8> {
+    let mut rows: Vec<Vec<C>> = (1..=8).map(|i| vec![t(&format!("P-1{i:02}")), C::Num(f64::from(i * 100 + 1))]).collect();
+    rows.extend((9..=11).map(|i| vec![t(&format!("P-1{i:02}")), C::Num(f64::from(i * 100))]));
+    rows.push(vec![t("Q-1"), C::Num(5.0)]);
+    rows.push(vec![t("Q-2"), C::Num(6.0)]);
+    rows.push(vec![t("Q-3"), t("abc")]);
+    workbooks::table(&["Code", "Price"], rows)
+}
+
+/// Scenario: Several counts
+#[tokio::test]
+#[serial]
+async fn several_counts() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = eleven_products(&request, &auth).await;
+        let choices = super::existing::mode(table, "update_or_add");
+        let (_, review) = super::existing::review(&request, &auth, "prices.xlsx", several(), &choices).await;
+        assert_eq!(review.preview.counts_text, "2 will be added · 8 will be updated · 3 unchanged · 1 will go to Rows to fix");
+        assert_eq!(review.preview.button_label, "Import 10 rows");
+    })
+    .await;
+}
+
+/// Scenario: Updates can't be undone
+#[tokio::test]
+#[serial]
+async fn updates_cant_be_undone() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = eleven_products(&request, &auth).await;
+        let choices = super::existing::mode(table, "update_or_add");
+        let (_, review) = super::existing::review(&request, &auth, "prices.xlsx", several(), &choices).await;
+        assert_eq!(review.preview.warning.as_deref(), Some("8 rows will be updated. Undo can't restore their old values."));
+    })
+    .await;
+}
+
+/// Scenario: No row fits an existing table
+#[tokio::test]
+#[serial]
+async fn no_row_fits_an_existing_table() {
+    request::<App, _, _>(|request, ctx| async move {
+        seed::<App>(&ctx).await.unwrap();
+        let auth = support::siraj(&request).await;
+        let table = eleven_products(&request, &auth).await;
+        let rows = (1..=10).map(|i| vec![t(&format!("P-1{i:02}")), t("abc")]).collect();
+        let file = workbooks::table(&["Code", "Price"], rows);
+        let (_, review) = super::existing::review(&request, &auth, "prices.xlsx", file, &super::existing::into(table, vec![])).await;
+        assert_eq!(review.preview.counts_text, "No rows would be added or updated; all 10 would go to Rows to fix.");
+        assert_eq!(review.preview.button_label, "Send 10 rows to Rows to fix");
+    })
+    .await;
+}

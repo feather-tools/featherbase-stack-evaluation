@@ -51,7 +51,7 @@ left.
 ## 5. Into an existing table
 - [x] 5.1 Map the columns of an existing table: all scenarios
 - [x] 5.2 Add or update rows: all scenarios
-- [ ] 5.3 Preview the import: Updates can't be undone; No row fits an existing table; Several counts
+- [x] 5.3 Preview the import: Updates can't be undone; No row fits an existing table; Several counts
 - [ ] 5.4 Import the rows: A large update needs typing; A smaller update needs no typing
 - [ ] 5.5 Rows to fix, Fix a row: A fixed row updates its record; A corrected key is matched again; A row that starts to fit
 - [ ] 5.6 Reasons a value doesn't fit: Each reason, for the key, unique and no-match reasons

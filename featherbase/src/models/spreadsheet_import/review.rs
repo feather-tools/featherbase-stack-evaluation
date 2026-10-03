@@ -699,7 +699,7 @@ pub async fn review(
         })
         .collect();
 
-    let mut preview = plan::preview_new_table(&analysis, &resolved.columns);
+    let mut preview = plan::preview(&analysis, &resolved.columns, resolved.table.is_some());
     preview.left_out = plan::left_out(&resolved.sheet, resolved.header_row);
     let can_import = blocking.is_empty() && !analysis.rows.is_empty();
     Ok(Review {
