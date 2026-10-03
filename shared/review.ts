@@ -53,6 +53,8 @@ export type ImportDraft = {
     { kind: 'new'; moduleId?: number; name?: string } | { kind: 'existing'; tableId: number }
   /** Keyed by file column position (1 for the first column). */
   columns?: Record<string, ColumnOverride>
+  /** For a new table: the file column (by position) its records show as. */
+  displayColumn?: number
   /** For an existing table: add or update rows, and the column rows match on. */
   mode?: ImportMode
   matchColumnId?: number
@@ -148,6 +150,8 @@ export type Review = {
   /** When the new table's name is taken: the table, and whether I may import into it instead. */
   nameTakenBy?: { id: number; name: string; canImportInto: boolean }
   columns?: ColumnReview[]
+  /** For a new table: the column (file position) its records show as. */
+  displayColumn?: number | null
   /** For an existing table: its columns, and those the file doesn't have. */
   table?: {
     columns: { id: number; name: string; type: ColumnType; required: boolean; key: boolean }[]

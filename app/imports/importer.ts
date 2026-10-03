@@ -33,6 +33,7 @@ import {
   rowWrites,
   ruleCounts,
   tableWithAdditions,
+  displayPosition,
   type PlannedColumn,
 } from './column_planner.js'
 import { TableCatalog } from '#tables/table_catalog'
@@ -226,6 +227,7 @@ export class Importer {
           headerRow: plan.headerRow,
           mode: plan.mode,
           matchColumnId: plan.matchOn?.id ?? null,
+          displayPosition: review.displayColumn ?? null,
           status: 'importing',
           personSettings: plan.me,
           previewCounts: {
@@ -494,6 +496,7 @@ export class Importer {
       const { name, moduleId } = destination
       columns = planColumns({ ...planInput, links: await loadLinkIndexes(viewable) })
       table = plannedTable(name, moduleId, columns)
+      review.displayColumn = displayPosition(columns, draft.displayColumn)
       checkKey = `new|${moduleId}|${name}`
     }
     if (columns.some((c) => !c.skip && c.column.type === 'link' && !c.column.linkTableId)) {

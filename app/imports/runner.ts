@@ -260,6 +260,7 @@ export class ImportRunner {
         ownerId: actor.user.id,
         columns: columns.filter((c) => !c.skip).map((c) => c.column),
         keyRef: columns.find((c) => !c.skip && c.key)?.column.ref ?? null,
+        displayRef: imp.displayPosition ? `p${imp.displayPosition}` : null,
       })
     } catch (error) {
       if (error instanceof TableNameTaken) throw new ImportStopped(error.message)

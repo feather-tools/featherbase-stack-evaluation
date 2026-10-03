@@ -388,3 +388,15 @@ export function ruleCounts(
   }
   return counts
 }
+
+/**
+ * A new table's display column, the one its records show as: the one I
+ * chose, else the first Text column that isn't the key, else the key, else
+ * the first column. A file position; null with no column kept.
+ */
+export function displayPosition(columns: PlannedColumn[], chosen?: number): number | null {
+  const kept = columns.filter((c) => !c.skip)
+  if (chosen !== undefined && kept.some((c) => c.position === chosen)) return chosen
+  const text = kept.find((c) => c.column.type === 'text' && !c.key)
+  return (text ?? kept.find((c) => c.key) ?? kept[0])?.position ?? null
+}

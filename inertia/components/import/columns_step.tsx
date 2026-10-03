@@ -55,6 +55,25 @@ export function ColumnsStep({
           Each type is chosen for you, with the reason. Change any of them.
         </p>
       </div>
+      <div className="grid gap-1.5 sm:max-w-xs">
+        <Label htmlFor="display-column">Records show as</Label>
+        <NativeSelect
+          id="display-column"
+          value={String(draft?.displayColumn ?? review.displayColumn ?? '')}
+          onChange={(e) => update((d) => ({ ...d, displayColumn: Number(e.target.value) }))}
+        >
+          {review
+            .columns!.filter((c) => !c.skip)
+            .map((c) => (
+              <option key={c.position} value={c.position}>
+                {c.name}
+              </option>
+            ))}
+        </NativeSelect>
+        <p className="text-xs text-muted-foreground">
+          The display column: what a link to one of its records shows.
+        </p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {review.columns!.map((column) => (
           <ColumnCard

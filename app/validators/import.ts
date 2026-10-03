@@ -69,6 +69,7 @@ export const draft = vine.object({
     ])
     .optional(),
   columns: vine.record(columnOverride).optional(),
+  displayColumn: vine.number().withoutDecimals().min(1).optional(),
   mode: vine.enum(IMPORT_MODES).optional(),
   matchColumnId: vine.number().withoutDecimals().optional(),
   browser: vine.object({

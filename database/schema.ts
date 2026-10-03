@@ -126,7 +126,7 @@ export class ImportColumnSchema extends BaseModel {
 }
 
 export class ImportSchema extends BaseModel {
-  static $columns = ['added', 'attempt', 'automationsOff', 'contentType', 'createdAt', 'createdBy', 'createdTable', 'destination', 'fileName', 'fileSize', 'headerRow', 'heartbeatAt', 'id', 'matchColumnId', 'mode', 'moduleId', 'moreToFix', 'originalFileKey', 'personSettings', 'previewCounts', 'previewFailingRows', 'processedRows', 'progressAt', 'progressNote', 'sentToFix', 'sheet', 'startedAt', 'status', 'stopReason', 'tableId', 'tableName', 'totalRows', 'unchanged', 'undoneAt', 'undoneBy', 'updated', 'updatedAt'] as const
+  static $columns = ['added', 'attempt', 'automationsOff', 'contentType', 'createdAt', 'createdBy', 'createdTable', 'destination', 'displayPosition', 'fileName', 'fileSize', 'headerRow', 'heartbeatAt', 'id', 'matchColumnId', 'mode', 'moduleId', 'moreToFix', 'originalFileKey', 'personSettings', 'previewCounts', 'previewFailingRows', 'processedRows', 'progressAt', 'progressNote', 'sentToFix', 'sheet', 'startedAt', 'status', 'stopReason', 'tableId', 'tableName', 'totalRows', 'unchanged', 'undoneAt', 'undoneBy', 'updated', 'updatedAt'] as const
   $columns = ImportSchema.$columns
   @column()
   declare added: number
@@ -144,6 +144,8 @@ export class ImportSchema extends BaseModel {
   declare createdTable: boolean
   @column()
   declare destination: string
+  @column()
+  declare displayPosition: number | null
   @column()
   declare fileName: string
   @column()

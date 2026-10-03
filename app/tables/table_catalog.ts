@@ -203,6 +203,8 @@ export class TableCatalog {
       ownerId: number
       columns: ColumnSpec[]
       keyRef?: string | null
+      /** The column records show as; by default the first text column that isn't the key. */
+      displayRef?: string | null
     }
   ): Promise<TableShape> {
     let table: DataTable
@@ -262,6 +264,7 @@ export class TableCatalog {
     const key = spec.keyRef ? byRef.get(spec.keyRef) : undefined
     // The display column is what a link shows: the first text column that isn't the key.
     const display =
+      (spec.displayRef ? byRef.get(spec.displayRef) : undefined) ??
       created.find(({ column }) => column.type === 'text' && column !== key)?.column ??
       key ??
       created[0]?.column
