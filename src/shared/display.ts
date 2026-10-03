@@ -11,14 +11,15 @@ export function display(value: Stored | null | undefined, column: DisplayColumn,
   if (value === null || value === undefined || value === '') return ''
   const s = column.settings
   switch (column.type) {
+    // numbers, currency and percentages are shown with thousands separators (scientific notation stays as it is)
     case 'whole_number':
-      return fixed(String(value), 0)
+      return group(fixed(String(value), 0))
     case 'number':
-      return s.decimals == null ? general(String(value)) : fixed(String(value), s.decimals)
+      return group(s.decimals == null ? general(String(value)) : fixed(String(value), s.decimals))
     case 'currency':
       return currencySymbol(s.currency ?? 'INR') + group(fixed(String(value), s.decimals ?? 2))
     case 'percent':
-      return (s.decimals == null ? general(String(value)) : fixed(String(value), s.decimals)) + '%'
+      return group(s.decimals == null ? general(String(value)) : fixed(String(value), s.decimals)) + '%'
     case 'yes_no':
       return value ? 'Yes' : 'No'
     case 'date':
@@ -79,6 +80,7 @@ function addOne(d: string): string {
 }
 
 function group(v: string): string {
+  if (/e/i.test(v)) return v
   const neg = v.startsWith('-')
   const [int, frac] = (neg ? v.slice(1) : v).split('.')
   const g = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')

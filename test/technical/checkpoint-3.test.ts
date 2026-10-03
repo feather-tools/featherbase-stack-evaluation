@@ -178,3 +178,15 @@ describe('[technical] Undo while an import runs', () => {
     }
   }, 30_000)
 })
+
+describe('[technical] Thousands separators (spec 80c8cec, V4)', () => {
+  test('numbers, whole numbers, currency and percentages are shown with thousands separators', async () => {
+    const { display } = await import('../../src/shared/display')
+    const v = { timeZone: 'UTC', dateOrder: 'day/month' as const }
+    expect([
+      display('1234567.5', { type: 'number', settings: {} }, v), display('-1234567', { type: 'whole_number', settings: {} }, v),
+      display('1250', { type: 'percent', settings: {} }, v), display('1234.5', { type: 'number', settings: { decimals: 2 } }, v),
+      display('1234.5', { type: 'currency', settings: { currency: 'INR', decimals: 2 } }, v), display('1.23E-16', { type: 'number', settings: {} }, v),
+    ]).toEqual(['1,234,567.5', '-1,234,567', '1,250%', '1,234.50', '₹1,234.50', '1.23E-16'])
+  })
+})
