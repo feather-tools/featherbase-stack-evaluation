@@ -281,7 +281,11 @@ fn read_xlsx(
         Xlsx::new(Cursor::new(bytes)).map_err(|_| FileProblem::NotASpreadsheet)?;
     let is_1904 = xlsx.has_1904_epoch();
     let sidecar = match formats {
-        Formats::Read => FormatSidecar::read(bytes, name),
+        // The sidecar stops a little after the rows kept here (a margin for
+        // rows it counts as filled that calamine skips, such as empty strings).
+        Formats::Read => {
+            FormatSidecar::read(bytes, name, Some(row_cap.unwrap_or(ROWS_KEPT) + 1_000))
+        }
         Formats::Off => None,
         #[cfg(test)]
         Formats::Given(s) => Some(s),
@@ -308,7 +312,9 @@ fn read_xlsx(
             Some(h) => h,
             None => continue,
         };
-        let xf = match sidecar.as_ref() {
+        // Rows past those kept need no format (they are only counted).
+        let kept = rows.len() < keep;
+        let xf = match sidecar.as_ref().filter(|_| kept) {
             Some(s) => match s.xf_at(r, c) {
                 Some(xf) => xf,
                 None => {
@@ -416,7 +422,7 @@ mod tests {
         ws.write_number(0, 1, 3.0).unwrap();
         let bytes = wb.save_to_buffer().unwrap();
         // B1 would wrongly get A1's percent format from the shifted sidecar.
-        let shifted = FormatSidecar::read(&bytes, "Sheet1")
+        let shifted = FormatSidecar::read(&bytes, "Sheet1", None)
             .unwrap()
             .shifted_one_column();
         let sheet = read_xlsx(&bytes, "Sheet1", None, Formats::Given(shifted)).unwrap();

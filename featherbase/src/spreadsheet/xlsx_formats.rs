@@ -31,12 +31,12 @@ impl FormatSidecar {
     /// Reads the formats of one sheet; `None` when anything is unexpected,
     /// in which case formats are General and values are still right.
     #[must_use]
-    pub fn read(bytes: &[u8], sheet_name: &str) -> Option<Self> {
+    pub fn read(bytes: &[u8], sheet_name: &str, row_cap: Option<usize>) -> Option<Self> {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
         let xfs = read_styles(&mut zip).unwrap_or_default();
         let path = sheet_path(&mut zip, sheet_name)?;
         let xml = read_part(&mut zip, &path)?;
-        let cells = read_cell_styles(&xml)?;
+        let cells = read_cell_styles(&xml, row_cap.unwrap_or(usize::MAX))?;
         Some(Self { xfs, cells })
     }
 
@@ -200,32 +200,63 @@ fn parse_ref(r: &str) -> Option<(u32, u32)> {
     Some((row.checked_sub(1)?, col.checked_sub(1)?))
 }
 
-fn read_cell_styles(xml: &str) -> Option<HashMap<(u32, u32), u32>> {
+/// Style index per cell that holds something (`<v>`, `<is>` or `<f>`), up to
+/// `row_cap` rows holding something. Styled empty cells, which formatting
+/// down a sheet produces by the hundred thousand, are skipped.
+fn read_cell_styles(xml: &str, row_cap: usize) -> Option<HashMap<(u32, u32), u32>> {
     let mut reader = Reader::from_str(xml);
     let mut cells = HashMap::new();
     let mut row: Option<u32> = None;
     let mut next_col = 0u32;
+    let mut open: Option<((u32, u32), u32, bool)> = None;
+    let mut filled_rows = 0usize;
+    let mut row_filled = false;
     loop {
         match reader.read_event().ok()? {
-            Event::Start(e) | Event::Empty(e) => match e.local_name().as_ref() {
-                b"row" => {
-                    row = Some(match attr(&e, b"r").and_then(|r| r.parse::<u32>().ok()) {
-                        Some(r) => r.checked_sub(1)?,
-                        None => row.map_or(0, |r| r + 1),
-                    });
-                    next_col = 0;
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"row" => {
+                if row_filled {
+                    filled_rows += 1;
+                    row_filled = false;
                 }
-                b"c" => {
-                    let (r, c) = match attr(&e, b"r").as_deref().and_then(parse_ref) {
-                        Some(pos) => pos,
-                        None => (row?, next_col),
-                    };
-                    let s = attr(&e, b"s").and_then(|s| s.parse().ok()).unwrap_or(0);
-                    cells.insert((r, c), s);
-                    next_col = c + 1;
+                if filled_rows >= row_cap {
+                    break;
                 }
-                _ => {}
-            },
+                row = Some(match attr(&e, b"r").and_then(|r| r.parse::<u32>().ok()) {
+                    Some(r) => r.checked_sub(1)?,
+                    None => row.map_or(0, |r| r + 1),
+                });
+                next_col = 0;
+            }
+            Event::Start(e) if e.local_name().as_ref() == b"c" => {
+                let pos = match attr(&e, b"r").as_deref().and_then(parse_ref) {
+                    Some(pos) => pos,
+                    None => (row?, next_col),
+                };
+                let s = attr(&e, b"s").and_then(|s| s.parse().ok()).unwrap_or(0);
+                next_col = pos.1 + 1;
+                open = Some((pos, s, false));
+            }
+            Event::Empty(e) if e.local_name().as_ref() == b"c" => {
+                // A styled empty cell: no value, nothing to keep.
+                let pos = match attr(&e, b"r").as_deref().and_then(parse_ref) {
+                    Some(pos) => pos,
+                    None => (row?, next_col),
+                };
+                next_col = pos.1 + 1;
+            }
+            Event::Start(e) | Event::Empty(e)
+                if matches!(e.local_name().as_ref(), b"v" | b"is" | b"f") =>
+            {
+                if let Some(o) = open.as_mut() {
+                    o.2 = true;
+                }
+            }
+            Event::End(e) if e.local_name().as_ref() == b"c" => {
+                if let Some((pos, s, true)) = open.take() {
+                    cells.insert(pos, s);
+                    row_filled = true;
+                }
+            }
             Event::Eof => break,
             _ => {}
         }
@@ -235,7 +266,36 @@ fn read_cell_styles(xml: &str) -> Option<HashMap<(u32, u32), u32>> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_ref;
+    use super::{parse_ref, FormatSidecar};
+
+    /// VERIFY-1 K9: styled empty cells (formatting down a sheet) are not
+    /// kept; only cells that hold something.
+    #[test]
+    fn styled_empty_cells_are_not_kept() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        let money = rust_xlsxwriter::Format::new().set_num_format("0.00");
+        ws.write_number_with_format(0, 0, 1.5, &money).unwrap();
+        for r in 1..2_000 {
+            ws.write_blank(r, 0, &money).unwrap();
+        }
+        let bytes = wb.save_to_buffer().unwrap();
+        let sidecar = FormatSidecar::read(&bytes, "Sheet1", None).unwrap();
+        assert_eq!(sidecar.cells.len(), 1);
+    }
+
+    /// The sidecar stops at the same row cap as the cell reader.
+    #[test]
+    fn the_sidecar_stops_at_the_row_cap() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        for r in 0..100 {
+            ws.write_number(r, 0, f64::from(r)).unwrap();
+        }
+        let bytes = wb.save_to_buffer().unwrap();
+        let sidecar = FormatSidecar::read(&bytes, "Sheet1", Some(10)).unwrap();
+        assert!(sidecar.cells.len() <= 11, "{}", sidecar.cells.len());
+    }
 
     #[test]
     fn references() {
