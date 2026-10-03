@@ -9,6 +9,7 @@ mod fix_a_row;
 mod fix_an_update_row;
 mod held_values;
 mod rows_wait_until_they_are_fixed;
+mod races;
 mod who_can_fix;
 
 use axum::http::{HeaderName, HeaderValue};

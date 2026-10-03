@@ -402,6 +402,10 @@ fn is_lock_timeout(e: &DbErr) -> bool {
 }
 
 fn map_lock_error(table: &tables::Model, e: DbErr) -> Error {
+    let text = e.to_string();
+    if text.contains("40P01") || text.contains("40001") || text.contains("deadlock detected") || text.contains("could not serialize") {
+        return conflict("Someone else saved this row at the same moment. Your change wasn't saved; try again.");
+    }
     if is_lock_timeout(&e) {
         import_running(table)
     } else {
@@ -814,9 +818,15 @@ async fn save_if_fits(
     let actor = fixer.actor;
     let allowed = can_save(fixer.access, table.table.id, row);
     let mut active: ActiveModel = row.clone().into();
+    // The version moves when what the row holds or does changes: new cells,
+    // or the row joining the table. A check that changes neither (a Save of
+    // a row that still doesn't fit) leaves an open editor's version valid.
+    let changed_cells = currents_json(cells) != row.current_cells;
     active.current_cells = Set(currents_json(cells));
-    active.updated_by = Set(Some(actor));
-    active.version = Set(row.version + 1);
+    if changed_cells {
+        active.updated_by = Set(Some(actor));
+        active.version = Set(row.version + 1);
+    }
     if !problems.is_empty() {
         active.problems = Set(problems_json(&problems));
         active.fits_now = Set(false);
@@ -840,6 +850,8 @@ async fn save_if_fits(
         },
         // Nothing to change: the row has done what it was for.
         Outcome::Unchanged { id } => {
+            active.version = Set(row.version + 1);
+            active.updated_by = Set(Some(actor));
             active.status = Set("updated".into());
             active.record_id = Set(Some(*id));
             active.problems = Set(json!([]));
@@ -849,6 +861,8 @@ async fn save_if_fits(
     };
     match records::save(txn, table, &[write], &note).await?.pop() {
         Some(SaveResult::Saved { id }) if matches!(outcome, Outcome::Update { .. }) => {
+            active.version = Set(row.version + 1);
+            active.updated_by = Set(Some(actor));
             active.status = Set("updated".into());
             active.record_id = Set(Some(id));
             active.problems = Set(json!([]));
@@ -862,6 +876,8 @@ async fn save_if_fits(
             }
             .insert(txn)
             .await?;
+            active.version = Set(row.version + 1);
+            active.updated_by = Set(Some(actor));
             active.status = Set("added".into());
             active.record_id = Set(Some(id));
             active.problems = Set(json!([]));
@@ -897,6 +913,88 @@ async fn load_row(db: &DatabaseConnection, id: i64) -> Result<(Model, TableDef)>
     Ok((row, table))
 }
 
+/// A waiting row's cells with my typed edits.
+fn edited_cells(table: &TableDef, row: &Model, edits: &[CellEdit]) -> Cells {
+    let mut cells = currents(row);
+    for e in edits {
+        if table.columns.iter().any(|c| c.id == e.column_id) {
+            let typed = cells.get(&e.column_id).cloned().unwrap_or_default().typed_as(e.text.clone());
+            cells.insert(e.column_id, typed);
+        }
+    }
+    cells
+}
+
+/// "Asha changed this row while you were editing it. Your change wasn't
+/// saved.", with the row as it is now.
+async fn changed_meanwhile(db: &impl ConnectionTrait, table: &TableDef, access: &Access, now: &Model) -> Result<Error> {
+    let who = match now.updated_by {
+        Some(u) => users::Entity::find_by_id(u)
+            .one(db)
+            .await?
+            .map_or_else(|| "Someone".into(), |u| u.name),
+        None => "Someone".into(),
+    };
+    Ok(Error::CustomError(
+        axum::http::StatusCode::CONFLICT,
+        loco_rs::controller::ErrorDetail {
+            error: Some("conflict".into()),
+            description: Some(format!(
+                "{who} changed this row while you were editing it. Your change wasn't saved."
+            )),
+            errors: Some(json!(view(now, table, "", access))),
+        },
+    ))
+}
+
+/// Locks a waiting row FOR UPDATE, refusing one that is no longer open or
+/// (when a version is given) was changed since I opened it.
+async fn lock_open_row(
+    txn: &DatabaseTransaction,
+    table: &TableDef,
+    access: &Access,
+    id: i64,
+    version: Option<i64>,
+) -> Result<Model> {
+    let locked = Entity::find_by_id(id)
+        .lock_exclusive()
+        .one(txn)
+        .await
+        .map_err(|e| map_lock_error(&table.table, e))?
+        .ok_or(Error::NotFound)?;
+    if version.is_some_and(|v| v != locked.version) {
+        return Err(changed_meanwhile(txn, table, access, &locked).await?);
+    }
+    if locked.status != "open" {
+        return Err(conflict("This row is no longer waiting."));
+    }
+    Ok(locked)
+}
+
+/// Keeps an edit without saving (an import holds the table), in its own
+/// short transaction that locks only the row.
+async fn keep_edit_only(
+    db: &DatabaseConnection,
+    table: &TableDef,
+    access: &Access,
+    user: &users::Model,
+    id: i64,
+    version: i64,
+    edits: &[CellEdit],
+) -> Result<Option<Model>> {
+    let txn = db.begin().await?;
+    txn.execute_unprepared("SET LOCAL lock_timeout = '3s'").await?;
+    let locked = lock_open_row(&txn, table, access, id, Some(version)).await?;
+    let cells = edited_cells(table, &locked, edits);
+    let mut active: ActiveModel = locked.clone().into();
+    active.current_cells = Set(currents_json(&cells));
+    active.version = Set(locked.version + 1);
+    active.updated_by = Set(Some(user.id));
+    let kept = active.update(&txn).await?;
+    txn.commit().await?;
+    Ok(Some(kept))
+}
+
 /// Edits cells of a waiting row; when it then fits and I may save it, it is
 /// saved as the action it remembers. The edit is kept even when the save has
 /// to wait for a running import.
@@ -920,75 +1018,39 @@ pub async fn edit(
     if row.status != "open" {
         return Err(conflict("This row is no longer waiting."));
     }
-    // 1. Keep the edit (the row only, no table lock).
-    let txn = db.begin().await?;
-    txn.execute_unprepared("SET LOCAL lock_timeout = '3s'")
-        .await?;
-    let locked = Entity::find_by_id(id)
-        .lock_exclusive()
-        .one(&txn)
-        .await?
-        .ok_or(Error::NotFound)?;
-    if locked.version != version {
-        let who = match locked.updated_by {
-            Some(u) => users::Entity::find_by_id(u)
-                .one(&txn)
-                .await?
-                .map_or_else(|| "Someone".into(), |u| u.name),
-            None => "Someone".into(),
-        };
-        return Err(Error::CustomError(
-            axum::http::StatusCode::CONFLICT,
-            loco_rs::controller::ErrorDetail {
-                error: Some("conflict".into()),
-                description: Some(format!(
-                    "{who} changed this row while you were editing it. Your change wasn't saved."
-                )),
-                errors: Some(json!(view(&locked, &table, "", access))),
-            },
-        ));
-    }
-    let mut cells = currents(&locked);
-    for e in edits {
-        if table.columns.iter().any(|c| c.id == e.column_id) {
-            let typed = cells.get(&e.column_id).cloned().unwrap_or_default().typed_as(e.text.clone());
-            cells.insert(e.column_id, typed);
+    let fixer = Fixer {
+        access,
+        actor: user.id,
+        mine,
+    };
+    // The edit, its re-check and its save in one transaction, in the lock
+    // order: the table (shared, waiting up to 3 s for a running import), the
+    // import, then the waiting row FOR UPDATE with its version checked. A
+    // Save racing the edit waits for the row and then finds it saved.
+    let txn = match begin_fix(db, &table.table).await {
+        Ok(txn) => txn,
+        Err(e) => {
+            // An import holds the table: the edit is kept on its own (V10)
+            // and shows its own problems; it is saved when fixed again or
+            // re-checked after the import.
+            if let Some(kept) = keep_edit_only(db, &table, access, user, id, version, edits).await? {
+                let cells = currents(&kept);
+                recheck_kept(db, &table, &kept, &cells, mine).await?;
+            }
+            return Err(e);
         }
-    }
+    };
+    refuse_if_undone(&txn, row.import_id).await?;
+    let locked = lock_open_row(&txn, &table, access, id, Some(version)).await?;
+    let cells = edited_cells(&table, &locked, edits);
     let mut active: ActiveModel = locked.clone().into();
     active.current_cells = Set(currents_json(&cells));
     active.version = Set(locked.version + 1);
     active.updated_by = Set(Some(user.id));
-    let kept = active.update(&txn).await?;
-    txn.commit().await?;
-
-    // 2. Check it, and save it if it fits.
-    let txn = match begin_fix(db, &table.table).await {
-        Ok(txn) => txn,
-        Err(e) => {
-            // An import holds the table: the kept edit still shows its own
-            // problems (it is saved when fixed again or re-checked after the
-            // import).
-            recheck_kept(db, &table, &kept, &cells, mine).await?;
-            return Err(e);
-        }
-    };
-    refuse_if_undone(&txn, kept.import_id).await?;
-    let result = check_and_save(
-        &txn,
-        &table,
-        &kept,
-        &cells,
-        &Fixer {
-            access,
-            actor: user.id,
-            mine,
-        },
-        None,
-    )
-    .await;
+    let kept = active.update(&txn).await.map_err(|e| map_lock_error(&table.table, e))?;
+    let result = check_and_save(&txn, &table, &kept, &cells, &fixer, None).await;
     let saved = result.map_err(|e| map_lock_error(&table.table, e))?;
-    txn.commit().await?;
+    txn.commit().await.map_err(|e| map_lock_error(&table.table, e))?;
     if saved.status == "added" {
         recheck_table(db, table.table.id).await?;
     }
@@ -1074,12 +1136,7 @@ pub async fn save(
     }
     let txn = begin_fix(db, &table.table).await?;
     refuse_if_undone(&txn, row.import_id).await?;
-    let row = Entity::find_by_id(id)
-        .lock_exclusive()
-        .one(&txn)
-        .await
-        .map_err(|e| map_lock_error(&table.table, e))?
-        .ok_or(Error::NotFound)?;
+    let row = lock_open_row(&txn, &table, access, id, None).await?;
     let cells = currents(&row);
     let saved = check_and_save(
         &txn,
@@ -1095,7 +1152,7 @@ pub async fn save(
     )
     .await
     .map_err(|e| map_lock_error(&table.table, e))?;
-    txn.commit().await?;
+    txn.commit().await.map_err(|e| map_lock_error(&table.table, e))?;
     if saved.status == "added" {
         recheck_table(db, table.table.id).await?;
     }
