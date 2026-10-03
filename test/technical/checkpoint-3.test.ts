@@ -86,7 +86,7 @@ describe('Undo an import', () => {
     expect(await total()).toBe(3)
   })
 
-  test('F24: a table in the trash that links to the added rows refuses the undo too, and is named', async () => {
+  test('[technical] F24: a table in the trash that links to the added rows refuses the undo too, and is named', async () => {
     const { siraj, orders, warning, undo, total } = await linkedToAdded()
     expect((await siraj.api.api.tables({ tableId: orders.id }).remove.post()).error).toBeNull()
     expect(await warning()).toMatchObject({ canUndo: false, lines: ['This removes the 2 rows this import added.', '1 row of Orders (in the trash) links to rows this import added.'] })
