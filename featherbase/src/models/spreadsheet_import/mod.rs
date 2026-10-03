@@ -5,7 +5,9 @@
 //! [`line_view`] for a history line. Parse → header → map → check → preview
 //! → apply happen inside; the preview and the run share one planner.
 
+pub mod destination;
 pub mod header;
+pub mod links;
 pub mod plan;
 pub mod review;
 pub mod run;
