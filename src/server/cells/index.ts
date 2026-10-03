@@ -72,6 +72,12 @@ function settle(cells: SourceCell[], rule: ColumnRule, defaults: ReadingDefaults
       settings.timeShownTo = mostCommon(formats.flatMap((f) => (f.kind === 'datetime' ? [f.timeShownTo] : []))) ?? 'minutes'
     notes.push({ kind: 'timeZone', timeZone: reading.timeZone })
   }
+  // a date is shown in the order its cells show it (decision 1f, V8); text dates as they were written
+  if (isDate && rule.isNew && !settings.dateShownAs) {
+    const shownAs = mostCommon(formats.flatMap((f) => ((f.kind === 'date' || f.kind === 'datetime') && f.order ? [f.order] : [])))
+      ?? (textDates.length ? reading.dateOrder : undefined)
+    if (shownAs) settings.dateShownAs = shownAs
+  }
   if (rule.type === 'whole_number') settings.decimals = 0
   return { settled: { settings, reading }, notes }
 }

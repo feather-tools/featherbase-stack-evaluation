@@ -939,3 +939,8 @@ Each with a test that failed first (`test/technical/checkpoint-3.test.ts` unless
 - **F31:** the undo, download and run-again rules are in `rules.ts`, and the rule codes
   and problem order (Q31) in `shared/wording.ts`, each once.
 - **The pipeline split** (see §2.6), keeping the same interface.
+- **V8 (coordinator, decision 1f):** a date's display, day/month order included, follows
+  the cell's format, not the viewer's own order. The format classifier reads the order
+  (day/month, month/day, year/month/day); a new date column keeps the most common as
+  `dateShownAs`, and text dates the order they were read in. Display falls back to the
+  viewer's order only for a column with none.

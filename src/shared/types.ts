@@ -14,6 +14,8 @@ export const TYPE_LABEL: Record<ColumnType, string> = {
 }
 
 export type DateOrder = 'day/month' | 'month/day'
+/** How a column shows its dates: the order its cells' format shows them (decision 1f, V8). */
+export type DateShownAs = DateOrder | 'year/month/day'
 /** How far a Date & time column shows its time (Q15). */
 export type TimeShownTo = 'minutes' | 'seconds' | 'milliseconds'
 
@@ -25,6 +27,8 @@ export type ColumnSettings = {
   options?: string[]
   linkTableId?: number
   timeShownTo?: TimeShownTo
+  /** for Date and Date & time: absent, the viewer's own order */
+  dateShownAs?: DateShownAs
 }
 
 /** A stored value, in its canonical form per type (design.md §2.2). */

@@ -1,7 +1,8 @@
 // How a stored value is shown in its column (design.md §2.8): decimal places, currency,
-// percent, the viewer's date order and time zone, and how far a time is shown.
+// percent, a date's order as its cells showed it (else the viewer's), the viewer's time zone, and
+// how far a time is shown.
 // Pure string arithmetic on decimal strings, so nothing is rounded twice.
-import type { ColumnSettings, ColumnType, Stored, Viewer } from './types'
+import type { ColumnSettings, ColumnType, DateShownAs, Stored, Viewer } from './types'
 import { currencySymbol } from './wording'
 
 export type DisplayColumn = { type: ColumnType; settings: ColumnSettings }
@@ -21,9 +22,9 @@ export function display(value: Stored | null | undefined, column: DisplayColumn,
     case 'yes_no':
       return value ? 'Yes' : 'No'
     case 'date':
-      return dateText(String(value), viewer)
+      return dateText(String(value), s.dateShownAs ?? viewer.dateOrder)
     case 'datetime':
-      return dateTimeText(String(value), viewer, s.timeShownTo ?? 'minutes')
+      return dateTimeText(String(value), viewer, s.dateShownAs ?? viewer.dateOrder, s.timeShownTo ?? 'minutes')
     case 'multiple_choice':
       return Array.isArray(value) ? value.join(', ') : String(value)
     default:
@@ -102,16 +103,16 @@ export function general(v: string): string {
 
 // ---- dates ----
 
-function dmy(y: string, m: string, d: string, order: Viewer['dateOrder']) {
-  return order === 'month/day' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`
+function dmy(y: string, m: string, d: string, order: DateShownAs) {
+  return order === 'year/month/day' ? `${y}-${m}-${d}` : order === 'month/day' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`
 }
 
-function dateText(v: string, viewer: Viewer): string {
+function dateText(v: string, order: DateShownAs): string {
   const [y, m, d] = v.split('-')
-  return dmy(y, m, d, viewer.dateOrder)
+  return dmy(y, m, d, order)
 }
 
-function dateTimeText(iso: string, viewer: Viewer, to: 'minutes' | 'seconds' | 'milliseconds'): string {
+function dateTimeText(iso: string, viewer: Viewer, order: DateShownAs, to: 'minutes' | 'seconds' | 'milliseconds'): string {
   const date = new Date(iso)
   const f = new Intl.DateTimeFormat('en-GB', {
     timeZone: viewer.timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -121,5 +122,5 @@ function dateTimeText(iso: string, viewer: Viewer, to: 'minutes' | 'seconds' | '
   let time = `${get('hour')}:${get('minute')}`
   if (to !== 'minutes') time += `:${get('second')}`
   if (to === 'milliseconds') time += `.${String(date.getUTCMilliseconds()).padStart(3, '0')}`
-  return `${dmy(get('year'), get('month'), get('day'), viewer.dateOrder)} ${time}`
+  return `${dmy(get('year'), get('month'), get('day'), order)} ${time}`
 }

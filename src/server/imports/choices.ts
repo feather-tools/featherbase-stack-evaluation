@@ -9,6 +9,7 @@ const Settings = t.Object({
   decimals: t.Optional(t.Union([t.Integer({ minimum: 0, maximum: 10 }), t.Null()])),
   currency: t.Optional(t.String({ minLength: 3, maxLength: 3 })),
   timeShownTo: t.Optional(t.Union([t.Literal('minutes'), t.Literal('seconds'), t.Literal('milliseconds')])),
+  dateShownAs: t.Optional(t.Union([t.Literal('day/month'), t.Literal('month/day'), t.Literal('year/month/day')])),
   linkTableId: t.Optional(Id),
   options: t.Optional(t.Array(t.String())),
 })

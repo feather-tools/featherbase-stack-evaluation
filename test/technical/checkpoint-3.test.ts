@@ -1,7 +1,8 @@
 // Technical checks from the final checkpoint (F22-F31), no scenario.
 import { describe, expect, test } from 'bun:test'
 import { baseUrl, grant, harness, moduleNamed, person, tableNamed } from '../harness'
-import { recordsByName } from '../imports'
+import { planFor, recordsByName, runImport } from '../imports'
+import { excelDate, xlsx } from '../files'
 import { and, eq } from 'drizzle-orm'
 import { recordHistory } from '../../src/server/db/schema'
 import { rowsToFix } from '../rows-to-fix/helpers'
@@ -133,5 +134,32 @@ describe('[technical] Unknown fixes', () => {
     const { siraj, table } = await products()
     const res = await siraj.api.api.tables({ tableId: table.id })['rows-to-fix'].fixes.post({ fix: { kind: 'fill', columnId: table.columns[1].id, code: 'nonsense', value: 'x' } } as never)
     expect([res.error?.status, message(res.error)]).toEqual([422, "Check the request: fix.code isn't one of the allowed values."])
+  })
+})
+
+describe('[technical] A date is shown as its cell shows it (V8, decision 1f)', () => {
+  test("V8: dates show in their cells' order, not the viewer's", async () => {
+    const asha = await person('Asha', { dateOrder: 'day/month' })
+    const m = await moduleNamed('Purchasing', [asha])
+    const file = [
+      ['Code', 'Shipped', 'Logged', 'Ordered', 'Due'],
+      ['A-1', excelDate(2024, 6, 14, 0, 0, 0, 0, 'm/d/yyyy'), excelDate(2024, 6, 14, 9, 45, 0, 0, 'mm/dd/yyyy hh:mm'), excelDate(2024, 6, 14, 0, 0, 0, 0, 'yyyy-mm-dd'), '12/25/2020'],
+      ['A-2', excelDate(2024, 7, 2, 0, 0, 0, 0, 'm/d/yyyy'), excelDate(2024, 7, 2, 18, 5, 0, 0, 'mm/dd/yyyy hh:mm'), excelDate(2024, 7, 2, 0, 0, 0, 0, 'yyyy-mm-dd'), '11/02/2021'],
+    ]
+    const choices = { startedFromModuleId: m.id, destination: { kind: 'new' as const, name: 'Shipments' }, columns: { '5': { type: 'date' as const } } }
+    const { plan } = await planFor(asha, 'shipments.xlsx', xlsx(file), choices)
+    expect(plan.columns.slice(1).map((c) => c.samples[0])).toEqual(['06/14/2024', '06/14/2024 09:45', '2024-06-14', '12/25/2020'])
+    const { line } = await runImport(asha, 'shipments.xlsx', xlsx(file), choices)
+    // a viewer whose own order is month/day sees the same
+    const sam = await person('Sam', { dateOrder: 'month/day' })
+    await grant(line.tableId!, sam, ['view'])
+    const { data } = await sam.api.api.tables({ tableId: line.tableId! }).get()
+    expect(data!.columns.slice(1).map((c) => c.settings.dateShownAs)).toEqual(['month/day', 'month/day', 'year/month/day', 'month/day'])
+    const asSam = { timeZone: 'Asia/Kolkata', dateOrder: 'month/day' as const }
+    const shown = (await import('../../src/shared/display')).display
+    expect(data!.columns.slice(1).map((c) => shown(c.type === 'datetime' ? '2024-07-02T12:35:00.000Z' : '2024-07-02', c, asSam)))
+      .toEqual(['07/02/2024', '07/02/2024 18:05', '2024-07-02', '07/02/2024'])
+    const asAsha = { timeZone: 'Asia/Kolkata', dateOrder: 'day/month' as const }
+    expect(shown('2024-07-02', data!.columns[1], asAsha)).toBe('07/02/2024')
   })
 })

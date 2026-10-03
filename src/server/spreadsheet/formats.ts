@@ -2,7 +2,7 @@
 // date or date and time (and how far the time is shown). SheetJS formats values but
 // doesn't describe formats, so this is ours (FRAMEWORK-USAGE.md, hand-rolled).
 import * as XLSX from 'xlsx'
-import type { TimeShownTo } from '../../shared/types'
+import type { DateShownAs, TimeShownTo } from '../../shared/types'
 
 export type FormatInfo =
   | { kind: 'general' }
@@ -10,8 +10,8 @@ export type FormatInfo =
   | { kind: 'number'; decimals: number }
   | { kind: 'percent'; decimals: number }
   | { kind: 'currency'; currency: string; decimals: number }
-  | { kind: 'date' }
-  | { kind: 'datetime'; timeShownTo: TimeShownTo }
+  | { kind: 'date'; order?: DateShownAs }
+  | { kind: 'datetime'; timeShownTo: TimeShownTo; order?: DateShownAs }
 
 /** Currency symbols we recognise, to ISO 4217. */
 export const SYMBOL_TO_CURRENCY: Record<string, string> = {
@@ -25,9 +25,10 @@ export function classifyFormat(fmt: string): FormatInfo {
   const { code, literals } = stripLiterals(section)
   if (XLSX.SSF.is_date(section)) {
     const hasTime = /[hs]/i.test(code) || /\b(AM\/PM|A\/P)\b/i.test(code)
-    if (!hasTime) return { kind: 'date' }
+    const order = dateOrderOf(code)
+    if (!hasTime) return { kind: 'date', ...(order ? { order } : {}) }
     const timeShownTo: TimeShownTo = /s+\.0+/i.test(code) ? 'milliseconds' : /s/i.test(code) ? 'seconds' : 'minutes'
-    return { kind: 'datetime', timeShownTo }
+    return { kind: 'datetime', timeShownTo, ...(order ? { order } : {}) }
   }
   const decimals = (code.match(/\.([0#?]+)/)?.[1] ?? '').length
   if (code.includes('%')) return { kind: 'percent', decimals }
@@ -81,4 +82,19 @@ function findCurrency(literals: string[], code: string): string | undefined {
   }
   for (const sym of ['₹', '€', '£', '¥', '$']) if (code.includes(sym)) return SYMBOL_TO_CURRENCY[sym]
   return undefined
+}
+
+/**
+ * The order a date format shows day, month and year: from the date part (before any hour), where
+ * "d"/"dd" is the day ("ddd" names a weekday) and "m" is the month. Undefined when it shows no day.
+ */
+function dateOrderOf(code: string): DateShownAs | undefined {
+  const datePart = code.split(/[hH]/)[0]
+  const runs = [...datePart.matchAll(/([dmy])\1*/gi)].map((r) => r[0].toLowerCase())
+  const day = runs.findIndex((r) => r[0] === 'd' && r.length <= 2)
+  const month = runs.findIndex((r) => r[0] === 'm')
+  const year = runs.findIndex((r) => r[0] === 'y')
+  if (day < 0 || month < 0) return undefined
+  if (year >= 0 && year < month && year < day) return 'year/month/day'
+  return day < month ? 'day/month' : 'month/day'
 }

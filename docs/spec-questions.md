@@ -275,3 +275,9 @@ differs only in letter case or spaces; the stored spelling stays. A row whose on
 difference is that spelling counts as unchanged. In Update matching rows, a row that
 matches nothing says "matches no row in <table>", never "to be added".
 Built: records.check (d6a7f1c).
+
+## V8. A date's display order (coordinator decision, 2026-10-03)
+**Decided:** a date is shown in the order its cell's format shows it (owner decision 1f),
+not in the viewer's own date order. Dates written as text show in the order they were
+read in. A column with no order of its own (none of its cells said one) uses the viewer's.
+Built: cells.settle (`dateShownAs`) and shared/display.
