@@ -1,0 +1,88 @@
+//! The import: review (and preview) an upload with my choices, start it,
+//! and follow its line.
+
+use loco_rs::prelude::*;
+use serde::Deserialize;
+
+use crate::{
+    dtos::imports::{ReviewRequest, StartRequest},
+    models::{
+        _entities::imports,
+        access::{Access, Right},
+        spreadsheet_import, users,
+    },
+};
+
+#[derive(Debug, Deserialize)]
+pub struct ViewParams {
+    pub tz: Option<String>,
+}
+
+fn viewer(user: &users::Model, tz: Option<&str>) -> chrono_tz::Tz {
+    user.time_zone
+        .as_deref()
+        .or(tz)
+        .and_then(|z| z.parse().ok())
+        .unwrap_or(chrono_tz::Tz::UTC)
+}
+
+#[debug_handler]
+async fn review(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(upload): Path<String>,
+    Json(req): Json<ReviewRequest>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let review = spreadsheet_import::review(
+        &ctx,
+        &auth.user,
+        &access,
+        &upload,
+        &req.choices,
+        &req.browser,
+    )
+    .await?;
+    format::json(review)
+}
+
+#[debug_handler]
+async fn start(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Json(req): Json<StartRequest>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let line = spreadsheet_import::start(&ctx, &auth.user, &access, &req).await?;
+    let tz = viewer(&auth.user, req.browser.time_zone.as_deref());
+    format::json(spreadsheet_import::line_view(&ctx, line, tz).await?)
+}
+
+#[debug_handler]
+async fn show(
+    auth: auth::JWTWithUser<users::Model>,
+    State(ctx): State<AppContext>,
+    Path(id): Path<i64>,
+    Query(params): Query<ViewParams>,
+) -> Result<Response> {
+    let access = Access::load(&ctx.db, &auth.user).await?;
+    let line = imports::Entity::find_by_id(id)
+        .one(&ctx.db)
+        .await?
+        .ok_or(Error::NotFound)?;
+    let mine = line.created_by == auth.user.id;
+    let viewer_of_table = line.table_id.is_some_and(|t| access.can(t, Right::View));
+    if !(mine || viewer_of_table || access.is_admin()) {
+        return Err(Error::NotFound);
+    }
+    let tz = viewer(&auth.user, params.tz.as_deref());
+    format::json(spreadsheet_import::line_view(&ctx, line, tz).await?)
+}
+
+pub fn routes() -> Routes {
+    Routes::new()
+        .prefix("api/imports")
+        .add("/review/{upload}", post(review))
+        .add("/", post(start))
+        .add("/{id}", get(show))
+}

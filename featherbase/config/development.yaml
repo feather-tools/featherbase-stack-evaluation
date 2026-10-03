@@ -26,6 +26,10 @@ server:
   host: http://localhost
   # Out of the box middleware configuration. to disable middleware you can changed the `enable` field to `false` of comment the middleware block
   middlewares:
+    # Uploads up to 50 MB are accepted; the app itself refuses anything larger
+    # with "This file is larger than 50 MB."; this cap only stops abuse.
+    limit_payload:
+      body_limit: 64mb
     fallback:
       enable: false
     static:
@@ -126,3 +130,12 @@ auth:
     # `from:` is one of Bearer, Cookie, Query. Cookie and Query also take a
     # `name:`. A YAML list of these tries each in order and uses the first
     # that yields a token. See https://loco.rs/docs/how-to/jwt-locations
+
+# App settings.
+settings:
+  storage:
+    driver: local
+    dir: storage
+  imports:
+    # Set FAIL_IMPORT_AFTER_ROW to try an interrupted import by hand.
+    fail_after_row: <%= get_env(name="FAIL_IMPORT_AFTER_ROW", default="null") %>

@@ -1,0 +1,274 @@
+//! The import's JSON contract: what I changed on the review (`ImportChoices`,
+//! only the overrides; everything else is chosen for me), and what the
+//! review, the preview and an import line show.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::spreadsheet::{
+    cell_values::Decimals,
+    formats::{Currency, TimePrecision},
+};
+
+/// The person's own settings when the profile has none (from the browser).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct BrowserSettings {
+    pub time_zone: Option<String>,
+    pub date_order: Option<String>,
+    pub country: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HeaderChoice {
+    Row { row: u32 },
+    NoHeader,
+}
+
+/// What I changed for one file column. Absent fields keep the app's choice.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ColumnChoice {
+    pub position: u32,
+    #[ts(optional)]
+    pub name: Option<String>,
+    #[ts(optional)]
+    pub col_type: Option<String>,
+    #[ts(optional)]
+    pub skip: Option<bool>,
+    #[ts(optional)]
+    pub required: Option<bool>,
+    #[ts(optional)]
+    pub unique: Option<bool>,
+    #[ts(optional)]
+    pub key: Option<bool>,
+    #[ts(
+        optional,
+        type = "{ kind: \"General\" } | { kind: \"Places\", places: number }"
+    )]
+    pub decimals: Option<Decimals>,
+    #[ts(optional, type = "string")]
+    pub currency: Option<Currency>,
+    #[ts(optional, type = "string")]
+    pub time_shown_to: Option<TimePrecision>,
+    #[ts(optional)]
+    pub time_zone: Option<String>,
+    #[ts(optional)]
+    pub keep_spaces: Option<bool>,
+}
+
+/// Everything I changed on the review; the server fills in the rest.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ImportChoices {
+    #[ts(optional)]
+    pub sheet: Option<String>,
+    #[ts(optional)]
+    pub header: Option<HeaderChoice>,
+    #[ts(optional, type = "number")]
+    pub module_id: Option<i64>,
+    #[ts(optional)]
+    pub table_name: Option<String>,
+    /// Which file column is the display column (records show as it).
+    #[ts(optional)]
+    pub display_column: Option<u32>,
+    #[serde(default)]
+    pub columns: Vec<ColumnChoice>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ReviewRequest {
+    #[serde(default)]
+    pub choices: ImportChoices,
+    #[serde(default)]
+    pub browser: BrowserSettings,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct StartRequest {
+    pub upload: String,
+    #[serde(default)]
+    pub choices: ImportChoices,
+    #[serde(default)]
+    pub browser: BrowserSettings,
+    /// The row numbers the preview on screen sent to Rows to fix.
+    #[serde(default)]
+    pub previewed_to_fix_rows: Vec<u32>,
+    /// The number typed to confirm a large update.
+    #[ts(optional)]
+    pub typed_count: Option<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct NamedRef {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct SheetView {
+    pub name: String,
+    pub hidden: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct GridRow {
+    pub number: u32,
+    pub cells: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct UploadView {
+    pub id: String,
+    pub file_name: String,
+    pub sheets: Vec<SheetView>,
+    /// The sheet chosen for me.
+    pub chosen_sheet: Option<String>,
+}
+
+/// A note on a column about something chosen or done for me, with the
+/// control that overrides it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct Note {
+    pub text: String,
+    /// "keep_spaces", "decimals", "currency", "time_shown_to", "time_zone".
+    #[ts(optional)]
+    pub action: Option<String>,
+    /// The label of the control ("Keep them", "Change").
+    #[ts(optional)]
+    pub action_label: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct RowValue {
+    pub row: u32,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ColumnView {
+    pub position: u32,
+    pub header: String,
+    pub name: String,
+    /// "Saved as “Code (2)”: another column is called Code."
+    #[ts(optional)]
+    pub name_note: Option<String>,
+    pub skipped: bool,
+    pub col_type: String,
+    pub type_reason: String,
+    pub samples: Vec<String>,
+    pub fit: u32,
+    pub total: u32,
+    /// "all 40 fit" or "2 of 40 don't fit".
+    pub fit_text: String,
+    pub dont_fit: Vec<RowValue>,
+    pub notes: Vec<Note>,
+    pub required: bool,
+    pub unique: bool,
+    pub key: bool,
+    pub display: bool,
+    #[ts(type = "{ kind: \"General\" } | { kind: \"Places\", places: number }")]
+    pub decimals: Decimals,
+    #[ts(optional)]
+    pub currency: Option<String>,
+    pub time_shown_to: String,
+    pub time_zone: String,
+    pub keep_spaces: bool,
+    /// "2 blank in a required column"
+    #[ts(optional)]
+    pub blank_required: Option<String>,
+    /// "1 repeated key"
+    #[ts(optional)]
+    pub repeated: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct PreviewView {
+    pub will_add: u32,
+    pub will_update: u32,
+    pub unchanged: u32,
+    pub to_fix: u32,
+    /// "37 will be added · 3 will go to Rows to fix"
+    pub counts_text: String,
+    pub groups: Vec<String>,
+    #[ts(optional)]
+    pub left_out: Option<String>,
+    #[ts(optional)]
+    pub warning: Option<String>,
+    pub button_label: String,
+    /// The rows the preview sends to Rows to fix (sent back on Import).
+    pub to_fix_rows: Vec<u32>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct DestinationView {
+    /// "new" (existing tables arrive in a later slice).
+    pub kind: String,
+    pub module: NamedRef,
+    pub table_name: String,
+    #[ts(optional)]
+    pub name_problem: Option<String>,
+    /// "Import into Suppliers", offered when the name is taken.
+    #[ts(optional)]
+    pub existing_offer: Option<NamedRef>,
+    pub modules: Vec<NamedRef>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct Review {
+    pub upload: UploadView,
+    pub sheet: String,
+    pub first_rows: Vec<GridRow>,
+    pub width: u32,
+    #[ts(optional)]
+    pub header_row: Option<u32>,
+    pub destination: DestinationView,
+    pub columns: Vec<ColumnView>,
+    pub types: Vec<String>,
+    pub preview: PreviewView,
+    /// Why I can't continue, if anything stops me.
+    pub blocking: Vec<String>,
+    pub can_import: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../frontend/src/bindings/")]
+pub struct ImportLineView {
+    #[ts(type = "number")]
+    pub id: i64,
+    pub file_name: String,
+    pub table_name: String,
+    #[ts(optional, type = "number")]
+    pub table_id: Option<i64>,
+    pub status: String,
+    #[ts(optional)]
+    pub stopped_because: Option<String>,
+    /// "12,000 of 50,000 imported" while it runs.
+    #[ts(optional)]
+    pub progress_text: Option<String>,
+    pub added: u32,
+    pub updated: u32,
+    pub unchanged: u32,
+    pub sent_to_fix: u32,
+    /// "40 added", "38 added · 2 sent to Rows to fix"
+    pub summary: String,
+    pub who: String,
+    pub when: String,
+    pub can_run_again: bool,
+    pub finished: bool,
+}

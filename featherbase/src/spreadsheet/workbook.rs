@@ -1,0 +1,430 @@
+//! Reading an uploaded file into cells.
+//!
+//! The one entry point is [`Workbook::open`]; callers then ask for sheets and
+//! read one. Hidden behind it: telling file types apart by content, calamine's
+//! streaming cell reader, the number-format sidecar, sparse rows and the
+//! row limit.
+
+use std::{collections::HashMap, io::Cursor, sync::Arc};
+
+use calamine::{DataRef, Reader, SheetVisible, Xlsx};
+use serde::Serialize;
+
+use super::{formats::CellFormat, xlsx_formats::FormatSidecar};
+
+/// The most rows below the header one import takes.
+pub const ROW_LIMIT: usize = 50_000;
+/// Rows kept in memory beyond the limit, so the header can sit below a title.
+const ROWS_KEPT: usize = ROW_LIMIT + 1_000;
+
+/// What a cell holds, before any column reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Held {
+    Text(String),
+    Number(f64),
+    Bool(bool),
+    /// An Excel date-time serial number.
+    DateTime(f64),
+    /// An Excel error such as `#N/A`.
+    Error(String),
+    /// A formula saved with no value.
+    FormulaWithoutValue,
+}
+
+/// One non-empty cell.
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub held: Held,
+    pub format: Arc<CellFormat>,
+    pub is_1904: bool,
+}
+
+impl Cell {
+    /// A cell holding text, as a CSV value or a typed fix is.
+    #[must_use]
+    pub fn text(s: impl Into<String>) -> Self {
+        Self {
+            held: Held::Text(s.into()),
+            format: general(),
+            is_1904: false,
+        }
+    }
+
+    /// The text Excel shows for this cell.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        match &self.held {
+            Held::Text(s) => s.clone(),
+            Held::Number(n) | Held::DateTime(n) => self.format.render(*n, self.is_1904),
+            Held::Bool(true) => "TRUE".into(),
+            Held::Bool(false) => "FALSE".into(),
+            Held::Error(e) => e.clone(),
+            Held::FormulaWithoutValue => String::new(),
+        }
+    }
+}
+
+fn general() -> Arc<CellFormat> {
+    static GENERAL: std::sync::OnceLock<Arc<CellFormat>> = std::sync::OnceLock::new();
+    GENERAL.get_or_init(CellFormat::general).clone()
+}
+
+/// A row that holds something. `number` is the spreadsheet row number (1-based).
+#[derive(Clone, Debug)]
+pub struct SheetRow {
+    pub number: u32,
+    /// Sparse cells, `(zero-based column, cell)`, in column order.
+    pub cells: Vec<(u32, Cell)>,
+}
+
+impl SheetRow {
+    #[must_use]
+    pub fn cell(&self, column: u32) -> Option<&Cell> {
+        self.cells
+            .binary_search_by_key(&column, |(c, _)| *c)
+            .ok()
+            .map(|i| &self.cells[i].1)
+    }
+
+    /// Cells that hold something a person would call filled.
+    #[must_use]
+    pub fn filled(&self) -> usize {
+        self.cells.len()
+    }
+}
+
+/// One sheet, read.
+#[derive(Clone, Debug)]
+pub struct Sheet {
+    pub name: String,
+    pub rows: Vec<SheetRow>,
+    /// Rows that hold something, including any past what was kept.
+    pub filled_rows: usize,
+    /// One past the last column that holds something.
+    pub width: u32,
+}
+
+impl Sheet {
+    /// Rough bytes held, for the parsed-sheet cache.
+    #[must_use]
+    pub fn weight(&self) -> u32 {
+        let cells: usize = self.rows.iter().map(|r| r.cells.len()).sum();
+        u32::try_from(cells.saturating_mul(64).saturating_add(1024)).unwrap_or(u32::MAX)
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SheetInfo {
+    pub name: String,
+    pub hidden: bool,
+}
+
+/// Why a file can't be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileProblem {
+    NotASpreadsheet,
+    OldExcelFormat { file_name: String },
+    PasswordProtected,
+    TooLarge,
+    Unreadable,
+}
+
+impl std::fmt::Display for FileProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotASpreadsheet => {
+                write!(f, "This file isn't a spreadsheet. Upload an .xlsx or .csv file.")
+            }
+            Self::OldExcelFormat { file_name } => write!(
+                f,
+                "{file_name} is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that."
+            ),
+            Self::PasswordProtected => write!(
+                f,
+                "This workbook is password-protected. Remove the password in Excel and upload it again."
+            ),
+            Self::TooLarge => write!(f, "This file is larger than 50 MB."),
+            Self::Unreadable => write!(f, "This file couldn't be read as a spreadsheet."),
+        }
+    }
+}
+
+/// The largest file accepted.
+pub const MAX_BYTES: usize = 50 * 1024 * 1024;
+
+enum Kind {
+    Xlsx,
+}
+
+/// An uploaded file, opened.
+pub struct Workbook {
+    bytes: Arc<Vec<u8>>,
+    kind: Kind,
+    sheets: Vec<SheetInfo>,
+}
+
+impl Workbook {
+    /// Opens a file by its content (the name is used only in messages).
+    ///
+    /// # Errors
+    /// A [`FileProblem`] when the file isn't one this app reads.
+    pub fn open(file_name: &str, bytes: Arc<Vec<u8>>) -> Result<Self, FileProblem> {
+        if bytes.len() > MAX_BYTES {
+            return Err(FileProblem::TooLarge);
+        }
+        if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
+            return Err(compound_file_problem(file_name, &bytes));
+        }
+        if bytes.starts_with(b"PK\x03\x04") {
+            let xlsx: Xlsx<_> = Xlsx::new(Cursor::new(bytes.as_slice()))
+                .map_err(|_| FileProblem::NotASpreadsheet)?;
+            let sheets = xlsx
+                .sheets_metadata()
+                .iter()
+                .filter(|s| s.typ == calamine::SheetType::WorkSheet)
+                .map(|s| SheetInfo {
+                    name: s.name.clone(),
+                    hidden: s.visible != SheetVisible::Visible,
+                })
+                .collect();
+            return Ok(Self {
+                bytes,
+                kind: Kind::Xlsx,
+                sheets,
+            });
+        }
+        Err(FileProblem::NotASpreadsheet)
+    }
+
+    #[must_use]
+    pub fn sheets(&self) -> &[SheetInfo] {
+        &self.sheets
+    }
+
+    /// The sheet chosen for me: the first visible sheet whose header row has
+    /// at least two filled cells and a row below it; failing that, the first
+    /// visible sheet with any data.
+    ///
+    /// # Errors
+    /// When the file can't be read.
+    pub fn chosen_sheet(&self) -> Result<Option<String>, FileProblem> {
+        let mut first_with_data = None;
+        for info in self.sheets.iter().filter(|s| !s.hidden) {
+            let probe = self.probe(&info.name)?;
+            if probe.header_with_data {
+                return Ok(Some(info.name.clone()));
+            }
+            if probe.any_data && first_with_data.is_none() {
+                first_with_data = Some(info.name.clone());
+            }
+        }
+        Ok(first_with_data)
+    }
+
+    /// Reads one sheet into sparse rows.
+    ///
+    /// # Errors
+    /// When the sheet can't be read.
+    pub fn read_sheet(&self, name: &str) -> Result<Sheet, FileProblem> {
+        match self.kind {
+            Kind::Xlsx => read_xlsx(&self.bytes, name, None, Formats::Read),
+        }
+    }
+
+    fn probe(&self, name: &str) -> Result<Probe, FileProblem> {
+        let sheet = match self.kind {
+            Kind::Xlsx => read_xlsx(&self.bytes, name, Some(64), Formats::Read)?,
+        };
+        let header = sheet.rows.iter().position(|r| r.filled() >= 2);
+        Ok(Probe {
+            any_data: !sheet.rows.is_empty(),
+            header_with_data: header.is_some_and(|h| sheet.rows.len() > h + 1),
+        })
+    }
+}
+
+struct Probe {
+    any_data: bool,
+    header_with_data: bool,
+}
+
+/// An OLE compound file is either an encrypted .xlsx or an old .xls.
+fn compound_file_problem(file_name: &str, bytes: &[u8]) -> FileProblem {
+    match cfb::CompoundFile::open(Cursor::new(bytes)) {
+        Ok(cf) if cf.exists("/EncryptedPackage") || cf.exists("EncryptedPackage") => {
+            FileProblem::PasswordProtected
+        }
+        Ok(_) => FileProblem::OldExcelFormat {
+            file_name: file_name.to_string(),
+        },
+        Err(_) => FileProblem::NotASpreadsheet,
+    }
+}
+
+/// Where cell formats come from.
+enum Formats {
+    /// The sidecar, read from the file.
+    Read,
+    /// None: every cell General (the fallback).
+    Off,
+    #[cfg(test)]
+    Given(FormatSidecar),
+}
+
+fn read_xlsx(
+    bytes: &[u8],
+    name: &str,
+    row_cap: Option<usize>,
+    formats: Formats,
+) -> Result<Sheet, FileProblem> {
+    let mut xlsx: Xlsx<_> =
+        Xlsx::new(Cursor::new(bytes)).map_err(|_| FileProblem::NotASpreadsheet)?;
+    let is_1904 = xlsx.has_1904_epoch();
+    let sidecar = match formats {
+        Formats::Read => FormatSidecar::read(bytes, name),
+        Formats::Off => None,
+        #[cfg(test)]
+        Formats::Given(s) => Some(s),
+    };
+    let mut reader = xlsx
+        .worksheet_cells_reader(name)
+        .map_err(|_| FileProblem::Unreadable)?;
+
+    let mut rows: Vec<SheetRow> = Vec::new();
+    let mut filled_rows = 0usize;
+    let mut width = 0u32;
+    let mut mismatched = false;
+    let mut current: Option<SheetRow> = None;
+    let keep = row_cap.unwrap_or(ROWS_KEPT);
+    let mut formats_seen: HashMap<u32, Arc<CellFormat>> = HashMap::new();
+
+    loop {
+        let next = reader
+            .next_cell_with_formula()
+            .map_err(|_| FileProblem::Unreadable)?;
+        let Some(cell) = next else { break };
+        let (r, c) = cell.pos;
+        let held = match held_from(&cell.value, cell.formula.is_some()) {
+            Some(h) => h,
+            None => continue,
+        };
+        let xf = match sidecar.as_ref() {
+            Some(s) => match s.xf_at(r, c) {
+                Some(xf) => xf,
+                None => {
+                    mismatched = true;
+                    0
+                }
+            },
+            None => 0,
+        };
+        let format = formats_seen
+            .entry(xf)
+            .or_insert_with(|| sidecar.as_ref().map_or_else(general, |s| s.format(xf)))
+            .clone();
+        let held = match (&held, &format.kind) {
+            // calamine and the code may disagree on date-ness; the code wins.
+            (Held::Number(n), super::formats::FormatKind::Date { .. }) => Held::DateTime(*n),
+            _ => held,
+        };
+        if current.as_ref().is_some_and(|row| row.number != r + 1) {
+            let done = current.take().expect("checked above");
+            filled_rows += 1;
+            if rows.len() < keep {
+                rows.push(done);
+            } else if row_cap.is_some() {
+                break;
+            }
+        }
+        let row = current.get_or_insert_with(|| SheetRow {
+            number: r + 1,
+            cells: Vec::new(),
+        });
+        width = width.max(c + 1);
+        row.cells.push((
+            c,
+            Cell {
+                held,
+                format,
+                is_1904,
+            },
+        ));
+    }
+    if let Some(done) = current.take() {
+        filled_rows += 1;
+        if rows.len() < keep {
+            rows.push(done);
+        }
+    }
+    if mismatched {
+        tracing::warn!(
+            sheet = name,
+            "cell positions from the format sidecar disagree with calamine; reading with General formats"
+        );
+        return read_xlsx(bytes, name, row_cap, Formats::Off);
+    }
+    for row in &mut rows {
+        row.cells.sort_by_key(|(c, _)| *c);
+    }
+    Ok(Sheet {
+        name: name.to_string(),
+        rows,
+        filled_rows,
+        width,
+    })
+}
+
+fn held_from(value: &DataRef<'_>, has_formula: bool) -> Option<Held> {
+    Some(match value {
+        DataRef::Empty if has_formula => Held::FormulaWithoutValue,
+        DataRef::Empty => return None,
+        DataRef::String(s) if s.is_empty() && has_formula => Held::FormulaWithoutValue,
+        DataRef::String(s) if s.is_empty() => return None,
+        DataRef::SharedString("") => return None,
+        DataRef::String(s) | DataRef::DateTimeIso(s) | DataRef::DurationIso(s) => {
+            Held::Text(s.clone())
+        }
+        DataRef::SharedString(s) => Held::Text((*s).to_string()),
+        #[allow(clippy::cast_precision_loss)]
+        DataRef::Int(i) => Held::Number(*i as f64),
+        DataRef::Float(f) => Held::Number(*f),
+        DataRef::Bool(b) => Held::Bool(*b),
+        DataRef::DateTime(dt) => Held::DateTime(dt.as_f64()),
+        DataRef::Error(e) => Held::Error(e.to_string()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spreadsheet::formats::FormatKind;
+
+    /// Design review item 16: when the sidecar's positions disagree with
+    /// calamine's, the sheet reads with General formats; values stay right.
+    #[test]
+    fn disagreeing_positions_fall_back_to_general() {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        let ws = wb.add_worksheet();
+        ws.write_number_with_format(
+            0,
+            0,
+            0.125,
+            &rust_xlsxwriter::Format::new().set_num_format("0.00%"),
+        )
+        .unwrap();
+        ws.write_number(0, 1, 3.0).unwrap();
+        let bytes = wb.save_to_buffer().unwrap();
+        let blind = FormatSidecar::read(&bytes, "Sheet1")
+            .unwrap()
+            .without_positions();
+        let sheet = read_xlsx(&bytes, "Sheet1", None, Formats::Given(blind)).unwrap();
+        let a1 = sheet.rows[0].cell(0).unwrap();
+        assert_eq!(a1.format.kind, FormatKind::General);
+        assert_eq!(a1.held, Held::Number(0.125));
+        let with_formats = read_xlsx(&bytes, "Sheet1", None, Formats::Read).unwrap();
+        assert_eq!(
+            with_formats.rows[0].cell(0).unwrap().format.kind,
+            FormatKind::Percent { decimals: 2 }
+        );
+    }
+}

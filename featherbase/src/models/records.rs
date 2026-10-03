@@ -1,0 +1,404 @@
+//! The one row-save path. Import, fixing a row and group fixes all save
+//! through [`save`], which applies the table's own rules (required, key and
+//! unique, compared ignoring letter case and spaces), writes the record with
+//! version 1 and a history entry, and reports per row. The unique index is
+//! the final guard: a batch that hits it is retried row by row inside a
+//! savepoint, so one clashing row is refused and the rest are saved.
+
+use std::collections::{HashMap, HashSet};
+
+use loco_rs::prelude::*;
+use sea_orm::{
+    sea_query::{Alias, Expr, ExprTrait, Query, SimpleExpr},
+    ActiveValue::Set,
+    ConnectionTrait, DatabaseTransaction, EntityTrait, TransactionTrait,
+};
+use serde_json::json;
+
+use super::{
+    _entities::record_changes,
+    table_design::{key_column, table_ref, value_column, ColumnInfo, TableDef},
+};
+use crate::{
+    models::spreadsheet_import::plan::key_of,
+    spreadsheet::cell_values::{keys::normalise_key, reasons::Problem, ColumnType, Reason, Value},
+};
+
+/// One write. Values are aligned with `TableDef::columns`; `None` is blank.
+#[derive(Clone, Debug)]
+pub enum RowWrite {
+    Add(Vec<Option<Value>>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SaveResult {
+    Saved { id: i64 },
+    Refused(Vec<Problem>),
+}
+
+/// Why a save happened, for the history.
+#[derive(Clone, Debug)]
+pub struct SaveNote {
+    pub actor: i64,
+    /// "imported from suppliers.xlsx", "rounded"…
+    pub note: Option<String>,
+}
+
+/// A stored value as a bound SQL value of the column's type.
+fn bind(value: Option<&Value>, kind: ColumnType) -> sea_orm::Value {
+    use sea_orm::Value as V;
+    match (value, kind) {
+        (Some(Value::Text(s)), _) => V::String(Some(s.clone())),
+        (Some(Value::Whole(i)), _) => V::BigInt(Some(*i)),
+        (Some(Value::Decimal(d)), _) => V::BigDecimal(Some(Box::new(d.clone()))),
+        (Some(Value::YesNo(b)), _) => V::Bool(Some(*b)),
+        (Some(Value::Date(d)), _) => V::ChronoDate(Some(*d)),
+        (Some(Value::Instant(t)), _) => V::ChronoDateTimeUtc(Some(*t)),
+        (None, ColumnType::WholeNumber | ColumnType::Link) => V::BigInt(None),
+        (None, ColumnType::Number | ColumnType::Currency | ColumnType::Percent) => {
+            V::BigDecimal(None)
+        }
+        (None, ColumnType::YesNo) => V::Bool(None),
+        (None, ColumnType::Date) => V::ChronoDate(None),
+        (None, ColumnType::DateTime) => V::ChronoDateTimeUtc(None),
+        (None, _) => V::String(None),
+    }
+}
+
+fn key_text(value: Option<&Value>) -> sea_orm::Value {
+    sea_orm::Value::String(value.map(|v| match v {
+        Value::Text(s) => normalise_key(s),
+        other => key_of(other),
+    }))
+}
+
+/// Values of unique columns already in the table, among those given.
+async fn existing_unique<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    column: &ColumnInfo,
+    candidates: &[&Value],
+) -> Result<HashSet<String>, DbErr> {
+    if candidates.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let target = if column.has_key_text() {
+        key_column(column.id)
+    } else {
+        value_column(column.id)
+    };
+    let values: Vec<SimpleExpr> = candidates
+        .iter()
+        .map(|v| {
+            if column.has_key_text() {
+                key_text(Some(v)).into()
+            } else {
+                bind(Some(v), column.spec.kind).into()
+            }
+        })
+        .collect();
+    let query = Query::select()
+        .expr(Expr::col(target.clone()).cast_as(Alias::new("text")))
+        .from(table_ref(table.table.id))
+        .and_where(Expr::col(target).is_in(values))
+        .to_owned();
+    let rows = db.query_all(&query).await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.try_get_by_index::<Option<String>>(0).ok().flatten())
+        .map(|s| {
+            if column.has_key_text() {
+                s
+            } else {
+                normalise_stored(&s)
+            }
+        })
+        .collect())
+}
+
+/// A number or date read back as text, in the form `key_of` produces.
+fn normalise_stored(s: &str) -> String {
+    s.parse::<bigdecimal::BigDecimal>()
+        .map_or_else(|_| s.to_string(), |d| d.normalized().to_string())
+}
+
+/// Checks the table's rules for a batch of new rows, without writing.
+///
+/// # Errors
+/// On a database error.
+pub async fn check_new_rows<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    rows: &[Vec<Option<Value>>],
+) -> Result<Vec<Vec<Problem>>, DbErr> {
+    let mut problems: Vec<Vec<Problem>> = rows.iter().map(|_| Vec::new()).collect();
+    for (ci, column) in table.columns.iter().enumerate() {
+        if column.required {
+            for (ri, row) in rows.iter().enumerate() {
+                if row.get(ci).and_then(Option::as_ref).is_none() {
+                    problems[ri].push(Problem {
+                        column: column.name.clone(),
+                        value: None,
+                        reason: Reason::Blank,
+                    });
+                }
+            }
+        }
+        if !column.unique {
+            continue;
+        }
+        let present: Vec<&Value> = rows.iter().filter_map(|r| r.get(ci)?.as_ref()).collect();
+        let existing = existing_unique(db, table, column, &present).await?;
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for (ri, row) in rows.iter().enumerate() {
+            let Some(value) = row.get(ci).and_then(Option::as_ref) else {
+                continue;
+            };
+            let k = key_of(value);
+            if existing.contains(&k) || seen.contains_key(&k) {
+                problems[ri].push(Problem {
+                    column: column.name.clone(),
+                    value: Some(crate::spreadsheet::cell_values::display(
+                        value,
+                        &column.spec,
+                        chrono_tz::Tz::UTC,
+                    )),
+                    reason: Reason::AlreadyExists,
+                });
+            } else {
+                seen.insert(k, ri);
+            }
+        }
+    }
+    Ok(problems)
+}
+
+async fn insert_rows<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    rows: &[&Vec<Option<Value>>],
+    note: &SaveNote,
+) -> Result<Vec<i64>, DbErr> {
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut insert = Query::insert();
+    insert.into_table(table_ref(table.table.id));
+    let mut names = vec![Alias::new("created_by"), Alias::new("updated_by")];
+    for column in &table.columns {
+        names.push(value_column(column.id));
+        if column.has_key_text() {
+            names.push(key_column(column.id));
+        }
+    }
+    insert.columns(names);
+    for row in rows {
+        let mut values: Vec<SimpleExpr> = vec![note.actor.into(), note.actor.into()];
+        for (ci, column) in table.columns.iter().enumerate() {
+            let v = row.get(ci).and_then(Option::as_ref);
+            values.push(bind(v, column.spec.kind).into());
+            if column.has_key_text() {
+                values.push(key_text(v).into());
+            }
+        }
+        insert
+            .values(values)
+            .map_err(|e| DbErr::Custom(e.to_string()))?;
+    }
+    insert.returning_col(Alias::new("id"));
+    let result = db.query_all(&insert).await?;
+    let ids: Vec<i64> = result
+        .into_iter()
+        .map(|r| r.try_get_by_index::<i64>(0))
+        .collect::<Result<_, _>>()?;
+
+    let history = ids.iter().zip(rows).map(|(id, row)| {
+        let changes: serde_json::Map<String, serde_json::Value> = table
+            .columns
+            .iter()
+            .enumerate()
+            .filter_map(|(ci, c)| {
+                row.get(ci)
+                    .and_then(Option::as_ref)
+                    .map(|v| (c.id.to_string(), json!(v)))
+            })
+            .collect();
+        record_changes::ActiveModel {
+            table_id: Set(table.table.id),
+            record_id: Set(*id),
+            version: Set(1),
+            changed_by: Set(note.actor),
+            kind: Set("added".into()),
+            changes: Set(serde_json::Value::Object(changes)),
+            note: Set(note.note.clone()),
+            ..Default::default()
+        }
+    });
+    record_changes::Entity::insert_many(history)
+        .exec(db)
+        .await?;
+    Ok(ids)
+}
+
+/// Saves writes through the table's rules. Rows that break a rule are
+/// refused with their problems; the rest are saved.
+///
+/// # Errors
+/// On a database error other than a refused row.
+pub async fn save(
+    db: &DatabaseTransaction,
+    table: &TableDef,
+    writes: &[RowWrite],
+    note: &SaveNote,
+) -> Result<Vec<SaveResult>, DbErr> {
+    let adds: Vec<Vec<Option<Value>>> = writes
+        .iter()
+        .map(|w| match w {
+            RowWrite::Add(v) => v.clone(),
+        })
+        .collect();
+    let problems = check_new_rows(db, table, &adds).await?;
+    let fitting: Vec<usize> = (0..adds.len())
+        .filter(|i| problems[*i].is_empty())
+        .collect();
+    let mut results: Vec<SaveResult> = problems
+        .iter()
+        .map(|p| SaveResult::Refused(p.clone()))
+        .collect();
+
+    let batch: Vec<&Vec<Option<Value>>> = fitting.iter().map(|i| &adds[*i]).collect();
+    let savepoint = db.begin().await?;
+    match insert_rows(&savepoint, table, &batch, note).await {
+        Ok(ids) => {
+            savepoint.commit().await?;
+            for (i, id) in fitting.iter().zip(ids) {
+                results[*i] = SaveResult::Saved { id };
+            }
+        }
+        Err(e) if is_unique_violation(&e) => {
+            savepoint.rollback().await?;
+            // Someone saved the same key meanwhile: retry one by one.
+            for i in fitting {
+                let one = db.begin().await?;
+                match insert_rows(&one, table, &[&adds[i]], note).await {
+                    Ok(ids) => {
+                        one.commit().await?;
+                        results[i] = SaveResult::Saved { id: ids[0] };
+                    }
+                    Err(e) if is_unique_violation(&e) => {
+                        one.rollback().await?;
+                        results[i] = SaveResult::Refused(
+                            check_new_rows(db, table, &[adds[i].clone()])
+                                .await?
+                                .pop()
+                                .unwrap_or_default(),
+                        );
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        Err(e) => return Err(e),
+    }
+    Ok(results)
+}
+
+/// Whether an error is Postgres' unique violation (23505).
+#[must_use]
+pub fn is_unique_violation(e: &DbErr) -> bool {
+    matches!(
+        e.sql_err(),
+        Some(sea_orm::SqlErr::UniqueConstraintViolation(_))
+    )
+}
+
+/// One stored record, read back typed.
+#[derive(Clone, Debug)]
+pub struct StoredRecord {
+    pub id: i64,
+    pub version: i32,
+    /// Aligned with `TableDef::columns`.
+    pub values: Vec<Option<Value>>,
+}
+
+fn read_value(row: &sea_orm::QueryResult, idx: usize, kind: ColumnType) -> Option<Value> {
+    match kind {
+        ColumnType::WholeNumber | ColumnType::Link => row
+            .try_get_by_index::<Option<i64>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Whole),
+        ColumnType::Number | ColumnType::Currency | ColumnType::Percent => row
+            .try_get_by_index::<Option<bigdecimal::BigDecimal>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Decimal),
+        ColumnType::YesNo => row
+            .try_get_by_index::<Option<bool>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::YesNo),
+        ColumnType::Date => row
+            .try_get_by_index::<Option<chrono::NaiveDate>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Date),
+        ColumnType::DateTime => row
+            .try_get_by_index::<Option<chrono::DateTime<chrono::Utc>>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Instant),
+        _ => row
+            .try_get_by_index::<Option<String>>(idx)
+            .ok()
+            .flatten()
+            .map(Value::Text),
+    }
+}
+
+/// A page of a table's records, oldest first, and the total count.
+///
+/// # Errors
+/// On a database error.
+pub async fn list<C: ConnectionTrait>(
+    db: &C,
+    table: &TableDef,
+    offset: u64,
+    limit: u64,
+) -> Result<(Vec<StoredRecord>, u64), DbErr> {
+    let mut select = Query::select();
+    select
+        .column(Alias::new("id"))
+        .column(Alias::new("version"))
+        .from(table_ref(table.table.id))
+        .order_by(Alias::new("id"), sea_orm::Order::Asc)
+        .offset(offset)
+        .limit(limit);
+    for column in &table.columns {
+        select.column(value_column(column.id));
+    }
+    let rows = db.query_all(&select).await?;
+    let records = rows
+        .iter()
+        .map(|row| StoredRecord {
+            id: row.try_get_by_index::<i64>(0).unwrap_or_default(),
+            version: row.try_get_by_index::<i32>(1).unwrap_or_default(),
+            values: table
+                .columns
+                .iter()
+                .enumerate()
+                .map(|(i, c)| read_value(row, i + 2, c.spec.kind))
+                .collect(),
+        })
+        .collect();
+    let count_query = Query::select()
+        .expr(Expr::col(Alias::new("id")).count())
+        .from(table_ref(table.table.id))
+        .to_owned();
+    let total = db
+        .query_one(&count_query)
+        .await?
+        .and_then(|r| r.try_get_by_index::<i64>(0).ok())
+        .unwrap_or(0);
+    Ok((records, u64::try_from(total).unwrap_or(0)))
+}

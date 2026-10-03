@@ -1,0 +1,353 @@
+//! Modules, tables and columns, and the real database table behind each.
+//!
+//! The only module that changes table structure. Each user table is a real
+//! table `data.t_<table id>`, each column `c_<column id>`; identifiers are
+//! built only from integer ids and all DDL is built with sea-query, which
+//! quotes them. Names people type live only as data in `tables`/`columns`.
+//! A key or unique text column has a hidden `k_<column id>` holding
+//! `normalise_key` of the value, with the unique index on it.
+
+use loco_rs::prelude::*;
+use sea_orm::{
+    sea_query::{Alias, ColumnDef, Expr, ExprTrait, Func, Index, IntoTableRef, Table, TableRef},
+    ActiveValue::Set,
+    ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder,
+};
+use serde_json::json;
+
+use super::_entities::{columns, table_rights, tables};
+use crate::spreadsheet::{
+    cell_values::{ColumnSpec, ColumnType, Decimals},
+    formats::{Currency, DateOrder, TimePrecision},
+};
+
+/// The schema holding every runtime table.
+pub const DATA_SCHEMA: &str = "data";
+
+/// `data.t_<id>`.
+#[must_use]
+pub fn table_ref(table_id: i64) -> TableRef {
+    (Alias::new(DATA_SCHEMA), Alias::new(format!("t_{table_id}"))).into_table_ref()
+}
+
+#[must_use]
+pub fn value_column(column_id: i64) -> Alias {
+    Alias::new(format!("c_{column_id}"))
+}
+
+#[must_use]
+pub fn key_column(column_id: i64) -> Alias {
+    Alias::new(format!("k_{column_id}"))
+}
+
+/// One column of a table, with how it reads and shows values.
+#[derive(Clone, Debug)]
+pub struct ColumnInfo {
+    pub id: i64,
+    pub name: String,
+    pub spec: ColumnSpec,
+    pub required: bool,
+    pub unique: bool,
+    pub key: bool,
+}
+
+impl ColumnInfo {
+    /// Whether this column's uniqueness is held in a hidden `k_` column.
+    #[must_use]
+    pub fn has_key_text(&self) -> bool {
+        self.unique && self.spec.kind.is_textual()
+    }
+}
+
+/// A table and its columns, as stored.
+#[derive(Clone, Debug)]
+pub struct TableDef {
+    pub table: tables::Model,
+    pub columns: Vec<ColumnInfo>,
+}
+
+fn spec_of(c: &columns::Model) -> ColumnSpec {
+    let kind = ColumnType::from_label(&c.col_type).unwrap_or(ColumnType::Text);
+    ColumnSpec {
+        kind,
+        decimals: c
+            .decimal_places
+            .and_then(|d| u32::try_from(d).ok())
+            .map_or(Decimals::General, Decimals::Places),
+        currency: c.currency.as_deref().and_then(Currency::from_marker),
+        date_display: c
+            .date_order
+            .as_deref()
+            .and_then(|o| serde_json::from_value(json!(o)).ok())
+            .unwrap_or(DateOrder::DayMonth),
+        time_shown_to: c
+            .time_shown_to
+            .as_deref()
+            .and_then(|o| serde_json::from_value(json!(o)).ok())
+            .unwrap_or(TimePrecision::Minutes),
+    }
+}
+
+impl TableDef {
+    /// Loads a table and its columns.
+    ///
+    /// # Errors
+    /// `EntityNotFound` when there is no such table.
+    pub async fn load<C: ConnectionTrait>(db: &C, table_id: i64) -> ModelResult<Self> {
+        let table = tables::Entity::find_by_id(table_id)
+            .one(db)
+            .await?
+            .ok_or(ModelError::EntityNotFound)?;
+        let columns = columns::Entity::find()
+            .filter(columns::Column::TableId.eq(table_id))
+            .order_by_asc(columns::Column::Position)
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|c| ColumnInfo {
+                id: c.id,
+                name: c.name.clone(),
+                spec: spec_of(&c),
+                required: c.required,
+                unique: c.is_unique,
+                key: table.key_column_id == Some(c.id),
+            })
+            .collect();
+        Ok(Self { table, columns })
+    }
+
+    #[must_use]
+    pub fn display_column(&self) -> Option<&ColumnInfo> {
+        self.table
+            .display_column_id
+            .and_then(|id| self.columns.iter().find(|c| c.id == id))
+    }
+}
+
+/// A column to create.
+#[derive(Clone, Debug)]
+pub struct NewColumn {
+    pub name: String,
+    pub spec: ColumnSpec,
+    pub required: bool,
+    pub unique: bool,
+    pub key: bool,
+    pub display: bool,
+}
+
+/// Why a table can't be created.
+#[derive(Debug)]
+pub enum CreateProblem {
+    NameTaken {
+        module_name: String,
+        table_name: String,
+        existing_id: i64,
+    },
+    Db(DbErr),
+}
+
+impl From<DbErr> for CreateProblem {
+    fn from(e: DbErr) -> Self {
+        Self::Db(e)
+    }
+}
+
+/// The live table in a module whose name equals `name`, ignoring letter case.
+///
+/// # Errors
+/// On a database error.
+pub async fn find_by_name<C: ConnectionTrait>(
+    db: &C,
+    module_id: i64,
+    name: &str,
+) -> Result<Option<tables::Model>, DbErr> {
+    tables::Entity::find()
+        .filter(tables::Column::ModuleId.eq(module_id))
+        .filter(tables::Column::DeletedAt.is_null())
+        .filter(Func::lower(Expr::col(tables::Column::Name)).eq(name.to_lowercase()))
+        .one(db)
+        .await
+}
+
+/// Creates a table, its columns and its real database table, and makes the
+/// creator its owner. Runs inside the caller's transaction, so a failed
+/// import leaves no trace of it.
+///
+/// # Errors
+/// `NameTaken` when the module already has a live table with that name.
+pub async fn create_table<C: ConnectionTrait>(
+    db: &C,
+    owner_id: i64,
+    module_id: i64,
+    module_name: &str,
+    name: &str,
+    new_columns: &[NewColumn],
+) -> Result<TableDef, CreateProblem> {
+    if let Some(existing) = find_by_name(db, module_id, name).await? {
+        return Err(CreateProblem::NameTaken {
+            module_name: module_name.to_string(),
+            table_name: existing.name,
+            existing_id: existing.id,
+        });
+    }
+    let table = tables::ActiveModel {
+        name: Set(name.to_string()),
+        module_id: Set(module_id),
+        owner_id: Set(Some(owner_id)),
+        design_version: Set(1),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+
+    let mut infos = Vec::new();
+    let mut key_id = None;
+    let mut display_id = None;
+    for (i, c) in new_columns.iter().enumerate() {
+        let model = columns::ActiveModel {
+            table_id: Set(table.id),
+            position: Set(i64::try_from(i).unwrap_or(i64::MAX) + 1),
+            name: Set(c.name.clone()),
+            col_type: Set(c.spec.kind.label().to_string()),
+            required: Set(c.required || c.key),
+            is_unique: Set(c.unique || c.key),
+            decimal_places: Set(match c.spec.decimals {
+                Decimals::General => None,
+                Decimals::Places(p) => Some(i64::from(p)),
+            }),
+            currency: Set(match c.spec.kind {
+                ColumnType::Currency => c.spec.currency.map(|cur| cur.symbol().to_string()),
+                _ => None,
+            }),
+            date_order: Set(Some(c.spec.date_display.label().to_string())),
+            time_shown_to: Set(Some(
+                serde_json::to_value(c.spec.time_shown_to)
+                    .ok()
+                    .and_then(|v| v.as_str().map(ToString::to_string))
+                    .unwrap_or_else(|| "minutes".into()),
+            )),
+            ..Default::default()
+        }
+        .insert(db)
+        .await?;
+        if c.key {
+            key_id = Some(model.id);
+        }
+        if c.display {
+            display_id = Some(model.id);
+        }
+        infos.push(ColumnInfo {
+            id: model.id,
+            name: model.name.clone(),
+            spec: c.spec.clone(),
+            required: c.required || c.key,
+            unique: c.unique || c.key,
+            key: c.key,
+        });
+    }
+    let mut active: tables::ActiveModel = table.into();
+    active.key_column_id = Set(key_id);
+    active.display_column_id = Set(display_id);
+    let table = active.update(db).await?;
+
+    table_rights::ActiveModel {
+        table_id: Set(table.id),
+        user_id: Set(owner_id),
+        can_view: Set(true),
+        can_add: Set(true),
+        can_edit: Set(true),
+        can_change_columns: Set(true),
+        is_owner: Set(true),
+        ..Default::default()
+    }
+    .insert(db)
+    .await?;
+
+    create_real_table(db, table.id, &infos).await?;
+    Ok(TableDef {
+        table,
+        columns: infos,
+    })
+}
+
+fn column_def(column: &ColumnInfo) -> ColumnDef {
+    let mut def = ColumnDef::new(value_column(column.id));
+    match column.spec.kind {
+        ColumnType::WholeNumber | ColumnType::Link => def.big_integer(),
+        ColumnType::Number | ColumnType::Currency | ColumnType::Percent => def.decimal(),
+        ColumnType::YesNo => def.boolean(),
+        ColumnType::Date => def.date(),
+        ColumnType::DateTime => def.timestamp_with_time_zone(),
+        ColumnType::MultipleChoice => def.array(sea_orm::sea_query::ColumnType::Text),
+        _ => def.text(),
+    };
+    def.null();
+    def
+}
+
+async fn create_real_table<C: ConnectionTrait>(
+    db: &C,
+    table_id: i64,
+    columns: &[ColumnInfo],
+) -> Result<(), DbErr> {
+    let mut create = Table::create();
+    create
+        .table(table_ref(table_id))
+        .col(
+            ColumnDef::new(Alias::new("id"))
+                .big_integer()
+                .not_null()
+                .auto_increment()
+                .primary_key(),
+        )
+        .col(
+            ColumnDef::new(Alias::new("version"))
+                .integer()
+                .not_null()
+                .default(1),
+        )
+        .col(
+            ColumnDef::new(Alias::new("created_at"))
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .col(
+            ColumnDef::new(Alias::new("created_by"))
+                .big_integer()
+                .null(),
+        )
+        .col(
+            ColumnDef::new(Alias::new("updated_at"))
+                .timestamp_with_time_zone()
+                .not_null()
+                .default(Expr::current_timestamp()),
+        )
+        .col(
+            ColumnDef::new(Alias::new("updated_by"))
+                .big_integer()
+                .null(),
+        );
+    for column in columns {
+        create.col(column_def(column));
+        if column.has_key_text() {
+            create.col(ColumnDef::new(key_column(column.id)).text().null());
+        }
+    }
+    db.execute(&create).await?;
+    for column in columns.iter().filter(|c| c.unique) {
+        let target = if column.has_key_text() {
+            key_column(column.id)
+        } else {
+            value_column(column.id)
+        };
+        let index = Index::create()
+            .name(format!("t_{table_id}_u_{}", column.id))
+            .table(table_ref(table_id))
+            .col(target)
+            .unique()
+            .to_owned();
+        db.execute(&index).await?;
+    }
+    Ok(())
+}

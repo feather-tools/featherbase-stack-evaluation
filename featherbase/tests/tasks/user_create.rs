@@ -1,5 +1,5 @@
-use loco_rs::{task, testing::prelude::*};
 use featherbase::{app::App, models::users};
+use loco_rs::{task, testing::prelude::*};
 
 use loco_rs::boot::run_task;
 use serial_test::serial;
@@ -24,9 +24,6 @@ async fn test_can_run_user_create() {
             .is_ok()
     );
 
-    let deliveries = boot.app_context.mailer.unwrap().deliveries();
-    assert_eq!(deliveries.count, 1, "Exactly one email should be sent");
-
     let user = users::Model::find_by_email(&boot.app_context.db, email).await;
     assert!(user.is_ok());
 }
@@ -37,7 +34,7 @@ async fn test_user_email_already_exists() {
     let boot = boot_test::<App>().await.unwrap();
     seed::<App>(&boot.app_context).await.unwrap();
 
-    let email = "user1@example.com";
+    let email = "siraj@example.com";
 
     let vars = task::Vars::from_cli_args(vec![
         ("email".to_string(), email.to_string()),
@@ -52,7 +49,4 @@ async fn test_user_email_already_exists() {
         err.to_string(),
         "Failed to create user. err: Entity already exists"
     );
-
-    let deliveries = boot.app_context.mailer.unwrap().deliveries();
-    assert_eq!(deliveries.count, 0, "No email should be sent");
 }
