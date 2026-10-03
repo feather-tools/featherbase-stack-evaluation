@@ -5,7 +5,11 @@ export type DestinationView = {
 /**
  * "new" (existing tables arrive in a later slice).
  */
-kind: string, module: NamedRef, table_name: string, name_problem?: string, 
+kind: string, module: NamedRef, table_name: string, 
+/**
+ * False while the name is the one made from the file name.
+ */
+table_name_chosen_by_you: boolean, name_problem?: string, 
 /**
  * "Import into Suppliers", offered when the name is taken.
  */

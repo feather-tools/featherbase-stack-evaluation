@@ -23,7 +23,7 @@ use crate::{
     },
     models::{
         _entities::{modules, uploads, users},
-        access::Access,
+        access::{Access, Right},
         table_design,
     },
     spreadsheet::{cell_values::ColumnType, formats::DateOrder, workbook::ROW_LIMIT, Sheet},
@@ -148,7 +148,11 @@ pub async fn resolve(
         .await?;
     let module = choices
         .module_id
-        .and_then(|id| all_modules.iter().find(|m| m.id == id))
+        .and_then(|id| {
+            all_modules
+                .iter()
+                .find(|m| m.id == id && access.can_create_tables(m.id))
+        })
         .or_else(|| all_modules.iter().find(|m| access.can_create_tables(m.id)))
         .or_else(|| all_modules.first())
         .cloned()
@@ -329,8 +333,19 @@ pub fn blocking(
     resolved: &Resolved,
     name_problem: Option<&String>,
     access: &Access,
+    analysis: &Analysis,
 ) -> Vec<String> {
     let mut out = Vec::new();
+    // Interim until Rows to fix exists (slice 4): a row that doesn't fit has
+    // nowhere to wait, so the import isn't offered (VERIFY-1 K1).
+    match analysis.rows.iter().filter(|r| !r.fits()).count() {
+        0 => {}
+        1 => out.push("1 row doesn't fit yet; fix it in the file first.".into()),
+        n => out.push(format!(
+            "{} rows don't fit yet; fix them in the file first.",
+            count(u32::try_from(n).unwrap_or(u32::MAX))
+        )),
+    }
     let rows = rows_below_header(&resolved.sheet, resolved.header_row);
     if rows > ROW_LIMIT {
         out.push(format!(
@@ -388,7 +403,7 @@ pub async fn review(
             resolved.module.name, t.name
         )
     });
-    let blocking = blocking(&resolved, name_problem.as_ref(), access);
+    let blocking = blocking(&resolved, name_problem.as_ref(), access, &analysis);
     let modules = modules::Entity::find()
         .order_by_asc(modules::Column::Name)
         .all(&ctx.db)
@@ -429,11 +444,15 @@ pub async fn review(
                 name: resolved.module.name.clone(),
             },
             table_name: resolved.table_name.clone(),
+            table_name_chosen_by_you: choices.table_name.is_some(),
             name_problem,
-            existing_offer: taken.map(|t| NamedRef {
-                id: t.id,
-                name: t.name,
-            }),
+            // V13: only someone who can view the table is offered it.
+            existing_offer: taken
+                .filter(|t| access.can(t.id, Right::View))
+                .map(|t| NamedRef {
+                    id: t.id,
+                    name: t.name,
+                }),
             modules,
         },
         columns: resolved

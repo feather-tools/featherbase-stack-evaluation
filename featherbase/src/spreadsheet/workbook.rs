@@ -400,7 +400,8 @@ mod tests {
     use crate::spreadsheet::formats::FormatKind;
 
     /// Design review item 16: when the sidecar's positions disagree with
-    /// calamine's, the sheet reads with General formats; values stay right.
+    /// calamine's, the sheet reads with General formats rather than giving a
+    /// cell another cell's format; values stay right.
     #[test]
     fn disagreeing_positions_fall_back_to_general() {
         let mut wb = rust_xlsxwriter::Workbook::new();
@@ -414,13 +415,19 @@ mod tests {
         .unwrap();
         ws.write_number(0, 1, 3.0).unwrap();
         let bytes = wb.save_to_buffer().unwrap();
-        let blind = FormatSidecar::read(&bytes, "Sheet1")
+        // B1 would wrongly get A1's percent format from the shifted sidecar.
+        let shifted = FormatSidecar::read(&bytes, "Sheet1")
             .unwrap()
-            .without_positions();
-        let sheet = read_xlsx(&bytes, "Sheet1", None, Formats::Given(blind)).unwrap();
-        let a1 = sheet.rows[0].cell(0).unwrap();
-        assert_eq!(a1.format.kind, FormatKind::General);
-        assert_eq!(a1.held, Held::Number(0.125));
+            .shifted_one_column();
+        let sheet = read_xlsx(&bytes, "Sheet1", None, Formats::Given(shifted)).unwrap();
+        let b1 = sheet.rows[0].cell(1).unwrap();
+        assert_eq!(
+            b1.format.kind,
+            FormatKind::General,
+            "no misattributed format"
+        );
+        assert_eq!(b1.held, Held::Number(3.0));
+        assert_eq!(sheet.rows[0].cell(0).unwrap().held, Held::Number(0.125));
         let with_formats = read_xlsx(&bytes, "Sheet1", None, Formats::Read).unwrap();
         assert_eq!(
             with_formats.rows[0].cell(0).unwrap().format.kind,

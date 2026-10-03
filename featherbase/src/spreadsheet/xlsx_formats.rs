@@ -47,11 +47,16 @@ impl FormatSidecar {
         self.cells.get(&(row, col)).copied()
     }
 
-    /// The same formats with no cell positions (tests the fallback).
+    /// The same formats with every position shifted one column right, so
+    /// they disagree with calamine's (tests the fallback).
     #[cfg(test)]
     #[must_use]
-    pub fn without_positions(mut self) -> Self {
-        self.cells.clear();
+    pub fn shifted_one_column(mut self) -> Self {
+        self.cells = self
+            .cells
+            .into_iter()
+            .map(|((r, c), s)| ((r, c + 1), s))
+            .collect();
         self
     }
 

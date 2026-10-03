@@ -22,9 +22,8 @@ use sea_orm::{
 use serde_json::json;
 
 use super::{
-    plan::{self, count, Chosen, ColumnPlan, NoExistingValues},
+    plan::{self, count, ColumnPlan, NoExistingValues},
     review, sheets,
-    suggest::Suggestion,
 };
 use crate::{
     dtos::imports::{ImportLineView, StartRequest},
@@ -33,10 +32,6 @@ use crate::{
         access::Access,
         records::{self, RowWrite, SaveNote, SaveResult},
         table_design::{self, CreateProblem, NewColumn},
-    },
-    spreadsheet::{
-        cell_values::{defaults, ColumnSpec, ColumnType, Decimals, ReadingChoices},
-        formats::{Currency, DateOrder, TimePrecision},
     },
     workers::import::{Worker as ImportWorker, WorkerArgs},
 };
@@ -75,7 +70,10 @@ pub async fn start(
             resolved.module.name, t.name
         )
     });
-    if let Some(reason) = review::blocking(&resolved, name_problem.as_ref(), access).first() {
+    let analysis = review::analyse(&resolved).await?;
+    if let Some(reason) =
+        review::blocking(&resolved, name_problem.as_ref(), access, &analysis).first()
+    {
         return Err(Error::BadRequest(reason.clone()));
     }
     let total = review::rows_below_header(&resolved.sheet, resolved.header_row);
@@ -100,7 +98,7 @@ pub async fn start(
     .insert(&txn)
     .await?;
     for c in &resolved.columns {
-        store_column(&txn, line.id, c).await?;
+        import_columns::Model::store(&txn, line.id, c).await?;
     }
     let key = format!("imports/{}/original", line.id);
     ctx.storage
@@ -130,124 +128,25 @@ pub async fn start(
         .unwrap_or(line))
 }
 
-fn text_of<T: serde::Serialize>(v: &T) -> Option<String> {
-    serde_json::to_value(v)
-        .ok()
-        .and_then(|v| v.as_str().map(ToString::to_string))
-}
-
-async fn store_column<C: ConnectionTrait>(db: &C, import_id: i64, c: &ColumnPlan) -> Result<()> {
-    import_columns::ActiveModel {
-        import_id: Set(import_id),
-        position: Set(i64::from(c.position)),
-        header: Set(c.header.clone()),
-        action: Set(if c.skipped { "skipped" } else { "added" }.into()),
-        name: Set(Some(c.name.clone())),
-        col_type: Set(Some(c.spec.kind.label().to_string())),
-        required: Set(c.required),
-        is_unique: Set(c.unique),
-        is_key: Set(c.key),
-        is_display: Set(c.display),
-        decimal_places: Set(match c.spec.decimals {
-            Decimals::General => None,
-            Decimals::Places(p) => Some(i64::from(p)),
-        }),
-        currency: Set(c.spec.currency.map(|c| c.symbol().to_string())),
-        date_order: Set(Some(c.reading.text_date_order.label().to_string())),
-        time_zone: Set(Some(c.reading.time_zone.name().to_string())),
-        time_shown_to: Set(text_of(&c.spec.time_shown_to)),
-        phone_country: Set(Some(c.reading.country.clone())),
-        kept_as_written: Set(json!({ "spaces": c.reading.keep_spaces })),
-        options: Set(Some(json!({ "date_display": c.spec.date_display.label() }))),
-        ..Default::default()
-    }
-    .insert(db)
-    .await?;
-    Ok(())
-}
-
-fn read_enum<T: serde::de::DeserializeOwned>(s: Option<&str>) -> Option<T> {
-    s.and_then(|s| serde_json::from_value(json!(s)).ok())
-}
-
-/// The stored choices, back as column plans (nothing re-defaulted).
-fn plans_from(rows: &[import_columns::Model]) -> Vec<ColumnPlan> {
-    rows.iter()
-        .map(|r| {
-            let kind = r
-                .col_type
-                .as_deref()
-                .and_then(ColumnType::from_label)
-                .unwrap_or(ColumnType::Text);
-            let date_display = r
-                .options
-                .as_ref()
-                .and_then(|o| o.get("date_display"))
-                .and_then(|v| v.as_str())
-                .and_then(|s| read_enum(Some(s)))
-                .unwrap_or(DateOrder::DayMonth);
-            let spec = ColumnSpec {
-                kind,
-                decimals: r
-                    .decimal_places
-                    .and_then(|d| u32::try_from(d).ok())
-                    .map_or(Decimals::General, Decimals::Places),
-                currency: r.currency.as_deref().and_then(Currency::from_marker),
-                date_display,
-                time_shown_to: read_enum(r.time_shown_to.as_deref())
-                    .unwrap_or(TimePrecision::Minutes),
-            };
-            let country = r.phone_country.clone().unwrap_or_else(|| "IN".into());
-            ColumnPlan {
-                position: u32::try_from(r.position).unwrap_or(u32::MAX),
-                header: r.header.clone(),
-                name: r.name.clone().unwrap_or_else(|| r.header.clone()),
-                name_note: None,
-                skipped: r.action == "skipped",
-                reading: ReadingChoices {
-                    time_zone: r
-                        .time_zone
-                        .as_deref()
-                        .and_then(|z| z.parse().ok())
-                        .unwrap_or(chrono_tz::Tz::UTC),
-                    text_date_order: read_enum(r.date_order.as_deref())
-                        .unwrap_or(DateOrder::DayMonth),
-                    keep_spaces: r
-                        .kept_as_written
-                        .get("spaces")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false),
-                    country: country.clone(),
-                },
-                required: r.required,
-                unique: r.is_unique,
-                key: r.is_key,
-                display: r.is_display,
-                suggestion: Suggestion {
-                    kind,
-                    reason: String::new(),
-                },
-                defaults: defaults::infer(std::iter::empty(), kind, &country),
-                chosen: Chosen::default(),
-                spec,
-            }
-        })
-        .collect()
-}
-
 /// Why a run stopped: shown on the line.
 #[derive(Debug)]
 struct Stop(String);
 
+const STOPPED_BY_DATABASE: &str =
+    "The import stopped because of a database error. Nothing was saved.";
+
 impl From<DbErr> for Stop {
     fn from(e: DbErr) -> Self {
-        Self(format!("The import stopped: {e}"))
+        // The detail goes to the log; the line shows a sentence.
+        tracing::error!(error = %e, "import stopped by a database error");
+        Self(STOPPED_BY_DATABASE.into())
     }
 }
 
 impl From<ModelError> for Stop {
     fn from(e: ModelError) -> Self {
-        Self(format!("The import stopped: {e}"))
+        tracing::error!(error = %e, "import stopped by a model error");
+        Self(STOPPED_BY_DATABASE.into())
     }
 }
 
@@ -292,13 +191,17 @@ async fn set_status(
 /// the line as Interrupted.
 pub async fn run(ctx: &AppContext, import_id: i64) -> Result<()> {
     // Proof of life: a session lock on a dedicated connection, held until
-    // after the final status write. A crash drops it with the connection.
-    let mut conn = lock_connection(ctx).await?;
-    sqlx::query("SELECT pg_advisory_lock($1, $2)")
-        .bind(LOCK_IMPORT)
-        .bind(as_i32(import_id))
-        .execute(&mut *conn)
-        .await?;
+    // after the final status write. A crash drops it with the connection;
+    // the guard closes it on every other way out, panics included, so it
+    // never goes back to the pool still holding the lock.
+    let mut guard = SessionLock(Some(lock_connection(ctx).await?));
+    if let Some(conn) = guard.0.as_mut() {
+        sqlx::query("SELECT pg_advisory_lock($1, $2)")
+            .bind(LOCK_IMPORT)
+            .bind(as_i32(import_id))
+            .execute(&mut **conn)
+            .await?;
+    }
     let claimed = ctx
         .db
         .execute_raw(Statement::from_sql_and_values(
@@ -310,6 +213,7 @@ pub async fn run(ctx: &AppContext, import_id: i64) -> Result<()> {
         .rows_affected()
         > 0;
     if claimed {
+        set_phase(&ctx.db, import_id, "reading").await?;
         if let Err(Stop(reason)) = run_claimed(ctx, import_id).await {
             tracing::warn!(import_id, reason, "import interrupted");
             set_status(
@@ -323,8 +227,39 @@ pub async fn run(ctx: &AppContext, import_id: i64) -> Result<()> {
         }
     }
     // Closing the connection releases the session lock for certain.
-    conn.detach().close().await.ok();
+    if let Some(conn) = guard.0.take() {
+        conn.detach().close().await.ok();
+    }
     Ok(())
+}
+
+/// Owns the session-lock connection; dropping it without the graceful close
+/// still detaches the connection from the pool, which closes it.
+struct SessionLock(Option<sqlx::pool::PoolConnection<sqlx::Postgres>>);
+
+impl Drop for SessionLock {
+    fn drop(&mut self) {
+        if let Some(conn) = self.0.take() {
+            drop(conn.detach());
+        }
+    }
+}
+
+/// What a claimed import is doing before it writes ("reading", "waiting").
+async fn set_phase(db: &DatabaseConnection, import_id: i64, phase: &str) -> Result<()> {
+    db.execute_raw(Statement::from_sql_and_values(
+        DatabaseBackend::Postgres,
+        "UPDATE import_progresses SET phase = $1, updated_at = now() WHERE import_id = $2",
+        [phase.into(), import_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Whether a database error is Postgres' lock timeout (55P03).
+fn is_lock_timeout(e: &DbErr) -> bool {
+    let text = e.to_string();
+    text.contains("55P03") || text.contains("lock timeout")
 }
 
 async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<(), Stop> {
@@ -359,8 +294,9 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     )
     .await?;
     let header_row = line.header_row.and_then(|h| u32::try_from(h).ok());
-    let columns = plans_from(&column_rows);
+    let columns = import_columns::Model::plans(&column_rows);
 
+    set_phase(&ctx.db, import_id, "waiting").await?;
     let txn = ctx.db.begin().await?;
     // Destination lock: a new table's module and name.
     txn.execute_raw(Statement::from_sql_and_values(
@@ -373,6 +309,7 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
     ))
     .await?;
     set_status(&ctx.db, import_id, "importing", &["queued"], None).await?;
+    set_phase(&ctx.db, import_id, "writing").await?;
 
     let access = Access::load(&txn, &user).await?;
     if !access.can_create_tables(module.id) {
@@ -412,27 +349,40 @@ async fn run_claimed(ctx: &AppContext, import_id: i64) -> std::result::Result<()
             display: c.display,
         })
         .collect();
-    let table = match table_design::create_table(
-        &txn,
-        user.id,
-        module.id,
-        &module.name,
-        &line.table_name,
-        &new_columns,
-    )
-    .await
-    {
-        Ok(t) => t,
-        Err(CreateProblem::NameTaken {
-            module_name,
-            table_name,
-            ..
-        }) => {
-            return Err(Stop(format!(
-                "{module_name} already has a table called {table_name}."
-            )))
+    // A lock timeout (someone held the table) is retried once, inside a
+    // savepoint so the import's transaction survives the failed attempt.
+    let mut attempt = 0;
+    let table = loop {
+        attempt += 1;
+        let savepoint = txn.begin().await?;
+        match table_design::create_table(
+            &savepoint,
+            user.id,
+            module.id,
+            &module.name,
+            &line.table_name,
+            &new_columns,
+        )
+        .await
+        {
+            Ok(t) => {
+                savepoint.commit().await?;
+                break t;
+            }
+            Err(CreateProblem::NameTaken {
+                module_name,
+                table_name,
+                ..
+            }) => {
+                return Err(Stop(format!(
+                    "{module_name} already has a table called {table_name}."
+                )))
+            }
+            Err(CreateProblem::Db(e)) if attempt == 1 && is_lock_timeout(&e) => {
+                savepoint.rollback().await?;
+            }
+            Err(CreateProblem::Db(e)) => return Err(e.into()),
         }
-        Err(CreateProblem::Db(e)) => return Err(e.into()),
     };
     txn.execute_unprepared("SET LOCAL lock_timeout = 0").await?;
 
@@ -584,6 +534,9 @@ pub async fn line_view(
         .await?;
     let to_u32 = |n: i64| u32::try_from(n).unwrap_or(0);
     let progress_text = match line.status.as_str() {
+        "queued" if progress.as_ref().and_then(|p| p.phase.as_deref()) == Some("reading") => {
+            Some("Reading the file…".to_string())
+        }
         "queued" => Some("Queued".to_string()),
         "importing" => progress.map(|p| {
             format!(

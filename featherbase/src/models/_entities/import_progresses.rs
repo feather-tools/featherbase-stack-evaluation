@@ -13,6 +13,7 @@ pub struct Model {
     pub done_rows: i64,
     pub total_rows: i64,
     pub import_id: i64,
+    pub phase: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

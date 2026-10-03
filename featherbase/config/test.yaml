@@ -28,9 +28,10 @@ server:
       body_limit: 64mb
     fallback:
       enable: false
+    # Tests exercise the API only, so they don't need the built SPA.
     static:
-      enable: true
-      must_exist: true
+      enable: false
+      must_exist: false
       precompressed: false
       folder:
         uri: "/"
