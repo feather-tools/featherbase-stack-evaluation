@@ -52,7 +52,8 @@ export type RowsToFixPage = {
   rows: RowToFixView[]
   total: number
   filters: RowsToFixFilters
-  imports: { id: number; fileName: string }[]
+  /** `createdAt` (ISO) tells apart imports of files with one name. */
+  imports: { id: number; fileName: string; createdAt: string }[]
   problems: string[]
   fixes: GroupFixOffer[]
   /** People rows can be assigned to: those who can fix them. */

@@ -438,14 +438,20 @@ export class RowsToFix {
       .from('imports')
       .whereIn('id', db.from('rows_to_fix').where('table_id', table.id).select('import_id'))
       .orderBy('id')
-      .select('id', 'file_name')
+      .select('id', 'file_name', 'created_at')
+    // Read again after the recheck above, so a reason no row has any more isn't offered (H6).
+    const stillWaiting = await RowsToFix.reasonsOf(table.id)
     const result: RowsToFixPage = {
       columns: ctx.shape.columns.map((c) => ({ id: c.id!, name: c.name, type: c.type })),
       rows: rows.map((r) => view(r, ctx)),
       total,
       filters: { ...filters, status },
-      imports: imports.map((i) => ({ id: i.id, fileName: i.file_name })),
-      problems: [...new Set(reasons.map(reasonText))],
+      imports: imports.map((i) => ({
+        id: i.id,
+        fileName: i.file_name,
+        createdAt: new Date(i.created_at).toISOString(),
+      })),
+      problems: [...new Set(stillWaiting.map(reasonText))],
       fixes: canFix ? await RowsToFix.offers(table, ctx.shape, canChangeColumns) : [],
       assignees: canFix ? await fixersOf(table) : [],
       can: {

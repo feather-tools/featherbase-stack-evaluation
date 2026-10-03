@@ -43,6 +43,7 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
   const [error, setError] = useState<string | null>(null)
   const [discarding, setDiscarding] = useState<number[] | null>(null)
   const [discussing, setDiscussing] = useState<RowToFixView | null>(null)
+  const viewer = useViewer()
   const { filters } = page
 
   const filter = (change: Record<string, string | undefined>) => {
@@ -153,7 +154,7 @@ export function RowsToFixTab({ tableId, page }: { tableId: number; page: RowsToF
             <option value="">All imports</option>
             {page.imports.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.fileName}
+                {i.fileName} · {formatWhen(i.createdAt, viewer.timeZone)}
               </option>
             ))}
           </NativeSelect>

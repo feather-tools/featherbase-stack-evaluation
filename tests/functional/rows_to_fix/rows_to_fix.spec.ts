@@ -291,6 +291,28 @@ test.group('Rows to fix: Export the list', (group) => {
     ])
   })
 
+  test('H6: the problem filter lists only reasons rows still have', async ({ client, assert }) => {
+    const { siraj, table } = await suppliersTable()
+    await holdRows(siraj, table, 'vendors.csv', [{ 'Supplier name': 'Bharat', 'City': 'Pune' }])
+    await holdRows(siraj, table, 'vendors.csv', [{ 'Supplier name': 'Kovai', 'City': 'Pune' }])
+    // Pune becomes an option elsewhere; the rows' recheck clears their problem.
+    const city = await db.from('data_columns').where({ table_id: table.id, name: 'City' }).first()
+    await db
+      .from('data_columns')
+      .where('id', city.id)
+      .update({ options: JSON.stringify([...city.options, 'Pune']) })
+    const response = await client
+      .get(`/tables/${table.id}`)
+      .qs({ tab: 'rows-to-fix' })
+      .withInertia()
+      .loginAs(siraj)
+    const page = response.inertiaProps.rowsToFix as RowsToFixPage
+    assert.notInclude(page.problems, "isn't one of the options")
+    // Two imports of one file name are told apart.
+    assert.lengthOf(page.imports, 2)
+    assert.isString(page.imports[0].createdAt)
+  })
+
   test('Skipped columns in the export', async ({ client, assert }) => {
     const siraj = await makeUser('Siraj')
     const purchasing = await makeModule('Purchasing')
