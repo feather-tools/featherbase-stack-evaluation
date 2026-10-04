@@ -1,0 +1,17 @@
+# Local-only development and test values in the Loco build, explained in
+# SECURITY-REVIEW.md. Git-history fingerprints (commit:file:rule:line):
+6a8dd055eee9de2875c69f3f4c4dbe97d9e23808:featherbase/config/e2e.yaml:generic-api-key:106
+439768764aa0e91b76873c01f8733fb413340d52:featherbase/src/fixtures/users.yaml:generic-api-key:28
+439768764aa0e91b76873c01f8733fb413340d52:featherbase/src/fixtures/users.yaml:generic-api-key:37
+53ff4a7f60dfdd6af4e63adca1a763016c6642f1:featherbase/config/test.yaml:generic-api-key:105
+53ff4a7f60dfdd6af4e63adca1a763016c6642f1:featherbase/src/fixtures/users.yaml:generic-api-key:6
+53ff4a7f60dfdd6af4e63adca1a763016c6642f1:featherbase/src/fixtures/users.yaml:generic-api-key:14
+53ff4a7f60dfdd6af4e63adca1a763016c6642f1:featherbase/config/development.yaml:generic-api-key:116
+# Working-tree fingerprints (file:rule:line), for `gitleaks detect --no-git --source .`:
+phase-2-v2-import/builds/loco/featherbase/config/test.yaml:generic-api-key:110
+phase-2-v2-import/builds/loco/featherbase/config/development.yaml:generic-api-key:124
+phase-2-v2-import/builds/loco/featherbase/config/e2e.yaml:generic-api-key:107
+phase-2-v2-import/builds/loco/featherbase/src/fixtures/users.yaml:generic-api-key:7
+phase-2-v2-import/builds/loco/featherbase/src/fixtures/users.yaml:generic-api-key:19
+phase-2-v2-import/builds/loco/featherbase/src/fixtures/users.yaml:generic-api-key:28
+phase-2-v2-import/builds/loco/featherbase/src/fixtures/users.yaml:generic-api-key:37
