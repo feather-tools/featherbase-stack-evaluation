@@ -379,8 +379,8 @@ Never shown to implementation workers.
   session is cleared or archived, so each change's conversation and code
   can be compared across stacks later. The coordinator messages worker
   sessions directly (fixes, rules, spec updates to merge). Change 01
-  sessions: Adonis local_cd7b1a2e-741d-41d9-aba7-58c86636aab2, Elysia
-  local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55. (Owner, 2026-09-29)
+  sessions: Adonis <session id>, Elysia
+  <session id>. (Owner, 2026-09-29)
 
 - **D52 — Extras: keep, classify, adopt the useful ones.** Nothing working is
   removed. Extras belonging to a later change are recorded as "built early"

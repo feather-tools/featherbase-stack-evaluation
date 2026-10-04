@@ -40,7 +40,7 @@ verify → accept → 09 → verify → accept. Stop before 10 unless told. Enco
 merge, then done. Send screenshots and recordings as things land (the phone upload has failed
 with 503; they may only show in the desktop app).
 
-**Review board:** https://claude.ai/artifact/W9BMj31ZFbYQL7FvRJhJTs (cards per requirement; read it with ArtifactData and file notes as S/D/fixes, then write cards.filed and notes.filed).
+**Review board:** <private artifact link> (cards per requirement; read it with ArtifactData and file notes as S/D/fixes, then write cards.filed and notes.filed).
 
 **Open for the owner on return:** the "key column" naming (D76); spec-gap reconciliation for
 01–05 and gaps logged in 06/07; (password rotation: not needed, owner; URL-named DB: dropped); clean old previews and
@@ -127,9 +127,9 @@ IPv6 localhost only (use `http://localhost:8101`, not 127.0.0.1).
 
 | Stack | Change 01 | Session | Branch / worktree |
 |---|---|---|---|
-| **AdonisJS** run 2 | **Accepted, change 01 done** at 01a863d incl. S18 and S19 rounds (VERIFY-ACCEPT, VERIFY-S18, VERIFY-S19: fresh clone 51/51, 16/16 scenarios traced, specs match); merged into `impl/adonis`, design.md restored there. Session kept. | `local_cd7b1a2e-741d-41d9-aba7-58c86636aab2` | `claude/nice-babbage-faaa15` |
+| **AdonisJS** run 2 | **Accepted, change 01 done** at 01a863d incl. S18 and S19 rounds (VERIFY-ACCEPT, VERIFY-S18, VERIFY-S19: fresh clone 51/51, 16/16 scenarios traced, specs match); merged into `impl/adonis`, design.md restored there. Session kept. | `<session id>` | `claude/nice-babbage-faaa15` |
 | AdonisJS run 1 | Archived pathfinder (strict contract). VERIFY.md, TRACEABILITY-less. | `local_17144bba-…` | `claude/suspicious-wing-e59bb1` |
-| **Elysia** | **Accepted, change 01 done** at f25293f incl. dev-proxy fix and exact-match tests (VERIFY, VERIFY-ACCEPT, VERIFY-POST, VERIFY-EXACT: 11+25 tests, 3 mutations caught); merged into `impl/elysia`. Session kept. | `local_862980aa-5fa5-4ef5-9d3d-1baf149f4b55` | `claude/relaxed-bhaskara-aae24b` |
+| **Elysia** | **Accepted, change 01 done** at f25293f incl. dev-proxy fix and exact-match tests (VERIFY, VERIFY-ACCEPT, VERIFY-POST, VERIFY-EXACT: 11+25 tests, 3 mutations caught); merged into `impl/elysia`. Session kept. | `<session id>` | `claude/relaxed-bhaskara-aae24b` |
 | **Encore** | **Accepted, change 01 done** at c48b8e9 (VERIFY-ACCEPT.md: 6+24 tests, 41/41 browser checks, 3 mutations caught); merged into `impl/encore`. Carry into 02: list field-clear/autofocus/opens-on-All as Built beyond; add a test protecting the internal-error masking middleware; pin "straight away" for done. | builder was a sub-agent; original session local_e6c3d91f… died | `claude/sharp-almeida-6962d0` |
 
 ### Phase 2 — unsupervised runs through change 05 (D57)

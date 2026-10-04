@@ -126,7 +126,7 @@ Tests: 19 API (`tests/functional/todos_api.spec.ts`), 19 browser (`tests/browser
 - The kit's status pages: HTML not-found and server-error pages. `/login`, `/signup` and `/dashboard` answer 404 (the README mentions this).
 - Double-click is ignored while a row is saving.
 
-## E. Timeline (worker transcript `a12da69f-6f41-4a04-8dc1-2e3db2c6777e.jsonl`)
+## E. Timeline (worker transcript `<session transcript>`)
 
 | | |
 |---|---|
