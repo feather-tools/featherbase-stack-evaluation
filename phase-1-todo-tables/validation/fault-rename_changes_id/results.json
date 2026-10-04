@@ -1,0 +1,540 @@
+{
+  "config": {
+    "argv": [
+      "<local path>/.local/share/mise/installs/node/24.12.0/bin/node",
+      "<local path>/featherbase-stack-evaluation/acceptance/node_modules/.bin/playwright",
+      "test"
+    ],
+    "configFile": "<local path>/featherbase-stack-evaluation/acceptance/playwright.config.ts",
+    "rootDir": "<local path>/featherbase-stack-evaluation/acceptance/tests",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": "<local path>/featherbase-stack-evaluation/acceptance/lib/global-setup.ts",
+    "globalTeardown": "<local path>/featherbase-stack-evaluation/acceptance/lib/global-teardown.ts",
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "api",
+        "name": "api",
+        "testDir": "<local path>/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/api\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "browser",
+        "name": "browser",
+        "testDir": "<local path>/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/browser\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      },
+      {
+        "outputDir": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/artifacts",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "restart",
+        "name": "restart",
+        "testDir": "<local path>/featherbase-stack-evaluation/acceptance/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "/restart\\.spec\\.ts/"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "api.spec.ts",
+      "file": "api.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "health answers 200",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 30,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:12.752Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-bcf39008ae8470c300bc",
+          "file": "api.spec.ts",
+          "line": 6,
+          "column": 1
+        },
+        {
+          "title": "create, list and read a Todo",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 32,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:12.798Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-1a9eb769dbb42886de0e",
+          "file": "api.spec.ts",
+          "line": 11,
+          "column": 1
+        },
+        {
+          "title": "spec scenario: duplicates, rename keeps identity, delete removes only its target",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 21,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  Object {\u001b[22m\n\u001b[32m-   \"id\": 3,\u001b[39m\n\u001b[31m+   \"id\": 5,\u001b[39m\n\u001b[2m    \"title\": \"Buy bread 4jyce4\",\u001b[22m\n\u001b[2m  }\u001b[22m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  Object {\u001b[22m\n\u001b[32m-   \"id\": 3,\u001b[39m\n\u001b[31m+   \"id\": 5,\u001b[39m\n\u001b[2m    \"title\": \"Buy bread 4jyce4\",\u001b[22m\n\u001b[2m  }\u001b[22m\n    at <local path>/featherbase-stack-evaluation/acceptance/tests/api.spec.ts:31:32",
+                    "location": {
+                      "file": "<local path>/featherbase-stack-evaluation/acceptance/tests/api.spec.ts",
+                      "column": 32,
+                      "line": 31
+                    },
+                    "snippet": "  29 |   const renamed = await request.patch(idPath(first.id), { data: { title: `Buy bread ${u}` } });\n  30 |   expect(renamed.status()).toBe(200);\n> 31 |   expect(await renamed.json()).toEqual({ id: first.id, title: `Buy bread ${u}` });\n     |                                ^\n  32 |\n  33 |   const deleted = await request.delete(idPath(second.id));\n  34 |   expect(deleted.status()).toBe(204);"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "<local path>/featherbase-stack-evaluation/acceptance/tests/api.spec.ts",
+                        "column": 32,
+                        "line": 31
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 1\u001b[39m\n\u001b[31m+ Received  + 1\u001b[39m\n\n\u001b[2m  Object {\u001b[22m\n\u001b[32m-   \"id\": 3,\u001b[39m\n\u001b[31m+   \"id\": 5,\u001b[39m\n\u001b[2m    \"title\": \"Buy bread 4jyce4\",\u001b[22m\n\u001b[2m  }\u001b[22m\n\n  29 |   const renamed = await request.patch(idPath(first.id), { data: { title: `Buy bread ${u}` } });\n  30 |   expect(renamed.status()).toBe(200);\n> 31 |   expect(await renamed.json()).toEqual({ id: first.id, title: `Buy bread ${u}` });\n     |                                ^\n  32 |\n  33 |   const deleted = await request.delete(idPath(second.id));\n  34 |   expect(deleted.status()).toBe(204);\n    at <local path>/featherbase-stack-evaluation/acceptance/tests/api.spec.ts:31:32"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:12.835Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/artifacts/api-spec-scenario-duplicat-e2f77-ete-removes-only-its-target-api/error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "<local path>/featherbase-stack-evaluation/validation/fault-rename_changes_id/artifacts/api-spec-scenario-duplicat-e2f77-ete-removes-only-its-target-api/trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "<local path>/featherbase-stack-evaluation/acceptance/tests/api.spec.ts",
+                    "column": 32,
+                    "line": 31
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-f3630686b5d4d3f099e3",
+          "file": "api.spec.ts",
+          "line": 22,
+          "column": 1
+        },
+        {
+          "title": "delete removes exactly one record",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 40,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:13.072Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-6739e4405a0b60034e82",
+          "file": "api.spec.ts",
+          "line": 46,
+          "column": 1
+        },
+        {
+          "title": "a missing record answers 404 on read, rename and delete",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:13.128Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-82e4389267997a6e3897",
+          "file": "api.spec.ts",
+          "line": 55,
+          "column": 1
+        },
+        {
+          "title": "titles are stored verbatim — markup and SQL are data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 21,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:13.146Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-d8c3d0cfbcfbd16bdb17",
+          "file": "api.spec.ts",
+          "line": 65,
+          "column": 1
+        },
+        {
+          "title": "malformed JSON is a client error, writes nothing, and the server stays usable",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 20,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:13.172Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-d3b83edac951ed8c6d14",
+          "file": "api.spec.ts",
+          "line": 81,
+          "column": 1
+        },
+        {
+          "title": "responses are JSON",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "api",
+              "projectName": "api",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-09-28T06:52:13.197Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ea1b1599cbc08f16936-319c695b19954c361adb",
+          "file": "api.spec.ts",
+          "line": 104,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "browser.spec.ts",
+      "file": "browser.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "spec scenario in the browser: add two, rename one, delete the other",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-c0df4434e44fd355c330",
+          "file": "browser.spec.ts",
+          "line": 26,
+          "column": 1
+        },
+        {
+          "title": "cancelling a rename saves nothing",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-d0236dcd839f5ff46268",
+          "file": "browser.spec.ts",
+          "line": 55,
+          "column": 1
+        },
+        {
+          "title": "titles render as literal text, never markup",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-ac7065c3a17304142ad9",
+          "file": "browser.spec.ts",
+          "line": 64,
+          "column": 1
+        },
+        {
+          "title": "saved work survives a reload and appears in another browser session",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "browser",
+              "projectName": "browser",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "fbeac1b2decfba2c3acd-6453dc28ed9073cd528a",
+          "file": "browser.spec.ts",
+          "line": 79,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "restart.spec.ts",
+      "file": "restart.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "restart preserves saved identities, titles and deletions",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "restart",
+              "projectName": "restart",
+              "results": [],
+              "status": "skipped"
+            }
+          ],
+          "id": "62be28aa61e216d7fcc8-faf2ff0691e0d43c158d",
+          "file": "restart.spec.ts",
+          "line": 9,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-09-28T06:52:11.650Z",
+    "duration": 2137.138,
+    "expected": 7,
+    "skipped": 5,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
