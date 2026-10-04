@@ -1,0 +1,21 @@
+{
+  "name": "phase-1-spikes",
+  "private": true,
+  "description": "Throwaway checks behind design.md's choices. Delete once the slices cover them.",
+  "scripts": {
+    "xlsx": "bun xlsx-cells.ts",
+    "values": "bun values.ts",
+    "db": "bun --env-file=../.env db.ts"
+  },
+  "dependencies": {
+    "@date-fns/tz": "1.5.0",
+    "date-fns": "4.4.0",
+    "decimal.js": "10.6.0",
+    "drizzle-orm": "0.45.3",
+    "libphonenumber-js": "1.13.14",
+    "officecrypto-tool": "0.0.19",
+    "pg": "8.23.1",
+    "pg-boss": "12.35.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}

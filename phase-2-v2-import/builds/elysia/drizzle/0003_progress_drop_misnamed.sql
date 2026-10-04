@@ -1,0 +1,1 @@
+ALTER TABLE "import_progress" DROP COLUMN "created_at";
