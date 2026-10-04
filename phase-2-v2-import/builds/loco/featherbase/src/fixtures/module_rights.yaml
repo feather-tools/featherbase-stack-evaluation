@@ -1,0 +1,8 @@
+---
+# Asha can create tables in Purchasing; Siraj is the admin (every right).
+- id: 1
+  module_id: 1
+  user_id: 2
+  can_create_tables: true
+  created_at: "2026-10-01T09:00:00.000Z"
+  updated_at: "2026-10-01T09:00:00.000Z"
