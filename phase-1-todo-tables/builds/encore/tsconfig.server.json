@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "ESNext.Disposable"],
+    "types": ["node"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["todo", "web", "scripts", "vitest.config.ts", "vitest.scripts.config.ts"],
+  "exclude": ["node_modules", "web/dist"]
+}
