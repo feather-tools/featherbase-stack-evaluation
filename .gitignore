@@ -1,0 +1,10 @@
+node_modules/
+target/
+_build/
+deps/
+.svelte-kit/
+dist/
+build/
+.env
+.env.local
+.DS_Store
