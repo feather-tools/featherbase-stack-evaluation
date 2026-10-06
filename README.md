@@ -1,5 +1,7 @@
 # Featherbase stack evaluation
 
+**Start here:** [TIMELINE.md](TIMELINE.md) gives every stack evaluated from September 2025 to October 2026, and why each was kept or dropped.
+
 How one developer chose the stack to rebuild Featherbase, a
 metadata-driven app platform, by having AI agents build the same thing on
 several stacks and checking every result independently. This repository
