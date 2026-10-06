@@ -46,6 +46,14 @@ this project was ever deployed with them.
 | Loco configs and CI file, Phoenix configs and `dev_log.md`, one phase 1 report | `loco:loco`, `postgres:postgres` and similar defaults in local connection strings | Stock local development defaults. |
 | Test files across the builds | Literal passwords such as `wrong-password` | Test inputs. |
 
+## Phase 0 Phoenix histories (added after the first review)
+
+- `prelude-calmdo-old` (106 commits) and `builds/calmdo_phoenix` (14 commits) are imported with their full history.
+- gitleaks finds only Phoenix's generated development and test `secret_key_base` in `config/dev.exs` and `config/test.exs`. Production reads `SECRET_KEY_BASE` from the environment (`config/runtime.exs`). These are listed in `.gitleaksignore`.
+- The prelude's docs describe making magic login links by hand for a deployment, before an email provider was set up. They contain no addresses or credentials.
+- Email addresses in the history: the owner's, `example.com` placeholders, Anthropic's no-reply address, and one second contributor (Zaseem, 31 commits).
+- **Before publishing:** confirm that Zaseem is happy for his commits and work email to be public.
+
 ## Not included
 
 - The evaluation's `secrets/` folder and every `.env` file other than

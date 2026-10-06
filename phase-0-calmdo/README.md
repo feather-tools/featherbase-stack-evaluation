@@ -3,7 +3,20 @@
 The first comparison. One small app, calmdo, was built on several stacks to
 see which one to commit to.
 
-## The app
+## Prelude: the Phoenix calmdo in use (September to November 2025)
+
+[`prelude-calmdo-old`](prelude-calmdo-old) is the calmdo the owner was actually running before the comparison, with its full history (106 commits, 22 Sep to 24 Nov 2025).
+- It is built on Phoenix LiveView with Postgres, and was built with AI agents.
+- It was deployed for the owner's internal team.
+- Its requirements (`calmdo requirements.md`) aim much wider than the December spec: Linear-speed capture, Monday-style boards, Nirvana and OmniFocus GTD contexts, reusable checklists, recurring tasks and time logs.
+
+Two things in it matter for the rest of this repository:
+- **The owner's testing approach starts here.** A "testing strategy decided" commit on 20 Nov 2025 moved it to PhoenixTest, with full end-to-end suites against a real database and no mocks. That approach later became feather-testing-convex, and then feather-testing-postgres.
+- **It is where the owner judged Phoenix.** The verdict in [HISTORY.md](../HISTORY.md), "a lot of bugs, and the UI was very messy", comes from agents working on this codebase, more than from the short December trial below.
+
+31 of its commits were written by a second contributor, Zaseem, and are credited as he made them.
+
+## The app (December 2025)
 
 calmdo is a single-user to-do and project manager. The spec is
 [`calmdo-spec.md`](calmdo-spec.md), dated 18 December 2025. Its first line
@@ -23,7 +36,7 @@ It asks for:
 | Folder | Stack | Dates | How far it got |
 |---|---|---|---|
 | [`builds/todo-app-svelte`](builds/todo-app-svelte) | SvelteKit 2, Svelte 5, InstantDB, Playwright, Vitest | 26 Dec 2025 | The most complete: projects, tasks, time logs, a reports page and an end-to-end suite covering the spec's three paths. |
-| [`builds/calmdo_phoenix`](builds/calmdo_phoenix) | Phoenix 1.8 LiveView, Ecto, Postgres, PhoenixTest | 19 to 24 Dec 2025 | Sign-in and projects only. Built largely by hand, with the agent as a guide, so its slow progress says little about agent performance. |
+| [`builds/calmdo_phoenix`](builds/calmdo_phoenix) | Phoenix 1.8 LiveView, Ecto, Postgres, PhoenixTest | 19 to 24 Dec 2025 | Sign-in and projects only, with full history (14 commits). Built by the owner with Claude as a guide, not as the author: its `dev_log.md` is the owner's learning log. So its slow progress says little about how agents do on Phoenix. |
 | [`builds/calmdo-tanstack`](builds/calmdo-tanstack) | TanStack Start, React 19, Prisma 7 | 15 to 19 Dec 2025 | A scaffold and a first test; abandoned. |
 | [`builds/calmdo-instant`](builds/calmdo-instant) | Expo (React Native), InstantDB | 26 Dec 2025 | Screens, navigation and validation; never committed past the template. |
 | [`builds/cursor_instantdb`](builds/cursor_instantdb) | Expo (React Native), InstantDB, built in Cursor | 26 Dec 2025 | Schema, components and report utilities; never committed past the template. |
