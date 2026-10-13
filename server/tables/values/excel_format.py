@@ -333,6 +333,12 @@ def _is_fraction(section: str) -> bool:
     return re.search(r"[0#?]\s*/\s*[0-9#?]", bare) is not None
 
 
+def _has_general(section: str) -> bool:
+    """General inside a section, as in General;[Red]General."""
+    bare = "".join(tok for tok in _TOKEN.findall(section) if not tok.startswith(('"', "\\", "[")))
+    return "general" in bare.lower()
+
+
 def _has_condition(section: str) -> bool:
     """A conditional section such as [>=100]."""
     return any(tok.startswith("[") and tok[1:2] in "<>=" for tok in _TOKEN.findall(section))
@@ -347,7 +353,7 @@ def _parse(code: str) -> ExcelFormat:
     first = raw_sections[0]
     if _is_date_section(first):
         return _parse_date(code, first)
-    if any(_is_fraction(s) or _has_condition(s) for s in raw_sections):
+    if any(_is_fraction(s) or _has_condition(s) or _has_general(s) for s in raw_sections):
         return ExcelFormat(code)  # fractions and conditions aren't supported: shown as General
     sections = tuple(_parse_number_section(s) for s in raw_sections[:3])
     main = sections[0]

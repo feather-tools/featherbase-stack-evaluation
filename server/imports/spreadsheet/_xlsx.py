@@ -100,14 +100,14 @@ def _cell(vcell, fcell) -> Cell:
     return Cell(C.TEXT, str(value), None if fmt == "General" else fmt)
 
 
-_REF = re.compile(rb'<c[^>]*?\sr="([A-Z]{1,3})[0-9]+"')
 _NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+_LETTERS = re.compile(r"[A-Za-z]{1,3}")
 
 
-def _column_number(letters: bytes) -> int:
+def _column_number(letters: str) -> int:
     n = 0
-    for ch in letters:
-        n = n * 26 + (ch - 64)
+    for ch in letters.upper():
+        n = n * 26 + (ord(ch) - 64)
     return n
 
 
@@ -115,22 +115,36 @@ def _sheet_widths(file: BinaryIO) -> dict[str, int | None]:
     """Each sheet's true width: the largest column any cell names, read from
     the sheet XML itself (OOXML: workbook.xml, its rels, and each sheet).
     None when the cells name no columns (then they are in order)."""
-    import xml.etree.ElementTree as ET
+    from openpyxl.xml.functions import fromstring as parse_xml
 
     widths: dict[str, int | None] = {}
     with zipfile.ZipFile(file) as z:
-        book = ET.fromstring(z.read("xl/workbook.xml"))
-        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        book = parse_xml(z.read("xl/workbook.xml"))
+        rels = parse_xml(z.read("xl/_rels/workbook.xml.rels"))
         targets = {r.get("Id"): r.get("Target") for r in rels}
         for sheet in book.iter():
             if not sheet.tag.endswith("}sheet"):
                 continue
             target = targets.get(sheet.get(_NS_REL), "")
             path = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
-            try:
-                xml = z.read(path)
-            except KeyError:
+            if path not in z.namelist():
                 continue
-            refs = {m.group(1) for m in _REF.finditer(xml)}
-            widths[sheet.get("name")] = max((_column_number(r) for r in refs), default=None)
+            widths[sheet.get("name")] = _widest_reference(z, path)
     return widths
+
+
+def _widest_reference(z: zipfile.ZipFile, path: str) -> int | None:
+    """The largest column a <c r="…"> names, read with an XML parser."""
+    from openpyxl.xml.functions import iterparse
+
+    widest = None
+    with z.open(path) as src:
+        for _, element in iterparse(src, events=("end",)):
+            if element.tag.endswith("}c"):
+                ref = element.get("r")
+                if ref and (m := _LETTERS.match(ref)):
+                    n = _column_number(m.group(0))
+                    widest = n if widest is None or n > widest else widest
+            elif element.tag.endswith("}row"):
+                element.clear()  # stream: keep no rows in memory
+    return widest

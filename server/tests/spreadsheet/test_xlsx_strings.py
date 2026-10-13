@@ -167,3 +167,19 @@ def test_unordered_cells_are_kept():
     book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
     row = book.rows(book.default_sheet)[1]
     assert [(c.kind, c.value) for c in row.cells] == [("text", "Acme"), ("number", 42)]
+
+
+@pytest.mark.technical("the sheet width comes from an XML parser, so single-quoted references count")
+def test_single_quoted_references():
+    data = files.xlsx({"S": [["Name", "Qty"], ["Acme", 42, "extra"]]})
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                content = content.replace(b'r="C2"', b"r='C2'")
+                assert b"r='C2'" in content
+            dst.writestr(item, content)
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    assert [c.value for c in book.rows(book.default_sheet)[1].cells] == ["Acme", 42, "extra"]

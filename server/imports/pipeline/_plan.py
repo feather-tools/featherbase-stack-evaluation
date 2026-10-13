@@ -23,7 +23,9 @@ class Plan:
     preview: _preview.Preview
 
 
-def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer) -> Plan:
+def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, *, memo: bool = True) -> Plan:
+    """memo: reuse reads across reviews of one upload; the job plans once and
+    keeps nothing."""
     sheet = choices.sheet or workbook.default_sheet
     rows = workbook.rows(sheet)  # refuses an unknown sheet
     frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
@@ -32,8 +34,9 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer) 
         position = i + 1
         numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
         key = (upload_key, sheet, frame.header_row, position)
-        p = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer)
+        p = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer,
+                                 memo=memo)
         plans.append(p)
-        outcomes[position] = _columns.read_column(key, numbered, p)
+        outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
     return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked))

@@ -131,3 +131,22 @@ def test_currency_whitespace_and_huge_exponents():
 def test_keep_spaces_keeps_only_spaces():
     assert read(Cell.text("   "), ColumnSpec("text"), Reading(keep_spaces=True)) == Fits("   ")
     assert read(Cell.text("   "), ColumnSpec("text"), Reading()) == Fits(None)
+
+
+@pytest.mark.technical("General inside a format's sections shows as General")
+def test_general_in_sections():
+    fmt = ExcelFormat.of("General;[Red]General")
+    assert fmt.render(12.345) == "12.345"
+    assert fmt.decimals is None
+    assert read(Cell(NUMBER, 12.345, "General;[Red]General"), ColumnSpec("text"), Reading()) == Fits("12.345")
+
+
+@pytest.mark.technical("the column memo keeps a bounded number of read cells")
+def test_the_column_memo_is_bounded():
+    from imports.pipeline import _columns
+
+    memo = _columns._Memo(budget=100)
+    for i in range(10):
+        memo.get(("k", i), lambda: "x", weight=30)
+    assert memo.weight <= 100
+    assert ("k", 9) in memo.items and ("k", 0) not in memo.items

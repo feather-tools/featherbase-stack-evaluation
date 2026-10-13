@@ -22,8 +22,8 @@ export function FileStep({ moduleId, onUploaded }: { moduleId?: number; onUpload
     const form = new FormData();
     form.append("file", file);
     if (moduleId) form.append("started_from", String(moduleId));
-    const token = await ensureCsrfCookie();
     try {
+      const token = await ensureCsrfCookie();
       const r = await fetch("/api/uploads", {
         method: "POST",
         body: form,

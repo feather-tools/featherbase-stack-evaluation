@@ -42,10 +42,10 @@ class Outcome:
 
 
 def plan_column(key, position: int, header: str, cells: list[Cell], choice: ColumnChoice,
-                viewer: Viewer) -> ColumnPlan:
+                viewer: Viewer, *, memo: bool = True) -> ColumnPlan:
     """key names the upload, sheet, header and column; it memoises the
     suggestion, which depends only on the cells and the viewer."""
-    suggestion = _suggestion(key, cells, viewer)
+    suggestion = _suggestion(key, cells, viewer) if memo else suggest(cells, viewer)
     type_ = choice.type or suggestion.type
     type_reason = "Chosen by you" if choice.type and choice.type != suggestion.type else suggestion.reason
     defaults = settings_for(type_, cells, viewer)
@@ -81,34 +81,41 @@ def _suggestion(key, cells: list[Cell], viewer: Viewer):
 
 
 class _Memo:
-    """A small least-recently-used memo keyed by hashable keys."""
+    """A least-recently-used memo with a budget: the total weight (cells
+    read) it keeps, so large uploads can't pile up in memory."""
 
-    def __init__(self, size: int):
-        self.size, self.items = size, OrderedDict()
+    def __init__(self, budget: int):
+        self.budget, self.items, self.weight = budget, OrderedDict(), 0
 
-    def get(self, key, make):
+    def get(self, key, make, *, weight: int = 1):
         if key in self.items:
             self.items.move_to_end(key)
-            return self.items[key]
-        value = self.items[key] = make()
-        while len(self.items) > self.size:
-            self.items.popitem(last=False)
+            return self.items[key][0]
+        value = make()
+        self.items[key] = (value, weight)
+        self.weight += weight
+        while self.weight > self.budget and len(self.items) > 1:
+            _, (_, w) = self.items.popitem(last=False)
+            self.weight -= w
         return value
 
 
-_reads = _Memo(512)
-_suggestions = _Memo(512)
+# About two uploads of 50,000 rows × 10 columns.
+_reads = _Memo(budget=1_000_000)
+_suggestions = _Memo(budget=2_000)
 
 
-def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan) -> Outcome:
+def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan, *, memo: bool = True) -> Outcome:
     """Read every cell of the column. Memoised by (key, spec, reading), where
     key names the upload, sheet, header and column, so changing one column
     re-reads only that column (design §2.4). Uploads never change, so the
     key stands for the cells."""
-    return _reads.get(
-        (key, plan.spec, plan.reading),
-        lambda: Outcome(tuple((n, c, read(c, plan.spec, plan.reading)) for n, c in numbered_cells)),
-    )
+    def make():
+        return Outcome(tuple((n, c, read(c, plan.spec, plan.reading)) for n, c in numbered_cells))
+
+    if not memo:
+        return make()
+    return _reads.get((key, plan.spec, plan.reading), make, weight=len(numbered_cells))
 
 
 def _plural(n: int, one: str, many: str) -> str:
