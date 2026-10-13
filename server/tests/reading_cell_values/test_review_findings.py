@@ -165,3 +165,11 @@ def test_engineering_and_leading_point():
     assert ExcelFormat.of("##0.0E+0").render(123456) == "123456"
     assert ExcelFormat.of(".00").render(0.125) == ".13"
     assert ExcelFormat.of(".00").decimals == 2
+
+
+@pytest.mark.technical("a quoted semicolon in a date format is text, not a section break")
+def test_quoted_semicolons_in_dates():
+    from tables.values.excel_format import render_date
+
+    assert render_date('yyyy";"mm";"dd', dt.datetime(2024, 6, 14)) == "2024;06;14"
+    assert ExcelFormat.of('yyyy";"mm";"dd').render(dt.datetime(2024, 6, 14)) == "2024;06;14"

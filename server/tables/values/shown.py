@@ -13,7 +13,7 @@ def shown_text(cell: Cell) -> str:
         return cell.value
     if cell.kind == C.BOOLEAN:
         return "TRUE" if cell.value else "FALSE"
-    if cell.kind in (C.ERROR, C.FORMULA_WITHOUT_VALUE):
+    if cell.kind in (C.ERROR, C.FORMULA_WITHOUT_VALUE, C.INVALID_DATE):
         return str(cell.value)
     from tables.values.excel_format import ExcelFormat
 

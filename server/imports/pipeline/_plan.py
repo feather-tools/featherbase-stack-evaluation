@@ -25,8 +25,14 @@ class Plan:
 
     @property
     def over_limit(self) -> str | None:
+        """Why these rows can't be imported, if they can't: too many below the
+        header, or a header so far down that its data wasn't all kept."""
         if self.rows_below_header > LIMIT_ROWS:
             return f"This sheet has {self.rows_below_header:,} rows; the limit is {LIMIT_ROWS:,} per import."
+        if len(self.frame.data) < self.rows_below_header:
+            above = sum(1 for r in self.frame.rows if self.frame.header_row and r.number < self.frame.header_row)
+            return (f"This sheet has {above:,} rows above its header; with them, it is too long to import. "
+                    "Delete the rows above the header in Excel and upload it again.")
         return None
 
 

@@ -15,6 +15,7 @@ TIME = "time"  # a time of day with no date
 DURATION = "duration"  # [h]:mm; value is a timedelta
 ERROR = "error"  # value is the error code, such as "#N/A"
 FORMULA_WITHOUT_VALUE = "formula_without_value"
+INVALID_DATE = "invalid_date"  # Excel's 29 February 1900 (serial 60), which never existed; value is the text shown
 
 
 @dataclass(frozen=True, slots=True)

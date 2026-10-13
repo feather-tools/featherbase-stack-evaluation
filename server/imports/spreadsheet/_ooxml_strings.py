@@ -9,7 +9,8 @@ be changed silently, so this module decodes them itself:
 - read_string_table: openpyxl's shared-strings reader, with the escapes decoded;
 - decode_cell: inline strings and formula string results, decoded.
 
-install() hooks both into openpyxl's reader. It replaces openpyxl internals,
+install() hooks both into openpyxl's reader, and also keeps Excel's
+fictitious 29 February 1900 apart from 28 February (see Fictitious1900Date). It replaces openpyxl internals,
 so openpyxl is pinned and tests/spreadsheet/test_xlsx_strings.py pins the
 behaviour: if a new openpyxl changes them, those tests fail.
 """
@@ -72,6 +73,28 @@ def read_string_table(xml_source) -> list[str]:
     return strings
 
 
+class Fictitious1900Date:
+    """Excel's serial 60, 29 February 1900, a day that never existed (Excel
+    kept Lotus 1-2-3's leap-year bug). openpyxl turns it into 28 February,
+    the same as serial 59; this marker keeps them apart."""
+
+    text = "1900-02-29"
+
+
+def _catch_serial_60(parser, element, data) -> None:
+    from openpyxl.utils.datetime import WINDOWS_EPOCH
+    from openpyxl.worksheet import _reader
+
+    if getattr(parser, "epoch", None) != WINDOWS_EPOCH:
+        return
+    try:
+        serial = float(element.findtext(_reader.VALUE_TAG) or "")
+    except ValueError:
+        return
+    if 60 <= serial < 61:
+        data["value"] = Fictitious1900Date()
+
+
 _installed = False
 
 
@@ -88,6 +111,9 @@ def install() -> None:
     def parse_cell(self, element):
         data = original(self, element)
         raw_type = element.get("t")
+        if data.get("data_type") == "d" and raw_type in (None, "n"):
+            _catch_serial_60(self, element, data)
+            return data
         if data.get("data_type") == "f":
             return data  # the formula itself (the formula pass)
         if raw_type == "str":

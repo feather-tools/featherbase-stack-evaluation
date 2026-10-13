@@ -50,6 +50,8 @@ def _common(cell: Cell) -> DoesntFit | None:
         return DoesntFit("is an Excel error")
     if cell.kind == C.FORMULA_WITHOUT_VALUE:
         return DoesntFit("has no saved value")
+    if cell.kind == C.INVALID_DATE:
+        return DoesntFit("isn't a date")
     if cell.kind == C.TEXT and _UNSTORABLE.search(cell.value):
         return DoesntFit("has a character that can't be stored")
     return None

@@ -329,7 +329,7 @@ class ExcelFormat:
 
     @property
     def code_for_dates(self) -> str:
-        return self.code.split(";")[0]
+        return _split_sections(self.code)[0]
 
     def _render_number(self, d: Decimal) -> str:
         # Room for any Excel number (up to 1E308) at any shown precision.
@@ -526,7 +526,7 @@ def render_date(code: str, value) -> str:
         value = dt.datetime.combine(value, dt.time())
     if isinstance(value, dt.time):
         value = dt.datetime.combine(dt.date(1899, 12, 31), value)
-    toks = _date_tokens(code.split(";")[0])
+    toks = _date_tokens(_split_sections(code)[0])
     ampm = any(t.lower() in ("am/pm", "a/p") for t in toks)
     out = []
     for tok in toks:
@@ -585,7 +585,7 @@ def render_duration(code: str, value: dt.timedelta) -> str:
     total_ms = round(value.total_seconds() * 1000)
     sign = "-" if total_ms < 0 else ""
     total_ms = abs(total_ms)
-    toks = _date_tokens(code.split(";")[0])
+    toks = _date_tokens(_split_sections(code)[0])
     out = []
     elapsed = None  # the unit of the leading [h]/[m]/[s]
     for tok in toks:

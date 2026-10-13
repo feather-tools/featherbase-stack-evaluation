@@ -178,3 +178,15 @@ with "The sheet <name> has more than 5,000,000 cells; the limit is 5,000,000
 per import." (50,000 rows of 100 columns fit). A new table's name follows the
 column-name rule: "The table name “<name>” is longer than 100 characters.
 Rename it.", and a name made from a long file name is cut to 100 characters.
+
+## Q15. Two more cases without wording (2026-10-13, Codex review of slice 1)
+
+**Answer.**
+- A sheet keeps at most 51,000 filled rows in memory while it is read. If the
+  header is so far down that its data rows weren't all kept, Import is
+  refused with "This sheet has <n> rows above its header; with them, it is too
+  long to import. Delete the rows above the header in Excel and upload it
+  again." rather than importing fewer rows.
+- Excel's 29 February 1900 (serial 60), a day that never existed, doesn't
+  fit any column ("isn't a date"), so it waits in Rows to fix showing
+  "1900-02-29".

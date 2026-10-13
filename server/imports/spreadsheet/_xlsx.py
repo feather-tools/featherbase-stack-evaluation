@@ -15,6 +15,7 @@ from typing import BinaryIO, Iterator
 
 import openpyxl
 
+from imports.spreadsheet._ooxml_strings import Fictitious1900Date
 from imports.spreadsheet._ooxml_strings import install as _decode_strings_exactly
 from featherbase.errors import Refused
 from imports.spreadsheet import _workbook
@@ -107,6 +108,8 @@ def _cell(vcell, fcell, epoch=None) -> Cell:
     data_type = getattr(vcell, "data_type", None)
     if data_type == "e":
         return Cell(C.ERROR, str(value), fmt)
+    if isinstance(value, Fictitious1900Date):
+        return Cell(C.INVALID_DATE, value.text, fmt)
     if isinstance(value, bool):
         return Cell(C.BOOLEAN, value, fmt)
     if isinstance(value, dt.datetime):

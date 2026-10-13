@@ -241,3 +241,20 @@ def test_1904_serials_below_one():
     assert read(day, ColumnSpec("date"), Reading()) == Fits(dt.date(1904, 1, 1))
     assert read(day, ColumnSpec("text"), Reading()) == Fits("1904-01-01")
     assert read(at, ColumnSpec("text"), Reading()) == Fits("1904-01-01 12:00")
+
+
+@pytest.mark.technical("Excel's 29 February 1900 (serial 60) isn't a date; serial 59 is 28 February 1900")
+def test_serial_60():
+    import datetime as dt
+
+    from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read
+
+    data = files.xlsx({"S": [["Day", "x"], [files.Fmt(59, "yyyy-mm-dd"), 1], [files.Fmt(60, "yyyy-mm-dd"), 1],
+                             [files.Fmt(60.5, "yyyy-mm-dd hh:mm"), 1]]})
+    book = open_workbook(io.BytesIO(data), "t.xlsx")
+    cells = [r.cells[0] for r in book.rows(book.default_sheet)[1:]]
+    assert read(cells[0], ColumnSpec("date"), Reading()) == Fits(dt.date(1900, 2, 28))
+    for cell in cells[1:]:
+        assert read(cell, ColumnSpec("date"), Reading()) == DoesntFit("isn't a date")
+        assert read(cell, ColumnSpec("date_time"), Reading()) == DoesntFit("isn't a date")
+        assert read(cell, ColumnSpec("text"), Reading()) == DoesntFit("isn't a date")

@@ -43,3 +43,15 @@ def test_table_name_length(upload, review):
     long = "y" * 101
     r2 = review(r["upload_id"], {"new_table_name": long})
     assert r2["blocked"] == f"The table name “{long}” is longer than 100 characters. Rename it."
+
+
+@pytest.mark.technical("a header so far down that its data wasn't all kept is refused, never cut short")
+def test_a_late_header_is_refused_not_cut(upload, monkeypatch):
+    from imports.spreadsheet import _workbook
+
+    monkeypatch.setattr(_workbook, "KEEP_ROWS", 30)
+    rows = [[f"note {i}"] for i in range(10)] + [["Name", "Code"]] + [[f"S{i}", i] for i in range(25)]
+    r = upload("late.xlsx", files.xlsx({"S": rows}))
+    assert r["header_row"] == 11
+    assert r["blocked"] == ("This sheet has 10 rows above its header; with them, it is too long to import. "
+                           "Delete the rows above the header in Excel and upload it again.")
