@@ -166,3 +166,15 @@ clocks go forward) and some exist twice (01:30 on the day they go back).
 waits in Rows to fix instead of silently moving an hour. A time that exists
 twice is read as its first occurrence. India has no daylight saving, so
 neither arises for the demo data.
+
+## Q14. Limits the spec doesn't word (2026-10-13, Codex review of slice 1)
+
+**Question.** A small compressed workbook can expand into millions of cells,
+and the spec names only the 50 MB and 50,000-row limits; it also words the
+100-character limit only for column names.
+
+**Answer.** A sheet holding more than 5,000,000 cells is refused on upload
+with "The sheet <name> has more than 5,000,000 cells; the limit is 5,000,000
+per import." (50,000 rows of 100 columns fit). A new table's name follows the
+column-name rule: "The table name “<name>” is longer than 100 characters.
+Rename it.", and a name made from a long file name is cut to 100 characters.
