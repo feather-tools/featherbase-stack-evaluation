@@ -11,12 +11,26 @@ function cookie(name: string): string | undefined {
 
 // Every request says which browser settings to fall back on (design §4),
 // and carries Django's CSRF token.
+let csrfReady: Promise<unknown> | null = null;
+
+/** Make sure Django's CSRF cookie exists before a write (a fresh session may
+ * not have it yet). */
+export async function ensureCsrfCookie(): Promise<string | undefined> {
+  if (!cookie("csrftoken")) {
+    csrfReady ??= fetch("/api/auth/csrf", { credentials: "same-origin" }).finally(() => (csrfReady = null));
+    await csrfReady;
+  }
+  return cookie("csrftoken");
+}
+
 const headers: Middleware = {
-  onRequest({ request }) {
+  async onRequest({ request }) {
     request.headers.set("X-Time-Zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
     request.headers.set("X-Locale", navigator.language);
-    const token = cookie("csrftoken");
-    if (token) request.headers.set("X-CSRFToken", token);
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      const token = await ensureCsrfCookie();
+      if (token) request.headers.set("X-CSRFToken", token);
+    }
     return request;
   },
 };

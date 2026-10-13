@@ -75,3 +75,17 @@ def test_date_pattern_keeps_literals():
     assert show_value(dt.date(2024, 6, 14), spec, Viewer()) == "14 de June de 2024"
     fmt2 = ExcelFormat.of(r"d\d mmm yyyy")
     assert show_value(dt.date(2024, 6, 14), ColumnSpec("date", date_pattern=fmt2.date_pattern), Viewer()) == "14d Jun 2024"
+
+
+@pytest.mark.technical("a fraction format, which isn't supported, shows as General instead of bogus text")
+def test_fraction_formats_fall_back_to_general():
+    assert ExcelFormat.of("# ?/?").render(1.5) == "1.5"
+    assert read(Cell(NUMBER, 1.5, "# ?/?"), ColumnSpec("text"), Reading()) == Fits("1.5")
+
+
+@pytest.mark.technical("a sign before a currency symbol is read: -₹1,200.00, as show_value writes it")
+def test_signed_currency_text():
+    spec = ColumnSpec("currency", currency="₹", decimal_places=2)
+    assert read(Cell.text("-₹1,200.00"), spec, Reading()) == Fits(Decimal("-1200.00"))
+    assert read(Cell.text("- Rs 5"), spec, Reading()) == Fits(Decimal("-5.00"))
+    assert show_value(Decimal("-1200"), spec, Viewer()) == "-₹1,200.00"

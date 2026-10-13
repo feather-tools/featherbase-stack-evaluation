@@ -327,6 +327,12 @@ def q_is_zero(body: str) -> bool:
     return not any(ch.isdigit() and ch != "0" for ch in body)
 
 
+def _is_fraction(section: str) -> bool:
+    """A fraction such as # ?/? or 0/100: a slash between digit placeholders."""
+    bare = "".join(tok for tok in _TOKEN.findall(section) if _literal(tok) is None or tok == "/")
+    return re.search(r"[0#?]\s*/\s*[0-9#?]", bare) is not None
+
+
 def _parse(code: str) -> ExcelFormat:
     if code.lower() == "general":
         return ExcelFormat("General")
@@ -336,6 +342,8 @@ def _parse(code: str) -> ExcelFormat:
     first = raw_sections[0]
     if _is_date_section(first):
         return _parse_date(code, first)
+    if any(_is_fraction(s) for s in raw_sections):
+        return ExcelFormat(code)  # fractions aren't supported: shown as General
     sections = tuple(_parse_number_section(s) for s in raw_sections[:3])
     main = sections[0]
     currency = _currency_in(main.prefix + main.suffix)

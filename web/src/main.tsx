@@ -3,7 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { fetchClient } from "@/api/client";
+import { ensureCsrfCookie } from "@/api/client";
 import { router } from "./router";
 import "./index.css";
 
@@ -12,7 +12,7 @@ const queryClient = new QueryClient({
 });
 
 // Ask Django for the CSRF cookie before the first write.
-void fetchClient.GET("/api/auth/csrf");
+void ensureCsrfCookie();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -109,3 +109,12 @@ test("Try it: a refused change is shown, and Import waits for a good preview", a
   await page.getByRole("button", { name: "Preview import" }).click();
   await expect(page.getByRole("button", { name: "Import 5 rows" })).toBeDisabled();
 });
+
+test("Try it: signing in works before the CSRF cookie has arrived", async ({ page, context }) => {
+  await page.goto(`${process.env.E2E_BASE_URL}/sign-in`);
+  await context.clearCookies(); // as if the first cookie request were still on its way
+  await page.getByLabel("Username").fill("siraj");
+  await page.getByLabel("Password").fill("featherbase");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Modules" })).toBeVisible();
+});

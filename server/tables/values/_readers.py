@@ -143,17 +143,23 @@ class CurrencyReader(_NumberReader):
         return Fits(n)
 
 
+_SYMBOLS = ("Rs.", "Rs", "INR", *CURRENCY_SYMBOLS)
+
+
 def _split_currency(text: str) -> tuple[str, str]:
+    """A currency symbol before or after the number, with an optional sign
+    before the symbol (-₹1,200.00). Returns the symbol and the signed number text."""
     s = text.strip()
-    for word in ("Rs.", "Rs", "INR"):
-        if s.startswith(word):
-            return "₹", s[len(word):]
-    for symbol in CURRENCY_SYMBOLS:
+    sign = ""
+    if s[:1] in "+-":
+        sign, s = s[0], s[1:].lstrip()
+    for symbol in _SYMBOLS:
+        found = "₹" if symbol in ("Rs.", "Rs", "INR") else symbol
         if s.startswith(symbol):
-            return symbol, s[len(symbol):]
+            return found, sign + s[len(symbol):].strip()
         if s.endswith(symbol):
-            return symbol, s[: -len(symbol)]
-    return "", s
+            return found, sign + s[: -len(symbol)].strip()
+    return "", sign + s
 
 
 def _to_ms(value: dt.datetime) -> dt.datetime:

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { messageOf } from "@/api/client";
+import { ensureCsrfCookie, messageOf } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +22,7 @@ export function FileStep({ moduleId, onUploaded }: { moduleId?: number; onUpload
     const form = new FormData();
     form.append("file", file);
     if (moduleId) form.append("started_from", String(moduleId));
-    const token = document.cookie.split("; ").find((c) => c.startsWith("csrftoken="))?.slice(10);
+    const token = await ensureCsrfCookie();
     try {
       const r = await fetch("/api/uploads", {
         method: "POST",
