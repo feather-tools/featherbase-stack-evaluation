@@ -66,5 +66,14 @@ class Choices(Schema):
     module_id: int | None = None
     columns: list[ColumnChoice] = []
 
+    @field_validator("new_table_name")
+    @classmethod
+    def _a_storable_table_name(cls, value: str | None) -> str | None:
+        import re
+
+        if value is not None and re.search("[\x00\ud800-\udfff]", value):
+            raise ValueError("a table name can't hold that character")
+        return value
+
     def column(self, position: int) -> ColumnChoice:
         return next((c for c in self.columns if c.position == position), ColumnChoice(position=position))

@@ -14,6 +14,9 @@ from tables.values.shown import shown_text
 
 
 NAME_LIMIT = 100
+# Postgres holds at most 1,600 columns in a table, counting system columns,
+# key columns (k_<id>) and columns dropped later; 1,000 leaves room for them.
+COLUMN_LIMIT = 1_000
 
 
 def _final_names(plans: list[_columns.ColumnPlan]) -> list[_columns.ColumnPlan]:
@@ -56,6 +59,10 @@ class Plan:
         header, or a header so far down that its data wasn't all kept."""
         if self.rows_below_header > LIMIT_ROWS:
             return f"This sheet has {self.rows_below_header:,} rows; the limit is {LIMIT_ROWS:,} per import."
+        kept = sum(1 for c in self.columns if not c.skip)
+        if kept > COLUMN_LIMIT:
+            return (f"This sheet has {kept:,} columns to import; the limit is {COLUMN_LIMIT:,}. "
+                    "Skip the columns you don't need.")
         for c in self.columns:
             if not c.skip and len(c.name) > NAME_LIMIT:
                 return f"The column name “{c.name}” is longer than {NAME_LIMIT} characters. Rename it."

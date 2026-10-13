@@ -55,3 +55,20 @@ def test_a_late_header_is_refused_not_cut(upload, monkeypatch):
     assert r["header_row"] == 11
     assert r["blocked"] == ("This sheet has 10 rows above its header; with them, it is too long to import. "
                            "Delete the rows above the header in Excel and upload it again.")
+
+
+@pytest.mark.technical("more columns than a table can hold blocks Import until some are skipped")
+def test_too_many_columns(upload, review, monkeypatch):
+    from imports.pipeline import _plan
+
+    monkeypatch.setattr(_plan, "COLUMN_LIMIT", 3)
+    r = upload("wide.xlsx", files.xlsx({"S": [["A", "B", "C", "D"], [1, 2, 3, 4]]}))
+    assert r["blocked"] == "This sheet has 4 columns to import; the limit is 3. Skip the columns you don't need."
+    r = review(r["upload_id"], {"columns": [{"position": 4, "skip": True}]})
+    assert r["blocked"] is None
+
+
+@pytest.mark.technical("a table name holding a character that can't be stored is refused (422)")
+def test_unstorable_table_name(upload, review):
+    r = upload("s.xlsx", files.xlsx({"S": _sheet(2)}))
+    review(r["upload_id"], {"new_table_name": "a\x00b"}, expect=422)
