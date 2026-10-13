@@ -94,26 +94,26 @@ def _read(file: BinaryIO) -> Workbook:
             kept: list[SheetRow] = []
             count = cells = 0
             with z.open(path) as src:
-                for number, row in _rows(src, shared, formats, date1904):
+                for number, by_column in _rows(src, shared, formats, date1904):
                     count += 1
-                    if count > _workbook.KEEP_ROWS:
-                        continue  # counted, but not kept
-                    cells += len(row)
-                    workbook_cells += len(row)
-                    text_characters += sum(len(c.value) for c in row if c.kind == C.TEXT)
-                    if text_characters > _workbook.LIMIT_TEXT_CHARACTERS:
-                        raise Refused(
-                            f"This workbook holds more than {_workbook.LIMIT_TEXT_CHARACTERS:,} characters of text; "
-                            f"the limit is {_workbook.LIMIT_TEXT_CHARACTERS:,} per file.", status=422)
+                    keep = count <= _workbook.KEEP_ROWS
+                    # Kept rows are charged their full width (what they take in
+                    # memory); rows past the limit only their real cells, and
+                    # are never expanded.
+                    width = max(by_column) if keep else len(by_column)
+                    cells += width if keep else 0
+                    workbook_cells += width
+                    text_characters += sum(len(c.value) for c in by_column.values() if c.kind == C.TEXT)
                     if workbook_cells > _workbook.LIMIT_WORKBOOK_CELLS:
-                        raise Refused(
-                            f"This workbook has more than {_workbook.LIMIT_WORKBOOK_CELLS:,} cells; "
-                            f"the limit is {_workbook.LIMIT_WORKBOOK_CELLS:,} per file.", status=422)
+                        _refuse_over("cells")
+                    if text_characters > _workbook.LIMIT_TEXT_CHARACTERS:
+                        _refuse_over("text")
                     if cells > _workbook.LIMIT_CELLS:
                         raise Refused(
                             f"The sheet {name} has more than {_workbook.LIMIT_CELLS:,} cells; "
                             f"the limit is {_workbook.LIMIT_CELLS:,} per import.", status=422)
-                    kept.append(SheetRow(number, row))
+                    if keep:
+                        kept.append(SheetRow(number, [by_column.get(i, BLANK_CELL) for i in range(1, width + 1)]))
             sheet_rows[name], filled[name] = kept, count
         return Workbook("xlsx", sheet_rows, hidden, filled)
 
@@ -160,9 +160,9 @@ def _column(letters: str) -> int:
     return n
 
 
-def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterator[tuple[int, list[Cell]]]:
-    """(row number, cells) for each row holding something; cells placed by
-    their column, trailing blanks dropped."""
+def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterator[tuple[int, dict[int, Cell]]]:
+    """(row number, {column: cell}) for each row holding something: only the
+    cells the file holds, never expanded here."""
     row_number = 0
     by_column: dict[int, Cell] = {}
     position = 0
@@ -187,8 +187,7 @@ def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterato
             r = el.get("r")
             row_number = int(r) if r and r.isdigit() else row_number + 1
             if by_column:
-                width = max(by_column)
-                yield row_number, [by_column.get(i, BLANK_CELL) for i in range(1, width + 1)]
+                yield row_number, by_column
             by_column, position = {}, 0
             if sheet_data is not None:
                 sheet_data.clear()  # detach the rows read, so memory stays flat

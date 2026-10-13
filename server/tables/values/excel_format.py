@@ -80,7 +80,7 @@ def general(value: float | int | Decimal, *, thousands: bool = False) -> str:
     return sign + text
 
 
-def _scientific(a: Decimal, decimals: int | None = None, plus: bool = True) -> str:
+def _scientific(a: Decimal, decimals: int | None = None, plus: bool = True, width: int = 2) -> str:
     exp = a.adjusted()
     mantissa = a.scaleb(-exp)
     if decimals is None:
@@ -91,7 +91,7 @@ def _scientific(a: Decimal, decimals: int | None = None, plus: bool = True) -> s
             exp += 1
             m = format((mantissa / 10).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP), "f")
     sign = "-" if exp < 0 else ("+" if plus else "")
-    return f"{m}E{sign}{abs(exp):02d}"
+    return f"{m}E{sign}{abs(exp):0{width}d}"
 
 
 # --- parsing ---------------------------------------------------------------
@@ -166,6 +166,7 @@ class _NumberSection:
     sci_plus: bool
     text_only: bool  # "@"
     mask: tuple = ()  # integer placeholders with literals between them, as in 000-000
+    exponent_digits: int = 2  # E+000 shows three
     has_digits: bool = True  # False for a section of text only, such as "-"
 
 
@@ -230,6 +231,7 @@ def _parse_number_section(section: str) -> _NumberSection:
     done_digits = False
     pending_commas = 0  # commas after a digit placeholder, not yet known to group or scale
     text_only = False
+    exponent_digits = 2
     i = 0
     while i < len(toks):
         tok = toks[i]
@@ -263,6 +265,11 @@ def _parse_number_section(section: str) -> _NumberSection:
             sci = True
             sci_plus = toks[i + 1] == "+"
             in_exponent = True
+            exponent_digits = 0
+            j = i + 2
+            while j < len(toks) and toks[j] in _DIGITS:
+                exponent_digits += 1
+                j += 1
             i += 1
         elif tok == "%":
             percent += 1
@@ -281,7 +288,8 @@ def _parse_number_section(section: str) -> _NumberSection:
         i += 1
     scale += pending_commas
     return _NumberSection("".join(prefix), "".join(suffix), min_int, thousands and not mask, scale, decimals,
-                          optional, percent, sci, sci_plus, text_only, mask, seen_digit)
+                          optional, percent, sci, sci_plus, text_only, mask=mask, has_digits=seen_digit,
+                          exponent_digits=max(1, exponent_digits))
 
 
 @dataclass(frozen=True)
@@ -363,7 +371,8 @@ class ExcelFormat:
             return general(d)
         a = abs(d) * (Decimal(100) ** s.percent) / (Decimal(1000) ** s.scale)
         if s.scientific:
-            body = _scientific(a, s.decimals, s.sci_plus) if a else "0" + ("." + "0" * s.decimals if s.decimals else "") + "E+00"
+            body = (_scientific(a, s.decimals, s.sci_plus, s.exponent_digits) if a
+                    else "0" + ("." + "0" * s.decimals if s.decimals else "") + "E+" + "0" * s.exponent_digits)
         else:
             q = a.quantize(Decimal(1).scaleb(-s.decimals), rounding=ROUND_HALF_UP)
             text = format(q, "f")

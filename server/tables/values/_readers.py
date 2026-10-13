@@ -201,7 +201,11 @@ class DateTimeReader(Reader):
             if value.tzinfo is None:
                 zone = ZoneInfo(reading.time_zone)
                 local = value.replace(tzinfo=zone)  # fold=0: an ambiguous time is its first occurrence
-                if local.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None) != value:
+                try:
+                    back = local.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None)
+                except OverflowError:
+                    return DoesntFit("isn't a date")  # past what can be stored (year 10000 in UTC)
+                if back != value:
                     return DoesntFit("isn't a date")  # a time that doesn't exist there (a DST gap)
                 value = local
             return Fits(value)

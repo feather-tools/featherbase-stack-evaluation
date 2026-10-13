@@ -181,3 +181,11 @@ def test_literal_sections_and_quoted_mask_digits():
     assert ExcelFormat.of("0;;0").render(-12) == ""
     assert ExcelFormat.of('00"0"00').render(1234) == "12034"
     assert ExcelFormat.of(r"00\000").render(1234) == "12034"
+
+
+@pytest.mark.technical("a scientific format keeps its exponent width; 9999-12-31 late in a western zone doesn't crash")
+def test_exponent_width_and_year_10000():
+    assert ExcelFormat.of("0.00E+000").render(12345) == "1.23E+004"
+    assert ExcelFormat.of("0.00E+00").render(12345) == "1.23E+04"
+    late = Cell(DATETIME, dt.datetime(9999, 12, 31, 23, 0), "yyyy-mm-dd hh:mm")
+    assert read(late, ColumnSpec("date_time"), NEW_YORK) == DoesntFit("isn't a date")

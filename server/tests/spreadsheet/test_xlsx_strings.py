@@ -506,3 +506,18 @@ def test_shared_strings_budget(monkeypatch):
     with pytest.raises(Refused) as refused:
         open_workbook(io.BytesIO(data), "t.xlsx")
     assert refused.value.message == "This workbook has more than 50 cells; the limit is 50 per file."
+
+
+@pytest.mark.technical("rows past the kept limit are budgeted by their real cells and never expanded")
+def test_discarded_rows_are_budgeted(monkeypatch):
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    monkeypatch.setattr(_workbook, "KEEP_ROWS", 3)
+    monkeypatch.setattr(_workbook, "LIMIT_WORKBOOK_CELLS", 20)
+    far = b"".join(f'<row r="{n}"><c r="XFD{n}"><v>1</v></c></row>'.encode() for n in range(10, 40))
+    data = _rewrite(files.xlsx({"S": [["A", "B"], [1, 2], [3, 4]]}), "xl/worksheets/sheet1.xml",
+                    lambda c: c.replace(b"</sheetData>", far + b"</sheetData>"))
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This workbook has more than 20 cells; the limit is 20 per file."
