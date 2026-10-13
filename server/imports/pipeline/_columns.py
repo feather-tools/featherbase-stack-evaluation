@@ -4,12 +4,12 @@ reading every cell gives (Review the columns of a new table)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from collections import OrderedDict
 
 from accounts.viewer import Viewer, zone_name
 from imports.pipeline.choices import ColumnChoice
 from tables.models import ColumnType
-from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read, settings_for, show_value
+from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read, settings_for, show_value, suggest
 from tables.values._settings import CELLS, COUNTRY, YOU, Settings
 from tables.values.cells import Cell
 from tables.values.shown import shown_text
@@ -24,6 +24,7 @@ class ColumnPlan:
     spec: ColumnSpec
     reading: Reading
     settings: Settings  # where each format setting came from
+    type_reason: str  # why the type was suggested, or "Chosen by you"
 
 
 @dataclass(frozen=True)
@@ -40,8 +41,13 @@ class Outcome:
         return sum(1 for _, _, r in self.results if isinstance(r, Fits) and note in r.notes)
 
 
-def plan_column(position: int, header: str, cells: list[Cell], choice: ColumnChoice, viewer: Viewer) -> ColumnPlan:
-    type_ = choice.type or "text"
+def plan_column(key, position: int, header: str, cells: list[Cell], choice: ColumnChoice,
+                viewer: Viewer) -> ColumnPlan:
+    """key names the upload, sheet, header and column; it memoises the
+    suggestion, which depends only on the cells and the viewer."""
+    suggestion = _suggestion(key, cells, viewer)
+    type_ = choice.type or suggestion.type
+    type_reason = "Chosen by you" if choice.type and choice.type != suggestion.type else suggestion.reason
     defaults = settings_for(type_, cells, viewer)
     settings = defaults
     if choice.decimal_places is not None:
@@ -65,19 +71,44 @@ def plan_column(position: int, header: str, cells: list[Cell], choice: ColumnCho
         phone_country=viewer.country,
         keep_spaces=bool(choice.keep_spaces),
     )
-    return ColumnPlan(position, header, choice.name or header, bool(choice.skip), spec, reading, settings)
+    return ColumnPlan(position, header, choice.name or header, bool(choice.skip), spec, reading, settings,
+                      type_reason)
 
 
-@lru_cache(maxsize=256)
-def _read_all(key, cells: tuple, spec: ColumnSpec, reading: Reading) -> Outcome:
-    return Outcome(tuple((n, c, read(c, spec, reading)) for n, c in cells))
+def _suggestion(key, cells: list[Cell], viewer: Viewer):
+    """Suggestions are computed once per column of an upload (design §2.4)."""
+    return _suggestions.get((key, viewer), lambda: suggest(cells, viewer))
+
+
+class _Memo:
+    """A small least-recently-used memo keyed by hashable keys."""
+
+    def __init__(self, size: int):
+        self.size, self.items = size, OrderedDict()
+
+    def get(self, key, make):
+        if key in self.items:
+            self.items.move_to_end(key)
+            return self.items[key]
+        value = self.items[key] = make()
+        while len(self.items) > self.size:
+            self.items.popitem(last=False)
+        return value
+
+
+_reads = _Memo(512)
+_suggestions = _Memo(512)
 
 
 def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan) -> Outcome:
     """Read every cell of the column. Memoised by (key, spec, reading), where
     key names the upload, sheet, header and column, so changing one column
-    re-reads only that column (design §2.4)."""
-    return _read_all(key, tuple(numbered_cells), plan.spec, plan.reading)
+    re-reads only that column (design §2.4). Uploads never change, so the
+    key stands for the cells."""
+    return _reads.get(
+        (key, plan.spec, plan.reading),
+        lambda: Outcome(tuple((n, c, read(c, plan.spec, plan.reading)) for n, c in numbered_cells)),
+    )
 
 
 def _plural(n: int, one: str, many: str) -> str:

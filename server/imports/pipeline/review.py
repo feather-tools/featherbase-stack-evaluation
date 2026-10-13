@@ -43,6 +43,7 @@ class ColumnOut(Schema):
     skip: bool
     type: str
     type_label: str
+    type_reason: str
     decimal_places: int | None
     currency: str
     date_pattern: str
@@ -106,8 +107,8 @@ def _review_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer)
         position = i + 1
         numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
         cells = [c for _, c in numbered]
-        plan = _columns.plan_column(position, header, cells, choices.column(position), viewer)
         key = (str(upload.id), sheet, frame.header_row, position)
+        plan = _columns.plan_column(key, position, header, cells, choices.column(position), viewer)
         outcome = _columns.read_column(key, numbered, plan)
         bad = outcome.bad
         shown, stored = _columns.samples(plan, outcome, viewer)
@@ -118,6 +119,7 @@ def _review_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer)
             skip=plan.skip,
             type=plan.spec.type,
             type_label=_columns.type_label(plan.spec.type),
+            type_reason=plan.type_reason,
             decimal_places=plan.spec.decimal_places,
             currency=plan.spec.currency,
             date_pattern=plan.spec.date_pattern,

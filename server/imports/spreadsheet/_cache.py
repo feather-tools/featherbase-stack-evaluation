@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from collections import OrderedDict
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -18,8 +19,25 @@ def store(upload, workbook: Workbook) -> None:
     default_storage.save(_cache_path(upload), ContentFile(data))
 
 
+_MEMORY: "OrderedDict[str, Workbook]" = OrderedDict()
+_MEMORY_SIZE = 4
+
+
 def open_upload(upload) -> Workbook:
-    """The upload's workbook, from its cache, parsing the file if the cache is gone."""
+    """The upload's workbook: from memory, else its stored cache, else
+    parsing the file. Uploads never change, so a parsed one can be reused."""
+    key = str(upload.id)
+    if key in _MEMORY:
+        _MEMORY.move_to_end(key)
+        return _MEMORY[key]
+    workbook = _open_upload(upload)
+    _MEMORY[key] = workbook
+    while len(_MEMORY) > _MEMORY_SIZE:
+        _MEMORY.popitem(last=False)
+    return workbook
+
+
+def _open_upload(upload) -> Workbook:
     path = _cache_path(upload)
     if default_storage.exists(path):
         with default_storage.open(path, "rb") as f:

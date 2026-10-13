@@ -4,12 +4,14 @@ and only here (design §2.1).
     read(cell, column, reading) -> Fits | DoesntFit
     show_value(value, column, viewer) -> str
     settings_for(type, cells, viewer) -> Settings   a new column's format, from its cells
+    suggest(cells, viewer) -> Suggestion             a new column's type, with its reason
 """
 
 from tables.values._readers import READERS
 from tables.values._settings import Settings, settings_for
 from tables.values._show import show_value
 from tables.values._spec import ColumnSpec, DoesntFit, Fits, Reading
+from tables.values._suggest import Suggestion, suggest
 from tables.values.cells import Cell
 
 
@@ -22,5 +24,6 @@ def read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit:
 
 
 __all__ = [
-    "Cell", "ColumnSpec", "DoesntFit", "Fits", "Reading", "Settings", "read", "settings_for", "show_value",
+    "Cell", "ColumnSpec", "DoesntFit", "Fits", "Reading", "Settings", "Suggestion", "read",
+    "settings_for", "show_value", "suggest",
 ]
