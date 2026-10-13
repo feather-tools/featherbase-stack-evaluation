@@ -171,6 +171,25 @@ class _NumberSection:
 _DIGITS = ("0", "#", "?")
 
 
+def _digits_follow(toks: list[str], i: int) -> bool:
+    """A point is the decimal point when digit placeholders come right after
+    it (.00) or came before it (0.00)."""
+    before = any(tok in _DIGITS for tok in toks[:i])
+    after = i + 1 < len(toks) and toks[i + 1] in _DIGITS
+    return before or after
+
+
+def _engineering(section: str) -> bool:
+    """Scientific notation with more than one integer placeholder (##0.0E+0)
+    is engineering notation, which isn't supported."""
+    toks = _TOKEN.findall(section)
+    for i, tok in enumerate(toks):
+        if tok in ("E", "e") and i + 1 < len(toks) and toks[i + 1] in ("+", "-"):
+            point = next((j for j in range(i) if toks[j] == "."), i)
+            return sum(1 for t_ in toks[:point] if t_ in _DIGITS) > 1
+    return False
+
+
 def _integer_mask(toks: list[str]) -> tuple[tuple, int, int]:
     """Literals between the integer placeholders (000-000): the mask and the
     token range it covers; empty when the integer part is plain."""
@@ -232,7 +251,7 @@ def _parse_number_section(section: str) -> _NumberSection:
                 optional = optional + 1 if tok == "#" else 0
             elif tok == "0":
                 min_int += 1
-        elif tok == "." and seen_digit and not after_point and not done_digits:
+        elif tok == "." and not after_point and not done_digits and _digits_follow(toks, i):
             scale += pending_commas  # commas right before the point scale
             pending_commas = 0
             after_point = True
@@ -403,7 +422,7 @@ def _parse(code: str) -> ExcelFormat:
     first = raw_sections[0]
     if _is_date_section(first):
         return _parse_date(code, first)
-    if any(_is_fraction(s) or _has_condition(s) or _has_general(s) for s in raw_sections):
+    if any(_is_fraction(s) or _has_condition(s) or _has_general(s) or _engineering(s) for s in raw_sections):
         return ExcelFormat(code)  # fractions and conditions aren't supported: shown as General
     sections = tuple(_parse_number_section(s) for s in raw_sections[:3])
     main = sections[0]

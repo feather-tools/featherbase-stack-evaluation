@@ -216,3 +216,28 @@ def test_too_many_cells_is_refused():
     finally:
         _workbook.LIMIT_CELLS = old
     assert refused.value.message == "The sheet S has more than 30 cells; the limit is 30 per import."
+
+
+@pytest.mark.technical("in a 1904 workbook, serials below 1 with a date format are dates, not times")
+def test_1904_serials_below_one():
+    import datetime as dt
+
+    import openpyxl
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904
+
+    from tables.values import ColumnSpec, Fits, Reading, read
+
+    wb = openpyxl.Workbook()
+    wb.epoch = CALENDAR_MAC_1904
+    ws = wb.active
+    ws.append(["Day", "At"])
+    ws.append([dt.datetime(1904, 1, 1), dt.datetime(1904, 1, 1, 12, 0)])
+    ws["A2"].number_format = "yyyy-mm-dd"
+    ws["B2"].number_format = "yyyy-mm-dd hh:mm"
+    buf = io.BytesIO()
+    wb.save(buf)
+    book = open_workbook(io.BytesIO(buf.getvalue()), "t.xlsx")
+    day, at = book.rows(book.default_sheet)[1].cells
+    assert read(day, ColumnSpec("date"), Reading()) == Fits(dt.date(1904, 1, 1))
+    assert read(day, ColumnSpec("text"), Reading()) == Fits("1904-01-01")
+    assert read(at, ColumnSpec("text"), Reading()) == Fits("1904-01-01 12:00")

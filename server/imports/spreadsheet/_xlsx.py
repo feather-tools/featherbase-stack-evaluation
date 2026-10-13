@@ -42,7 +42,8 @@ def read_xlsx(file: BinaryIO) -> Workbook:
                 hidden.add(name)
             kept: list[SheetRow] = []
             count = cells = 0
-            for row in _rows(ws_values, ws_formulas, widths.get(name), keep=lambda: count < _workbook.KEEP_ROWS):
+            for row in _rows(ws_values, ws_formulas, widths.get(name), keep=lambda: count < _workbook.KEEP_ROWS,
+                             epoch=values.epoch):
                 count += 1
                 if row is not None:
                     cells += len(row.cells)
@@ -59,7 +60,7 @@ def read_xlsx(file: BinaryIO) -> Workbook:
         formulas.close()
 
 
-def _rows(ws_values, ws_formulas, width: int | None, keep) -> Iterator[SheetRow | None]:
+def _rows(ws_values, ws_formulas, width: int | None, keep, epoch=None) -> Iterator[SheetRow | None]:
     """Each filled row; None for a filled row past what keep() allows (it is
     counted, but no cells are built for it)."""
     # A wrong or missing <dimension> must not cut rows short, and cells out of
@@ -80,7 +81,7 @@ def _rows(ws_values, ws_formulas, width: int | None, keep) -> Iterator[SheetRow 
             continue
         vby, fby = _by_column(vrow), _by_column(frow)
         width = max(max(vby, default=0), max(fby, default=0))
-        cells = [_cell(vby.get(i), fby.get(i)) for i in range(1, width + 1)]
+        cells = [_cell(vby.get(i), fby.get(i), epoch) for i in range(1, width + 1)]
         while cells and cells[-1].is_blank:
             cells.pop()
         if cells:  # a row of empty results holds nothing
@@ -93,7 +94,7 @@ def _by_column(row) -> dict:
     return {c.column: c for c in row if c.value is not None and getattr(c, "column", None)}
 
 
-def _cell(vcell, fcell) -> Cell:
+def _cell(vcell, fcell, epoch=None) -> Cell:
     value = getattr(vcell, "value", None)
     fmt = getattr(vcell, "number_format", None) or "General"
     if value is None:
@@ -113,6 +114,12 @@ def _cell(vcell, fcell) -> Cell:
     if isinstance(value, dt.date):
         return Cell(C.DATETIME, dt.datetime.combine(value, dt.time()), fmt)
     if isinstance(value, dt.time):
+        # openpyxl turns a serial below 1 into a time. In a 1904 workbook,
+        # serial 0 is 1 January 1904; with a date in its format it is a date.
+        from tables.values.excel_format import ExcelFormat
+
+        if epoch is not None and epoch.year == 1904 and ExcelFormat.of(fmt).date_pattern:
+            return Cell(C.DATETIME, dt.datetime.combine(epoch.date(), value), fmt)
         return Cell(C.TIME, value, fmt)
     if isinstance(value, dt.timedelta):
         return Cell(C.DURATION, value, fmt)

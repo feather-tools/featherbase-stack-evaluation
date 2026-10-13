@@ -158,3 +158,10 @@ def test_number_masks_with_literals():
     assert ExcelFormat.of("000-000").render(42) == "000-042"
     assert ExcelFormat.of('00" "00').render(1234) == "12 34"
     assert read(Cell(NUMBER, 123456, "000-000"), ColumnSpec("text"), Reading()) == Fits("123-456")
+
+
+@pytest.mark.technical("engineering notation isn't supported: it shows as General; a leading point is a decimal point")
+def test_engineering_and_leading_point():
+    assert ExcelFormat.of("##0.0E+0").render(123456) == "123456"
+    assert ExcelFormat.of(".00").render(0.125) == ".13"
+    assert ExcelFormat.of(".00").decimals == 2
