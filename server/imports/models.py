@@ -127,10 +127,10 @@ class ImportColumn(models.Model):
 
     source = models.ForeignKey(Import, on_delete=models.CASCADE, related_name="columns")
     position = models.PositiveIntegerField()  # 1 for the file's first column
-    header = models.CharField(max_length=500)
+    header = models.TextField()  # as read, however long
     action = models.CharField(max_length=10, choices=Action.choices)
     column = models.ForeignKey(Column, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
-    name = models.CharField(max_length=500, blank=True)
+    name = models.TextField(blank=True)
     type = models.CharField(max_length=20, choices=ColumnType.choices, blank=True)
     required = models.BooleanField(default=False)
     unique = models.BooleanField(default=False)

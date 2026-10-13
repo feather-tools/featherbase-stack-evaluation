@@ -75,6 +75,8 @@ def _read(file: BinaryIO) -> Workbook:
         sheet_rows: dict[str, list[SheetRow]] = {}
         filled: dict[str, int] = {}
         hidden: set[str] = set()
+        seen_parts: set[str] = set()
+        workbook_cells = 0
         for sheet in book.iter(f"{MAIN}sheet"):
             name = sheet.get("name")
             if sheet.get("state") in ("hidden", "veryHidden"):
@@ -82,6 +84,9 @@ def _read(file: BinaryIO) -> Workbook:
             path = _part(targets.get(sheet.get(REL_ID), ""))
             if path not in names:
                 raise Refused(MISSING_SHEET, status=422)
+            if path in seen_parts or name in sheet_rows:
+                raise Refused(DAMAGED, status=422)  # two sheets can't share a part or a name
+            seen_parts.add(path)
             kept: list[SheetRow] = []
             count = cells = 0
             with z.open(path) as src:
@@ -90,6 +95,11 @@ def _read(file: BinaryIO) -> Workbook:
                     if count > _workbook.KEEP_ROWS:
                         continue  # counted, but not kept
                     cells += len(row)
+                    workbook_cells += len(row)
+                    if workbook_cells > _workbook.LIMIT_WORKBOOK_CELLS:
+                        raise Refused(
+                            f"This workbook has more than {_workbook.LIMIT_WORKBOOK_CELLS:,} cells; "
+                            f"the limit is {_workbook.LIMIT_WORKBOOK_CELLS:,} per file.", status=422)
                     if cells > _workbook.LIMIT_CELLS:
                         raise Refused(
                             f"The sheet {name} has more than {_workbook.LIMIT_CELLS:,} cells; "

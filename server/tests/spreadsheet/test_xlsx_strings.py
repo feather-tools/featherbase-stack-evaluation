@@ -413,3 +413,20 @@ def test_bad_shared_string_references():
                    lambda c: __import__("re").sub(rb'(<c r="A2"[^>]*><v>)\d+(</v>)', rb"\g<1>-1\2", c))
     book = open_workbook(io.BytesIO(bad), "t.xlsx")
     assert book.rows(book.default_sheet)[1].cells[0].kind == "error"
+
+
+@pytest.mark.technical("two sheets pointing at one worksheet part are refused; cells are budgeted across the workbook")
+def test_repeated_sheet_targets_and_workbook_budget(monkeypatch):
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    data = files.xlsx({"A": [["x", "y"], [1, 2]], "B": [["x", "y"], [1, 2]]})
+    same = _rewrite(data, "xl/_rels/workbook.xml.rels",
+                    lambda c: c.replace(b'Target="worksheets/sheet2.xml"', b'Target="worksheets/sheet1.xml"'))
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(same), "t.xlsx")
+    assert refused.value.message.startswith("This workbook is damaged")
+    monkeypatch.setattr(_workbook, "LIMIT_WORKBOOK_CELLS", 6)
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This workbook has more than 6 cells; the limit is 6 per file."

@@ -199,6 +199,8 @@ in Excel, save it again, and upload that.", or, when a sheet it lists is
 missing, "This workbook is damaged: a sheet is missing. Open it in Excel, save
 it again, and upload that." A workbook over 1,000 MB once uncompressed is
 refused with "This file is too large to read once it is uncompressed."
-A new table can have at most 1,000 columns (Postgres holds 1,600, counting
+A workbook with more than 10,000,000 cells in all its sheets is refused:
+"This workbook has more than 10,000,000 cells; the limit is 10,000,000 per
+file." A new table can have at most 1,000 columns (Postgres holds 1,600, counting
 the app's own columns and room for later changes): "This sheet has <n>
 columns to import; the limit is 1,000. Skip the columns you don't need."

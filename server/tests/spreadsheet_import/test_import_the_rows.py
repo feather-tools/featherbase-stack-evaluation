@@ -193,3 +193,18 @@ def test_metadata_that_must_fit_its_fields(upload, client_for, siraj):
     run_queued_jobs()
     imp = Import.objects.get(pk=started["id"])
     assert (imp.status, imp.added) == ("done", 1), imp.stopped_because
+
+
+@pytest.mark.technical("a header longer than any field, renamed, imports")
+@COMMITTED
+def test_a_long_header_renamed_imports(upload, client_for, siraj):
+    long = "H" * 600
+    review = upload("h.xlsx", files.xlsx({"H": [[long, "Code"], ["Acme", "C1"]]}))
+    assert review["blocked"] is not None
+    choices = {"columns": [{"position": 1, "name": "Name"}]}
+    r = client_for(siraj).post(f"/api/uploads/{review['upload_id']}/review", json.dumps(choices),
+                               content_type="application/json").json()
+    assert r["blocked"] is None
+    started = start(client_for(siraj), r, choices)
+    run_queued_jobs()
+    assert Import.objects.get(pk=started["id"]).status == "done"
