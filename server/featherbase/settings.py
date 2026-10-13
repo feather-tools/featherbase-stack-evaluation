@@ -139,3 +139,7 @@ LOGGING = {
     "loggers": {"featherbase": {"level": "INFO"}},
 }
 WHITENOISE_USE_FINDERS = True  # serve web/dist without collectstatic in local runs
+
+# The Vite dev server proxies /api here, so the browser's Origin is the dev
+# server's; scripts/dev.py passes it in.
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("FEATHERBASE_WEB_ORIGINS", "").split(",") if o]

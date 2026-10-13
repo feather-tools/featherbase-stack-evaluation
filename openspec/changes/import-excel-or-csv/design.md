@@ -295,8 +295,9 @@ on_saved(callback)                              # rows_to_fix registers here at 
   unique against the table and the other drafts, link targets exist),
   writes the rows (and their `k_<id>` key columns), bumps `version`, writes
   one `RecordChange` per changed record with old and new values and any
-  note ("rounded 3.5 to 4"), and `AddedRecord`s when the source is an import.
-  History and added-record rows are written with `bulk_create`.
+  note ("rounded 3.5 to 4"), written with `bulk_create`. It returns the
+  saved record ids; the import job (and later Rows to fix) records its own
+  `AddedRecord`s from them, so `tables` never depends on `imports`.
 - An update never writes the match column; a row whose only difference is
   the spelling of its key is unchanged (V7) **[R25]**. An update whose values
   equal the stored ones writes nothing and returns `changed=False`.
@@ -448,8 +449,11 @@ storage files deleted in `on_commit` (Optional 5).
 1. checks the snapshot, the upload's owner, `required_rights` (refusing a
    right the user has lost), that the destination table isn't trashed and
    that every mapped column exists, refusing with the spec's sentence;
-2. creates the `Import` row (status `queued`, `attempt` 0) and its
-   `ImportColumn` rows, storing every choice;
+2. creates the `Import` row (status `queued`, `attempt` 0), storing the
+   `Choices` exactly as previewed and the viewer's settings (time zone, date
+   order, country) as JSON, so the job and Run again plan with the same code
+   and inputs as the review; and the `ImportColumn` rows, the resolved
+   per-column record the data model asks for;
 3. copies the original file into `imports/<id>/<file name>`;
 4. stores the snapshot's counts and fix-row set;
 5. defers `run_import(import_id)` with Procrastinate, with
@@ -458,7 +462,9 @@ storage files deleted in `on_commit` (Optional 5).
    second same-name import queues and then fails fast instead of blocking a
    worker on the unique index **[R28]**.
 
-Procrastinate's Django connector defers through Django's own connection
+The task is registered on a Procrastinate `Blueprint` that
+`PROCRASTINATE_ON_APP_READY` adds to the Django app, as Procrastinate's docs
+recommend. Procrastinate's Django connector defers through Django's own connection
 **[checked]**, so either the Import and its job both exist, or neither does.
 
 **Why Procrastinate.** Postgres only, production/stable, Django integration
@@ -943,9 +949,9 @@ Following `data-model.md`; additions noted.
   `tables.RecordChange` (table, record, version, by, at, kind, changes,
   note, import); `tables.Comment` (on a record or a waiting row).
 - `imports.Upload` (temporary; created_by); `imports.Import` (as
-  data-model.md, plus attempt, claimed_at, worker_pid, done_rows,
-  total_rows, last_progress_at, the snapshot's counts and fix-row set, job
-  id); `imports.ImportColumn` (plus the full `Reading`, and `link_to`
+  data-model.md, plus choices and viewer as JSON, attempt, claimed_at,
+  worker_pid, done_rows, rows_total, last_progress_at, the snapshot's counts
+  and fix-row set, job id); `imports.ImportColumn` (plus the full `Reading`, and `link_to`
   **[R19]**); `imports.AddedRecord`.
 - `rows_to_fix.RowToFix` (as data-model.md, with `current` as held or
   typed cells, plus version, updated_by, updated_at); `rows_to_fix.Problem`
