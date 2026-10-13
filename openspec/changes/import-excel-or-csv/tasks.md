@@ -11,7 +11,7 @@ Test files are generated in code by the tests themselves.
 - [x] 1.5 How a type is suggested: Each suggested type, for Yes/No, Whole number, Number, Date & time, Date and Text
 - [x] 1.6 Review the columns of a new table: Samples and counts
 - [x] 1.7 Preview the import: Everything fits
-- [ ] 1.8 Import the rows: The new table opens with every row
+- [x] 1.8 Import the rows: The new table opens with every row
 
 Try it: upload a clean 40-row suppliers.xlsx with Name, Code, Rating, Active
 and Since; see the suggested types and samples; preview ("40 will be

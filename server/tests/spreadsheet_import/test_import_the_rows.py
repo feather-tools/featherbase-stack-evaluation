@@ -1,0 +1,141 @@
+import json
+
+import pytest
+from django.db import connections
+
+from imports.models import Import
+from tables import rights
+from tests import factories, files
+from tests.jobs import run_queued_jobs
+
+COMMITTED = pytest.mark.django_db(transaction=True, databases=["default", "progress"])
+
+
+def start(client, review_json, choices=None, *, expect=202, **extra):
+    body = {"choices": choices or {}, "snapshot": review_json["preview"]["snapshot"], **extra}
+    r = client.post(f"/api/uploads/{review_json['upload_id']}/import", json.dumps(body),
+                    content_type="application/json")
+    assert r.status_code == expect, r.content
+    return r.json()
+
+
+@pytest.mark.scenario("The new table opens with every row")
+@COMMITTED
+def test_the_new_table_opens_with_every_row(upload, client_for, siraj):
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(40)}))
+    client = client_for(siraj)
+    started = start(client, review)
+    assert client.get(f"/api/imports/{started['id']}").json()["status"] == "queued"
+
+    run_queued_jobs()
+
+    line = client.get(f"/api/imports/{started['id']}").json()
+    assert line["status"] == "done"
+    assert line["summary"] == "40 added"
+    table = line["table"]
+    assert table["name"] == "Suppliers"
+    page = client.get(f"/api/tables/{table['id']}/rows").json()
+    assert page["total"] == 40
+    assert [c["name"] for c in page["columns"]] == ["Name", "Code", "Rating", "Active", "Since"]
+    assert page["rows"][0]["cells"] == ["Supplier 1", "SUP-001", "2", "Yes", "18/01/2020"]
+    assert page["rows"][39]["cells"][0] == "Supplier 40"
+
+
+@pytest.mark.technical("start refuses a snapshot that wasn't made for these choices")
+def test_start_checks_the_snapshot(upload, client_for, siraj):
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    client = client_for(siraj)
+    r = start(client, review, {"columns": [{"position": 3, "type": "text"}]}, expect=409)
+    assert r == {"message": "The preview is out of date; check the preview again."}
+    r = start(client, {**review, "preview": {"snapshot": "forged"}}, expect=409)
+    assert r["message"] == "The preview is out of date; check the preview again."
+    assert not Import.objects.exists()
+
+
+@pytest.mark.technical("review and start answer 404 for someone else's upload, and bad ids are 422 or 404")
+def test_someone_elses_upload_is_not_found(upload, client_for, purchasing):
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    asha = factories.user("asha")
+    rights.grant(asha, purchasing, "create_tables")
+    client = client_for(asha)
+    r = client.post(f"/api/uploads/{review['upload_id']}/review", "{}", content_type="application/json")
+    assert r.status_code == 404
+    start(client, review, expect=404)
+    assert client.get("/api/imports/99999999999999999999").status_code == 422
+    assert client.get("/api/imports/0").status_code == 422
+    assert client.get("/api/uploads/not-a-uuid/review").status_code in (404, 405, 422)
+
+
+@pytest.mark.technical("start refuses a new table where I can't create tables")
+def test_start_refuses_without_the_right(upload, client_for, purchasing):
+    sam = factories.user("sam")
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}), user=sam)
+    r = start(client_for(sam), review, expect=403)
+    assert r == {"message": "You can't create tables in Purchasing."}
+
+
+@pytest.mark.technical("the job re-checks rights: a right lost after pressing Import interrupts it")
+@COMMITTED
+def test_the_job_rechecks_rights(upload, client_for, purchasing):
+    asha = factories.user("asha")
+    rights.grant(asha, purchasing, "create_tables")
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}), user=asha)
+    started = start(client_for(asha), review)
+    purchasing.rights.filter(user=asha).delete()
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    assert imp.status == "interrupted"
+    assert imp.stopped_because == "You can't create tables in Purchasing."
+    assert imp.table is None
+
+
+@pytest.mark.technical("a second job for the same import does nothing: the attempt guard")
+@COMMITTED
+def test_a_second_job_does_nothing(upload, client_for, siraj):
+    from imports.import_job import run
+
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    started = start(client_for(siraj), review)
+    run(started["id"])
+    run(started["id"])  # late or duplicate: the line is no longer queued
+    imp = Import.objects.get(pk=started["id"])
+    assert (imp.status, imp.attempt, imp.added) == ("done", 1, 5)
+    with connections["default"].cursor() as c:
+        c.execute(f"SELECT count(*) FROM t_{imp.table_id}")
+        assert c.fetchone()[0] == 5
+
+
+@pytest.mark.technical("the run lock is held from the claim until after the final status write, across a rollback")
+@COMMITTED
+def test_the_run_lock_outlives_the_rollback(upload, client_for, siraj, monkeypatch):
+    from imports import import_job
+
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    started = start(client_for(siraj), review)
+    seen = {}
+
+    def observe_lock(import_id, attempt, status, message):
+        # Called after the rollback, before the interrupted write.
+        with connections["default"].cursor() as c:
+            c.execute("SELECT pg_try_advisory_lock(2, %s)", [import_id])
+            seen["free"] = c.fetchone()[0]
+            if seen["free"]:
+                c.execute("SELECT pg_advisory_unlock(2, %s)", [import_id])
+        return original(import_id, attempt, status, message)
+
+    original = import_job._finish
+    monkeypatch.setattr(import_job, "_finish", observe_lock)
+
+    def fail(_n):
+        raise RuntimeError("forced")
+
+    monkeypatch.setattr(import_job, "after_row", fail)
+    import_job.run(started["id"])
+    assert seen == {"free": False}
+    imp = Import.objects.get(pk=started["id"])
+    assert imp.status == "interrupted"
+    assert imp.stopped_because == "The server stopped during the import. Nothing was saved."
+    with connections["default"].cursor() as c:
+        c.execute("SELECT pg_try_advisory_lock(2, %s)", [imp.id])
+        assert c.fetchone()[0] is True  # released at the end
+        c.execute("SELECT pg_advisory_unlock(2, %s)", [imp.id])

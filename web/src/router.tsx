@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/re
 import { Layout } from "@/pages/Layout";
 import { HomePage } from "@/pages/Home";
 import { SignInPage } from "@/pages/SignIn";
+import { TableView } from "@/pages/TableView";
 import { ImportWizard } from "@/import/ImportWizard";
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -21,7 +22,9 @@ export const importRoute = createRoute({
   component: ImportWizard,
 });
 
-const routeTree = rootRoute.addChildren([signInRoute, appRoute.addChildren([homeRoute, importRoute])]);
+export const tableRoute = createRoute({ getParentRoute: () => appRoute, path: "/tables/$tableId", component: TableView });
+
+const routeTree = rootRoute.addChildren([signInRoute, appRoute.addChildren([homeRoute, importRoute, tableRoute])]);
 
 export const router = createRouter({ routeTree });
 

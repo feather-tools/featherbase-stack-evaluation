@@ -58,3 +58,24 @@ test("Everything fits", async ({ page }) => {
   await expect(page.getByText("40 will be added")).toBeVisible();
   await expect(page.getByRole("button", { name: "Import 40 rows" })).toBeVisible();
 });
+
+test("The new table opens with every row", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.getByRole("region", { name: "Purchasing" }).getByRole("link", { name: "Import from Excel or CSV" }).click();
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40", "suppliers.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Table name").fill("Suppliers e2e");
+  await page.getByLabel("Table name").press("Enter");
+  await expect(page.getByText("The new table “Suppliers e2e” will be in Purchasing.")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: "Import 40 rows" }).click();
+  await expect(page.getByText("40 added")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Open table" }).click();
+  await expect(page.getByRole("heading", { name: "Suppliers e2e" })).toBeVisible();
+  await expect(page.getByText("40 records")).toBeVisible();
+  const rows = page.getByRole("table", { name: "Records" }).getByRole("row");
+  await expect(rows).toHaveCount(41); // the header and 40 records
+  await expect(rows.nth(1)).toContainText("Supplier 1");
+  await expect(rows.nth(1)).toContainText("18/01/2020");
+});

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { $api, messageOf } from "@/api/client";
 import { importRoute } from "@/router";
 import { ColumnsStep } from "./ColumnsStep";
+import { DoneStep } from "./DoneStep";
 import { DestinationStep } from "./DestinationStep";
 import { FileStep } from "./FileStep";
 import { HeaderStep } from "./HeaderStep";
@@ -25,6 +27,13 @@ export function ImportWizard() {
   const [choices, setChoices] = useState<Choices>({});
   const reviewQuery = useReview(uploaded?.upload_id, choices, uploaded);
   const review = reviewQuery.data ?? uploaded;
+  const [importId, setImportId] = useState<number | null>(null);
+  const startImport = $api.useMutation("post", "/api/uploads/{upload_id}/import", {
+    onSuccess: (started) => {
+      setImportId(started.id);
+      setStep("done");
+    },
+  });
 
   const steps: Step[] = ["file", ...(review?.first_step === "sheet" ? (["sheet"] as Step[]) : []), "header_row", "destination", "columns", "preview", "done"];
 
@@ -82,12 +91,18 @@ export function ImportWizard() {
         <PreviewStep
           review={review}
           stale={reviewQuery.isFetching}
-          starting={false}
-          error={null}
+          starting={startImport.isPending}
+          error={startImport.error ? messageOf(startImport.error) : null}
           onBack={() => setStep("columns")}
-          onImport={() => undefined}
+          onImport={() =>
+            startImport.mutate({
+              params: { path: { upload_id: review.upload_id } },
+              body: { choices, snapshot: review.preview.snapshot },
+            })
+          }
         />
       )}
+      {step === "done" && importId !== null && <DoneStep importId={importId} />}
     </div>
   );
 }

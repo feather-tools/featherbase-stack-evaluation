@@ -1,0 +1,39 @@
+"""map + check + preview for one workbook and one set of choices: the same
+code for the review and for the job (design §2.4)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from accounts.viewer import Viewer
+from imports.pipeline import _check, _columns, _frame, _preview
+from imports.pipeline.choices import Choices
+from imports.spreadsheet import Workbook
+from tables.values.cells import BLANK_CELL
+from tables.values.shown import shown_text
+
+
+@dataclass
+class Plan:
+    sheet: str
+    frame: _frame.Frame
+    columns: list[_columns.ColumnPlan]
+    outcomes: dict[int, _columns.Outcome]
+    rows: list[_check.RowOutcome]
+    preview: _preview.Preview
+
+
+def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer) -> Plan:
+    sheet = choices.sheet or workbook.default_sheet
+    rows = workbook.rows(sheet)  # refuses an unknown sheet
+    frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
+    plans, outcomes = [], {}
+    for i, header in enumerate(frame.headers):
+        position = i + 1
+        numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
+        key = (upload_key, sheet, frame.header_row, position)
+        p = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer)
+        plans.append(p)
+        outcomes[position] = _columns.read_column(key, numbered, p)
+    checked = _check.check([r.number for r in frame.data], plans, outcomes)
+    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked))

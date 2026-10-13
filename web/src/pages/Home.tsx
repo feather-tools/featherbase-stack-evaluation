@@ -29,9 +29,9 @@ export function HomePage() {
               <ul className="grid gap-1">
                 {m.tables.map((t) => (
                   <li key={t.id}>
-                    <a className="underline-offset-4 hover:underline" href={`/tables/${t.id}`}>
+                    <Link className="underline-offset-4 hover:underline" to="/tables/$tableId" params={{ tableId: String(t.id) }}>
                       {t.name}
-                    </a>
+                    </Link>
                   </li>
                 ))}
               </ul>

@@ -3,6 +3,7 @@ record history and comments. Each Table's records live in a runtime table
 t_<id> (tables/_runtime_sql.py)."""
 
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models import Q
 
@@ -162,7 +163,7 @@ class RecordChange(models.Model):
     record_id = models.BigIntegerField()
     version = models.PositiveIntegerField()
     kind = models.CharField(max_length=10, choices=Kind.choices)
-    changes = models.JSONField(default=dict)  # {column id: [old, new]}
+    changes = models.JSONField(default=dict, encoder=DjangoJSONEncoder)  # {column id: [old, new]}
     note = models.TextField(blank=True)
     by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     at = models.DateTimeField(auto_now_add=True)

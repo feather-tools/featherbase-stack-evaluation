@@ -7,7 +7,7 @@ from ninja import Schema
 
 from accounts.viewer import Viewer
 from imports import spreadsheet
-from imports.pipeline import _check, _columns, _frame, _preview, destination
+from imports.pipeline import _columns, _plan, _preview, destination
 from imports.pipeline.choices import Choices
 from tables import values
 from tables.values.cells import BLANK_CELL
@@ -115,19 +115,6 @@ def _first_rows(rows, width: int) -> list[RowOut]:
     return out
 
 
-def _plan_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer):
-    """Each file column's plan and every cell read."""
-    plans, outcomes = [], {}
-    for i, header in enumerate(frame.headers):
-        position = i + 1
-        numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
-        key = (str(upload.id), sheet, frame.header_row, position)
-        plan = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer)
-        plans.append(plan)
-        outcomes[position] = _columns.read_column(key, numbered, plan)
-    return plans, outcomes
-
-
 def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
     out = []
     total = len(frame.data)
@@ -162,12 +149,9 @@ def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
 def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     workbook = spreadsheet.open_upload(upload)
     sheets = workbook.sheets
-    sheet = choices.sheet or workbook.default_sheet
-    rows = workbook.rows(sheet)  # refuses an unknown sheet
-    frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
-    plans, outcomes = _plan_columns(upload, sheet, frame, choices, viewer)
-    row_outcomes = _check.check([r.number for r in frame.data], plans, outcomes)
-    pv = _preview.preview(row_outcomes)
+    p = _plan.plan(workbook, str(upload.id), choices, viewer)
+    sheet, frame, plans, outcomes, pv = p.sheet, p.frame, p.columns, p.outcomes, p.preview
+    rows = workbook.rows(sheet)
     dest = destination.choose(
         file_name=upload.name, started_from=upload.started_from, user=user,
         new_name=choices.new_table_name, module_id=choices.module_id,

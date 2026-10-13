@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
+from annotated_types import Ge, Lt
 from ninja import Router, Schema
 
 from featherbase.errors import ERRORS
-from tables import rights
+from accounts.viewer import viewer
+from featherbase.errors import NotFound
+from tables import _runtime_sql, rights
 from tables.models import Module, Table
+from tables.values import ColumnSpec, show_value
+
+Id = Annotated[int, Ge(1), Lt(2**63)]
 
 router = Router(tags=["tables"])
 
@@ -39,3 +47,51 @@ def list_modules(request):
         )
         for m in Module.objects.order_by("name")
     ]
+
+
+class ColumnHead(Schema):
+    id: int
+    name: str
+    type: str
+
+
+class RecordRow(Schema):
+    id: int
+    version: int
+    cells: list[str]  # as shown
+
+
+class RowsPage(Schema):
+    table: TableRef
+    columns: list[ColumnHead]
+    rows: list[RecordRow]
+    total: int
+
+
+def _viewable(request, table_id: int) -> Table:
+    table = Table.objects.filter(pk=table_id).first()
+    if table is None:
+        raise NotFound()
+    rights.require(request.user, "view", table)
+    return table
+
+
+@router.get("/tables/{table_id}/rows", response={200: RowsPage, **ERRORS})
+def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
+    table = _viewable(request, table_id)
+    page_size = max(1, min(page_size, 500))
+    columns = list(table.columns.all())
+    specs = [ColumnSpec.of_column(c) for c in columns]
+    v = viewer(request)
+    raw = _runtime_sql.select_rows(table.id, [c.id for c in columns], limit=page_size,
+                                   offset=(max(page, 1) - 1) * page_size)
+    rows = [
+        RecordRow(id=r[0], version=r[1], cells=[show_value(val, spec, v) for val, spec in zip(r[2:], specs)])
+        for r in raw
+    ]
+    return RowsPage(
+        table=TableRef(id=table.id, name=table.name),
+        columns=[ColumnHead(id=c.id, name=c.name, type=c.type) for c in columns],
+        rows=rows,
+        total=_runtime_sql.count_rows(table.id),
+    )

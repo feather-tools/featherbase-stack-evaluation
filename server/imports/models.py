@@ -77,6 +77,11 @@ class Import(models.Model):
         Table, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )  # "Import into Suppliers" after "Someone took the name first"
 
+    # Everything chosen, and the settings values were read with, so the job
+    # and Run again plan exactly what was previewed.
+    choices = models.JSONField(default=dict)
+    viewer = models.JSONField(default=dict)
+
     # The signed preview the person saw (design §2.4).
     preview_counts = models.JSONField(default=dict)
     preview_fix_rows = models.JSONField(default=list)
@@ -96,6 +101,20 @@ class Import(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     undone_at = models.DateTimeField(null=True, blank=True)
+
+
+    @property
+    def summary(self) -> str:
+        parts = []
+        if self.added:
+            parts.append(f"{self.added:,} added")
+        if self.updated:
+            parts.append(f"{self.updated:,} updated")
+        if self.unchanged:
+            parts.append(f"{self.unchanged:,} unchanged")
+        if self.sent_to_fix:
+            parts.append(f"{self.sent_to_fix:,} sent to Rows to fix")
+        return " · ".join(parts)
 
 
 class ImportColumn(models.Model):

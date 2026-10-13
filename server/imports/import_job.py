@@ -1,0 +1,201 @@
+"""The import job (design §6–7).
+
+    queue(import_)      defer the job, inside start's transaction
+    run(import_id)      the job body; safe to call twice (the attempt guard)
+
+One import is one transaction: if anything fails, nothing is left — no
+records, no table, no column. Progress and status are written through the
+`progress` connection, outside that transaction; its session also holds the
+import's run lock from the claim until after the final status write.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+
+from django.conf import settings
+from django.db import connections, transaction
+from django.utils import timezone
+from procrastinate import Blueprint
+
+from accounts.viewer import Viewer
+from featherbase.errors import Refused
+from imports import spreadsheet
+from imports.models import AddedRecord, Import, Status
+from imports.pipeline import _plan
+from imports.pipeline._check import ADD
+from imports.pipeline.choices import Choices
+from imports.pipeline.destination import Destination
+from imports.pipeline.start import require_rights
+from tables import locks, records, schema
+from tables.keys import normalise_key
+
+log = logging.getLogger("featherbase.imports")
+
+BATCH = 500
+SERVER_STOPPED = "The server stopped during the import. Nothing was saved."
+
+
+class ProgressLost(Exception):
+    """A progress or status write matched no row: the attempt is stale."""
+
+
+# Tasks live on a blueprint that imports.jobs adds to Procrastinate's Django
+# app when it is ready (PROCRASTINATE_ON_APP_READY).
+tasks = Blueprint()
+
+
+@tasks.task(name="imports.run_import", queue="imports", retry=False)
+def run_import(import_id: int) -> None:
+    run(import_id)
+
+
+def queue(import_: Import) -> None:
+    """Defer the job in the caller's transaction (Procrastinate's Django
+    connector uses Django's connection). Imports into one table, or creating
+    one name in one module, run one at a time, in order."""
+    if import_.table_id:
+        lock = f"table-{import_.table_id}"
+    else:
+        lock = f"newtable-{import_.module_id}-{normalise_key(import_.table_name)}"
+    job_id = run_import.configure(lock=lock).defer(import_id=import_.id)
+    Import.objects.filter(pk=import_.pk).update(job_id=job_id)
+
+
+def after_row(n: int) -> None:
+    """Called after each saved row. Tests replace it to force a failure; in
+    development FEATHERBASE_FAIL_IMPORT_AFTER_ROW does the same (DEBUG only)."""
+    fail_at = os.environ.get("FEATHERBASE_FAIL_IMPORT_AFTER_ROW")
+    if settings.DEBUG and fail_at and n == int(fail_at):
+        raise RuntimeError(f"forced failure after row {n}")
+
+
+# --- the progress connection -------------------------------------------------
+
+def _progress_cursor():
+    return connections["progress"].cursor()
+
+
+def _claim(import_id: int) -> int | None:
+    """queued → importing, with a new attempt number; None if not queued."""
+    with connections["default"].cursor() as c:
+        c.execute("SELECT pg_backend_pid()")
+        pid = c.fetchone()[0]
+    with _progress_cursor() as c:
+        c.execute(
+            "UPDATE imports_import SET status = %s, attempt = attempt + 1, claimed_at = now(), "
+            "last_progress_at = now(), worker_pid = %s, done_rows = 0 "
+            "WHERE id = %s AND status = %s RETURNING attempt",
+            [Status.IMPORTING, pid, import_id, Status.QUEUED],
+        )
+        row = c.fetchone()
+    return row[0] if row else None
+
+
+def _progress(import_id: int, attempt: int, done: int) -> None:
+    with _progress_cursor() as c:
+        c.execute(
+            "UPDATE imports_import SET done_rows = %s, last_progress_at = now() "
+            "WHERE id = %s AND attempt = %s AND status = %s",
+            [done, import_id, attempt, Status.IMPORTING],
+        )
+        if c.rowcount != 1:
+            raise ProgressLost(f"import {import_id} attempt {attempt} is no longer importing")
+
+
+def _finish(import_id: int, attempt: int, status: str, message: str, taken_by: int | None = None) -> None:
+    """The interrupted write, after the main transaction rolled back."""
+    with _progress_cursor() as c:
+        c.execute(
+            "UPDATE imports_import SET status = %s, stopped_because = %s, taken_by_table_id = %s "
+            "WHERE id = %s AND attempt = %s AND status = %s",
+            [status, message, taken_by, import_id, attempt, Status.IMPORTING],
+        )
+
+
+# --- the job ---------------------------------------------------------------
+
+def run(import_id: int) -> None:
+    if not locks.try_run_lock(import_id):
+        return  # another worker runs it
+    try:
+        attempt = _claim(import_id)
+        if attempt is None:
+            return  # late or duplicate job: the line isn't queued
+        try:
+            _work(import_id, attempt)
+        except schema.TableNameTaken as taken:
+            _finish(import_id, attempt, Status.INTERRUPTED, taken.message,
+                    taken.existing.id if taken.existing else None)
+        except Refused as refused:
+            _finish(import_id, attempt, Status.INTERRUPTED, refused.message)
+        except ProgressLost:
+            log.warning("import %s: attempt %s lost its line; rolled back", import_id, attempt)
+        except Exception:
+            log.exception("import %s failed", import_id)
+            _finish(import_id, attempt, Status.INTERRUPTED, SERVER_STOPPED)
+    finally:
+        locks.release_run_lock(import_id)
+
+
+def _work(import_id: int, attempt: int) -> None:
+    imp = Import.objects.select_related("module", "created_by").get(pk=import_id)
+    choices = Choices(**imp.choices)
+    viewer = Viewer(**imp.viewer)
+    user = imp.created_by
+
+    # 1. Parse the stored original, before any transaction is open.
+    with imp.original_file.open("rb") as f:
+        workbook = spreadsheet.open_workbook(f, imp.file_name)
+
+    with transaction.atomic():
+        with connections["default"].cursor() as c:
+            c.execute("SET LOCAL idle_in_transaction_session_timeout = '10min'")
+            c.execute("SET LOCAL statement_timeout = '5min'")
+            c.execute("SET LOCAL lock_timeout = '60s'")
+        # 2. Locks, then the re-checks.
+        dest = Destination("new", imp.table_name, imp.module, None)
+        require_rights(dest, user)
+        # 3. Plan: reads only.
+        planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer)
+        _progress(imp.id, attempt, 0)
+        kept = [c for c in planned.columns if not c.skip]
+        # 4. DDL, late, so its locks are held only for the batches.
+        with connections["default"].cursor() as c:
+            c.execute("SET LOCAL lock_timeout = '30s'")
+        table, columns = schema.create_table(
+            imp.module, imp.table_name,
+            [schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
+                              currency=c.spec.currency, date_pattern=c.spec.date_pattern,
+                              time_shown_to=c.spec.time_shown_to) for c in kept],
+            user,
+        )
+        column_of = {plan.position: col.id for plan, col in zip(kept, columns)}
+        # 5. Batches through the one row-save path.
+        to_add = [r for r in planned.rows if r.action == ADD]
+        added: list[int] = []
+        done = 0
+        for start_at in range(0, len(to_add), BATCH):
+            batch = to_add[start_at:start_at + BATCH]
+            saved = records.save_rows(
+                table,
+                [records.Add({column_of[p]: v for p, v in r.values.items() if p in column_of}) for r in batch],
+                user,
+                source=records.Source(import_id=imp.id),
+            )
+            added += [s.record_id for s in saved]
+            for _ in batch:
+                done += 1
+                after_row(done)
+            _progress(imp.id, attempt, done)
+        AddedRecord.objects.bulk_create([AddedRecord(source=imp, record_id=r) for r in added], batch_size=1000)
+        sent_to_fix = len(planned.rows) - len(to_add)
+        _progress(imp.id, attempt, len(planned.rows))
+        # 6. The final Import update, the last statement, for this attempt only.
+        updated = Import.objects.filter(pk=imp.id, attempt=attempt, status=Status.IMPORTING).update(
+            status=Status.DONE, table=table, added=len(added), sent_to_fix=sent_to_fix,
+            done_rows=len(planned.rows), last_progress_at=timezone.now(),
+        )
+        if updated != 1:
+            raise ProgressLost(f"import {imp.id} attempt {attempt} is no longer importing")

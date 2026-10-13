@@ -1,0 +1,55 @@
+"""Advisory locks and the one lock order (design §8.1).
+
+Every code path takes locks in this order, never the reverse:
+  1. advisory locks, in ascending (namespace, id);
+  2. the Table row;  3. the Import row;  4. the RowToFix row;  5. the record.
+
+Keys use Postgres's two-integer form so namespaces can't collide.
+"""
+
+from __future__ import annotations
+
+from django.db import connections
+
+IMPORT = 1  # (IMPORT, table id): an import into the table runs
+RUN = 2  # (RUN, import id): the job running that import (a session lock on `progress`)
+
+
+def lock_import_exclusive(table_ids_exclusive: list[int], table_ids_shared: list[int], using="default") -> None:
+    """For the import job: its destination exclusive, each link target
+    shared, in ascending id order; waits (transaction-level)."""
+    wanted = {i: "exclusive" for i in table_ids_exclusive}
+    for i in table_ids_shared:
+        wanted.setdefault(i, "shared")
+    with connections[using].cursor() as c:
+        for table_id in sorted(wanted):
+            fn = "pg_advisory_xact_lock" if wanted[table_id] == "exclusive" else "pg_advisory_xact_lock_shared"
+            c.execute(f"SELECT {fn}(%s, %s)", [IMPORT, table_id])
+
+
+def try_run_lock(import_id: int, using="progress") -> bool:
+    """The job's run lock: a session lock held from claim to final write."""
+    with connections[using].cursor() as c:
+        c.execute("SELECT pg_try_advisory_lock(%s, %s)", [RUN, import_id])
+        return bool(c.fetchone()[0])
+
+
+def release_run_lock(import_id: int, using="progress") -> None:
+    conn = connections[using]
+    try:
+        with conn.cursor() as c:
+            c.execute("SELECT pg_advisory_unlock(%s, %s)", [RUN, import_id])
+    except Exception:
+        conn.close()  # closing the session releases every lock it held
+        raise
+
+
+def is_running(import_id: int, using="default") -> bool:
+    """Is some session holding the import's run lock? Checked with a
+    transaction-level try-lock inside a short transaction, so a request can
+    never leave a lock behind on its connection."""
+    from django.db import transaction
+
+    with transaction.atomic(using=using), connections[using].cursor() as c:
+        c.execute("SELECT pg_try_advisory_xact_lock(%s, %s)", [RUN, import_id])
+        return not c.fetchone()[0]

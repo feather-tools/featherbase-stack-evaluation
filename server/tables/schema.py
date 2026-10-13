@@ -1,0 +1,55 @@
+"""Creating and changing tables and columns at run time (design §2.7, §10)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from django.db import IntegrityError, transaction
+
+from featherbase.errors import Refused
+from tables import _runtime_sql, rights
+from tables.keys import normalise_key
+from tables.models import Column, Module, Table
+
+
+@dataclass(frozen=True)
+class NewColumn:
+    name: str
+    type: str
+    decimal_places: int | None = None
+    currency: str = ""
+    date_pattern: str = ""
+    time_shown_to: str = ""
+    required: bool = False
+    unique: bool = False
+    link_to: int | None = None
+
+
+class TableNameTaken(Refused):
+    def __init__(self, module: Module, name: str, existing: Table | None):
+        super().__init__(f"{module.name} already has a table called {name}.")
+        self.existing = existing
+
+
+def create_table(module: Module, name: str, columns: list[NewColumn], by) -> tuple[Table, list[Column]]:
+    """A new table with its columns and its runtime table; whoever creates
+    it owns it. Must run inside the caller's transaction."""
+    try:
+        with transaction.atomic():
+            table = Table.objects.create(
+                module=module, name=name, name_key=normalise_key(name), owner=by, created_by=by
+            )
+    except IntegrityError:
+        existing = Table.objects.filter(module=module, name_key=normalise_key(name), trashed_at__isnull=True).first()
+        raise TableNameTaken(module, name, existing) from None
+    created = [
+        Column.objects.create(
+            table=table, position=i + 1, name=c.name, name_key=normalise_key(c.name), type=c.type,
+            decimal_places=c.decimal_places, currency=c.currency, date_pattern=c.date_pattern,
+            time_shown_to=c.time_shown_to, required=c.required, unique=c.unique, link_to_id=c.link_to,
+        )
+        for i, c in enumerate(columns)
+    ]
+    _runtime_sql.create_table(table, created)
+    rights.grant(by, table, "Owner")
+    return table, created
