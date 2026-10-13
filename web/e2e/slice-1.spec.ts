@@ -79,3 +79,33 @@ test("The new table opens with every row", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("Supplier 1");
   await expect(rows.nth(1)).toContainText("18/01/2020");
 });
+
+test("Try it: a table of more than 100 records pages", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-150", "big suppliers.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: "Import 150 rows" }).click();
+  await page.getByRole("link", { name: "Open table" }).click();
+  await expect(page.getByText("Rows 1–100 of 150")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Rows 101–150 of 150")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Records" }).getByRole("row").nth(1)).toContainText("Supplier 101");
+});
+
+test("Try it: a refused change is shown, and Import waits for a good preview", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("arrivals", "arrivals.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  const arrived = page.getByRole("group", { name: "Arrived" });
+  await arrived.getByRole("button", { name: "Change" }).nth(1).click();
+  await arrived.getByLabel("Time zone of Arrived").fill("not-a-zone");
+  await arrived.getByLabel("Time zone of Arrived").press("Enter");
+  await expect(page.getByRole("alert")).toContainText("not-a-zone isn't a time zone");
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByRole("button", { name: "Import 5 rows" })).toBeDisabled();
+});

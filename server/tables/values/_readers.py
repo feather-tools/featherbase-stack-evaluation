@@ -181,7 +181,11 @@ class DateTimeReader(Reader):
         if cell.kind == C.DATETIME:
             value = _to_ms(cell.value)
             if value.tzinfo is None:
-                value = value.replace(tzinfo=ZoneInfo(reading.time_zone))
+                zone = ZoneInfo(reading.time_zone)
+                local = value.replace(tzinfo=zone)  # fold=0: an ambiguous time is its first occurrence
+                if local.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None) != value:
+                    return DoesntFit("isn't a date")  # a time that doesn't exist there (a DST gap)
+                value = local
             return Fits(value)
         return DoesntFit("isn't a date")
 

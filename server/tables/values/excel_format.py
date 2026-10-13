@@ -18,7 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from functools import lru_cache
 
 # General shows scientific notation outside this range (pinned by tests;
@@ -282,6 +282,12 @@ class ExcelFormat:
         return self.code.split(";")[0]
 
     def _render_number(self, d: Decimal) -> str:
+        # Room for any Excel number (up to 1E308) at any shown precision.
+        with localcontext() as ctx:
+            ctx.prec = 400
+            return self._render_number_in_context(d)
+
+    def _render_number_in_context(self, d: Decimal) -> str:
         sections = self._sections
         neg = d < 0
         if len(sections) == 1:

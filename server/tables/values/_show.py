@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from accounts.viewer import MONTH_DAY, Viewer
 from tables.values._spec import ColumnSpec
@@ -13,9 +13,11 @@ _TIME = {"minute": "hh:mm", "second": "hh:mm:ss", "millisecond": "hh:mm:ss.000"}
 
 
 def fixed(value: Decimal, places: int, *, thousands: bool = True) -> str:
-    q = Decimal(value).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
-    sign = "-" if q < 0 else ""
-    whole, _, frac = format(abs(q), "f").partition(".")
+    with localcontext() as ctx:
+        ctx.prec = 400  # room for any Excel number at any shown precision
+        q = Decimal(value).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        sign = "-" if q < 0 else ""
+        whole, _, frac = format(q.copy_abs(), "f").partition(".")
     return sign + (_group(whole) if thousands else whole) + ("." + frac if frac else "")
 
 
@@ -34,8 +36,7 @@ def show_value(value, column: ColumnSpec, viewer: Viewer) -> str:
     if kind in ("whole_number", "number"):
         return number_text(Decimal(value), column.decimal_places)
     if kind == "currency":
-        places = column.decimal_places if column.decimal_places is not None else 2
-        text = fixed(Decimal(value), places)
+        text = number_text(Decimal(value), column.decimal_places)
         if text.startswith("-"):
             return "-" + column.currency + text[1:]
         return column.currency + text

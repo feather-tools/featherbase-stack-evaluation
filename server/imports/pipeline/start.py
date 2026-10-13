@@ -43,6 +43,8 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
         raise Refused(STALE) from None
     if seen.get("upload") != str(upload.id) or seen.get("choices") != _preview.choices_hash(choices):
         raise Refused(STALE)
+    # Read with the settings the preview was made with, not today's.
+    viewer = Viewer(**seen["viewer"])
     dest = destination_of(upload.name, upload.started_from, choices, user)
     require_rights(dest, user)
     planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { $api, messageOf } from "@/api/client";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { importRoute } from "@/router";
 import { ColumnsStep } from "./ColumnsStep";
 import { DoneStep } from "./DoneStep";
@@ -50,6 +51,11 @@ export function ImportWizard() {
           </li>
         ))}
       </ol>
+      {reviewQuery.error && step !== "file" && step !== "done" && (
+        <Alert variant="destructive">
+          <AlertDescription>{messageOf(reviewQuery.error)} The last change wasn't applied.</AlertDescription>
+        </Alert>
+      )}
       {step === "file" && (
         <FileStep
           moduleId={module}
@@ -90,7 +96,8 @@ export function ImportWizard() {
       {step === "preview" && review && (
         <PreviewStep
           review={review}
-          stale={reviewQuery.isFetching}
+          // Import only what was previewed for exactly these choices.
+          stale={reviewQuery.isFetching || reviewQuery.isPlaceholderData || reviewQuery.isError}
           starting={startImport.isPending}
           error={startImport.error ? messageOf(startImport.error) : null}
           onBack={() => setStep("columns")}

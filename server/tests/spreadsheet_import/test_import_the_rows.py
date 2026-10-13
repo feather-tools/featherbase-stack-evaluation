@@ -135,7 +135,35 @@ def test_the_run_lock_outlives_the_rollback(upload, client_for, siraj, monkeypat
     imp = Import.objects.get(pk=started["id"])
     assert imp.status == "interrupted"
     assert imp.stopped_because == "The server stopped during the import. Nothing was saved."
+    # Nothing was left: no table, no column, no runtime table, no added record.
+    from tables.models import Column, Table
+
+    assert not Table.objects.exists() and not Column.objects.exists()
+    assert not imp.added_records.exists()
     with connections["default"].cursor() as c:
+        c.execute("SELECT count(*) FROM pg_tables WHERE tablename ~ '^t_[0-9]+$'")
+        assert c.fetchone()[0] == 0
         c.execute("SELECT pg_try_advisory_lock(2, %s)", [imp.id])
         assert c.fetchone()[0] is True  # released at the end
         c.execute("SELECT pg_advisory_unlock(2, %s)", [imp.id])
+
+
+@pytest.mark.technical("start reads with the settings the preview used, even if mine changed since")
+@COMMITTED
+def test_start_uses_the_previewed_settings(upload, client_for, siraj):
+    import datetime as dt
+
+    from tests.files import Fmt
+
+    rows = [["Arrived", "Note"], [Fmt(dt.datetime(2026, 3, 1, 9, 15), "dd/mm/yyyy hh:mm"), "a"]]
+    review = upload("t.xlsx", files.xlsx({"T": rows}))  # previewed in Siraj's Asia/Kolkata
+    siraj.time_zone = "UTC"
+    siraj.save()
+    started = start(client_for(siraj), review)
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    assert imp.viewer["time_zone"] == "Asia/Kolkata"
+    with connections["default"].cursor() as c:
+        col = imp.table.columns.get(name="Arrived")
+        c.execute(f"SELECT c_{col.id} AT TIME ZONE 'UTC' FROM t_{imp.table_id}")
+        assert c.fetchone()[0] == dt.datetime(2026, 3, 1, 3, 45)  # 09:15 IST

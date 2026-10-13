@@ -155,3 +155,14 @@ prefers the SQL function, it is a contained change in `tables/keys.py` and
 **Question.** "In scientific notation when very small or very large" gives no thresholds.
 
 **Answer.** At or above 1E15, or below 1E-9 (but not zero), as in 1.23E-16 and 1.5E+20; between them the plain number with up to 15 significant digits. Pinned by tests.
+
+## Q13. Times that don't exist, or exist twice, in my time zone (2026-10-13, Codex review of slice 1)
+
+**Question.** A date and time with no time zone is read in my time zone. In
+zones with daylight saving, some local times don't exist (02:30 on the day
+clocks go forward) and some exist twice (01:30 on the day they go back).
+
+**Answer.** A time that doesn't exist doesn't fit ("isn't a date"), so it
+waits in Rows to fix instead of silently moving an hour. A time that exists
+twice is read as its first occurrence. India has no daylight saving, so
+neither arises for the demo data.

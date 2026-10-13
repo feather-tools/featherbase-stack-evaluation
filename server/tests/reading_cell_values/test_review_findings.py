@@ -1,0 +1,53 @@
+"""Regression tests for the Codex review of slice 1."""
+
+import datetime as dt
+import json
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from accounts.viewer import Viewer
+from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read, show_value
+from tables.values.cells import DATETIME, NUMBER, Cell
+from tables.values.excel_format import ExcelFormat
+from tests import files
+from tests.files import Fmt
+
+NEW_YORK = Reading(time_zone="America/New_York")
+
+
+@pytest.mark.technical("a local time that doesn't exist (inside a DST gap) doesn't fit; it is never shifted")
+def test_a_time_in_a_dst_gap_doesnt_fit():
+    cell = Cell(DATETIME, dt.datetime(2026, 3, 8, 2, 30), "dd/mm/yyyy hh:mm")
+    assert read(cell, ColumnSpec("date_time"), NEW_YORK) == DoesntFit("isn't a date")
+
+
+@pytest.mark.technical("an ambiguous local time (DST ends) is read as its first occurrence")
+def test_an_ambiguous_time_is_its_first_occurrence():
+    cell = Cell(DATETIME, dt.datetime(2026, 11, 1, 1, 30), "dd/mm/yyyy hh:mm")
+    result = read(cell, ColumnSpec("date_time"), NEW_YORK)
+    assert isinstance(result, Fits)
+    assert result.value.astimezone(ZoneInfo("UTC")) == dt.datetime(2026, 11, 1, 5, 30, tzinfo=ZoneInfo("UTC"))
+
+
+@pytest.mark.technical("very large numbers render in fixed formats instead of failing")
+def test_large_numbers_render():
+    assert ExcelFormat.of("0.00").render(1e30) == "1000000000000000000000000000000.00"
+    spec = ColumnSpec("number", decimal_places=2)
+    assert show_value(Decimal("1E30"), spec, Viewer()) == "1,000,000,000,000,000,000,000,000,000,000.00"
+
+
+@pytest.mark.technical("a Currency column in General format shows General, with its symbol")
+def test_currency_in_general_format():
+    spec = ColumnSpec("currency", currency="₹", decimal_places=None)
+    assert show_value(Decimal("12.345"), spec, Viewer()) == "₹12.345"
+    assert read(Cell(NUMBER, 12.345, "General"), spec, Reading()) == Fits(Decimal("12.345"))
+
+
+@pytest.mark.technical("an unknown time zone is refused as a bad request, not a server error")
+def test_an_unknown_time_zone_is_refused(upload, review):
+    r = upload("t.xlsx", files.xlsx({"S": [["At", "x"], [Fmt(dt.datetime(2026, 1, 1, 9), "dd/mm/yyyy hh:mm"), 1]]}))
+    bad = review(r["upload_id"], {"columns": [{"position": 1, "type": "date_time", "time_zone": "not-a-zone"}]},
+                 expect=422)
+    assert "time_zone" in bad["message"]

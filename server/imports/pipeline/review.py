@@ -171,7 +171,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
             table=None,
         ),
         preview=PreviewOut(counts=pv.counts, groups=pv.groups, button=pv.button,
-                           snapshot=_preview.sign(str(upload.id), choices, pv)),
+                           snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
     )

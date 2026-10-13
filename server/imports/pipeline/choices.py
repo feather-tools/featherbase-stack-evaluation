@@ -8,6 +8,9 @@ from __future__ import annotations
 from typing import Literal
 
 from ninja import Schema
+from pydantic import field_validator
+
+from accounts.viewer import valid_time_zone
 
 ColumnTypeName = Literal[
     "text", "long_text", "whole_number", "number", "currency", "percent", "yes_no", "date",
@@ -28,6 +31,13 @@ class ColumnChoice(Schema):
     time_shown_to: Literal["minute", "second", "millisecond"] | None = None
     time_zone: str | None = None
     keep_spaces: bool | None = None
+
+    @field_validator("time_zone")
+    @classmethod
+    def _a_real_time_zone(cls, value: str | None) -> str | None:
+        if value is not None and valid_time_zone(value) is None:
+            raise ValueError(f"{value} isn't a time zone")
+        return value
 
 
 class Choices(Schema):

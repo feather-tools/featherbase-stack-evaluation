@@ -16,7 +16,19 @@ def _suppliers_with_na():
     return files.xlsx({"Suppliers": rows})
 
 
+def _arrivals():
+    import datetime as dt
+
+    rows = [["Supplier", "Arrived"]] + [
+        [f"S{i}", files.Fmt(dt.datetime(2026, 3, 1, 9, 15) + dt.timedelta(hours=i), "dd/mm/yyyy hh:mm")]
+        for i in range(5)
+    ]
+    return files.xlsx({"Arrivals": rows})
+
+
 KINDS = {
+    "suppliers-150": lambda: files.xlsx({"Suppliers": files.suppliers(150)}),
+    "arrivals": _arrivals,
     "suppliers-40": lambda: files.xlsx({"Suppliers": files.suppliers(40)}),
     "suppliers-40-na": _suppliers_with_na,
 }
