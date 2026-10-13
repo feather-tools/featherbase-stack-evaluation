@@ -72,3 +72,36 @@ A dated log of this build, with timings.
   kept (Rows to fix is slice 4); a 50,000 × 10 upload takes about 12 s to parse
   (slice 7 looks at it).
 - Next: checkpoint 1 review, then slice 2 (every value type).
+
+## 2026-10-13: slice 1, Codex review rounds and takeover
+
+- 12:58 to 15:21: 22 rounds of Codex review, one commit each (8e4d7e2 to
+  803a2ec), about 2,070 lines added across 46 files, most of it tests. A 23rd
+  round was left uncommitted when the previous builder stopped.
+- Codex reviews are off for the rest of this build (V18); the independent
+  verifiers are the quality gate.
+- 16:57 a new builder took over. Each of the three round-23 fixes had a test
+  that fails on 803a2ec (the `0.00E+000` exponent width, an OverflowError on
+  9999-12-31 23:00 in New York, rows past the kept limit skipping the budget),
+  so they were kept and committed with their tests (fb04288).
+- `scripts/check.sh` all green in 68 s: openspec 1 passed; trace OK (195
+  scenarios, 29 with a test, 86 technical tests, tasks 1.1 to 1.8); no missing
+  migration; pytest 155 passed in 38 s; API client up to date; tsc clean;
+  Playwright 10 passed in 17 s.
+- No Python type checker is configured. An ad hoc `uv run --with mypy==1.18.2
+  mypy --ignore-missing-imports .` reports 23 errors in 10 files: missing
+  annotations, and false positives from missing Django stubs (TextChoices read
+  as tuples). None is a behaviour bug. Nothing changed for it.
+- Tried slice 1 in a real browser (Playwright tool, real clicks and upload) on
+  `scripts/dev.py`: sign in as siraj, upload the 40-row suppliers.xlsx, header
+  row 1, destination, columns ("all 40 fit"; Rating as Yes/No gave "32 of 40
+  don't fit" and "Chosen by you", then back to Whole number), preview "40 will
+  be added", Import 40 rows, Queued then Done "40 added", Open table with 40
+  records.
+- Seen in the browser, both for slice 3 (task 3.3): the dev database already
+  held a "Suppliers" table, and nothing flagged the taken name before Import
+  (the job then stopped with "Purchasing already has a table called
+  Suppliers."; the scenario "The name is taken" is task 3.3). After a rename,
+  the line "The new table “Suppliers” will be in Purchasing." keeps the old
+  name until the field loses focus.
+- Next: checkpoint 1 verification, then slice 2.
