@@ -98,7 +98,36 @@ def open_workbook(file: BinaryIO, name: str) -> Workbook:
         return read_xlsx(file)
     if head == OLE_SIGNATURE:
         raise Refused(_old_container(file, name), status=422)
-    raise Refused(_not_a_spreadsheet(), status=422)
+    from imports.spreadsheet._csv import decode, read_csv
+
+    data = file.read()
+    file.seek(0)
+    text = decode(data)
+    if text is None:
+        raise Refused(_not_a_spreadsheet(), status=422)
+    workbook = read_csv(name, text)
+    if not any(workbook.sheet_rows.values()):
+        raise Refused(empty(name), status=422)
+    return workbook
+
+
+def empty(name: str) -> str:
+    return f"{name} is empty. Upload an .xlsx or .csv file with rows in it."
+
+
+def sheet_has_too_many_cells(sheet: str) -> str:
+    return f"The sheet {sheet} has more than {LIMIT_CELLS:,} cells; the limit is {LIMIT_CELLS:,} per import."
+
+
+def refuse_over(kind: str):
+    """A workbook over a per-file budget (Q16)."""
+    if kind == "text":
+        raise Refused(
+            f"This workbook holds more than {LIMIT_TEXT_CHARACTERS:,} characters of text; "
+            f"the limit is {LIMIT_TEXT_CHARACTERS:,} per file.", status=422)
+    raise Refused(
+        f"This workbook has more than {LIMIT_WORKBOOK_CELLS:,} cells; "
+        f"the limit is {LIMIT_WORKBOOK_CELLS:,} per file.", status=422)
 
 
 def _old_container(file: BinaryIO, name: str) -> str:

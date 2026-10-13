@@ -72,7 +72,7 @@ def _read(file: BinaryIO) -> Workbook:
         formats = _cell_formats(z, styles_part) if styles_part else []
         shared = read_string_table(
             z.open(strings_part), max_entries=_workbook.LIMIT_WORKBOOK_CELLS,
-            max_characters=_workbook.LIMIT_TEXT_CHARACTERS, refuse=_refuse_over,
+            max_characters=_workbook.LIMIT_TEXT_CHARACTERS, refuse=_workbook.refuse_over,
         ) if strings_part else []
 
         sheet_rows: dict[str, list[SheetRow]] = {}
@@ -105,27 +105,15 @@ def _read(file: BinaryIO) -> Workbook:
                     workbook_cells += width
                     text_characters += sum(len(c.value) for c in by_column.values() if c.kind == C.TEXT)
                     if workbook_cells > _workbook.LIMIT_WORKBOOK_CELLS:
-                        _refuse_over("cells")
+                        _workbook.refuse_over("cells")
                     if text_characters > _workbook.LIMIT_TEXT_CHARACTERS:
-                        _refuse_over("text")
+                        _workbook.refuse_over("text")
                     if cells > _workbook.LIMIT_CELLS:
-                        raise Refused(
-                            f"The sheet {name} has more than {_workbook.LIMIT_CELLS:,} cells; "
-                            f"the limit is {_workbook.LIMIT_CELLS:,} per import.", status=422)
+                        raise Refused(_workbook.sheet_has_too_many_cells(name), status=422)
                     if keep:
                         kept.append(SheetRow(number, [by_column.get(i, BLANK_CELL) for i in range(1, width + 1)]))
             sheet_rows[name], filled[name] = kept, count
         return Workbook("xlsx", sheet_rows, hidden, filled)
-
-
-def _refuse_over(kind: str):
-    if kind == "text":
-        raise Refused(
-            f"This workbook holds more than {_workbook.LIMIT_TEXT_CHARACTERS:,} characters of text; "
-            f"the limit is {_workbook.LIMIT_TEXT_CHARACTERS:,} per file.", status=422)
-    raise Refused(
-        f"This workbook has more than {_workbook.LIMIT_WORKBOOK_CELLS:,} cells; "
-        f"the limit is {_workbook.LIMIT_WORKBOOK_CELLS:,} per file.", status=422)
 
 
 def _part(target: str) -> str:

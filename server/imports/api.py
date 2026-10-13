@@ -32,7 +32,7 @@ def upload_file(request, file: UploadedFile | None = File(None), started_from: i
     if file.size > 50 * 1024 * 1024:
         raise Refused(TOO_LARGE, status=413)
     if file.size == 0:
-        raise Refused(f"{file.name} is empty. Upload an .xlsx or .csv file with rows in it.", status=422)
+        raise Refused(spreadsheet.empty(file.name), status=422)
     module = Module.objects.filter(pk=started_from).first() if started_from else None
     workbook = spreadsheet.open_workbook(file, file.name)  # refuses before anything is stored
     file.seek(0)
