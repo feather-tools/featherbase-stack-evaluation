@@ -1,0 +1,14 @@
+"""The one NinjaAPI. Every operation needs a signed-in session unless it
+says auth=None (design §3)."""
+
+from ninja import NinjaAPI
+from ninja.security import django_auth
+
+from featherbase import errors
+
+api = NinjaAPI(title="Featherbase", version="2", auth=django_auth, urls_namespace="api")
+errors.install(api)
+
+from accounts.api import router as auth_router  # noqa: E402
+
+api.add_router("/auth", auth_router)
