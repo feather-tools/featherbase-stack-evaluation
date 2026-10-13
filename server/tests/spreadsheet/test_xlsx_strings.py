@@ -430,3 +430,44 @@ def test_repeated_sheet_targets_and_workbook_budget(monkeypatch):
     with pytest.raises(Refused) as refused:
         open_workbook(io.BytesIO(data), "t.xlsx")
     assert refused.value.message == "This workbook has more than 6 cells; the limit is 6 per file."
+
+
+@pytest.mark.technical("text is budgeted per cell across the workbook, and the parsed cache stores each string once")
+def test_text_budget_and_deduplicated_cache(monkeypatch):
+    import json
+
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    long = "x" * 1000
+    data = files.xlsx({"S": [["A", "B"]] + [[long, "y"]] * 50})
+    book = open_workbook(io.BytesIO(data), "t.xlsx")
+    encoded = json.dumps(_workbook.to_json(book))
+    assert encoded.count(long) == 1
+    again = _workbook.from_json(json.loads(encoded))
+    assert [c.value for c in again.rows("S")[5].cells] == [long, "y"]
+    monkeypatch.setattr(_workbook, "LIMIT_TEXT_CHARACTERS", 10_000)
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This workbook holds more than 10,000 characters of text; the limit is 10,000 per file."
+
+
+@pytest.mark.technical("the column memo's weight stays right when two requests read the same column at once")
+def test_memo_is_thread_safe():
+    import threading
+    import time
+
+    from imports.pipeline import _columns
+
+    memo = _columns._Memo(budget=1000)
+
+    def slow():
+        time.sleep(0.05)
+        return "x"
+
+    threads = [threading.Thread(target=lambda: memo.get("k", slow, weight=30)) for _ in range(4)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert memo.weight == 30

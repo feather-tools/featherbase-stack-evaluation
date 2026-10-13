@@ -77,6 +77,7 @@ def _read(file: BinaryIO) -> Workbook:
         hidden: set[str] = set()
         seen_parts: set[str] = set()
         workbook_cells = 0
+        text_characters = 0
         for sheet in book.iter(f"{MAIN}sheet"):
             name = sheet.get("name")
             if sheet.get("state") in ("hidden", "veryHidden"):
@@ -96,6 +97,11 @@ def _read(file: BinaryIO) -> Workbook:
                         continue  # counted, but not kept
                     cells += len(row)
                     workbook_cells += len(row)
+                    text_characters += sum(len(c.value) for c in row if c.kind == C.TEXT)
+                    if text_characters > _workbook.LIMIT_TEXT_CHARACTERS:
+                        raise Refused(
+                            f"This workbook holds more than {_workbook.LIMIT_TEXT_CHARACTERS:,} characters of text; "
+                            f"the limit is {_workbook.LIMIT_TEXT_CHARACTERS:,} per file.", status=422)
                     if workbook_cells > _workbook.LIMIT_WORKBOOK_CELLS:
                         raise Refused(
                             f"This workbook has more than {_workbook.LIMIT_WORKBOOK_CELLS:,} cells; "

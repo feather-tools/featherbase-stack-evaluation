@@ -12,6 +12,9 @@ LIMIT_ROWS = 50_000
 KEEP_ROWS = LIMIT_ROWS + 1_000
 # Cells read per sheet, so a small compressed file can't fill memory.
 LIMIT_CELLS = 5_000_000
+# Characters of text across all cells of one workbook, counting a shared
+# string once per cell that uses it.
+LIMIT_TEXT_CHARACTERS = 200_000_000
 # Cells read across all sheets of one workbook.
 LIMIT_WORKBOOK_CELLS = 10_000_000
 # All parts together, uncompressed, checked before anything is read.
@@ -107,24 +110,40 @@ def _not_a_spreadsheet() -> str:
 # The parsed-sheet cache beside an upload (review only; design §2.3).
 
 def to_json(workbook: Workbook) -> dict:
+    """The parsed-sheet cache. Each distinct text is stored once and cells
+    refer to it by number, as the workbook's shared strings do."""
+    strings: dict[str, int] = {}
+
+    def cell(c: Cell) -> list:
+        if c.kind == "text":
+            index = strings.setdefault(c.value, len(strings))
+            return ["text#", index] if c.format is None else ["text#", index, c.format]
+        return c.to_json()
+
+    sheets = {
+        name: [[r.number, [cell(c) for c in r.cells]] for r in rows]
+        for name, rows in workbook.sheet_rows.items()
+    }
     return {
         "kind": workbook.kind,
         "hidden": sorted(workbook.hidden),
         "filled": workbook.filled,
-        "sheets": {
-            name: [[r.number, [c.to_json() for c in r.cells]] for r in rows]
-            for name, rows in workbook.sheet_rows.items()
-        },
+        "strings": list(strings),
+        "sheets": sheets,
     }
 
 
 def from_json(data: dict) -> Workbook:
+    strings = data.get("strings", [])
+
+    def cell(c: list) -> Cell:
+        if c[0] == "text#":
+            return Cell("text", strings[c[1]], c[2] if len(c) > 2 else None)
+        return Cell.from_json(c)
+
     return Workbook(
         data["kind"],
-        {
-            name: [SheetRow(n, [Cell.from_json(c) for c in cells]) for n, cells in rows]
-            for name, rows in data["sheets"].items()
-        },
+        {name: [SheetRow(n, [cell(c) for c in cells]) for n, cells in rows] for name, rows in data["sheets"].items()},
         set(data["hidden"]),
         data.get("filled", {}),
     )

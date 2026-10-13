@@ -4,6 +4,7 @@ reading every cell gives (Review the columns of a new table)."""
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import threading
 from collections import OrderedDict
 
 from accounts.viewer import Viewer, zone_name
@@ -83,21 +84,29 @@ def _suggestion(key, cells: list[Cell], viewer: Viewer):
 
 class _Memo:
     """A least-recently-used memo with a budget: the total weight (cells
-    read) it keeps, so large uploads can't pile up in memory."""
+    read) it keeps, so large uploads can't pile up in memory. Safe for
+    concurrent requests: bookkeeping happens under a lock, and a value two
+    requests computed at once is counted once."""
 
     def __init__(self, budget: int):
         self.budget, self.items, self.weight = budget, OrderedDict(), 0
+        self._lock = threading.Lock()
 
     def get(self, key, make, *, weight: int = 1):
-        if key in self.items:
-            self.items.move_to_end(key)
-            return self.items[key][0]
-        value = make()
-        self.items[key] = (value, weight)
-        self.weight += weight
-        while self.weight > self.budget and len(self.items) > 1:
-            _, (_, w) = self.items.popitem(last=False)
-            self.weight -= w
+        with self._lock:
+            if key in self.items:
+                self.items.move_to_end(key)
+                return self.items[key][0]
+        value = make()  # outside the lock: reading a column takes a while
+        with self._lock:
+            if key in self.items:
+                self.items.move_to_end(key)
+                return self.items[key][0]
+            self.items[key] = (value, weight)
+            self.weight += weight
+            while self.weight > self.budget and len(self.items) > 1:
+                _, (_, w) = self.items.popitem(last=False)
+                self.weight -= w
         return value
 
 
