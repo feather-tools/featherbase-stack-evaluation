@@ -15,7 +15,8 @@ import logging
 import os
 
 from django.conf import settings
-from django.db import connections, transaction
+from django.db import OperationalError, connections, transaction
+from psycopg import errors as psycopg_errors
 from django.utils import timezone
 from procrastinate import Blueprint
 
@@ -59,6 +60,15 @@ def sweep(timestamp: int) -> None:
     from imports import history
 
     history.sweep()
+
+
+@tasks.periodic(cron="17 * * * *")
+@tasks.task(name="imports.remove_old_uploads", queue="maintenance", queueing_lock="imports.remove_old_uploads",
+            retry=False)
+def remove_old_uploads(timestamp: int) -> None:
+    from imports import history
+
+    history.remove_old_uploads()
 
 
 def queue(import_: Import) -> None:
@@ -127,6 +137,20 @@ def _finish(import_id: int, attempt: int, status: str, message: str, taken_by: i
 
 # --- the job ---------------------------------------------------------------
 
+def _create_table(module, name, columns, user):
+    """The DDL, in a savepoint, retried once if it waited too long for a lock
+    (design §7.2 step 6)."""
+    for tries in (1, 2):
+        try:
+            with transaction.atomic():
+                return schema.create_table(module, name, columns, user)
+        except OperationalError as exc:
+            if tries == 2 or not isinstance(exc.__cause__, psycopg_errors.LockNotAvailable):
+                raise
+            log.warning("creating table %r timed out on a lock; trying once more", name)
+    raise AssertionError("unreachable")
+
+
 def run(import_id: int) -> None:
     if not locks.try_run_lock(import_id):
         return  # another worker runs it
@@ -177,7 +201,7 @@ def _work(import_id: int, attempt: int) -> None:
         # 4. DDL, late, so its locks are held only for the batches.
         with connections["default"].cursor() as c:
             c.execute("SET LOCAL lock_timeout = '30s'")
-        table, columns = schema.create_table(
+        table, columns = _create_table(
             imp.module, imp.table_name,
             [schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
                               currency=c.spec.currency, date_pattern=c.spec.date_pattern,

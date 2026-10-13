@@ -2,6 +2,7 @@
 
     state(import_)        the line as it really is
     sweep()               the maintenance sweep, every minute
+    remove_old_uploads()  hourly: uploads that never became an import
     can_run_again(import_, user)
 """
 
@@ -114,3 +115,29 @@ def _stop_stalled_imports() -> None:
             status=Status.INTERRUPTED, stopped_because=SERVER_STOPPED
         )
         log.warning("import %s: no progress since %s; its sessions were ended", imp.id, imp.last_progress_at)
+
+
+UPLOAD_LIFETIME = dt.timedelta(hours=24)
+
+
+def remove_old_uploads() -> None:
+    """Uploads older than a day are removed with their files (design §5). An
+    import that came from one keeps its own copy of the file. Files are
+    deleted only once the rows are gone (storage isn't transactional)."""
+    from django.core.files.storage import default_storage
+    from django.db import transaction
+
+    from imports.models import Upload
+
+    with transaction.atomic():
+        old = list(Upload.objects.filter(created_at__lt=timezone.now() - UPLOAD_LIFETIME).values_list("pk", flat=True))
+        Upload.objects.filter(pk__in=old).delete()
+
+        def delete_files():
+            for pk in old:
+                folder = f"uploads/{pk}"
+                if default_storage.exists(folder):
+                    for name in default_storage.listdir(folder)[1]:
+                        default_storage.delete(f"{folder}/{name}")
+
+        transaction.on_commit(delete_files)

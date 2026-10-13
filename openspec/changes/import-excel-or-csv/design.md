@@ -66,7 +66,8 @@ rules of `tables/reading-cell-values` live here and only here.
 
 ```python
 read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit
-show(values: Sequence[Row], columns: Sequence[ColumnSpec], viewer: Viewer, labels: LinkLabels) -> list[list[str]]
+show_value(value, column: ColumnSpec, viewer: Viewer) -> str
+show(values: Sequence[Row], columns: Sequence[ColumnSpec], viewer: Viewer, labels: LinkLabels) -> list[list[str]]   # with links, slice 3
 suggest(cells: Sequence[Cell], viewer: Viewer) -> Suggestion
 ```
 
@@ -99,9 +100,10 @@ suggest(cells: Sequence[Cell], viewer: Viewer) -> Suggestion
 - `suggest` implements the ordered type table, the 90% rule, "Mostly whole
   numbers", "No saved values", Long text, the choice rules, and the format
   defaults ("2 decimal places, as most cells show", "₹, as most cells show",
-  "Shown to the minute, as most cells show", the text-date order). Each
-  reader has a `looks_like(cell)` used by `suggest`, kept beside its `read`
-  so suggestion and reading can't disagree.
+  "Shown to the minute, as most cells show", the text-date order).
+  `suggest` asks the readers themselves whether each value fits (their own
+  `read`), so a suggestion and a reading can't disagree; the suggestion's
+  own rules (leading zeros are never a number, the 90% rule) sit on top.
 
 Inside, one reader class per type sits in a registry keyed by type: an
 internal seam whose per-type tables in the spec map onto parametrised tests.
@@ -143,7 +145,7 @@ depends on the database's collation provider.
 The review asked for one `normalise_key` plus an agreement test against a
 SQL `fb_key()` **[R10]**. This design removes the second implementation
 instead: the rule is **computed in Python only, and stored**. Every key or
-unique column `c_<id>` has a companion column `k_<id> text` holding
+unique column `c_<id>` (from slice 3) has a companion column `k_<id> text` holding
 `normalise_key(value)`, written by `records` on every save; the unique index
 is on `k_<id>`, and every lookup (update matching, links, rechecks,
 `LinkLookup`'s `WHERE k_<id> = ANY(%s)`) compares `k_<id>` with values
@@ -287,7 +289,7 @@ save_rows(table, drafts: Sequence[Draft], by: User, *, source: Source) -> list[O
 remove_rows(table, record_ids, by: User, *, source: Source) -> None     # undo; writes history [R26]
 TableRules.for_table(table) / TableRules.for_new(planned_columns)
 TableRules.check(drafts) -> list[list[Problem]]
-on_saved(callback)                              # rows_to_fix registers here at start-up
+on_saved(callback)                              # rows_to_fix registers here at start-up (slice 4)
 ```
 
 - A `Draft` is `add(values)` or `update(record_id, values, expected_version)`
@@ -540,7 +542,8 @@ liveness check can't see the line as dead between the rollback and the
    idle_in_transaction_session_timeout = '10min'` (Python planning between
    statements counts as idle) and `statement_timeout = '5min'` **[R7]**.
 3. **Locks**, in the lock order (§8): the destination's import lock
-   exclusive and each link target's import lock shared.
+   exclusive (an existing table, slice 5) and each link target's import
+   lock shared (links, slice 3).
 4. **Re-check** `required_rights`, that the table isn't trashed, and that
    every mapped column exists; failing → interrupted with the spec's
    sentence.
@@ -605,14 +608,24 @@ or `importing`, whether it is really running:
 The **sweep**, a periodic Procrastinate job every minute on the
 `maintenance` queue:
 
-1. `get_stalled_jobs()` (heartbeat-based) for `run_import`; each is finished
-   as failed, which frees its `table-<id>` lock so later imports aren't
-   stuck behind it (Elysia F32), and its line is set `interrupted`,
-   conditional on the attempt;
+1. `get_stalled_jobs()` (heartbeat-based, older than
+   `FEATHERBASE_STALLED_WORKER_SECONDS`, Procrastinate's 30 s) for
+   `run_import`; each whose run lock is free is finished as failed, which
+   frees its `table-<id>` or `newtable-…` lock so later imports aren't stuck
+   behind it (Elysia F32), and its line is set `interrupted`, conditional on
+   its job id;
 2. calls `state` for every `importing` line;
 3. **the stall rule**: a line `importing` with its run lock held but no
-   progress write for 5 minutes → `pg_cancel_backend(worker_pid)`, which
-   aborts the main transaction; the job then writes interrupted as usual.
+   progress write for `FEATHERBASE_STALL_SECONDS` (5 minutes) →
+   `pg_terminate_backend` of the main session (`worker_pid`, if it is still
+   the session that claimed) and of the session holding the run lock, then
+   the line is set `interrupted`, conditional on its attempt. A frozen worker
+   is idle in its transaction, where `pg_cancel_backend` does nothing, so
+   both sessions are ended; the rollback leaves nothing, and when the worker
+   thaws, its writes fail on its dead connections.
+
+Step 1 skips a stalled job whose run lock is still held: that worker is
+frozen, not dead, and the stall rule decides about it.
 
 `run_import` is declared with `retry=False`, so Procrastinate never re-runs
 an import behind Run again's back **[R3]**.
@@ -632,7 +645,7 @@ UPDATE imports_import SET status = 'queued', stopped_because = ''
 Only when a row comes back is a job deferred, with
 `queueing_lock=f"import-{id}"` so a double click defers once. Before that,
 synchronously, the stored choices are checked as `start` checks them
-(mapped columns exist, rights), so "Notes no longer exists in Products;
+(rights; mapped columns exist, from slice 5), so "Notes no longer exists in Products;
 start a new import." is said at once. The line then shows Queued,
 Importing, Done, and no Run again. The job parses the stored original.
 
@@ -964,14 +977,14 @@ Following `data-model.md`; additions noted.
 
 | Slice | Review items applied |
 |---|---|
-| Before slice 1 (this design, the scaffold and the test set-up) | 1–11 |
+| Before slice 1 (this design, the scaffold and the test set-up) | 1–11; items 3 (the sweep for stalled jobs), 7 (the stall rule) and 11 (the .xls refusal) were missed and added at checkpoint 1 (VERIFY-1 D2, D6, D3) |
 | 1 | 12 snapshot, 13 ownership and ids, 14 error shape, 15 the 50 MB refusal, 16 openpyxl (dimensions, lazy rows, one date classifier), the attempt and run lock (1–4) in the job, 9 Playwright and the trace script |
 | 2 | 16 (`[$-en-IN]`, `[h]:mm`, 1904), 17 `ExcelFormat` scope, 18 NUL in readers |
 | 3 | 19 links |
 | 4 | 18 NUL in waiting rows, 20 one transaction, 21 held cells, 22 rechecks after commit, 23 the editor's version, 24 rights and assignees |
 | 5 | 25 the match column |
 | 6 | 26 undo |
-| 7 | 27 rights at start and Run again, 28 the worker, plus the liveness sweep and stall rule under load |
+| 7 | 27 rights at start and Run again (Run again itself exists from checkpoint 1), 28 the worker under load |
 | Every slice | 29 sabotage-proof tests |
 
 ## 18. Left for later

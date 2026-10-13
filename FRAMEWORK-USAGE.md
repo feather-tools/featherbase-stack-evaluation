@@ -48,7 +48,7 @@ Procrastinate's return 404).
 | Phones | phonenumbers | Google's libphonenumber: validity per country and the international layout |
 | Tests | pytest, pytest-django | The community's usual runner; the test database name carries a per-checkout suffix (§14.1) |
 | OpenAPI check | openapi-spec-validator (dev only) | Fails the run if Ninja's document isn't valid OpenAPI |
-| Test files | XlsxWriter, msoffcrypto-tool (dev only) | XlsxWriter writes cached formula values and formats; msoffcrypto-tool encrypts a workbook |
+| Test files | XlsxWriter, msoffcrypto-tool, xlwt (dev only) | XlsxWriter writes cached formula values and formats; msoffcrypto-tool encrypts a workbook; xlwt writes a real old-format .xls for its refusal |
 | Browser tests | Playwright (TypeScript) | |
 | UI | React 19, Vite, TanStack Router and Query, Tailwind CSS v4, shadcn/ui | Given |
 
@@ -60,9 +60,9 @@ Procrastinate's return 404).
 | The .xlsx sheet reader (`imports/spreadsheet/_xlsx.py`, `_ooxml_strings.py`) | openpyxl's read-only reader was used first and, under review, failed on valid files: it expands sparse rows to the sheet's full width (a 5 KB file took seconds and could take hours), drops cells written out of column order or without references, deletes `x005F_` and leaves `_x000D_` undecoded in text, turns a 1904 serial 0 into a time, collapses Excel's serial 60 into serial 59, and needs a second pass to see formulas without values. One streaming pass over the OOXML parts gives raw values, formulas and formats together, so the rules (dates, escapes, formulas) live in one place. openpyxl still parses the XML (defused) and supplies the built-in number formats |
 | The rights backend and its two tables | django-guardian (generic object permissions via a generic foreign key) and `rules` (predicates) don't fit the fixed set of five table rights plus one module right; two indexed tables and a `has_perm` backend are smaller (§2.4) |
 | Runtime-table SQL (`tables/_runtime_sql.py`) | Django models are fixed at start-up; tables created at run time aren't models. Identifiers come only from integer ids and are quoted by psycopg (§10) |
-| Advisory locks and the lock order (`tables/locks.py`) | Django has no advisory-lock API; the community packages wrap the same SQL calls and know nothing of our lock order (§8.1) |
-| The key rule (`tables/keys.py`) and stored `k_<id>` key columns | One Python implementation, stored beside the value and indexed, so no SQL copy of the rule can drift (§2.2) |
-| The save hook (`records.on_saved`) | Instead of a Django signal, so `records`' dependency on Rows to fix is explicit and runs after commit (§2.6) |
-| Import liveness (`history.state`, the sweep, the stall rule) | Procrastinate's `get_stalled_jobs()` is used for jobs that never claimed their line; for claimed ones a try-lock on the session run lock is exact, and a frozen worker is cancelled after 5 minutes without progress (§7.3) |
+| Advisory locks and the lock order (`tables/locks.py`) | Django has no advisory-lock API; the community packages wrap the same SQL calls and know nothing of our lock order (§8.1). The run lock is used from slice 1; the import locks from slice 3 (link targets, shared) and slice 4 (fixes) |
+| The key rule (`tables/keys.py`), stored as `Table.name_key` and, for key and unique columns, `k_<id>` (from slice 3) | One Python implementation, stored beside the value and indexed, so no SQL copy of the rule can drift (§2.2) |
+| The save hook (`records.on_saved`), built with Rows to fix in slice 4 | Instead of a Django signal, so `records`' dependency on Rows to fix is explicit and runs after commit (§2.6) |
+| Import liveness (`history.state`, `history.sweep`, the stall rule) | Procrastinate gives the heartbeats and `get_stalled_jobs()`; a stalled job whose run lock is free is dead, so it is finished as failed (freeing its lock) and its line interrupted. Whether a claimed import still runs is a try-lock on its session run lock. A frozen worker is idle in its transaction, where `pg_cancel_backend` does nothing, so after `FEATHERBASE_STALL_SECONDS` (5 minutes) without progress both its sessions are terminated (§7.3) |
 | Encoding detection for CSV | Three cases (BOMs, UTF-8, Windows-1252 with its five undefined bytes read as Latin-1) don't justify `charset-normalizer`'s guessing |
 | The trace script (`scripts/trace.py`) | Project-specific: spec scenarios against test markers and Playwright titles |
