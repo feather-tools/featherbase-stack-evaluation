@@ -140,3 +140,34 @@ def suppliers(n: int = 40) -> list[list[Any]]:
             dt.date(2020, 1, 1) + dt.timedelta(days=17 * i),
         ])
     return rows
+
+
+def xls(rows: list[list[Any]], sheet: str = "Suppliers") -> bytes:
+    """A real old-format .xls (BIFF8), written by xlwt."""
+    import xlwt
+
+    book = xlwt.Workbook()
+    ws = book.add_sheet(sheet)
+    date_style = xlwt.easyxf(num_format_str="dd/mm/yyyy")
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            if isinstance(value, dt.date):
+                ws.write(r, c, dt.datetime.combine(value, dt.time()), date_style)
+            elif value is not None:
+                ws.write(r, c, value)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def encrypted(xlsx_bytes: bytes, password: str = "secret") -> bytes:
+    """An .xlsx protected by a password, as Excel saves one."""
+    from msoffcrypto.format.ooxml import OOXMLFile
+
+    out = io.BytesIO()
+    OOXMLFile(io.BytesIO(xlsx_bytes)).encrypt(password, out)
+    return out.getvalue()
+
+
+# The first bytes of a JPEG photo.
+JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\x00" * 64

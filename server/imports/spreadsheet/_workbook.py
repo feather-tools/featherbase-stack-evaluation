@@ -81,7 +81,13 @@ def _filled(row: SheetRow) -> int:
     return sum(1 for c in row.cells if not c.is_blank)
 
 
+OLE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # Microsoft's compound file (old .xls, encrypted .xlsx)
+PASSWORD_PROTECTED = "This workbook is password-protected. Remove the password in Excel and upload it again."
+
+
 def open_workbook(file: BinaryIO, name: str) -> Workbook:
+    """The file's rows, by its content (never its name), or Refused with the
+    spec's sentence."""
     head = file.read(8)
     file.seek(0)
     if head.startswith(b"PK"):
@@ -90,7 +96,29 @@ def open_workbook(file: BinaryIO, name: str) -> Workbook:
         from imports.spreadsheet._xlsx import read_xlsx
 
         return read_xlsx(file)
+    if head == OLE_SIGNATURE:
+        raise Refused(_old_container(file, name), status=422)
     raise Refused(_not_a_spreadsheet(), status=422)
+
+
+def _old_container(file: BinaryIO, name: str) -> str:
+    """Why an OLE compound file can't be read: Excel saves a password-protected
+    workbook as one with an EncryptedPackage stream, and an old .xls (BIFF) as
+    one with a Workbook (or, before Excel 97, Book) stream (V9, V17)."""
+    import olefile
+
+    try:
+        with olefile.OleFileIO(file) as ole:
+            streams = {"/".join(path) for path in ole.listdir()}
+    except OSError:
+        return _not_a_spreadsheet()
+    finally:
+        file.seek(0)
+    if "EncryptedPackage" in streams:
+        return PASSWORD_PROTECTED
+    if streams & {"Workbook", "Book"}:
+        return f"{name} is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that."
+    return _not_a_spreadsheet()
 
 
 def _is_xlsx(file: BinaryIO) -> bool:
