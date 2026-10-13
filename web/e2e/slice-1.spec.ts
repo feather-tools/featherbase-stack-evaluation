@@ -130,3 +130,21 @@ test("Try it: a workbook with several sheets asks which sheet first", async ({ p
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Row 1 is the header; the 3 rows below it are the data.")).toBeVisible();
 });
+
+test("Try it: someone who can't create tables isn't offered an import", async ({ page }) => {
+  await signIn(page, "sam");
+  await expect(page.getByRole("region", { name: "Purchasing" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import from Excel or CSV" })).toHaveCount(0);
+});
+
+test("Try it: rows that don't fit block Import until Rows to fix exists", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40-na", "misfit.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText("39 will be added · 1 will go to Rows to fix")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("1 row doesn't fit yet; fix it in the file first.");
+  await expect(page.getByRole("button", { name: "Import 39 rows" })).toBeDisabled();
+});

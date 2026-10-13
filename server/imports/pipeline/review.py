@@ -176,7 +176,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=None,
         ),
-        blocked=blocked(p, dest),
+        blocked=blocked(p, dest, user),
         preview=PreviewOut(counts=pv.counts, groups=pv.groups, button=pv.button,
                            snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],

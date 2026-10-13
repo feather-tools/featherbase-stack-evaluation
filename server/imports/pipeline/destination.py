@@ -35,11 +35,15 @@ class Destination:
 
 def choose(*, file_name: str, started_from: Module | None, user, new_name: str | None,
            module_id: int | None) -> Destination:
-    module = started_from
-    if module_id is not None:
-        module = Module.objects.filter(pk=module_id).first() or module
+    """The module I chose, else the one I started from when I can create
+    tables there, else the first where I can."""
+    module = Module.objects.filter(pk=module_id).first() if module_id is not None else None
     if module is None:
-        module = Module.objects.order_by("name").first()
+        creatable = creatable_modules(user)
+        if started_from is not None and (started_from in creatable or not creatable):
+            module = started_from
+        else:
+            module = creatable[0] if creatable else Module.objects.order_by("name").first()
     return Destination("new", (new_name or "").strip() or table_name_from_file(file_name), module, None)
 
 
@@ -47,7 +51,26 @@ def creatable_modules(user) -> list[Module]:
     return [m for m in Module.objects.order_by("name") if rights.can(user, "create_tables", m)]
 
 
-def name_problem(name: str) -> str | None:
-    if len(name) > NAME_LIMIT:
-        return f"The table name “{name}” is longer than {NAME_LIMIT} characters. Rename it."
+def rights_problem(dest: Destination, user) -> str | None:
+    """What the choices would do that the user can't do by hand."""
+    if dest.kind == "new" and not rights.can(user, "create_tables", dest.module):
+        return f"You can't create tables in {dest.module.name}."
+    return None
+
+
+def taken_by(dest: Destination) -> Table | None:
+    """The live table that already has the new table's name in its module."""
+    from tables.keys import normalise_key
+
+    if dest.kind != "new":
+        return None
+    return Table.objects.filter(module=dest.module, name_key=normalise_key(dest.name), trashed_at__isnull=True).first()
+
+
+def name_problem(dest: Destination) -> str | None:
+    if len(dest.name) > NAME_LIMIT:
+        return f"The table name “{dest.name}” is longer than {NAME_LIMIT} characters. Rename it."
+    existing = taken_by(dest)
+    if existing is not None:
+        return f"{dest.module.name} already has a table called {existing.name}."
     return None

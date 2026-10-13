@@ -24,3 +24,18 @@ def test_modules_list_only_viewable_tables():
          "tables": [{"id": a.id, "name": "Suppliers"}]},
         {"id": sales.id, "name": "Sales", "can_create_tables": False, "tables": []},
     ]
+
+
+@pytest.mark.technical("a table name taken by a racing import is reported as the existing table spells it")
+def test_table_name_taken_uses_the_existing_spelling():
+    from django.db import transaction
+
+    from tables import schema
+
+    siraj = factories.user("siraj")
+    purchasing = factories.module("Purchasing")
+    with transaction.atomic():
+        schema.create_table(purchasing, "Race", [schema.NewColumn("Name", "text")], siraj)
+    with pytest.raises(schema.TableNameTaken) as taken, transaction.atomic():
+        schema.create_table(purchasing, "race ", [schema.NewColumn("Name", "text")], siraj)
+    assert taken.value.message == "Purchasing already has a table called Race."

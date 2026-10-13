@@ -26,8 +26,10 @@ class NewColumn:
 
 
 class TableNameTaken(Refused):
+    """The name was taken first; said as the existing table spells it."""
+
     def __init__(self, module: Module, name: str, existing: Table | None):
-        super().__init__(f"{module.name} already has a table called {name}.")
+        super().__init__(f"{module.name} already has a table called {existing.name if existing else name}.")
         self.existing = existing
 
 

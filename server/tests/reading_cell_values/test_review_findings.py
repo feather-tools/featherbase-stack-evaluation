@@ -189,3 +189,23 @@ def test_exponent_width_and_year_10000():
     assert ExcelFormat.of("0.00E+00").render(12345) == "1.23E+04"
     late = Cell(DATETIME, dt.datetime(9999, 12, 31, 23, 0), "yyyy-mm-dd hh:mm")
     assert read(late, ColumnSpec("date_time"), NEW_YORK) == DoesntFit("isn't a date")
+
+
+@pytest.mark.technical("an unsupported format shows as General quietly; a bug in parsing one shows as General and is logged as an error")
+def test_format_fallbacks_are_logged(monkeypatch, caplog):
+    import logging
+
+    from tables.values import excel_format
+
+    assert ExcelFormat.of("# ?/?").kind == "general"  # unsupported: General, no error
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+    def bug(code):
+        raise IndexError("a bug in the parser")
+
+    monkeypatch.setattr(excel_format, "_parse", bug)
+    ExcelFormat.of.cache_clear()
+    with caplog.at_level(logging.ERROR, logger="featherbase.values"):
+        assert ExcelFormat.of("0.00").kind == "general"
+    assert any("0.00" in r.getMessage() and r.exc_info for r in caplog.records)
+    ExcelFormat.of.cache_clear()

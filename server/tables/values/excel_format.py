@@ -16,10 +16,13 @@ An unsupported code is treated as General.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from functools import lru_cache
+
+log = logging.getLogger("featherbase.values")
 
 # General shows scientific notation outside this range (pinned by tests;
 # the spec says only "when very small or very large").
@@ -311,7 +314,11 @@ class ExcelFormat:
         code = (code or "General").strip() or "General"
         try:
             return _parse(code)
-        except Exception:  # noqa: BLE001  an unsupported code shows as General
+        except Exception:  # noqa: BLE001
+            # Every code this module doesn't support is turned into General by
+            # _parse itself; an exception here is a bug. The cell still shows
+            # (as General), and the bug is logged as one.
+            log.exception("couldn't parse the number format %r; shown as General", code)
             return ExcelFormat(code)
 
     @property

@@ -17,7 +17,6 @@ from imports.models import Destination, Import, ImportColumn, Upload
 from imports.pipeline import _plan, _preview, destination
 from imports.pipeline._columns import ColumnPlan
 from imports.pipeline.choices import Choices
-from tables import rights
 
 STALE = "The preview is out of date; check the preview again."
 
@@ -25,14 +24,16 @@ STALE = "The preview is out of date; check the preview again."
 def require_rights(dest: destination.Destination, user) -> None:
     """Refuse what the choices would do that the user can't do by hand.
     Used by start, and again by the job before it saves anything."""
-    if dest.kind == "new" and not rights.can(user, "create_tables", dest.module):
-        raise Denied(f"You can't create tables in {dest.module.name}.")
+    problem = destination.rights_problem(dest, user)
+    if problem:
+        raise Denied(problem)
 
 
-def blocked(planned: _plan.Plan, dest: destination.Destination) -> str | None:
+def blocked(planned: _plan.Plan, dest: destination.Destination, user) -> str | None:
     """Why Import can't be pressed with these choices, if it can't. The one
     rule, shown on the review and refused by start."""
-    return planned.over_limit or destination.name_problem(dest.name) or _not_kept_yet(planned)
+    return (planned.over_limit or destination.rights_problem(dest, user) or destination.name_problem(dest)
+            or _not_kept_yet(planned))
 
 
 def _not_kept_yet(planned: _plan.Plan) -> str | None:
@@ -65,7 +66,7 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
     dest = destination_of(upload.name, upload.started_from, choices, user)
     require_rights(dest, user)
     planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)
-    reason = blocked(planned, dest)
+    reason = blocked(planned, dest, user)
     if reason:
         raise Refused(reason)
     counts = seen["counts"]

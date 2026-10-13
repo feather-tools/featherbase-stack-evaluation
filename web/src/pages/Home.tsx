@@ -16,11 +16,14 @@ export function HomePage() {
             <CardTitle>
               <h2 id={`module-${m.id}`}>{m.name}</h2>
             </CardTitle>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/import" search={{ module: m.id }}>
-                Import from Excel or CSV
-              </Link>
-            </Button>
+            {m.can_create_tables && (
+              // Until imports into existing tables (slice 5), importing means creating a table.
+              <Button asChild variant="outline" size="sm">
+                <Link to="/import" search={{ module: m.id }}>
+                  Import from Excel or CSV
+                </Link>
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {m.tables.length === 0 ? (

@@ -521,3 +521,24 @@ def test_discarded_rows_are_budgeted(monkeypatch):
     with pytest.raises(Refused) as refused:
         open_workbook(io.BytesIO(data), "t.xlsx")
     assert refused.value.message == "This workbook has more than 20 cells; the limit is 20 per file."
+
+
+@pytest.mark.technical("a damaged workbook is refused and the cause is logged; a program error is never turned into that refusal")
+def test_damaged_workbooks_log_and_program_errors_surface(monkeypatch, caplog):
+    import logging
+
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _xlsx
+
+    data = _rewrite(files.xlsx({"S": [["A", "B"], [1, 2]]}), "xl/worksheets/sheet1.xml", lambda c: c[:-40])
+    with caplog.at_level(logging.WARNING, logger="featherbase.imports"), pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == _xlsx.DAMAGED
+    assert any("damaged" in r.getMessage() and r.exc_info for r in caplog.records)
+
+    def bug(*args, **kwargs):
+        raise TypeError("a bug in the reader")
+
+    monkeypatch.setattr(_xlsx, "_cell_formats", bug)
+    with pytest.raises(TypeError):
+        open_workbook(io.BytesIO(files.xlsx({"S": [["A", "B"], [1, 2]]})), "t.xlsx")

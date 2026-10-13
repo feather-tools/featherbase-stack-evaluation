@@ -17,11 +17,14 @@ the workbook's parts are read as OOXML (ECMA-376) describes them.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import posixpath
 import re
 import zipfile
+import zlib
 from typing import BinaryIO, Iterator
 
+from defusedxml import DefusedXmlException
 from openpyxl.styles.numbers import BUILTIN_FORMATS
 from openpyxl.xml.functions import fromstring, iterparse
 
@@ -32,6 +35,8 @@ from imports.spreadsheet._workbook import SheetRow, Workbook
 from tables.values import cells as C
 from tables.values.cells import BLANK_CELL, Cell
 from tables.values.excel_format import ExcelFormat
+
+log = logging.getLogger("featherbase.imports")
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -44,12 +49,21 @@ MISSING_SHEET = "This workbook is damaged: a sheet is missing. Open it in Excel,
 TOO_LARGE = "This file is too large to read once it is uncompressed."
 
 
+# What a damaged or hostile file raises while it is read: a broken zip or
+# compressed stream, a missing part, malformed XML or forbidden entities
+# (defusedxml), text that isn't UTF-8, a number that isn't one. Anything
+# else is a bug in this reader and surfaces as one.
+_DAMAGE = (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, KeyError, SyntaxError,
+           ValueError, UnicodeError, DefusedXmlException)
+
+
 def read_xlsx(file: BinaryIO) -> Workbook:
     try:
         return _read(file)
     except Refused:
         raise
-    except Exception as exc:  # malformed XML, forbidden entities (defusedxml), missing parts
+    except _DAMAGE as exc:
+        log.warning("refused a damaged workbook: %s", exc, exc_info=True)
         raise Refused(DAMAGED, status=422) from exc
 
 
