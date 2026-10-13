@@ -182,7 +182,7 @@ def _parse_number_section(section: str) -> _NumberSection:
     after_point = False
     in_exponent = False
     done_digits = False
-    pending_comma = False
+    pending_commas = 0  # commas after a digit placeholder, not yet known to group or scale
     text_only = False
     i = 0
     while i < len(toks):
@@ -190,9 +190,9 @@ def _parse_number_section(section: str) -> _NumberSection:
         if tok == "@":
             text_only = True
         elif tok in ("0", "#", "?") and not done_digits:
-            if pending_comma:
-                thousands = True
-                pending_comma = False
+            if pending_commas:
+                thousands = True  # a comma between digit placeholders groups thousands
+                pending_commas = 0
             seen_digit = True
             if in_exponent:
                 pass
@@ -202,9 +202,11 @@ def _parse_number_section(section: str) -> _NumberSection:
             elif tok == "0":
                 min_int += 1
         elif tok == "." and seen_digit and not after_point and not done_digits:
+            scale += pending_commas  # commas right before the point scale
+            pending_commas = 0
             after_point = True
         elif tok == "," and seen_digit and not done_digits:
-            pending_comma = True
+            pending_commas += 1
         elif tok in ("E", "e") and seen_digit and i + 1 < len(toks) and toks[i + 1] in ("+", "-"):
             sci = True
             sci_plus = toks[i + 1] == "+"
@@ -218,16 +220,14 @@ def _parse_number_section(section: str) -> _NumberSection:
             if lit is None:
                 lit = tok  # an unknown character: shown as written
             if seen_digit:
-                if pending_comma:
-                    scale += 1
-                    pending_comma = False
+                scale += pending_commas  # each trailing comma scales by a thousand
+                pending_commas = 0
                 done_digits = True
                 suffix.append(lit)
             else:
                 prefix.append(lit)
         i += 1
-    if pending_comma:
-        scale += 1
+    scale += pending_commas
     return _NumberSection("".join(prefix), "".join(suffix), min_int, thousands, scale, decimals,
                           optional, percent, sci, sci_plus, text_only)
 
@@ -412,7 +412,9 @@ def _parse_date(code: str, section: str) -> ExcelFormat:
         # The date part: from the first date token to the last one.
         idx = [i for i, t in enumerate(lows) if t[:1] in "ymd" and t not in ("mi", "mimi")]
         part = toks[idx[0]: idx[-1] + 1]
-        pattern = "".join(_pattern_text(t) for t in part).strip()
+        # Quoted and escaped literals stay quoted, so the pattern renders
+        # them as text, never as date letters.
+        pattern = "".join(t if t.startswith(('"', "\\")) else _pattern_text(t) for t in part).strip()
     return ExcelFormat(code, kind="date", is_date=True, has_time=has_time, time_shown_to=shown,
                        date_pattern=pattern)
 

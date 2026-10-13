@@ -51,3 +51,27 @@ def test_an_unknown_time_zone_is_refused(upload, review):
     bad = review(r["upload_id"], {"columns": [{"position": 1, "type": "date_time", "time_zone": "not-a-zone"}]},
                  expect=422)
     assert "time_zone" in bad["message"]
+
+
+@pytest.mark.technical("each trailing comma in a format scales by another thousand")
+def test_scaling_commas():
+    assert ExcelFormat.of("0,,").render(1234567) == "1"
+    assert ExcelFormat.of("#,##0,").render(1234567) == "1,235"
+    assert ExcelFormat.of('0.0,,"M"').render(1234567) == "1.2M"
+
+
+@pytest.mark.technical("a very large number reads into a Currency column without a server error")
+def test_large_currency_values_read():
+    spec = ColumnSpec("currency", currency="₹", decimal_places=2)
+    result = read(Cell(NUMBER, 1e26, "General"), spec, Reading())
+    assert isinstance(result, Fits)
+    assert result.value == Decimal("1E26") and result.value.as_tuple().exponent == -2
+
+
+@pytest.mark.technical("quoted and escaped words in a date format stay literal in the column's pattern")
+def test_date_pattern_keeps_literals():
+    fmt = ExcelFormat.of('d "de" mmmm "de" yyyy')
+    spec = ColumnSpec("date", date_pattern=fmt.date_pattern)
+    assert show_value(dt.date(2024, 6, 14), spec, Viewer()) == "14 de June de 2024"
+    fmt2 = ExcelFormat.of(r"d\d mmm yyyy")
+    assert show_value(dt.date(2024, 6, 14), ColumnSpec("date", date_pattern=fmt2.date_pattern), Viewer()) == "14d Jun 2024"

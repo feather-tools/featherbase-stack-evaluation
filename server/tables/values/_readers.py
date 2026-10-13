@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from zoneinfo import ZoneInfo
 
 from tables.values import cells as C
@@ -137,7 +137,9 @@ class CurrencyReader(_NumberReader):
         if places is not None:
             if _decimals_of(n) > places:
                 return DoesntFit(f"has more decimals than {column.currency or 'the currency'} allows")
-            n = n.quantize(Decimal(1).scaleb(-places))
+            with localcontext() as ctx:
+                ctx.prec = 400  # room for any Excel number
+                n = n.quantize(Decimal(1).scaleb(-places))
         return Fits(n)
 
 
