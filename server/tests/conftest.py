@@ -56,3 +56,9 @@ def _clean_after_committing_tests(request):
         db_blocker = request.getfixturevalue("django_db_blocker")
         with db_blocker.unblock():
             _clear_committed_state()
+
+
+@pytest.fixture(autouse=True)
+def _media_in_a_temporary_folder(settings, tmp_path_factory):
+    """Stored files go to a throwaway folder, never server/var/media."""
+    settings.MEDIA_ROOT = str(tmp_path_factory.mktemp("media"))

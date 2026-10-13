@@ -1,0 +1,86 @@
+"""The .xlsx adapter: openpyxl in read-only mode, two passes in lockstep.
+
+Pass 1 (data_only=True) gives cached values, number formats, booleans and
+error cells. Pass 2 (data_only=False) only tells a formula saved without a
+value (None in pass 1, a formula in pass 2) from an empty cell.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import itertools
+from typing import BinaryIO, Iterator
+
+import openpyxl
+
+from imports.spreadsheet._workbook import SheetRow, Workbook
+from tables.values import cells as C
+from tables.values.cells import BLANK_CELL, Cell
+
+
+def read_xlsx(file: BinaryIO) -> Workbook:
+    values = openpyxl.load_workbook(file, read_only=True, data_only=True)
+    file.seek(0)
+    formulas = openpyxl.load_workbook(file, read_only=True, data_only=False)
+    try:
+        sheet_rows: dict[str, list[SheetRow]] = {}
+        hidden: set[str] = set()
+        for ws_values, ws_formulas in zip(values.worksheets, formulas.worksheets):
+            if ws_values.sheet_state != "visible":
+                hidden.add(ws_values.title)
+            sheet_rows[ws_values.title] = list(_rows(ws_values, ws_formulas))
+        return Workbook("xlsx", sheet_rows, hidden)
+    finally:
+        values.close()
+        formulas.close()
+
+
+def _rows(ws_values, ws_formulas) -> Iterator[SheetRow]:
+    # A wrong or missing <dimension> must not cut rows short.
+    ws_values.reset_dimensions()
+    ws_formulas.reset_dimensions()
+    pairs = itertools.zip_longest(
+        ws_values.iter_rows(), ws_formulas.iter_rows(), fillvalue=()
+    )
+    for number, (vrow, frow) in enumerate(pairs, start=1):
+        if not any(c.value is not None for c in itertools.chain(vrow, frow)):
+            continue  # empty rows are dropped before any Cell is built
+        vby, fby = _by_column(vrow), _by_column(frow)
+        width = max(max(vby, default=0), max(fby, default=0))
+        cells = [_cell(vby.get(i), fby.get(i)) for i in range(1, width + 1)]
+        while cells and cells[-1] is BLANK_CELL:
+            cells.pop()
+        if cells:
+            yield SheetRow(number, cells)
+
+
+def _by_column(row) -> dict:
+    """Cells by 1-based column number. Read-only rows can leave out empty
+    cells (EmptyCell has no column), so cells are placed by their column."""
+    return {c.column: c for c in row if c.value is not None and getattr(c, "column", None)}
+
+
+def _cell(vcell, fcell) -> Cell:
+    value = getattr(vcell, "value", None)
+    fmt = getattr(vcell, "number_format", None) or "General"
+    if value is None:
+        formula = getattr(fcell, "value", None)
+        if isinstance(formula, str) and formula.startswith("="):
+            return Cell(C.FORMULA_WITHOUT_VALUE, formula, fmt)
+        return BLANK_CELL
+    data_type = getattr(vcell, "data_type", None)
+    if data_type == "e":
+        return Cell(C.ERROR, str(value), fmt)
+    if isinstance(value, bool):
+        return Cell(C.BOOLEAN, value, fmt)
+    if isinstance(value, dt.datetime):
+        return Cell(C.DATETIME, value, fmt)
+    if isinstance(value, dt.date):
+        return Cell(C.DATETIME, dt.datetime.combine(value, dt.time()), fmt)
+    if isinstance(value, dt.time):
+        return Cell(C.TIME, value, fmt)
+    if isinstance(value, dt.timedelta):
+        return Cell(C.DURATION, value, fmt)
+    if isinstance(value, (int, float)):
+        return Cell(C.NUMBER, value, fmt)
+    return Cell(C.TEXT, str(value), None if fmt == "General" else fmt)

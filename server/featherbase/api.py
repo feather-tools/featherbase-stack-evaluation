@@ -12,3 +12,11 @@ errors.install(api)
 from accounts.api import router as auth_router  # noqa: E402
 
 api.add_router("/auth", auth_router)
+
+from imports.api import router as imports_router  # noqa: E402
+
+api.add_router("", imports_router)
+
+from tables.api import router as tables_router  # noqa: E402
+
+api.add_router("", tables_router)

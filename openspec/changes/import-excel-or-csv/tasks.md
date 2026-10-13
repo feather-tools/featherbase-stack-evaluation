@@ -4,7 +4,7 @@ Each task is built through every layer with tests named after its scenarios.
 Test files are generated in code by the tests themselves.
 
 ## 1. A clean workbook becomes a table
-- [ ] 1.1 Choose a file: A workbook with one sheet
+- [x] 1.1 Choose a file: A workbook with one sheet
 - [ ] 1.2 Find the header row: Header on row 1
 - [ ] 1.3 Choose where the rows go: Into a new table
 - [ ] 1.4 Reading cell values, all scenarios of: Text; Numbers and currency; Dates and times; Yes/No

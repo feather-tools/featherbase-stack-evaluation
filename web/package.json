@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "gen:api": "cd ../server && uv run python manage.py export_openapi_schema --api featherbase.api.api --output ../web/src/api/openapi.json --indent 2 && cd ../web && openapi-typescript src/api/openapi.json -o src/api/schema.d.ts",
-    "e2e": "playwright test"
+    "e2e": "vite build && playwright test"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
