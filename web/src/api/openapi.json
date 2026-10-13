@@ -565,6 +565,29 @@
         "title": "SignIn",
         "type": "object"
       },
+      "BadValueOut": {
+        "properties": {
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "value",
+          "reason"
+        ],
+        "title": "BadValueOut",
+        "type": "object"
+      },
       "ColumnOut": {
         "properties": {
           "position": {
@@ -574,11 +597,117 @@
           "header": {
             "title": "Header",
             "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "skip": {
+            "title": "Skip",
+            "type": "boolean"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "type_label": {
+            "title": "Type Label",
+            "type": "string"
+          },
+          "type_reason": {
+            "title": "Type Reason",
+            "type": "string"
+          },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decimal Places"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "date_pattern": {
+            "title": "Date Pattern",
+            "type": "string"
+          },
+          "time_shown_to": {
+            "title": "Time Shown To",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "stored_samples": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Stored Samples",
+            "type": "array"
+          },
+          "fit": {
+            "title": "Fit",
+            "type": "string"
+          },
+          "bad_count": {
+            "title": "Bad Count",
+            "type": "integer"
+          },
+          "bad_values": {
+            "items": {
+              "$ref": "#/components/schemas/BadValueOut"
+            },
+            "title": "Bad Values",
+            "type": "array"
           }
         },
         "required": [
           "position",
-          "header"
+          "header",
+          "name",
+          "skip",
+          "type",
+          "type_label",
+          "type_reason",
+          "decimal_places",
+          "currency",
+          "date_pattern",
+          "time_shown_to",
+          "time_zone",
+          "notes",
+          "samples",
+          "stored_samples",
+          "fit",
+          "bad_count",
+          "bad_values"
         ],
         "title": "ColumnOut",
         "type": "object"
@@ -632,6 +761,53 @@
           "name"
         ],
         "title": "ModuleRef",
+        "type": "object"
+      },
+      "NoteOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "title": "NoteOut",
+        "type": "object"
+      },
+      "Option": {
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "Option",
         "type": "object"
       },
       "Review": {
@@ -691,6 +867,13 @@
           "destination": {
             "$ref": "#/components/schemas/DestinationOut"
           },
+          "type_options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Type Options",
+            "type": "array"
+          },
           "new_table_modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleRef"
@@ -710,6 +893,7 @@
           "data_rows",
           "columns",
           "destination",
+          "type_options",
           "new_table_modules"
         ],
         "title": "Review",
@@ -827,9 +1011,152 @@
               }
             ],
             "title": "Module Id"
+          },
+          "columns": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ColumnChoice"
+            },
+            "title": "Columns",
+            "type": "array"
           }
         },
         "title": "Choices",
+        "type": "object"
+      },
+      "ColumnChoice": {
+        "description": "Overrides for one file column; anything left out keeps its default.",
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "text",
+                  "long_text",
+                  "whole_number",
+                  "number",
+                  "currency",
+                  "percent",
+                  "yes_no",
+                  "date",
+                  "date_time",
+                  "single_choice",
+                  "multiple_choice",
+                  "email",
+                  "url",
+                  "phone",
+                  "link"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "skip": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip"
+          },
+          "decimal_places": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "const": "general",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decimal Places"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "₹",
+                  "$",
+                  "€",
+                  "£",
+                  "¥"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "time_shown_to": {
+            "anyOf": [
+              {
+                "enum": [
+                  "minute",
+                  "second",
+                  "millisecond"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Shown To"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          },
+          "keep_spaces": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Spaces"
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "title": "ColumnChoice",
         "type": "object"
       },
       "ModuleOut": {

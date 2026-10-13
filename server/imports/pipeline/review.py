@@ -9,6 +9,7 @@ from accounts.viewer import Viewer
 from imports import spreadsheet
 from imports.pipeline import _columns, _frame, destination
 from imports.pipeline.choices import Choices
+from tables import values
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
@@ -75,6 +76,11 @@ class DestinationOut(Schema):
     table: TableRef | None
 
 
+class Option(Schema):
+    value: str
+    label: str
+
+
 class Review(Schema):
     upload_id: str
     file_name: str
@@ -86,6 +92,7 @@ class Review(Schema):
     data_rows: int
     columns: list[ColumnOut]
     destination: DestinationOut
+    type_options: list[Option]  # the column types a column can be given
     new_table_modules: list[ModuleRef]  # where I can create tables
 
 
@@ -159,5 +166,6 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=None,
         ),
+        type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
     )

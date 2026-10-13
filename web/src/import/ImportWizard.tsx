@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { importRoute } from "@/router";
+import { ColumnsStep } from "./ColumnsStep";
 import { DestinationStep } from "./DestinationStep";
 import { FileStep } from "./FileStep";
 import { HeaderStep } from "./HeaderStep";
@@ -65,6 +66,15 @@ export function ImportWizard() {
           onChange={setChoices}
           onBack={() => setStep("header_row")}
           onNext={() => setStep("columns")}
+        />
+      )}
+      {step === "columns" && review && (
+        <ColumnsStep
+          review={review}
+          choices={choices}
+          onChange={setChoices}
+          onBack={() => setStep("destination")}
+          onNext={() => setStep("preview")}
         />
       )}
     </div>

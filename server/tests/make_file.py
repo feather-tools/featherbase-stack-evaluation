@@ -10,8 +10,15 @@ import sys
 
 from tests import files
 
+def _suppliers_with_na():
+    rows = files.suppliers(40)
+    rows[17][2] = "n/a"
+    return files.xlsx({"Suppliers": rows})
+
+
 KINDS = {
     "suppliers-40": lambda: files.xlsx({"Suppliers": files.suppliers(40)}),
+    "suppliers-40-na": _suppliers_with_na,
 }
 
 

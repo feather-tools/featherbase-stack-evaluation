@@ -159,12 +159,53 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** BadValueOut */
+        BadValueOut: {
+            /** Row */
+            row: number;
+            /** Value */
+            value: string;
+            /** Reason */
+            reason: string;
+        };
         /** ColumnOut */
         ColumnOut: {
             /** Position */
             position: number;
             /** Header */
             header: string;
+            /** Name */
+            name: string;
+            /** Skip */
+            skip: boolean;
+            /** Type */
+            type: string;
+            /** Type Label */
+            type_label: string;
+            /** Type Reason */
+            type_reason: string;
+            /** Decimal Places */
+            decimal_places: number | null;
+            /** Currency */
+            currency: string;
+            /** Date Pattern */
+            date_pattern: string;
+            /** Time Shown To */
+            time_shown_to: string;
+            /** Time Zone */
+            time_zone: string;
+            /** Notes */
+            notes: components["schemas"]["NoteOut"][];
+            /** Samples */
+            samples: string[];
+            /** Stored Samples */
+            stored_samples: (string | null)[];
+            /** Fit */
+            fit: string;
+            /** Bad Count */
+            bad_count: number;
+            /** Bad Values */
+            bad_values: components["schemas"]["BadValueOut"][];
         };
         /** DestinationOut */
         DestinationOut: {
@@ -181,6 +222,22 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /** NoteOut */
+        NoteOut: {
+            /** Key */
+            key: string;
+            /** Text */
+            text: string;
+            /** Action */
+            action?: string | null;
+        };
+        /** Option */
+        Option: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
         };
         /** Review */
         Review: {
@@ -203,6 +260,8 @@ export interface components {
             /** Columns */
             columns: components["schemas"]["ColumnOut"][];
             destination: components["schemas"]["DestinationOut"];
+            /** Type Options */
+            type_options: components["schemas"]["Option"][];
             /** New Table Modules */
             new_table_modules: components["schemas"]["ModuleRef"][];
         };
@@ -244,6 +303,35 @@ export interface components {
             new_table_name?: string | null;
             /** Module Id */
             module_id?: number | null;
+            /**
+             * Columns
+             * @default []
+             */
+            columns?: components["schemas"]["ColumnChoice"][];
+        };
+        /**
+         * ColumnChoice
+         * @description Overrides for one file column; anything left out keeps its default.
+         */
+        ColumnChoice: {
+            /** Position */
+            position: number;
+            /** Type */
+            type?: ("text" | "long_text" | "whole_number" | "number" | "currency" | "percent" | "yes_no" | "date" | "date_time" | "single_choice" | "multiple_choice" | "email" | "url" | "phone" | "link") | null;
+            /** Name */
+            name?: string | null;
+            /** Skip */
+            skip?: boolean | null;
+            /** Decimal Places */
+            decimal_places?: number | "general" | null;
+            /** Currency */
+            currency?: ("₹" | "$" | "€" | "£" | "¥") | null;
+            /** Time Shown To */
+            time_shown_to?: ("minute" | "second" | "millisecond") | null;
+            /** Time Zone */
+            time_zone?: string | null;
+            /** Keep Spaces */
+            keep_spaces?: boolean | null;
         };
         /** ModuleOut */
         ModuleOut: {

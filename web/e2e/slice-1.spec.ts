@@ -29,3 +29,19 @@ test("Into a new table", async ({ page }) => {
   await expect(page.getByLabel("Module")).toHaveText("Purchasing");
   await expect(page.getByText("The new table “Suppliers” will be in Purchasing.")).toBeVisible();
 });
+
+test("Samples and counts", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.getByRole("region", { name: "Purchasing" }).getByRole("link", { name: "Import from Excel or CSV" }).click();
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40-na", "suppliers.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Columns of the new table “Suppliers”" })).toBeVisible();
+  const rating = page.getByRole("group", { name: "Rating" });
+  await expect(rating.getByLabel("Type of Rating")).toHaveText("Whole number");
+  await expect(rating.getByText("Whole numbers")).toBeVisible();
+  await expect(rating.getByText("2 · 3 · 4")).toBeVisible();
+  await expect(rating.getByText("1 of 40 don't fit")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Name" }).getByText("all 40 fit")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Since" }).getByText("18/01/2020 · 04/02/2020 · 21/02/2020")).toBeVisible();
+});

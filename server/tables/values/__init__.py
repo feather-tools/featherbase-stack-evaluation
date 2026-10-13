@@ -15,6 +15,10 @@ from tables.values._suggest import Suggestion, suggest
 from tables.values.cells import Cell
 
 
+# The types that can be read, in the order the review offers them.
+TYPES = tuple(READERS)
+
+
 def read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit:
     """Read one cell into one column. A blank cell reads as None (a blank
     stays blank; required is a table rule, checked elsewhere)."""
@@ -24,6 +28,7 @@ def read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit:
 
 
 __all__ = [
+    "TYPES",
     "Cell", "ColumnSpec", "DoesntFit", "Fits", "Reading", "Settings", "Suggestion", "read",
     "settings_for", "show_value", "suggest",
 ]

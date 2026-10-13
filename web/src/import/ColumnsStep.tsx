@@ -1,0 +1,181 @@
+import { useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { Choices, Review } from "./types";
+
+type Column = Review["columns"][number];
+type ColumnChoice = NonNullable<Choices["columns"]>[number];
+
+const CURRENCIES = ["₹", "$", "€", "£", "¥"];
+const PRECISIONS = ["minute", "second", "millisecond"];
+
+function zones(): string[] {
+  try {
+    return ["UTC", ...Intl.supportedValuesOf("timeZone")];
+  } catch {
+    return ["UTC", "Asia/Kolkata"];
+  }
+}
+
+export function ColumnsStep({
+  review,
+  choices,
+  onChange,
+  onNext,
+  onBack,
+}: {
+  review: Review;
+  choices: Choices;
+  onChange: (c: Choices) => void;
+  onNext: () => void;
+  onBack: () => void;
+}) {
+  function setColumn(position: number, patch: Partial<ColumnChoice>) {
+    const others = (choices.columns ?? []).filter((c) => c.position !== position);
+    const current = (choices.columns ?? []).find((c) => c.position === position) ?? { position };
+    onChange({ ...choices, columns: [...others, { ...current, ...patch }] });
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Columns of the new table “{review.destination.name}”</h2>
+        </CardTitle>
+        <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          {review.columns.map((col) => (
+            <ColumnCard key={col.position} col={col} review={review} onChange={(p) => setColumn(col.position, p)} />
+          ))}
+        </div>
+        <div className="flex justify-between">
+          <Button variant="outline" onClick={onBack}>
+            Back
+          </Button>
+          <Button onClick={onNext}>Preview import</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ColumnCard({ col, review, onChange }: { col: Column; review: Review; onChange: (p: Partial<ColumnChoice>) => void }) {
+  const [name, setName] = useState(col.name);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => setName(col.name), [col.name]);
+  return (
+    <fieldset role="group" aria-label={col.header} className="grid gap-2 rounded-lg border p-3">
+      <Input
+        aria-label={`Name of ${col.header}`}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => name !== col.name && onChange({ name })}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={col.type} onValueChange={(v) => onChange({ type: v as ColumnChoice["type"] })}>
+          <SelectTrigger className="w-44" aria-label={`Type of ${col.header}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {review.type_options.map((t) => (
+              <SelectItem key={t.value} value={t.value}>
+                {t.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Badge variant={col.bad_count ? "destructive" : "secondary"}>{col.fit}</Badge>
+      </div>
+      <p className="text-sm text-muted-foreground">{col.type_reason}</p>
+      <p className="truncate text-sm" title={col.samples.join(" · ")}>
+        {col.samples.join(" · ")}
+      </p>
+      {col.notes.map((n) => (
+        <div key={n.key} className="grid gap-1 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{n.text}</span>
+            {n.action && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                onClick={() => {
+                  if (n.key === "spaces") onChange({ keep_spaces: n.action === "Keep them" });
+                  else setOpen(open === n.key ? null : n.key);
+                }}
+              >
+                {n.action}
+              </Button>
+            )}
+          </div>
+          {open === n.key && n.key === "decimals" && (
+            <Select
+              value={col.decimal_places === null || col.decimal_places === undefined ? "general" : String(col.decimal_places)}
+              onValueChange={(v) => onChange({ decimal_places: v === "general" ? "general" : Number(v) })}
+            >
+              <SelectTrigger className="w-44" aria-label={`Decimal places of ${col.header}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="general">General</SelectItem>
+                {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                  <SelectItem key={d} value={String(d)}>
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {open === n.key && n.key === "currency" && (
+            <Select value={col.currency} onValueChange={(v) => onChange({ currency: v as ColumnChoice["currency"] })}>
+              <SelectTrigger className="w-28" aria-label={`Currency of ${col.header}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CURRENCIES.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {open === n.key && n.key === "time_shown_to" && (
+            <Select value={col.time_shown_to} onValueChange={(v) => onChange({ time_shown_to: v as ColumnChoice["time_shown_to"] })}>
+              <SelectTrigger className="w-40" aria-label={`Times of ${col.header} shown to the`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PRECISIONS.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {open === n.key && n.key === "time_zone" && (
+            <>
+              <Input
+                list="time-zones"
+                aria-label={`Time zone of ${col.header}`}
+                defaultValue={col.time_zone}
+                onKeyDown={(e) => e.key === "Enter" && onChange({ time_zone: (e.target as HTMLInputElement).value })}
+                onBlur={(e) => e.target.value !== col.time_zone && onChange({ time_zone: e.target.value })}
+              />
+              <datalist id="time-zones">
+                {zones().map((z) => (
+                  <option key={z} value={z} />
+                ))}
+              </datalist>
+            </>
+          )}
+        </div>
+      ))}
+    </fieldset>
+  );
+}
