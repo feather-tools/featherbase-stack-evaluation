@@ -17,6 +17,8 @@ changes no scenario. Its tests are marked as technical and the trace script
 lists them separately, so the verifier sees them as built beyond the
 scenarios.
 
+**Review (2026-10-13): accepted.** The five bytes `cp1252` leaves undefined are read as Latin-1, never replaced.
+
 ## Q2. .xls is read, with one gap (2026-10-13, phase 1)
 
 **Question.** V9 (revised) accepts .xls when the library reads it as
@@ -32,6 +34,8 @@ from an empty text cell in .xls. Excel always saves a formula's value in
 .xls, so this only arises from files written by other tools; such a cell is
 read as blank. The scenario "Each formula case" is tested on .xlsx.
 
+**Decided, V17 (2026-10-13): .xls is refused** with the V9 sentence, because a formula without a saved value read as blank is a silent loss. xlrd and the .xls adapter are dropped, and "Not a spreadsheet" says ".xlsx or .csv". This build tests the scenario "An .xls file, where .xls isn't read" and leaves "An .xls file, where .xls is read" untested, as Loco does.
+
 ## Q3. Which date displays a column can have (2026-10-13, phase 1)
 
 **Question.** V8 says a date's display, including its order, comes from the
@@ -46,6 +50,8 @@ are shown in the order they were read, as `dd/mm/yyyy` or `mm/dd/yyyy`, or
 `yyyy-mm-dd` when they were written that way. A cell with a time format
 only (no date part) isn't a date.
 
+**Review (2026-10-13): accepted.**
+
 ## Q4. Restoring a table whose name has been taken (2026-10-13, phase 1)
 
 **Question.** Table names are unique per module. If "Suppliers" is in the
@@ -58,6 +64,8 @@ file again would be refused, which would surprise). Restoring the old one
 is then refused with "Purchasing already has a table called Suppliers."
 until one of them is renamed.
 
+**Decided, V17 (2026-10-13): restored as "Suppliers (2)"**, with the note "Restored as “Suppliers (2)”: Purchasing already has a table called Suppliers." This replaces the answer above.
+
 ## Q5. How rights are granted (2026-10-13, phase 1)
 
 **Question.** The foundation needs per-table rights (V1), but no screen for
@@ -68,11 +76,15 @@ rights are set by `manage.py grant <user> <preset or rights> <table or
 module>`, and the seed data sets up Sam, Asha and Ravi for every "Try it".
 A sharing screen is left for the table designer.
 
+**Review (2026-10-13): accepted.**
+
 ## Q6. What "<n> of <total> imported" counts (2026-10-13, phase 1)
 
 **Answer.** `<total>` is the number of filled rows being imported, and
 `<n>` the rows dealt with so far, whether added, updated, unchanged or sent
 to Rows to fix, so it reaches the total.
+
+**Review (2026-10-13): accepted.**
 
 ## Q7. No country to read phone numbers with (2026-10-13, phase 1)
 
@@ -84,6 +96,8 @@ is no region either, numbers without a code don't fit ("isn't a phone
 number"), and the review's phone note reads "Phones without a code: choose
 a country" with "Change", so choosing one fixes them all.
 
+**Decided, V17 (2026-10-13): kept as written.** With no country, phones without a code are stored as written, and the review says "Phones without a code kept as written; choose a country to tidy them" with Change. They are not sent to Rows to fix. This replaces the answer above.
+
 ## Q8. Undoing an import that created a table that later imports added to (2026-10-13, phase 1)
 
 **Answer.** As the spec says, undoing the import that created the table
@@ -91,6 +105,8 @@ sends the whole table to the trash, with every row in it, including rows
 later imports added. The warning counts them all ("This removes Suppliers
 and its 52 rows."), and the later imports' lines are marked "table
 removed".
+
+**Decided, V17 (2026-10-13): accepted**, and the undo warning counts rows that later imports or other people added as changes by others ("Asha changed 12 rows since.").
 
 ## Q9. How a link value is compared (2026-10-13, phase 1)
 
@@ -102,3 +118,23 @@ the key column?
 ignored), so a link finds the same record an update would. On the display
 column, letter case and spaces around the value are ignored, but not
 spaces inside it.
+
+**Review (2026-10-13): accepted**, using the one key rule of design §2.2.
+
+## Q10. One key rule, stored, instead of a SQL copy (2026-10-13, design review)
+
+**Question.** Review item 10 asks for one `normalise_key` in Python plus an
+SQL `fb_key()` with an agreement test, so the unique index and the lookups
+agree.
+
+**Answer.** This build keeps a single implementation instead: the key is
+normalised in Python and stored in a `k_<id>` column beside each key or
+unique column, and the unique index and every lookup use that column (design
+§2.2). Postgres `lower()` depends on the collation provider for characters
+such as İ and ß, so an SQL copy could only ever agree by testing; a stored
+key can't disagree. The review's test is kept in the form that still
+applies: the index refuses two values `normalise_key` calls equal, for every
+listed whitespace character and for İ, ß and Σ. The cost is one extra
+column per key or unique column, written on every save. If the coordinator
+prefers the SQL function, it is a contained change in `tables/keys.py` and
+`_runtime_sql.py`.

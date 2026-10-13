@@ -7,8 +7,8 @@ itself, with the reason. The design behind each choice is in
 Sources read before choosing: the Django 6.1 documentation and release notes
 (docs.djangoproject.com/en/6.1, including `ref/tasks`), the Django Ninja
 documentation and its installed source, the Procrastinate documentation
-("How to: Django" and "Test Procrastinate interactions"), and the openpyxl,
-xlrd and phonenumbers documentation. None of Django, Django Ninja or
+("How to: Django" and "Test Procrastinate interactions"), and the openpyxl and
+phonenumbers documentation. None of Django, Django Ninja or
 Procrastinate publishes an llms.txt or official agent skills (checked
 2026-10-13: Django's `/llms.txt` redirects to the docs home page; Ninja's and
 Procrastinate's return 404).
@@ -23,10 +23,12 @@ Procrastinate's return 404).
 | Object rights | A custom authentication backend's `has_perm(user, perm, obj)` | Django's documented hook for object-level permissions (§2.4) |
 | Value validation | `EmailValidator`, `URLValidator`, `full_clean()` on fixed models | Cell reading rules beyond that are the spec's own (§2.1) |
 | Original files | Storage API (`STORAGES`, `FileSystemStorage`), `FileResponse` | Swappable for S3 later without code changes (§11) |
-| Uploads | Upload handlers spool to a temporary file over 2.5 MB | A 50 MB file never sits in memory |
-| Transactions | `transaction.atomic()`, savepoints, `on_commit` | One transaction per import (§7) |
-| Progress outside the transaction | A second `DATABASES` alias to the same database | Django dedupes it in tests, creating the test database once (§6) |
-| Signals | `django.dispatch.Signal` (`rows_saved`) | Rows to fix listens for saves of keys and links (§9) |
+| Uploads | Upload handlers spool to a temporary file over 2.5 MB; a custom `FileUploadHandler` raises `StopUpload` past 50 MB (§5) | A 50 MB file never sits in memory, and a 60 MB one is stopped while it arrives |
+| The preview snapshot | `django.core.signing` (§2.4) | Signs the previewed counts and fix-row set, so `start` stores what the person saw |
+| Transactions | `transaction.atomic()`, savepoints, `on_commit` | One transaction per import (§7); rechecks of waiting rows run in `on_commit` (§9.3) |
+| Connection timeouts | `DATABASES[...]["OPTIONS"]` (`lock_timeout`, `idle_in_transaction_session_timeout`) and `SET LOCAL` in the job (§7.3) | |
+| Progress outside the transaction | A second `DATABASES` alias, `progress`, to the same database, `CONN_MAX_AGE=0` | Django dedupes it in tests, creating the test database once; it also holds the import's session run lock (§7.1) |
+| CSRF on sign-in | `csrf_protect` on the two operations Ninja leaves unauthenticated (§3) | |
 | Commands | Management commands: `seed`, `add_user`, `procrastinate worker`, `export_openapi_schema` | |
 | Time zones | `USE_TZ`, `zoneinfo` | |
 | Serving the built SPA | A catch-all view; WhiteNoise for static files | WhiteNoise is the community's standard for static files without a separate web server |
@@ -37,15 +39,15 @@ Procrastinate's return 404).
 |---|---|---|
 | API, validation of requests, OpenAPI | Django Ninja 1.7 | One schema system for validation and the OpenAPI document; payloads aren't model-shaped. DRF + drf-spectacular weighed and rejected (§3) |
 | Typed client | openapi-typescript, openapi-fetch, openapi-react-query | Types generated from Ninja's document, wrapped as TanStack Query hooks |
-| Background jobs | Procrastinate 3.10 | Postgres only; per-key job locks give the Queued state; defers inside Django's transaction; heartbeats. django-tasks-db (beta, no 6.1), django-q2 and Celery weighed (§6) |
+| Background jobs | Procrastinate 3.10 | Postgres only; per-key job locks give the Queued state in FIFO order; defers inside Django's transaction; heartbeats and `get_stalled_jobs()` for the sweep; `retry=False`, `queueing_lock` for Run again, separate `imports` and `maintenance` queues. django-tasks-db (beta, no 6.1), django-q2 and Celery weighed (§6) |
 | Postgres driver | psycopg 3 | Django's recommended driver; `psycopg.sql` composes runtime-table SQL safely (§10) |
 | .xlsx | openpyxl (read-only mode) | Number formats, cached formula values (`data_only`), error cells, hidden sheets, millisecond dates (§2.2) |
-| .xls | xlrd with `formatting_info=True` | Reads every number format the reading rules use (§2.2, Q2) |
 | .csv | Python's `csv` module, `csv.Sniffer` | Standard library |
-| Password-protected workbooks | olefile | Finds the `EncryptedPackage` stream of an encrypted workbook |
+| Password-protected and old .xls workbooks | olefile | Finds the `EncryptedPackage` stream of an encrypted workbook, or the `Workbook` stream of an .xls, which is refused (V17) |
 | Phones | phonenumbers | Google's libphonenumber: validity per country and the international layout |
-| Tests | pytest, pytest-django | The community's usual runner; fixtures for the two-connection and worker tests |
-| Test files | XlsxWriter, xlwt, msoffcrypto-tool (dev only) | XlsxWriter writes cached formula values and formats; xlwt writes .xls; msoffcrypto-tool encrypts a workbook |
+| Tests | pytest, pytest-django | The community's usual runner; the test database name carries a per-checkout suffix (§14.1) |
+| OpenAPI check | openapi-spec-validator (dev only) | Fails the run if Ninja's document isn't valid OpenAPI |
+| Test files | XlsxWriter, msoffcrypto-tool (dev only) | XlsxWriter writes cached formula values and formats; msoffcrypto-tool encrypts a workbook |
 | Browser tests | Playwright (TypeScript) | |
 | UI | React 19, Vite, TanStack Router and Query, Tailwind CSS v4, shadcn/ui | Given |
 
@@ -56,7 +58,9 @@ Procrastinate's return 404).
 | `ExcelFormat`: interpreting and rendering Excel number-format codes (General, decimals, thousands, `00000`, percent, currency, scientific, date order and precision) | No maintained Python library does it. openpyxl reads format codes but doesn't render them. The Python port of SheetJS's formatter (`ssf` 0.2.2, last released 2020) fails to start on Python 3.14 with current Babel. Kept to the codes the spec needs, with a test per case. |
 | The rights backend and its two tables | django-guardian (generic object permissions via a generic foreign key) and `rules` (predicates) don't fit the fixed set of five table rights plus one module right; two indexed tables and a `has_perm` backend are smaller (§2.4) |
 | Runtime-table SQL (`tables/_runtime_sql.py`) | Django models are fixed at start-up; tables created at run time aren't models. Identifiers come only from integer ids and are quoted by psycopg (§10) |
-| Advisory locks (`tables/locks.py`) | Django has no advisory-lock API; the community packages wrap the same two SQL calls |
-| Crash detection for imports | Procrastinate's stalled-job detection depends on heartbeat timing; a try-lock on the import's run lock is exact (§7) |
-| Encoding detection for CSV | Three cases (BOMs, UTF-8, Windows-1252) don't justify `charset-normalizer`'s guessing |
+| Advisory locks and the lock order (`tables/locks.py`) | Django has no advisory-lock API; the community packages wrap the same SQL calls and know nothing of our lock order (§8.1) |
+| The key rule (`tables/keys.py`) and stored `k_<id>` key columns | One Python implementation, stored beside the value and indexed, so no SQL copy of the rule can drift (§2.2) |
+| The save hook (`records.on_saved`) | Instead of a Django signal, so `records`' dependency on Rows to fix is explicit and runs after commit (§2.6) |
+| Import liveness (`history.state`, the sweep, the stall rule) | Procrastinate's `get_stalled_jobs()` is used for jobs that never claimed their line; for claimed ones a try-lock on the session run lock is exact, and a frozen worker is cancelled after 5 minutes without progress (§7.3) |
+| Encoding detection for CSV | Three cases (BOMs, UTF-8, Windows-1252 with its five undefined bytes read as Latin-1) don't justify `charset-normalizer`'s guessing |
 | The trace script (`scripts/trace.py`) | Project-specific: spec scenarios against test markers and Playwright titles |

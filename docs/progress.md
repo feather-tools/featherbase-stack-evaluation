@@ -30,3 +30,17 @@ A dated log of this build, with timings.
 - Wrote `openspec/changes/import-excel-or-csv/design.md`,
   `FRAMEWORK-USAGE.md` and `docs/spec-questions.md` (Q1–Q9). Stopped for
   review.
+
+## 2026-10-13: design review folded in
+
+- Design approved with changes (DESIGN-REVIEW.md, items 1–29) and V17.
+  Rewrote design.md with every item folded in, and §17 maps the
+  slice-specific items to their slices. Main changes: session run lock on
+  `progress` with an attempt token and conditional status writes; one
+  liveness rule plus a sweep and stall rule; parse before the transaction,
+  DDL after planning; one lock order; held cells, one-transaction fixes and
+  after-commit rechecks for Rows to fix; link display labels; the signed
+  preview snapshot; ownership, id and error-shape rules; per-checkout test
+  databases; .xls refused (V17).
+- One departure, raised as Q10: the key rule is computed only in Python and
+  stored in `k_<id>` columns, instead of a Python rule plus an SQL copy.
