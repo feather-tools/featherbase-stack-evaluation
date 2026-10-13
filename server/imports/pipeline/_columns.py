@@ -88,8 +88,9 @@ class _Memo:
     concurrent requests: bookkeeping happens under a lock, and a value two
     requests computed at once is counted once."""
 
-    def __init__(self, budget: int):
-        self.budget, self.items, self.weight = budget, OrderedDict(), 0
+    def __init__(self, budget: int, max_entries: int = 512):
+        self.budget, self.max_entries = budget, max_entries
+        self.items, self.weight = OrderedDict(), 0
         self._lock = threading.Lock()
 
     def get(self, key, make, *, weight: int = 1):
@@ -98,20 +99,32 @@ class _Memo:
                 self.items.move_to_end(key)
                 return self.items[key][0]
         value = make()  # outside the lock: reading a column takes a while
+        weight = max(1, weight)
+        if weight > self.budget:
+            return value  # larger than the whole memo: not kept
         with self._lock:
             if key in self.items:
                 self.items.move_to_end(key)
                 return self.items[key][0]
             self.items[key] = (value, weight)
             self.weight += weight
-            while self.weight > self.budget and len(self.items) > 1:
+            while self.items and (self.weight > self.budget or len(self.items) > self.max_entries):
                 _, (_, w) = self.items.popitem(last=False)
                 self.weight -= w
         return value
 
 
-# About two uploads of 50,000 rows × 10 columns.
-_reads = _Memo(budget=1_000_000)
+CELL_BYTES = 200  # roughly what one read cell keeps (Cell, result, tuple)
+
+
+def weight_of(numbered_cells) -> int:
+    """About how many bytes a column's outcome keeps: each cell, plus its text."""
+    text = sum(len(c.value) for _, c in numbered_cells if c.kind == "text")
+    return max(1, len(numbered_cells) * CELL_BYTES + text * 2)
+
+
+# About 400 MB: two uploads of 50,000 rows × 10 columns, more of smaller ones.
+_reads = _Memo(budget=400_000_000)
 _suggestions = _Memo(budget=2_000)
 
 
@@ -125,7 +138,7 @@ def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan, *
 
     if not memo:
         return make()
-    return _reads.get((key, plan.spec, plan.reading), make, weight=len(numbered_cells))
+    return _reads.get((key, plan.spec, plan.reading), make, weight=weight_of(numbered_cells))
 
 
 def _plural(n: int, one: str, many: str) -> str:

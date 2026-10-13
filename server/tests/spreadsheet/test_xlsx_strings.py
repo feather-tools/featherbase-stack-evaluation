@@ -471,3 +471,19 @@ def test_memo_is_thread_safe():
     for th in threads:
         th.join()
     assert memo.weight == 30
+
+
+@pytest.mark.technical("the column memo is bounded by the bytes it keeps and by entries; empty columns still count")
+def test_memo_bounded_by_bytes_and_entries():
+    from imports.pipeline import _columns
+    from tables.values.cells import Cell
+
+    assert _columns.weight_of([(1, Cell.text("x" * 10_000))]) > _columns.weight_of([(1, Cell.text("x"))])
+    assert _columns.weight_of([]) >= 1
+    memo = _columns._Memo(budget=10**9, max_entries=3)
+    for i in range(5):
+        memo.get(i, lambda: "v", weight=1)
+    assert len(memo.items) == 3
+    big = _columns._Memo(budget=100)
+    big.get("huge", lambda: "v", weight=1000)
+    assert "huge" not in big.items  # larger than the whole budget: not kept
