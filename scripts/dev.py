@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Run Featherbase for development: Django, a Procrastinate worker and the
-Vite dev server, on ports the OS chooses (or API_PORT / WEB_PORT).
+"""Run Featherbase for development: Django, two Procrastinate workers (imports,
+and the maintenance sweep) and the Vite dev server, on ports the OS chooses (or API_PORT / WEB_PORT).
 
     python3 scripts/dev.py            # prints the URL; Ctrl-C stops everything
 
@@ -34,7 +34,10 @@ def main() -> int:
     procs = [
         subprocess.Popen(["uv", "run", "python", "manage.py", "runserver", f"127.0.0.1:{api}", "--noreload"],
                          cwd=server, env=env),
-        subprocess.Popen(["uv", "run", "python", "manage.py", "procrastinate", "worker", "--concurrency", "4"],
+        subprocess.Popen(["uv", "run", "python", "manage.py", "procrastinate", "worker", "--concurrency", "4",
+                          "--queues", "imports"], cwd=server, env=env),
+        # The liveness sweep on its own worker, so long imports never delay it.
+        subprocess.Popen(["uv", "run", "python", "manage.py", "procrastinate", "worker", "--queues", "maintenance"],
                          cwd=server, env=env),
         subprocess.Popen(["pnpm", "exec", "vite", "--host", "127.0.0.1", "--port", str(web), "--strictPort"],
                          cwd=ROOT / "web", env=env),

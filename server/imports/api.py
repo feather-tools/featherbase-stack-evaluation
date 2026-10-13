@@ -14,7 +14,7 @@ from accounts.viewer import viewer
 from featherbase.errors import ERRORS, Message, NotFound, Refused
 from imports import history, pipeline, spreadsheet
 from imports.models import Import, Upload
-from imports.pipeline.start import start
+from imports.pipeline.start import run_again, start
 from tables import rights
 from tables.models import Module
 
@@ -86,6 +86,7 @@ class ImportOut(Schema):
     file_name: str
     table_name: str
     table: TableLink | None
+    can_run_again: bool
 
 
 @router.post("/uploads/{upload_id}/import", response={202: Started, **ERRORS})
@@ -95,7 +96,7 @@ def start_import(request, upload_id: uuid.UUID, payload: StartIn):
     return Status(202, Started(id=imp.id, status=imp.status))
 
 
-def _import_out(imp: Import) -> ImportOut:
+def _import_out(imp: Import, user) -> ImportOut:
     imp = history.state(imp)
     return ImportOut(
         id=imp.id,
@@ -107,14 +108,25 @@ def _import_out(imp: Import) -> ImportOut:
         file_name=imp.file_name,
         table_name=imp.table_name,
         table=TableLink(id=imp.table.id, name=imp.table.name) if imp.table else None,
+        can_run_again=history.can_run_again(imp, user),
     )
 
 
-@router.get("/imports/{import_id}", response={200: ImportOut, **ERRORS})
-def get_import(request, import_id: Id):
-    imp = Import.objects.select_related("table").filter(pk=import_id).first()
+def _visible_import(request, import_id: int) -> Import:
+    imp = Import.objects.select_related("table", "module", "created_by").filter(pk=import_id).first()
     if imp is None:
         raise NotFound()
     if imp.created_by_id != request.user.id and not (imp.table and rights.can(request.user, "view", imp.table)):
         raise NotFound()
-    return _import_out(imp)
+    return imp
+
+
+@router.get("/imports/{import_id}", response={200: ImportOut, **ERRORS})
+def get_import(request, import_id: Id):
+    return _import_out(_visible_import(request, import_id), request.user)
+
+
+@router.post("/imports/{import_id}/run-again", response={202: ImportOut, **ERRORS})
+def run_import_again(request, import_id: Id):
+    imp = run_again(_visible_import(request, import_id), request.user)
+    return Status(202, _import_out(imp, request.user))

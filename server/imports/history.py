@@ -1,9 +1,24 @@
-"""History lines and the one liveness rule (design §2.9, §7.3)."""
+"""History lines and the one liveness rule (design §2.9, §7.3).
+
+    state(import_)        the line as it really is
+    sweep()               the maintenance sweep, every minute
+    can_run_again(import_, user)
+"""
 
 from __future__ import annotations
 
+import datetime as dt
+import json
+import logging
+
+from asgiref.sync import async_to_sync
+from django.conf import settings
+from django.utils import timezone
+
 from imports.models import Import, Status
 from tables import locks
+
+log = logging.getLogger("featherbase.imports")
 
 SERVER_STOPPED = "The server stopped during the import. Nothing was saved."
 
@@ -20,7 +35,82 @@ def state(imp: Import) -> Import:
     return imp
 
 
+def can_run_again(imp: Import, user) -> bool:
+    """Run again is offered on an interrupted line to whoever ran it, the
+    table's owner, or an admin (design §13)."""
+    from tables import rights
+
+    if imp.status != Status.INTERRUPTED:
+        return False
+    if user.is_superuser or imp.created_by_id == user.id:
+        return True
+    return imp.table is not None and rights.can(user, "own", imp.table)
+
+
 def progress_text(imp: Import) -> str | None:
     if imp.status == Status.IMPORTING:
         return f"{imp.done_rows:,} of {imp.rows_total:,} imported"
     return None
+
+
+# --- the sweep (design §7.3) -------------------------------------------------
+
+def sweep() -> None:
+    """Every minute, on the maintenance queue: no import, and no import
+    queued behind one, stays stuck because its worker died or froze."""
+    _finish_dead_jobs()
+    for imp in Import.objects.filter(status=Status.IMPORTING):
+        state(imp)
+    _stop_stalled_imports()
+
+
+def _finish_dead_jobs() -> None:
+    """A job whose worker stopped sending heartbeats keeps its Procrastinate
+    lock until someone finishes it, so every later import into its table
+    would stay queued (Elysia F32). Finish it as failed, and interrupt its
+    line. A job whose run lock is still held is frozen, not dead: the stall
+    rule decides about it."""
+    from procrastinate import exceptions, jobs
+    from procrastinate.contrib.django import app
+
+    from imports.import_job import run_import
+
+    stalled = async_to_sync(app.job_manager.get_stalled_jobs)(
+        task_name=run_import.name, seconds_since_heartbeat=settings.FEATHERBASE_STALLED_WORKER_SECONDS
+    )
+    for job in stalled:
+        import_id = _job_kwargs(job).get("import_id")
+        if import_id is not None and locks.is_running(import_id):
+            continue
+        try:
+            async_to_sync(app.job_manager.finish_job_by_id_async)(job.id, jobs.Status.FAILED, delete_job=False)
+        except exceptions.ConnectorException:
+            continue  # it finished meanwhile
+        interrupted = Import.objects.filter(
+            pk=import_id, job_id=job.id, status__in=[Status.QUEUED, Status.IMPORTING]
+        ).update(status=Status.INTERRUPTED, stopped_because=SERVER_STOPPED)
+        log.warning("import %s: its worker stopped; job %s finished as failed (line interrupted: %s)",
+                    import_id, job.id, bool(interrupted))
+
+
+def _job_kwargs(job) -> dict:
+    """A job's arguments. Through Django's connection, Procrastinate hands
+    jsonb back as its text (Django keeps JSON as text for its own JSONField)."""
+    kwargs = job.task_kwargs
+    return json.loads(kwargs) if isinstance(kwargs, str) else dict(kwargs)
+
+
+def _stop_stalled_imports() -> None:
+    """The stall rule: an import whose run lock is held but that has written
+    no progress for the stall time is frozen (Adonis H8). Its sessions are
+    ended, so its transaction rolls back, and its line is interrupted."""
+    cutoff = timezone.now() - dt.timedelta(seconds=settings.FEATHERBASE_STALL_SECONDS)
+    for imp in Import.objects.filter(status=Status.IMPORTING, last_progress_at__lt=cutoff):
+        if not locks.is_running(imp.id):
+            state(imp)
+            continue
+        locks.end_run(imp.id, imp.worker_pid, imp.claimed_at)
+        Import.objects.filter(pk=imp.pk, attempt=imp.attempt, status=Status.IMPORTING).update(
+            status=Status.INTERRUPTED, stopped_because=SERVER_STOPPED
+        )
+        log.warning("import %s: no progress since %s; its sessions were ended", imp.id, imp.last_progress_at)

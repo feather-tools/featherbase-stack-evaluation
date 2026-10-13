@@ -108,3 +108,25 @@ def _import_column(imp: Import, c: ColumnPlan) -> ImportColumn:
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,
         percent_reading=c.reading.percent_reading, kept_as_written=kept,
     )
+
+
+def run_again(imp: Import, user) -> Import:
+    """Run an interrupted import again from its stored file, with the same
+    choices (design §7.4). Checked as start checks, then queued once: only
+    the request that moves the line from interrupted to queued defers a job."""
+    from imports import history
+    from imports.import_job import queue
+    from imports.models import Status
+
+    if not history.can_run_again(imp, user):
+        raise Denied("You can't run this import again.")
+    dest = destination.Destination("new", imp.table_name, imp.module, None)
+    require_rights(dest, imp.created_by)
+    with transaction.atomic():
+        moved = Import.objects.filter(pk=imp.pk, status=Status.INTERRUPTED).update(
+            status=Status.QUEUED, stopped_because="", taken_by_table=None, done_rows=0
+        )
+        if moved:
+            queue(imp)
+    imp.refresh_from_db()
+    return imp

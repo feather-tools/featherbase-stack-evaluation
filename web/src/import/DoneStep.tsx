@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { $api } from "@/api/client";
+import { $api, messageOf } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,9 @@ export function DoneStep({ importId }: { importId: number }) {
     { params: { path: { import_id: importId } } },
     { refetchInterval: (q) => (q.state.data && !RUNNING.has(q.state.data.status) ? false : 1000) },
   );
+  const runAgain = $api.useMutation("post", "/api/imports/{import_id}/run-again", {
+    onSuccess: () => void line.refetch(),
+  });
   if (line.isPending) return <p className="text-muted-foreground">Starting…</p>;
   if (line.error) return <p role="alert">Couldn't load the import.</p>;
   const l = line.data;
@@ -38,6 +41,21 @@ export function DoneStep({ importId }: { importId: number }) {
         {l.stopped_because && (
           <Alert variant="destructive">
             <AlertDescription>{l.stopped_because}</AlertDescription>
+          </Alert>
+        )}
+        {l.can_run_again && (
+          <div>
+            <Button
+              disabled={runAgain.isPending}
+              onClick={() => runAgain.mutate({ params: { path: { import_id: importId } } })}
+            >
+              Run again
+            </Button>
+          </div>
+        )}
+        {runAgain.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{messageOf(runAgain.error)}</AlertDescription>
           </Alert>
         )}
         {l.table && l.status === "done" && (

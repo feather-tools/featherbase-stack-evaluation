@@ -1,7 +1,7 @@
 """Run the app for the browser tests, on its own database and ports.
 
 Creates fb2_django_t_<checkout hash>_e2e, migrates and seeds it, starts
-Django (serving the built web app) and a Procrastinate worker on a port the
+Django (serving the built web app) and two Procrastinate workers on a port the
 OS chooses, and prints one JSON line: {"base_url": ..., "pids": [...]}.
 It then waits for its stdin to close, stops the processes it started (by
 PID) and drops the database.
@@ -70,7 +70,9 @@ def main() -> int:
     procs = [
         subprocess.Popen([*manage, "runserver", f"127.0.0.1:{port}", "--noreload"],
                          env=child_env, stdout=log, stderr=subprocess.STDOUT),
-        subprocess.Popen([*manage, "procrastinate", "worker", "--concurrency", "4"],
+        subprocess.Popen([*manage, "procrastinate", "worker", "--concurrency", "4", "--queues", "imports"],
+                         env=child_env, stdout=log, stderr=subprocess.STDOUT),
+        subprocess.Popen([*manage, "procrastinate", "worker", "--queues", "maintenance"],
                          env=child_env, stdout=log, stderr=subprocess.STDOUT),
     ]
     base = f"http://127.0.0.1:{port}"

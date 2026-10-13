@@ -131,6 +131,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 PROCRASTINATE_ON_APP_READY = "imports.jobs.on_app_ready"
 
+# Liveness (design §7.3). A worker whose heartbeat is older than this is
+# dead or frozen (Procrastinate's own stalled-worker time); an import with no
+# progress for this long while its run lock is held is stalled.
+FEATHERBASE_STALLED_WORKER_SECONDS = 30
+FEATHERBASE_STALL_SECONDS = 300
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

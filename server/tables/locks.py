@@ -44,6 +44,36 @@ def release_run_lock(import_id: int, using="progress") -> None:
         raise
 
 
+def run_lock_holder(import_id: int, using="default") -> int | None:
+    """The backend pid of the session holding the import's run lock, if any."""
+    with connections[using].cursor() as c:
+        c.execute(
+            "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            "AND classid = %s AND objid = %s AND objsubid = 2 AND database = "
+            "(SELECT oid FROM pg_database WHERE datname = current_database())",
+            [RUN, import_id],
+        )
+        row = c.fetchone()
+    return row[0] if row else None
+
+
+def end_run(import_id: int, worker_pid: int | None, claimed_at, using="default") -> None:
+    """Stop a stalled import's sessions: the main one (its transaction rolls
+    back, so nothing it wrote is kept) and the one holding its run lock. A
+    frozen worker's main session is idle in its transaction, where a cancel
+    does nothing, so both are terminated."""
+    pids = {run_lock_holder(import_id, using)}
+    with connections[using].cursor() as c:
+        if worker_pid:
+            # Only the session the job claimed with, never a later one reusing its pid.
+            c.execute("SELECT pid FROM pg_stat_activity WHERE pid = %s AND backend_start <= %s",
+                      [worker_pid, claimed_at])
+            row = c.fetchone()
+            pids.add(row[0] if row else None)
+        for pid in pids - {None}:
+            c.execute("SELECT pg_terminate_backend(%s)", [pid])
+
+
 def is_running(import_id: int, using="default") -> bool:
     """Is some session holding the import's run lock? Checked with a
     transaction-level try-lock inside a short transaction, so a request can

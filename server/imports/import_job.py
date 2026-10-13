@@ -22,6 +22,7 @@ from procrastinate import Blueprint
 from accounts.viewer import Viewer
 from featherbase.errors import Refused
 from imports import spreadsheet
+from imports.history import SERVER_STOPPED
 from imports.models import AddedRecord, Import, Status
 from imports.pipeline import _plan
 from imports.pipeline._check import ADD
@@ -34,7 +35,6 @@ from tables.keys import normalise_key
 log = logging.getLogger("featherbase.imports")
 
 BATCH = 500
-SERVER_STOPPED = "The server stopped during the import. Nothing was saved."
 
 
 class ProgressLost(Exception):
@@ -51,15 +51,26 @@ def run_import(import_id: int) -> None:
     run(import_id)
 
 
+@tasks.periodic(cron="* * * * *")
+@tasks.task(name="imports.sweep", queue="maintenance", queueing_lock="imports.sweep", retry=False)
+def sweep(timestamp: int) -> None:
+    """The liveness sweep (design §7.3), on its own queue and worker so a
+    long import never delays it."""
+    from imports import history
+
+    history.sweep()
+
+
 def queue(import_: Import) -> None:
     """Defer the job in the caller's transaction (Procrastinate's Django
     connector uses Django's connection). Imports into one table, or creating
-    one name in one module, run one at a time, in order."""
+    one name in one module, run one at a time, in order; the queueing lock
+    makes a second press of Run again defer nothing."""
     if import_.table_id:
         lock = f"table-{import_.table_id}"
     else:
         lock = f"newtable-{import_.module_id}-{normalise_key(import_.table_name)}"
-    job_id = run_import.configure(lock=lock).defer(import_id=import_.id)
+    job_id = run_import.configure(lock=lock, queueing_lock=f"import-{import_.id}").defer(import_id=import_.id)
     Import.objects.filter(pk=import_.pk).update(job_id=job_id)
 
 
