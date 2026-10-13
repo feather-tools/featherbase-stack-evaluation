@@ -125,3 +125,9 @@ def test_currency_whitespace_and_huge_exponents():
     assert read(Cell.text("1e100000000"), ColumnSpec("whole_number"), Reading()) == DoesntFit("isn't a whole number")
     assert read(Cell.text("1e100000000"), ColumnSpec("number"), Reading()) == DoesntFit("isn't a number")
     assert read(Cell.text("1e300"), ColumnSpec("number"), Reading()) == Fits(Decimal("1E300"))
+
+
+@pytest.mark.technical("Keep spaces keeps a value of only spaces in a Text column")
+def test_keep_spaces_keeps_only_spaces():
+    assert read(Cell.text("   "), ColumnSpec("text"), Reading(keep_spaces=True)) == Fits("   ")
+    assert read(Cell.text("   "), ColumnSpec("text"), Reading()) == Fits(None)

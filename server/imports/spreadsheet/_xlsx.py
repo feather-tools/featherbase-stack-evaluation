@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
+import re
+import zipfile
 from typing import BinaryIO, Iterator
 
 import openpyxl
@@ -23,6 +25,8 @@ _decode_strings_exactly()
 
 
 def read_xlsx(file: BinaryIO) -> Workbook:
+    widths = _sheet_widths(file)
+    file.seek(0)
     values = openpyxl.load_workbook(file, read_only=True, data_only=True)
     file.seek(0)
     formulas = openpyxl.load_workbook(file, read_only=True, data_only=False)
@@ -32,19 +36,21 @@ def read_xlsx(file: BinaryIO) -> Workbook:
         for ws_values, ws_formulas in zip(values.worksheets, formulas.worksheets):
             if ws_values.sheet_state != "visible":
                 hidden.add(ws_values.title)
-            sheet_rows[ws_values.title] = list(_rows(ws_values, ws_formulas))
+            sheet_rows[ws_values.title] = list(_rows(ws_values, ws_formulas, widths.get(ws_values.title)))
         return Workbook("xlsx", sheet_rows, hidden)
     finally:
         values.close()
         formulas.close()
 
 
-def _rows(ws_values, ws_formulas) -> Iterator[SheetRow]:
-    # A wrong or missing <dimension> must not cut rows short.
+def _rows(ws_values, ws_formulas, width: int | None) -> Iterator[SheetRow]:
+    # A wrong or missing <dimension> must not cut rows short, and cells out of
+    # column order must not be dropped: openpyxl sizes an unsized row by its
+    # last cell, so every row is read to the sheet's true width.
     ws_values.reset_dimensions()
     ws_formulas.reset_dimensions()
     pairs = itertools.zip_longest(
-        ws_values.iter_rows(), ws_formulas.iter_rows(), fillvalue=()
+        ws_values.iter_rows(max_col=width), ws_formulas.iter_rows(max_col=width), fillvalue=()
     )
     for number, (vrow, frow) in enumerate(pairs, start=1):
         if not any(c.value is not None for c in itertools.chain(vrow, frow)):
@@ -92,3 +98,39 @@ def _cell(vcell, fcell) -> Cell:
     if value == "":
         return BLANK_CELL  # an empty text, such as a formula's empty result
     return Cell(C.TEXT, str(value), None if fmt == "General" else fmt)
+
+
+_REF = re.compile(rb'<c[^>]*?\sr="([A-Z]{1,3})[0-9]+"')
+_NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+
+def _column_number(letters: bytes) -> int:
+    n = 0
+    for ch in letters:
+        n = n * 26 + (ch - 64)
+    return n
+
+
+def _sheet_widths(file: BinaryIO) -> dict[str, int | None]:
+    """Each sheet's true width: the largest column any cell names, read from
+    the sheet XML itself (OOXML: workbook.xml, its rels, and each sheet).
+    None when the cells name no columns (then they are in order)."""
+    import xml.etree.ElementTree as ET
+
+    widths: dict[str, int | None] = {}
+    with zipfile.ZipFile(file) as z:
+        book = ET.fromstring(z.read("xl/workbook.xml"))
+        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        targets = {r.get("Id"): r.get("Target") for r in rels}
+        for sheet in book.iter():
+            if not sheet.tag.endswith("}sheet"):
+                continue
+            target = targets.get(sheet.get(_NS_REL), "")
+            path = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
+            try:
+                xml = z.read(path)
+            except KeyError:
+                continue
+            refs = {m.group(1) for m in _REF.finditer(xml)}
+            widths[sheet.get("name")] = max((_column_number(r) for r in refs), default=None)
+    return widths

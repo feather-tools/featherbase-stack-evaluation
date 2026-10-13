@@ -147,3 +147,23 @@ def test_cached_empty_formula_result():
     assert [r.number for r in rows_read] == [1, 2, 3]  # row 4 holds nothing
     assert rows_read[1].cells[0].value == "Acme" and len(rows_read[1].cells) == 1  # the empty result is blank
     assert rows_read[2].cells[1].kind == FORMULA_WITHOUT_VALUE
+
+
+@pytest.mark.technical("cells written out of column order in the sheet XML are all read")
+def test_unordered_cells_are_kept():
+    import re
+
+    data = files.xlsx({"S": [["Name", "Qty"], ["Acme", 42]]})
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                # Swap A2 and B2 so B2 comes first.
+                content = re.sub(rb'(<c r="A2"[^>]*>.*?</c>)(<c r="B2"[^>]*>.*?</c>)', rb"\2\1", content)
+                assert content.index(b'r="B2"') < content.index(b'r="A2"')
+            dst.writestr(item, content)
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    row = book.rows(book.default_sheet)[1]
+    assert [(c.kind, c.value) for c in row.cells] == [("text", "Acme"), ("number", 42)]

@@ -24,8 +24,9 @@ def read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit:
     stays blank; required is a table rule, checked elsewhere)."""
     if cell.is_blank:
         return Fits(None)
-    if cell.kind == "text" and not cell.value.strip() and column.type != "long_text":
-        return Fits(None)  # only spaces: blank, except in Long text, which keeps them
+    keeps_spaces = column.type == "long_text" or (column.type == "text" and reading.keep_spaces)
+    if cell.kind == "text" and not cell.value.strip() and not keeps_spaces:
+        return Fits(None)  # only spaces: blank, unless the column keeps spaces
     return READERS[column.type].read(cell, column, reading)
 
 
