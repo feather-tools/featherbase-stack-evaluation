@@ -239,6 +239,17 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** PreviewOut */
+        PreviewOut: {
+            /** Counts */
+            counts: string;
+            /** Groups */
+            groups: string[];
+            /** Button */
+            button: string;
+            /** Snapshot */
+            snapshot: string;
+        };
         /** Review */
         Review: {
             /** Upload Id */
@@ -262,6 +273,7 @@ export interface components {
             destination: components["schemas"]["DestinationOut"];
             /** Type Options */
             type_options: components["schemas"]["Option"][];
+            preview: components["schemas"]["PreviewOut"];
             /** New Table Modules */
             new_table_modules: components["schemas"]["ModuleRef"][];
         };

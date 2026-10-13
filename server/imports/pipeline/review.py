@@ -7,7 +7,7 @@ from ninja import Schema
 
 from accounts.viewer import Viewer
 from imports import spreadsheet
-from imports.pipeline import _columns, _frame, destination
+from imports.pipeline import _check, _columns, _frame, _preview, destination
 from imports.pipeline.choices import Choices
 from tables import values
 from tables.values.cells import BLANK_CELL
@@ -81,6 +81,13 @@ class Option(Schema):
     label: str
 
 
+class PreviewOut(Schema):
+    counts: str  # "37 will be added · 3 will go to Rows to fix"
+    groups: list[str]  # "Rating: isn't a whole number (2)"
+    button: str  # "Import 37 rows"
+    snapshot: str  # signed; start checks it and stores what was previewed
+
+
 class Review(Schema):
     upload_id: str
     file_name: str
@@ -93,6 +100,7 @@ class Review(Schema):
     columns: list[ColumnOut]
     destination: DestinationOut
     type_options: list[Option]  # the column types a column can be given
+    preview: PreviewOut
     new_table_modules: list[ModuleRef]  # where I can create tables
 
 
@@ -107,16 +115,25 @@ def _first_rows(rows, width: int) -> list[RowOut]:
     return out
 
 
-def _review_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer) -> list[ColumnOut]:
-    out = []
-    total = len(frame.data)
+def _plan_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer):
+    """Each file column's plan and every cell read."""
+    plans, outcomes = [], {}
     for i, header in enumerate(frame.headers):
         position = i + 1
         numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
-        cells = [c for _, c in numbered]
         key = (str(upload.id), sheet, frame.header_row, position)
-        plan = _columns.plan_column(key, position, header, cells, choices.column(position), viewer)
-        outcome = _columns.read_column(key, numbered, plan)
+        plan = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer)
+        plans.append(plan)
+        outcomes[position] = _columns.read_column(key, numbered, plan)
+    return plans, outcomes
+
+
+def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
+    out = []
+    total = len(frame.data)
+    for plan in plans:
+        position, header = plan.position, plan.header
+        outcome = outcomes[position]
         bad = outcome.bad
         shown, stored = _columns.samples(plan, outcome, viewer)
         out.append(ColumnOut(
@@ -148,6 +165,9 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     sheet = choices.sheet or workbook.default_sheet
     rows = workbook.rows(sheet)  # refuses an unknown sheet
     frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
+    plans, outcomes = _plan_columns(upload, sheet, frame, choices, viewer)
+    row_outcomes = _check.check([r.number for r in frame.data], plans, outcomes)
+    pv = _preview.preview(row_outcomes)
     dest = destination.choose(
         file_name=upload.name, started_from=upload.started_from, user=user,
         new_name=choices.new_table_name, module_id=choices.module_id,
@@ -161,11 +181,13 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         header_row=frame.header_row,
         first_rows=_first_rows(rows, frame.width),
         data_rows=len(frame.data),
-        columns=_review_columns(upload, sheet, frame, choices, viewer),
+        columns=_review_columns(plans, outcomes, frame, viewer),
         destination=DestinationOut(
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=None,
         ),
+        preview=PreviewOut(counts=pv.counts, groups=pv.groups, button=pv.button,
+                           snapshot=_preview.sign(str(upload.id), choices, pv)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
     )

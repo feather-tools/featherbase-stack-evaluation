@@ -810,6 +810,37 @@
         "title": "Option",
         "type": "object"
       },
+      "PreviewOut": {
+        "properties": {
+          "counts": {
+            "title": "Counts",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "button": {
+            "title": "Button",
+            "type": "string"
+          },
+          "snapshot": {
+            "title": "Snapshot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "counts",
+          "groups",
+          "button",
+          "snapshot"
+        ],
+        "title": "PreviewOut",
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "upload_id": {
@@ -874,6 +905,9 @@
             "title": "Type Options",
             "type": "array"
           },
+          "preview": {
+            "$ref": "#/components/schemas/PreviewOut"
+          },
           "new_table_modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleRef"
@@ -894,6 +928,7 @@
           "columns",
           "destination",
           "type_options",
+          "preview",
           "new_table_modules"
         ],
         "title": "Review",

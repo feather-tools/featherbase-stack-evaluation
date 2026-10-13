@@ -45,3 +45,16 @@ test("Samples and counts", async ({ page }) => {
   await expect(page.getByRole("group", { name: "Name" }).getByText("all 40 fit")).toBeVisible();
   await expect(page.getByRole("group", { name: "Since" }).getByText("18/01/2020 · 04/02/2020 · 21/02/2020")).toBeVisible();
 });
+
+test("Everything fits", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.getByRole("region", { name: "Purchasing" }).getByRole("link", { name: "Import from Excel or CSV" }).click();
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40", "suppliers.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+  await expect(page.getByText("Nothing has been saved yet.")).toBeVisible();
+  await expect(page.getByText("40 will be added")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import 40 rows" })).toBeVisible();
+});

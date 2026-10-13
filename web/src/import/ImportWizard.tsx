@@ -4,6 +4,7 @@ import { ColumnsStep } from "./ColumnsStep";
 import { DestinationStep } from "./DestinationStep";
 import { FileStep } from "./FileStep";
 import { HeaderStep } from "./HeaderStep";
+import { PreviewStep } from "./PreviewStep";
 import type { Choices, Review, Step } from "./types";
 import { useReview } from "./useReview";
 
@@ -75,6 +76,16 @@ export function ImportWizard() {
           onChange={setChoices}
           onBack={() => setStep("destination")}
           onNext={() => setStep("preview")}
+        />
+      )}
+      {step === "preview" && review && (
+        <PreviewStep
+          review={review}
+          stale={reviewQuery.isFetching}
+          starting={false}
+          error={null}
+          onBack={() => setStep("columns")}
+          onImport={() => undefined}
         />
       )}
     </div>

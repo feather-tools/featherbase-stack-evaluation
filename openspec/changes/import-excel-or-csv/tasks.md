@@ -10,7 +10,7 @@ Test files are generated in code by the tests themselves.
 - [x] 1.4 Reading cell values, all scenarios of: Text; Numbers and currency; Dates and times; Yes/No
 - [x] 1.5 How a type is suggested: Each suggested type, for Yes/No, Whole number, Number, Date & time, Date and Text
 - [x] 1.6 Review the columns of a new table: Samples and counts
-- [ ] 1.7 Preview the import: Everything fits
+- [x] 1.7 Preview the import: Everything fits
 - [ ] 1.8 Import the rows: The new table opens with every row
 
 Try it: upload a clean 40-row suppliers.xlsx with Name, Code, Rating, Active
