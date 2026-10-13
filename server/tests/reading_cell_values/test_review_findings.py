@@ -173,3 +173,11 @@ def test_quoted_semicolons_in_dates():
 
     assert render_date('yyyy";"mm";"dd', dt.datetime(2024, 6, 14)) == "2024;06;14"
     assert ExcelFormat.of('yyyy";"mm";"dd').render(dt.datetime(2024, 6, 14)) == "2024;06;14"
+
+
+@pytest.mark.technical("a section with no digit placeholders shows only its text; quoted digits in a mask are text")
+def test_literal_sections_and_quoted_mask_digits():
+    assert ExcelFormat.of('0;"-";0').render(-12) == "-"
+    assert ExcelFormat.of("0;;0").render(-12) == ""
+    assert ExcelFormat.of('00"0"00').render(1234) == "12034"
+    assert ExcelFormat.of(r"00\000").render(1234) == "12034"

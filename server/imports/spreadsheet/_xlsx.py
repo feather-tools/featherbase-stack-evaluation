@@ -1,186 +1,210 @@
-"""The .xlsx adapter: openpyxl in read-only mode, two passes in lockstep.
+"""The .xlsx adapter: one streaming pass over each sheet's XML.
 
-Pass 1 (data_only=True) gives cached values, number formats, booleans and
-error cells. Pass 2 (data_only=False) only tells a formula saved without a
-value (None in pass 1, a formula in pass 2) from an empty cell.
+It reads only the rows and cells the file actually holds (a sparse sheet
+costs what its cells cost), with each cell's raw value, its formula if any,
+and its number format, so that:
+
+- a formula saved without a value is told from a blank in the same pass;
+- dates are converted from the raw serial by one rule (ExcelFormat decides
+  what is a date; milliseconds kept, float noise rounded; the 1900 and 1904
+  systems; Excel's fictitious 29 February 1900 kept apart);
+- text is decoded exactly (OOXML _xHHHH_ escapes, per text run).
+
+openpyxl provides the defused XML parser and Excel's built-in number formats;
+the workbook's parts are read as OOXML (ECMA-376) describes them.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import itertools
 import re
 import zipfile
 from typing import BinaryIO, Iterator
 
-import openpyxl
+from openpyxl.styles.numbers import BUILTIN_FORMATS
+from openpyxl.xml.functions import fromstring, iterparse
 
-from imports.spreadsheet._ooxml_strings import Fictitious1900Date
-from imports.spreadsheet._ooxml_strings import install as _decode_strings_exactly
 from featherbase.errors import Refused
 from imports.spreadsheet import _workbook
+from imports.spreadsheet._ooxml_strings import read_string_table, text_of, unescape
 from imports.spreadsheet._workbook import SheetRow, Workbook
 from tables.values import cells as C
 from tables.values.cells import BLANK_CELL, Cell
+from tables.values.excel_format import ExcelFormat
 
-
-_decode_strings_exactly()
+MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+_REF = re.compile(r"([A-Za-z]{1,3})([0-9]*)")
+MAX_COLUMNS = 16_384  # XFD, Excel's last column
 
 
 def read_xlsx(file: BinaryIO) -> Workbook:
-    widths = _sheet_widths(file)
-    file.seek(0)
-    values = openpyxl.load_workbook(file, read_only=True, data_only=True)
-    file.seek(0)
-    formulas = openpyxl.load_workbook(file, read_only=True, data_only=False)
-    try:
+    with zipfile.ZipFile(file) as z:
+        names = set(z.namelist())
+        book = fromstring(z.read("xl/workbook.xml"))
+        rels = fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        targets = {r.get("Id"): r.get("Target") for r in rels}
+        pr = book.find(f"{MAIN}workbookPr")
+        date1904 = pr is not None and pr.get("date1904") in ("1", "true")
+        formats = _cell_formats(z) if "xl/styles.xml" in names else []
+        shared = read_string_table(z.open("xl/sharedStrings.xml")) if "xl/sharedStrings.xml" in names else []
+
         sheet_rows: dict[str, list[SheetRow]] = {}
         filled: dict[str, int] = {}
         hidden: set[str] = set()
-        for ws_values, ws_formulas in zip(values.worksheets, formulas.worksheets):
-            name = ws_values.title
-            if ws_values.sheet_state != "visible":
+        for sheet in book.iter(f"{MAIN}sheet"):
+            name = sheet.get("name")
+            if sheet.get("state") in ("hidden", "veryHidden"):
                 hidden.add(name)
+            path = _part(targets.get(sheet.get(REL_ID), ""))
+            if path not in names:
+                sheet_rows[name], filled[name] = [], 0
+                continue
             kept: list[SheetRow] = []
             count = cells = 0
-            for row in _rows(ws_values, ws_formulas, widths.get(name), keep=lambda: count < _workbook.KEEP_ROWS,
-                             epoch=values.epoch):
-                count += 1
-                if row is not None:
-                    cells += len(row.cells)
+            with z.open(path) as src:
+                for number, row in _rows(src, shared, formats, date1904):
+                    count += 1
+                    if count > _workbook.KEEP_ROWS:
+                        continue  # counted, but not kept
+                    cells += len(row)
                     if cells > _workbook.LIMIT_CELLS:
                         raise Refused(
                             f"The sheet {name} has more than {_workbook.LIMIT_CELLS:,} cells; "
                             f"the limit is {_workbook.LIMIT_CELLS:,} per import.", status=422)
-                    kept.append(row)
-            sheet_rows[name] = kept
-            filled[name] = count
+                    kept.append(SheetRow(number, row))
+            sheet_rows[name], filled[name] = kept, count
         return Workbook("xlsx", sheet_rows, hidden, filled)
-    finally:
-        values.close()
-        formulas.close()
 
 
-def _rows(ws_values, ws_formulas, width: int | None, keep, epoch=None) -> Iterator[SheetRow | None]:
-    """Each filled row; None for a filled row past what keep() allows (it is
-    counted, but no cells are built for it)."""
-    # A wrong or missing <dimension> must not cut rows short, and cells out of
-    # column order must not be dropped: openpyxl sizes an unsized row by its
-    # last cell, so every row is read to the sheet's true width.
-    ws_values.reset_dimensions()
-    ws_formulas.reset_dimensions()
-    pairs = itertools.zip_longest(
-        ws_values.iter_rows(max_col=width), ws_formulas.iter_rows(max_col=width), fillvalue=()
-    )
-    for number, (vrow, frow) in enumerate(pairs, start=1):
-        if not any(c.value is not None for c in itertools.chain(vrow, frow)):
-            continue  # empty rows are dropped before any Cell is built
-        if not keep():
-            if any(_cell(c, None) is not BLANK_CELL or getattr(c, "data_type", None) == "f"
-                   for c in itertools.chain(vrow, frow) if c.value is not None):
-                yield None
-            continue
-        vby, fby = _by_column(vrow), _by_column(frow)
-        width = max(max(vby, default=0), max(fby, default=0))
-        cells = [_cell(vby.get(i), fby.get(i), epoch) for i in range(1, width + 1)]
-        while cells and cells[-1].is_blank:
-            cells.pop()
-        if cells:  # a row of empty results holds nothing
-            yield SheetRow(number, cells)
+def _part(target: str) -> str:
+    return target.lstrip("/") if target.startswith("/") else f"xl/{target}"
 
 
-def _by_column(row) -> dict:
-    """Cells by 1-based column number. Read-only rows can leave out empty
-    cells (EmptyCell has no column), so cells are placed by their column."""
-    return {c.column: c for c in row if c.value is not None and getattr(c, "column", None)}
+def _cell_formats(z: zipfile.ZipFile) -> list[str]:
+    """The number-format code of each cell style (cellXfs), by style index."""
+    styles = fromstring(z.read("xl/styles.xml"))
+    custom = {}
+    numfmts = styles.find(f"{MAIN}numFmts")
+    if numfmts is not None:
+        for nf in numfmts.iter(f"{MAIN}numFmt"):
+            custom[int(nf.get("numFmtId"))] = nf.get("formatCode") or "General"
+    out = []
+    xfs = styles.find(f"{MAIN}cellXfs")
+    if xfs is not None:
+        for xf in xfs.iter(f"{MAIN}xf"):
+            fid = int(xf.get("numFmtId") or 0)
+            out.append(custom.get(fid) or BUILTIN_FORMATS.get(fid, "General"))
+    return out
 
 
-def _cell(vcell, fcell, epoch=None) -> Cell:
-    value = getattr(vcell, "value", None)
-    fmt = getattr(vcell, "number_format", None) or "General"
-    if value is None:
-        # Any formula, including array and data-table formulas, saved without a value.
-        if getattr(fcell, "data_type", None) == "f":
-            formula = getattr(fcell, "value", None)
-            text = formula if isinstance(formula, str) else getattr(formula, "text", None) or "formula"
-            return Cell(C.FORMULA_WITHOUT_VALUE, str(text), fmt)
-        return BLANK_CELL
-    data_type = getattr(vcell, "data_type", None)
-    if data_type == "e":
-        return Cell(C.ERROR, str(value), fmt)
-    if isinstance(value, Fictitious1900Date):
-        return Cell(C.INVALID_DATE, value.text, fmt)
-    if isinstance(value, bool):
-        return Cell(C.BOOLEAN, value, fmt)
-    if isinstance(value, dt.datetime):
-        return Cell(C.DATETIME, value, fmt)
-    if isinstance(value, dt.date):
-        return Cell(C.DATETIME, dt.datetime.combine(value, dt.time()), fmt)
-    if isinstance(value, dt.time):
-        # openpyxl turns a serial below 1 into a time. In a 1904 workbook,
-        # serial 0 is 1 January 1904; with a date in its format it is a date.
-        from tables.values.excel_format import ExcelFormat
-
-        if epoch is not None and epoch.year == 1904 and ExcelFormat.of(fmt).date_pattern:
-            return Cell(C.DATETIME, dt.datetime.combine(epoch.date(), value), fmt)
-        return Cell(C.TIME, value, fmt)
-    if isinstance(value, dt.timedelta):
-        return Cell(C.DURATION, value, fmt)
-    if isinstance(value, (int, float)):
-        return Cell(C.NUMBER, value, fmt)
-    if value == "":
-        return BLANK_CELL  # an empty text, such as a formula's empty result
-    return Cell(C.TEXT, str(value), None if fmt == "General" else fmt)
-
-
-_NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
-_LETTERS = re.compile(r"[A-Za-z]{1,3}")
-
-
-def _column_number(letters: str) -> int:
+def _column(letters: str) -> int:
     n = 0
     for ch in letters.upper():
         n = n * 26 + (ord(ch) - 64)
     return n
 
 
-def _sheet_widths(file: BinaryIO) -> dict[str, int | None]:
-    """Each sheet's true width: the largest column any cell names, read from
-    the sheet XML itself (OOXML: workbook.xml, its rels, and each sheet).
-    None when the cells name no columns (then they are in order)."""
-    from openpyxl.xml.functions import fromstring as parse_xml
+def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterator[tuple[int, list[Cell]]]:
+    """(row number, cells) for each row holding something; cells placed by
+    their column, trailing blanks dropped."""
+    row_number = 0
+    by_column: dict[int, Cell] = {}
+    position = 0
+    for _, el in iterparse(src, events=("end",)):
+        tag = el.tag
+        if tag == f"{MAIN}c":
+            ref = el.get("r")
+            m = _REF.fullmatch(ref) if ref else None
+            position = _column(m.group(1)) if m else position + 1
+            if position > MAX_COLUMNS:
+                raise Refused("This file has a cell beyond Excel's last column.", status=422)
+            cell = _cell(el, shared, formats, date1904)
+            if not cell.is_blank:
+                by_column[position] = cell
+            el.clear()
+        elif tag == f"{MAIN}row":
+            r = el.get("r")
+            row_number = int(r) if r and r.isdigit() else row_number + 1
+            if by_column:
+                width = max(by_column)
+                yield row_number, [by_column.get(i, BLANK_CELL) for i in range(1, width + 1)]
+            by_column, position = {}, 0
+            el.clear()
 
-    widths: dict[str, int | None] = {}
-    with zipfile.ZipFile(file) as z:
-        book = parse_xml(z.read("xl/workbook.xml"))
-        rels = parse_xml(z.read("xl/_rels/workbook.xml.rels"))
-        targets = {r.get("Id"): r.get("Target") for r in rels}
-        for sheet in book.iter():
-            if not sheet.tag.endswith("}sheet"):
-                continue
-            target = targets.get(sheet.get(_NS_REL), "")
-            path = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
-            if path not in z.namelist():
-                continue
-            widths[sheet.get("name")] = _widest_reference(z, path)
-    return widths
+
+def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
+    t = el.get("t") or "n"
+    s = el.get("s")
+    fmt = formats[int(s)] if s and s.isdigit() and int(s) < len(formats) else "General"
+    v = el.find(f"{MAIN}v")
+    raw = v.text if v is not None else None
+    has_formula = el.find(f"{MAIN}f") is not None
+    if t == "inlineStr":
+        inline = el.find(f"{MAIN}is")
+        return _text(text_of(inline) if inline is not None else "", fmt)
+    if raw is None:
+        # An empty saved result exists only as text (t="str" with <v></v>);
+        # any other formula with no value in <v> has no saved value.
+        if t == "str" and v is not None:
+            return BLANK_CELL
+        return Cell(C.FORMULA_WITHOUT_VALUE, "formula", fmt) if has_formula else BLANK_CELL
+    if t == "s":
+        try:
+            return _text(shared[int(raw)], fmt)
+        except (ValueError, IndexError):
+            return Cell(C.ERROR, "#REF!", fmt)
+    if t == "str":
+        return _text(unescape(raw), fmt)
+    if t == "b":
+        return Cell(C.BOOLEAN, raw.strip() in ("1", "true"), fmt)
+    if t == "e":
+        return Cell(C.ERROR, raw, fmt)
+    if t == "d":
+        try:
+            return Cell(C.DATETIME, dt.datetime.fromisoformat(raw).replace(tzinfo=None), fmt)
+        except ValueError:
+            return Cell(C.INVALID_DATE, raw, fmt)
+    try:
+        number = int(raw) if re.fullmatch(r"-?\d+", raw) else float(raw)
+    except ValueError:
+        return Cell(C.ERROR, "#VALUE!", fmt)
+    f = ExcelFormat.of(fmt)
+    if f.is_date:
+        return _date_cell(number, f, fmt, date1904)
+    return Cell(C.NUMBER, number, fmt)
 
 
-def _widest_reference(z: zipfile.ZipFile, path: str) -> int | None:
-    """The largest column a <c r="…"> names, read with an XML parser."""
-    from openpyxl.xml.functions import iterparse
+def _text(value: str, fmt: str) -> Cell:
+    if value == "":
+        return BLANK_CELL
+    return Cell(C.TEXT, value, None if fmt == "General" else fmt)
 
-    widest = None
-    position = 0  # the column of the previous cell in this row
-    with z.open(path) as src:
-        for _, element in iterparse(src, events=("end",)):
-            if element.tag.endswith("}c"):
-                ref = element.get("r")
-                m = _LETTERS.match(ref) if ref else None
-                # A cell without a reference is the one after the previous cell.
-                position = _column_number(m.group(0)) if m else position + 1
-                widest = position if widest is None or position > widest else widest
-            elif element.tag.endswith("}row"):
-                position = 0
-                element.clear()  # stream: keep no rows in memory
-    return widest
+
+WINDOWS_EPOCH = dt.datetime(1899, 12, 30)  # serial 61 onwards (after Excel's fictitious 29 Feb 1900)
+MAC_EPOCH = dt.datetime(1904, 1, 1)
+LAST_SERIAL = 2_958_465  # 31 December 9999
+
+
+def _date_cell(serial: float, f: ExcelFormat, fmt: str, date1904: bool) -> Cell:
+    """A date-formatted number: one rule for every workbook."""
+    if f.has_elapsed:
+        return Cell(C.DURATION, dt.timedelta(milliseconds=round(serial * 86_400_000)), fmt)
+    if serial < 0 or serial > LAST_SERIAL:
+        return Cell(C.INVALID_DATE, "#" * 8, fmt)  # Excel shows ######## for these
+    days = int(serial)
+    ms = round((serial - days) * 86_400_000)
+    if not f.date_pattern:
+        # A time-of-day format: the time the serial holds.
+        return Cell(C.TIME, (dt.datetime.min + dt.timedelta(milliseconds=ms)).time(), fmt)
+    if date1904:
+        base = MAC_EPOCH
+    elif days == 60:
+        return Cell(C.INVALID_DATE, "1900-02-29", fmt)  # a day that never existed
+    elif days == 0:
+        return Cell(C.INVALID_DATE, "1900-01-00", fmt)
+    elif days < 60:
+        base = dt.datetime(1899, 12, 31)
+    else:
+        base = WINDOWS_EPOCH
+    return Cell(C.DATETIME, base + dt.timedelta(days=days, milliseconds=ms), fmt)

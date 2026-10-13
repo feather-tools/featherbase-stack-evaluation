@@ -167,20 +167,22 @@ Workbook.rows(sheet) -> Iterator[SheetRow]               # lazily; SheetRow(numb
 
 Two adapters, chosen by content, not extension:
 
-- **.xlsx**, openpyxl in read-only mode, after `ws.reset_dimensions()` so a
-  wrong or missing `<dimension>` can't cut rows short **[R16]**. Two passes in
-  lockstep: `data_only=True` (cached values, number formats, error cells
-  `t="e"`, booleans) and `data_only=False`, only to tell a formula with no
-  saved value (value `None`, formula present) from a blank. Rows are
-  yielded lazily and empty rows (no cell holds anything) are dropped before
-  any `Cell` is built, so 500,000 styled empty rows cost time but no memory
-  **[R16]**. The workbook's date system (1900 or 1904, `wb.epoch`) is used
-  for every date. **[checked]**: percent cells give 0.125 with `0.0%`;
-  currency formats come through as written; `00000` is kept as the format;
-  09:14:59.9999 reads as 09:15:00.000; 250 ms is kept; `#N/A` is an error
-  cell; a formula saved without a value is `None` with data_only and its
-  text without; hidden sheets report `sheet_state='hidden'`; 50,000 × 6
-  cells take about 1.2 s per pass.
+- **.xlsx**, read by our own adapter in one streaming pass over each sheet's
+  XML (openpyxl's read-only reader was replaced after review: it expanded
+  sparse rows to the full width, dropped out-of-order and unreferenced cells,
+  and mis-decoded text; see FRAMEWORK-USAGE). Each `<c>` gives its raw value,
+  its formula (so a formula saved without a value is told from a blank in the
+  same pass) and its number format (cellXfs → numFmts, or Excel's built-in
+  table from openpyxl). Only rows and cells the file holds are read; empty
+  rows are dropped before any `Cell` is built; a sheet keeps at most 51,000
+  filled rows (the rest are counted) and 5,000,000 cells. Dates are converted
+  from the raw serial by one rule, decided by `ExcelFormat.is_date`: the 1900
+  and 1904 systems, milliseconds kept and float noise rounded, Excel's
+  fictitious 29 February 1900 kept apart. Text is decoded exactly: OOXML
+  `_xHHHH_` escapes per text run, escaped underscores kept, surrogate pairs
+  joined. **[checked]** in the spike with openpyxl: percent cells give 0.125
+  with `0.0%`, currency formats come through as written, `00000` is kept as
+  the format, hidden sheets are marked.
 - **.csv**, the `csv` module: every value is a text cell. Encoding: UTF-8
   with or without a BOM, UTF-16 by its BOM, else Windows-1252 when the bytes
   aren't valid UTF-8, with the five bytes `cp1252` leaves undefined (0x81,

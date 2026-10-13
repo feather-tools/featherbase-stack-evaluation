@@ -166,6 +166,7 @@ class _NumberSection:
     sci_plus: bool
     text_only: bool  # "@"
     mask: tuple = ()  # integer placeholders with literals between them, as in 000-000
+    has_digits: bool = True  # False for a section of text only, such as "-"
 
 
 _DIGITS = ("0", "#", "?")
@@ -205,7 +206,8 @@ def _integer_mask(toks: list[str]) -> tuple[tuple, int, int]:
     middle = toks[first:last + 1]
     if all(tok in _DIGITS or tok == "," for tok in middle):
         return (), -1, -1
-    mask = tuple(tok if tok in _DIGITS else (_literal(tok) if _literal(tok) is not None else tok)
+    # Each item keeps whether it is a placeholder, so a quoted "0" is text.
+    mask = tuple(("digit", tok) if tok in _DIGITS else ("text", _literal(tok) if _literal(tok) is not None else tok)
                  for tok in middle if tok != ",")
     return mask, first, last
 
@@ -279,7 +281,7 @@ def _parse_number_section(section: str) -> _NumberSection:
         i += 1
     scale += pending_commas
     return _NumberSection("".join(prefix), "".join(suffix), min_int, thousands and not mask, scale, decimals,
-                          optional, percent, sci, sci_plus, text_only, mask)
+                          optional, percent, sci, sci_plus, text_only, mask, seen_digit)
 
 
 @dataclass(frozen=True)
@@ -303,6 +305,11 @@ class ExcelFormat:
             return _parse(code)
         except Exception:  # noqa: BLE001  an unsupported code shows as General
             return ExcelFormat(code)
+
+    @property
+    def has_elapsed(self) -> bool:
+        """An elapsed-time format such as [h]:mm: the value is a duration."""
+        return self.is_date and bool(re.search(r"\[(h+|m+|s+)\]", self.code_for_dates, re.I))
 
     @property
     def is_percent(self) -> bool:
@@ -350,6 +357,8 @@ class ExcelFormat:
             else:
                 section, sign = (sections[1], "") if neg else (sections[0], "")
         s: _NumberSection = section
+        if not s.has_digits and not s.text_only:
+            return f"{s.prefix}{s.suffix}"  # a section of text only shows just its text
         if s.text_only and not (s.min_int or s.decimals):
             return general(d)
         a = abs(d) * (Decimal(100) ** s.percent) / (Decimal(1000) ** s.scale)
@@ -381,8 +390,8 @@ def _fill_mask(digits: str, mask: tuple) -> str:
     digits left over go in front."""
     left = list(digits)
     out = []
-    for item in reversed(mask):
-        if item in _DIGITS:
+    for kind, item in reversed(mask):
+        if kind == "digit":
             if left:
                 out.append(left.pop())
             else:

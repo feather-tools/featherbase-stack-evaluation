@@ -258,3 +258,27 @@ def test_serial_60():
         assert read(cell, ColumnSpec("date"), Reading()) == DoesntFit("isn't a date")
         assert read(cell, ColumnSpec("date_time"), Reading()) == DoesntFit("isn't a date")
         assert read(cell, ColumnSpec("text"), Reading()) == DoesntFit("isn't a date")
+
+
+@pytest.mark.technical("a sparse sheet is read in time proportional to its cells, and its far cells are kept")
+def test_sparse_sheets_are_cheap():
+    import time
+
+    data = files.xlsx({"S": [["Name", "x"]]})
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                content = content.replace(
+                    b"</sheetData>",
+                    b'<row r="1000000"><c r="XFD1000000" t="inlineStr"><is><t>far</t></is></c></row></sheetData>',
+                )
+            dst.writestr(item, content)
+    started = time.perf_counter()
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    rows = book.rows(book.default_sheet)
+    assert time.perf_counter() - started < 1.0
+    assert [r.number for r in rows] == [1, 1000000]
+    assert rows[1].cells[16383].value == "far"
