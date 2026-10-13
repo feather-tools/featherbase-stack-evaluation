@@ -1,0 +1,45 @@
+import pytest
+
+from tests import files
+
+
+def _sheet(filled: int, empty_after: int = 0):
+    rows = [["Name", "Code"]] + [[f"S{i}", i] for i in range(filled)]
+    # Empty rows that are formatted, as Excel leaves them after deleting values.
+    return rows + [[files.Fmt("", "0.00"), files.Fmt("", "0.00")]] * empty_after
+
+
+@pytest.mark.scenario("A sheet over the limit")
+def test_a_sheet_over_the_limit(upload):
+    r = upload("big.xlsx", files.xlsx({"S": _sheet(50_001)}))
+    assert r["blocked"] == "This sheet has 50,001 rows; the limit is 50,000 per import."
+
+
+@pytest.mark.technical("start refuses a sheet over the limit")
+def test_start_refuses_a_sheet_over_the_limit(upload, client_for, siraj):
+    import json
+
+    r = upload("big.xlsx", files.xlsx({"S": _sheet(50_001)}))
+    c = client_for(siraj)
+    res = c.post(f"/api/uploads/{r['upload_id']}/import",
+                 json.dumps({"choices": {}, "snapshot": r["preview"]["snapshot"]}), content_type="application/json")
+    assert res.status_code == 409
+    assert res.json() == {"message": "This sheet has 50,001 rows; the limit is 50,000 per import."}
+
+
+@pytest.mark.scenario("Empty rows don't count towards the limit")
+def test_empty_rows_dont_count_towards_the_limit(upload):
+    data = files.xlsx({"S": _sheet(50_000, empty_after=200)})
+    r = upload("big.xlsx", data)
+    assert r["blocked"] is None
+    assert r["data_rows"] == 50_000
+
+
+@pytest.mark.technical("a table name over 100 characters is refused, and a long file name gives a shorter one")
+def test_table_name_length(upload, review):
+    r = upload(("x" * 120) + ".xlsx", files.xlsx({"S": _sheet(3)}))
+    assert len(r["destination"]["name"]) == 100
+    assert r["blocked"] is None
+    long = "y" * 101
+    r2 = review(r["upload_id"], {"new_table_name": long})
+    assert r2["blocked"] == f"The table name “{long}” is longer than 100 characters. Rename it."

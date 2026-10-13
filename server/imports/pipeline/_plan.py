@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from accounts.viewer import Viewer
 from imports.pipeline import _check, _columns, _frame, _preview
 from imports.pipeline.choices import Choices
-from imports.spreadsheet import Workbook
+from imports.spreadsheet import LIMIT_ROWS, Workbook
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
@@ -21,6 +21,13 @@ class Plan:
     outcomes: dict[int, _columns.Outcome]
     rows: list[_check.RowOutcome]
     preview: _preview.Preview
+    rows_below_header: int  # every filled row below the header, kept in memory or not
+
+    @property
+    def over_limit(self) -> str | None:
+        if self.rows_below_header > LIMIT_ROWS:
+            return f"This sheet has {self.rows_below_header:,} rows; the limit is {LIMIT_ROWS:,} per import."
+        return None
 
 
 def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, *, memo: bool = True) -> Plan:
@@ -39,4 +46,5 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
         plans.append(p)
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
-    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked))
+    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked),
+                workbook.rows_below(sheet, frame.header_row))

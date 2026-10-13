@@ -56,6 +56,11 @@ export function ImportWizard() {
           <AlertDescription>{messageOf(reviewQuery.error)} The last change wasn't applied.</AlertDescription>
         </Alert>
       )}
+      {review?.blocked && step !== "file" && step !== "done" && (
+        <Alert variant="destructive">
+          <AlertDescription>{review.blocked}</AlertDescription>
+        </Alert>
+      )}
       {step === "file" && (
         <FileStep
           moduleId={module}
@@ -97,7 +102,7 @@ export function ImportWizard() {
         <PreviewStep
           review={review}
           // Import only what was previewed for exactly these choices.
-          stale={reviewQuery.isFetching || reviewQuery.isPlaceholderData || reviewQuery.isError}
+          stale={reviewQuery.isFetching || reviewQuery.isPlaceholderData || reviewQuery.isError || !!review.blocked}
           starting={startImport.isPending}
           error={startImport.error ? messageOf(startImport.error) : null}
           onBack={() => setStep("columns")}

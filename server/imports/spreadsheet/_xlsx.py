@@ -16,6 +16,8 @@ from typing import BinaryIO, Iterator
 import openpyxl
 
 from imports.spreadsheet._ooxml_strings import install as _decode_strings_exactly
+from featherbase.errors import Refused
+from imports.spreadsheet import _workbook
 from imports.spreadsheet._workbook import SheetRow, Workbook
 from tables.values import cells as C
 from tables.values.cells import BLANK_CELL, Cell
@@ -32,18 +34,34 @@ def read_xlsx(file: BinaryIO) -> Workbook:
     formulas = openpyxl.load_workbook(file, read_only=True, data_only=False)
     try:
         sheet_rows: dict[str, list[SheetRow]] = {}
+        filled: dict[str, int] = {}
         hidden: set[str] = set()
         for ws_values, ws_formulas in zip(values.worksheets, formulas.worksheets):
+            name = ws_values.title
             if ws_values.sheet_state != "visible":
-                hidden.add(ws_values.title)
-            sheet_rows[ws_values.title] = list(_rows(ws_values, ws_formulas, widths.get(ws_values.title)))
-        return Workbook("xlsx", sheet_rows, hidden)
+                hidden.add(name)
+            kept: list[SheetRow] = []
+            count = cells = 0
+            for row in _rows(ws_values, ws_formulas, widths.get(name), keep=lambda: count < _workbook.KEEP_ROWS):
+                count += 1
+                if row is not None:
+                    cells += len(row.cells)
+                    if cells > _workbook.LIMIT_CELLS:
+                        raise Refused(
+                            f"The sheet {name} has more than {_workbook.LIMIT_CELLS:,} cells; "
+                            f"the limit is {_workbook.LIMIT_CELLS:,} per import.", status=422)
+                    kept.append(row)
+            sheet_rows[name] = kept
+            filled[name] = count
+        return Workbook("xlsx", sheet_rows, hidden, filled)
     finally:
         values.close()
         formulas.close()
 
 
-def _rows(ws_values, ws_formulas, width: int | None) -> Iterator[SheetRow]:
+def _rows(ws_values, ws_formulas, width: int | None, keep) -> Iterator[SheetRow | None]:
+    """Each filled row; None for a filled row past what keep() allows (it is
+    counted, but no cells are built for it)."""
     # A wrong or missing <dimension> must not cut rows short, and cells out of
     # column order must not be dropped: openpyxl sizes an unsized row by its
     # last cell, so every row is read to the sheet's true width.
@@ -55,6 +73,11 @@ def _rows(ws_values, ws_formulas, width: int | None) -> Iterator[SheetRow]:
     for number, (vrow, frow) in enumerate(pairs, start=1):
         if not any(c.value is not None for c in itertools.chain(vrow, frow)):
             continue  # empty rows are dropped before any Cell is built
+        if not keep():
+            if any(_cell(c, None) is not BLANK_CELL or getattr(c, "data_type", None) == "f"
+                   for c in itertools.chain(vrow, frow) if c.value is not None):
+                yield None
+            continue
         vby, fby = _by_column(vrow), _by_column(frow)
         width = max(max(vby, default=0), max(fby, default=0))
         cells = [_cell(vby.get(i), fby.get(i)) for i in range(1, width + 1)]
@@ -138,13 +161,16 @@ def _widest_reference(z: zipfile.ZipFile, path: str) -> int | None:
     from openpyxl.xml.functions import iterparse
 
     widest = None
+    position = 0  # the column of the previous cell in this row
     with z.open(path) as src:
         for _, element in iterparse(src, events=("end",)):
             if element.tag.endswith("}c"):
                 ref = element.get("r")
-                if ref and (m := _LETTERS.match(ref)):
-                    n = _column_number(m.group(0))
-                    widest = n if widest is None or n > widest else widest
+                m = _LETTERS.match(ref) if ref else None
+                # A cell without a reference is the one after the previous cell.
+                position = _column_number(m.group(0)) if m else position + 1
+                widest = position if widest is None or position > widest else widest
             elif element.tag.endswith("}row"):
+                position = 0
                 element.clear()  # stream: keep no rows in memory
     return widest

@@ -8,6 +8,10 @@ from featherbase.errors import Refused
 from tables.values.cells import Cell
 
 LIMIT_ROWS = 50_000
+# Rows kept in memory per sheet: the limit, plus room for rows above a header.
+KEEP_ROWS = LIMIT_ROWS + 1_000
+# Cells read per sheet, so a small compressed file can't fill memory.
+LIMIT_CELLS = 5_000_000
 
 
 @dataclass(frozen=True)
@@ -26,12 +30,23 @@ class SheetInfo:
 @dataclass
 class Workbook:
     kind: str  # "xlsx" or "csv"
-    sheet_rows: dict[str, list[SheetRow]]
+    sheet_rows: dict[str, list[SheetRow]]  # at most KEEP_ROWS filled rows per sheet
     hidden: set[str] = field(default_factory=set)
+    filled: dict[str, int] = field(default_factory=dict)  # every filled row, kept or not
 
     @property
     def sheets(self) -> list[SheetInfo]:
-        return [SheetInfo(n, n in self.hidden, len(r)) for n, r in self.sheet_rows.items()]
+        return [SheetInfo(n, n in self.hidden, self.filled_rows(n)) for n in self.sheet_rows]
+
+    def filled_rows(self, sheet: str) -> int:
+        return self.filled.get(sheet, len(self.sheet_rows[sheet]))
+
+    def rows_below(self, sheet: str, header_row: int | None) -> int:
+        """Filled rows below the header (all of them when there is none)."""
+        if header_row is None:
+            return self.filled_rows(sheet)
+        above = sum(1 for r in self.sheet_rows[sheet] if r.number <= header_row)
+        return self.filled_rows(sheet) - above
 
     @property
     def default_sheet(self) -> str:
@@ -91,6 +106,7 @@ def to_json(workbook: Workbook) -> dict:
     return {
         "kind": workbook.kind,
         "hidden": sorted(workbook.hidden),
+        "filled": workbook.filled,
         "sheets": {
             name: [[r.number, [c.to_json() for c in r.cells]] for r in rows]
             for name, rows in workbook.sheet_rows.items()
@@ -106,4 +122,5 @@ def from_json(data: dict) -> Workbook:
             for name, rows in data["sheets"].items()
         },
         set(data["hidden"]),
+        data.get("filled", {}),
     )

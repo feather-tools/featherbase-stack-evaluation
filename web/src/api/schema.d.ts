@@ -325,6 +325,8 @@ export interface components {
             /** Type Options */
             type_options: components["schemas"]["Option"][];
             preview: components["schemas"]["PreviewOut"];
+            /** Blocked */
+            blocked: string | null;
             /** New Table Modules */
             new_table_modules: components["schemas"]["ModuleRef"][];
         };

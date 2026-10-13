@@ -159,6 +159,8 @@ def _work(import_id: int, attempt: int) -> None:
         require_rights(dest, user)
         # 3. Plan: reads only.
         planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False)
+        if planned.over_limit:
+            raise Refused(planned.over_limit)
         _progress(imp.id, attempt, 0)
         kept = [c for c in planned.columns if not c.skip]
         # 4. DDL, late, so its locks are held only for the batches.

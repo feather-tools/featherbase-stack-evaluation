@@ -1204,6 +1204,17 @@
           "preview": {
             "$ref": "#/components/schemas/PreviewOut"
           },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked"
+          },
           "new_table_modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleRef"
@@ -1225,6 +1236,7 @@
           "destination",
           "type_options",
           "preview",
+          "blocked",
           "new_table_modules"
         ],
         "title": "Review",

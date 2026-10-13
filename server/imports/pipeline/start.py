@@ -48,6 +48,9 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
     dest = destination_of(upload.name, upload.started_from, choices, user)
     require_rights(dest, user)
     planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)
+    blocked = planned.over_limit or destination.name_problem(dest.name)
+    if blocked:
+        raise Refused(blocked)
     counts = seen["counts"]
     with transaction.atomic():
         imp = Import(

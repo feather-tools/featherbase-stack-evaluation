@@ -165,10 +165,35 @@ class _NumberSection:
     scientific: bool
     sci_plus: bool
     text_only: bool  # "@"
+    mask: tuple = ()  # integer placeholders with literals between them, as in 000-000
+
+
+_DIGITS = ("0", "#", "?")
+
+
+def _integer_mask(toks: list[str]) -> tuple[tuple, int, int]:
+    """Literals between the integer placeholders (000-000): the mask and the
+    token range it covers; empty when the integer part is plain."""
+    end = len(toks)
+    for i, tok in enumerate(toks):
+        if tok == "." or tok in ("E", "e"):
+            end = i
+            break
+    places = [i for i, tok in enumerate(toks[:end]) if tok in _DIGITS]
+    if not places:
+        return (), -1, -1
+    first, last = places[0], places[-1]
+    middle = toks[first:last + 1]
+    if all(tok in _DIGITS or tok == "," for tok in middle):
+        return (), -1, -1
+    mask = tuple(tok if tok in _DIGITS else (_literal(tok) if _literal(tok) is not None else tok)
+                 for tok in middle if tok != ",")
+    return mask, first, last
 
 
 def _parse_number_section(section: str) -> _NumberSection:
     toks = _TOKEN.findall(section)
+    mask, mask_first, mask_last = _integer_mask(toks)
     prefix, suffix = [], []
     min_int = 0
     thousands = False
@@ -187,6 +212,12 @@ def _parse_number_section(section: str) -> _NumberSection:
     i = 0
     while i < len(toks):
         tok = toks[i]
+        if mask and mask_first <= i <= mask_last:
+            if tok == "0":
+                min_int += 1
+            seen_digit = seen_digit or tok in _DIGITS
+            i += 1
+            continue  # the mask renders this part
         if tok == "@":
             text_only = True
         elif tok in ("0", "#", "?") and not done_digits:
@@ -228,8 +259,8 @@ def _parse_number_section(section: str) -> _NumberSection:
                 prefix.append(lit)
         i += 1
     scale += pending_commas
-    return _NumberSection("".join(prefix), "".join(suffix), min_int, thousands, scale, decimals,
-                          optional, percent, sci, sci_plus, text_only)
+    return _NumberSection("".join(prefix), "".join(suffix), min_int, thousands and not mask, scale, decimals,
+                          optional, percent, sci, sci_plus, text_only, mask)
 
 
 @dataclass(frozen=True)
@@ -313,7 +344,9 @@ class ExcelFormat:
                 keep = len(frac) - s.optional_decimals
                 frac = frac[:keep] + frac[keep:].rstrip("0")
             whole = whole.lstrip("0")
-            if len(whole) < s.min_int:
+            if s.mask:
+                whole = _fill_mask(whole, s.mask)
+            elif len(whole) < s.min_int:
                 whole = "0" * (s.min_int - len(whole)) + whole
             if s.thousands and whole:
                 whole = _group(whole)
@@ -321,6 +354,23 @@ class ExcelFormat:
         if neg and q_is_zero(body):
             sign = ""
         return f"{sign}{s.prefix}{body}{s.suffix}"
+
+
+def _fill_mask(digits: str, mask: tuple) -> str:
+    """Digits fill a mask's placeholders from the right; literals stay; a
+    placeholder with no digit left shows 0, nothing (#) or a space (?);
+    digits left over go in front."""
+    left = list(digits)
+    out = []
+    for item in reversed(mask):
+        if item in _DIGITS:
+            if left:
+                out.append(left.pop())
+            else:
+                out.append({"0": "0", "#": "", "?": " "}[item])
+        else:
+            out.append(item)
+    return "".join(left) + "".join(reversed(out))
 
 
 def q_is_zero(body: str) -> bool:

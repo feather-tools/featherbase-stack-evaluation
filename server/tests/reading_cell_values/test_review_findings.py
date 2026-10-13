@@ -150,3 +150,11 @@ def test_the_column_memo_is_bounded():
         memo.get(("k", i), lambda: "x", weight=30)
     assert memo.weight <= 100
     assert ("k", 9) in memo.items and ("k", 0) not in memo.items
+
+
+@pytest.mark.technical("literals inside a number mask place the digits as Excel does")
+def test_number_masks_with_literals():
+    assert ExcelFormat.of("000-000").render(123456) == "123-456"
+    assert ExcelFormat.of("000-000").render(42) == "000-042"
+    assert ExcelFormat.of('00" "00').render(1234) == "12 34"
+    assert read(Cell(NUMBER, 123456, "000-000"), ColumnSpec("text"), Reading()) == Fits("123-456")

@@ -183,3 +183,36 @@ def test_single_quoted_references():
             dst.writestr(item, content)
     book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
     assert [c.value for c in book.rows(book.default_sheet)[1].cells] == ["Acme", 42, "extra"]
+
+
+@pytest.mark.technical("cells without a reference take the next position, and count towards the width")
+def test_positional_cells_are_kept():
+    import re
+
+    data = files.xlsx({"S": [["Name"], ["Acme", 42, "DO NOT LOSE"]]})
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                content = re.sub(rb'(<c) r="[BC]2"', rb"\1", content)
+            dst.writestr(item, content)
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    assert [c.value for c in book.rows(book.default_sheet)[1].cells] == ["Acme", 42, "DO NOT LOSE"]
+
+
+@pytest.mark.technical("a sheet with more cells than an import can hold is refused before it is read into memory")
+def test_too_many_cells_is_refused():
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    data = files.xlsx({"S": [["A", "B", "C"]] + [[1, 2, 3]] * 20})
+    old = _workbook.LIMIT_CELLS
+    _workbook.LIMIT_CELLS = 30
+    try:
+        with pytest.raises(Refused) as refused:
+            open_workbook(io.BytesIO(data), "t.xlsx")
+    finally:
+        _workbook.LIMIT_CELLS = old
+    assert refused.value.message == "The sheet S has more than 30 cells; the limit is 30 per import."

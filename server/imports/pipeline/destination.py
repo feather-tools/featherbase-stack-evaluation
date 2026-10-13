@@ -10,6 +10,9 @@ from tables import rights
 from tables.models import Module, Table
 
 
+NAME_LIMIT = 100
+
+
 def table_name_from_file(file_name: str) -> str:
     """The file name without its extension, dashes and underscores as
     spaces, trailing years and numbers dropped, with a capital first letter."""
@@ -18,7 +21,8 @@ def table_name_from_file(file_name: str) -> str:
     while len(words) > 1 and words[-1].isdigit():
         words.pop()
     name = " ".join(w for w in words if w) or stem
-    return name[:1].upper() + name[1:]
+    name = name[:1].upper() + name[1:]
+    return name[:NAME_LIMIT].rstrip()
 
 
 @dataclass(frozen=True)
@@ -41,3 +45,9 @@ def choose(*, file_name: str, started_from: Module | None, user, new_name: str |
 
 def creatable_modules(user) -> list[Module]:
     return [m for m in Module.objects.order_by("name") if rights.can(user, "create_tables", m)]
+
+
+def name_problem(name: str) -> str | None:
+    if len(name) > NAME_LIMIT:
+        return f"The table name “{name}” is longer than {NAME_LIMIT} characters. Rename it."
+    return None
