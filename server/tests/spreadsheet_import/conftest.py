@@ -39,3 +39,25 @@ def upload(client_for, siraj, purchasing):
         return r.json()
 
     return do
+
+
+@pytest.fixture
+def review(client_for, siraj):
+    """POST choices for an upload; returns the review JSON."""
+    import json
+
+    def do(upload_id: str, choices: dict, *, user=None, expect=200):
+        c = client_for(user or siraj)
+        r = c.post(f"/api/uploads/{upload_id}/review", json.dumps(choices), content_type="application/json")
+        assert r.status_code == expect, r.content
+        return r.json()
+
+    return do
+
+
+def column(review_json, header):
+    return next(c for c in review_json["columns"] if c["header"] == header)
+
+
+def note(col, key):
+    return next((n for n in col["notes"] if n["key"] == key), None)

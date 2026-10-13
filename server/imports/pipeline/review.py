@@ -7,8 +7,9 @@ from ninja import Schema
 
 from accounts.viewer import Viewer
 from imports import spreadsheet
-from imports.pipeline import _frame, destination
+from imports.pipeline import _columns, _frame, destination
 from imports.pipeline.choices import Choices
+from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
 
@@ -23,9 +24,36 @@ class RowOut(Schema):
     cells: list[str]
 
 
+class NoteOut(Schema):
+    key: str
+    text: str
+    action: str | None = None
+
+
+class BadValueOut(Schema):
+    row: int
+    value: str
+    reason: str
+
+
 class ColumnOut(Schema):
     position: int  # 1 for the file's first column
     header: str
+    name: str
+    skip: bool
+    type: str
+    type_label: str
+    decimal_places: int | None
+    currency: str
+    date_pattern: str
+    time_shown_to: str
+    time_zone: str
+    notes: list[NoteOut]
+    samples: list[str]  # as they will be shown
+    stored_samples: list[str | None]  # as they will be stored (None: doesn't fit)
+    fit: str  # "all 40 fit" or "2 of 40 don't fit"
+    bad_count: int
+    bad_values: list[BadValueOut]
 
 
 class ModuleRef(Schema):
@@ -71,6 +99,40 @@ def _first_rows(rows, width: int) -> list[RowOut]:
     return out
 
 
+def _review_columns(upload, sheet: str, frame, choices: Choices, viewer: Viewer) -> list[ColumnOut]:
+    out = []
+    total = len(frame.data)
+    for i, header in enumerate(frame.headers):
+        position = i + 1
+        numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
+        cells = [c for _, c in numbered]
+        plan = _columns.plan_column(position, header, cells, choices.column(position), viewer)
+        key = (str(upload.id), sheet, frame.header_row, position)
+        outcome = _columns.read_column(key, numbered, plan)
+        bad = outcome.bad
+        shown, stored = _columns.samples(plan, outcome, viewer)
+        out.append(ColumnOut(
+            position=position,
+            header=header,
+            name=plan.name,
+            skip=plan.skip,
+            type=plan.spec.type,
+            type_label=_columns.type_label(plan.spec.type),
+            decimal_places=plan.spec.decimal_places,
+            currency=plan.spec.currency,
+            date_pattern=plan.spec.date_pattern,
+            time_shown_to=plan.spec.time_shown_to,
+            time_zone=plan.reading.time_zone,
+            notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)],
+            samples=shown,
+            stored_samples=stored,
+            fit=f"all {total:,} fit" if not bad else f"{len(bad):,} of {total:,} don't fit",
+            bad_count=len(bad),
+            bad_values=[BadValueOut(row=n, value=shown_text(c), reason=r.reason) for n, c, r in bad[:1000]],
+        ))
+    return out
+
+
 def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     workbook = spreadsheet.open_upload(upload)
     sheets = workbook.sheets
@@ -90,7 +152,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         header_row=frame.header_row,
         first_rows=_first_rows(rows, frame.width),
         data_rows=len(frame.data),
-        columns=[ColumnOut(position=i + 1, header=h) for i, h in enumerate(frame.headers)],
+        columns=_review_columns(upload, sheet, frame, choices, viewer),
         destination=DestinationOut(
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=None,

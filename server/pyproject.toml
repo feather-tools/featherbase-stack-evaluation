@@ -5,6 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "babel==2.18.0",
     "django==6.1.2",
     "django-ninja==1.7.1",
     "olefile==0.47",

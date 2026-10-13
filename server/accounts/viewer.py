@@ -83,3 +83,28 @@ def viewer(request) -> Viewer:
         browser_time_zone=request.headers.get("X-Time-Zone"),
         browser_locale=request.headers.get("X-Locale"),
     )
+
+
+def zone_name(time_zone: str) -> str:
+    """A time zone's English name, such as "India Standard Time"; "UTC" for UTC.
+
+    Babel's own get_timezone_name misses zones CLDR knows under an older
+    name (Asia/Kolkata is Asia/Calcutta there), so the metazone is looked up
+    through the aliases.
+    """
+    if time_zone in ("UTC", "Etc/UTC", "Etc/GMT"):
+        return "UTC"
+    from babel import Locale
+    from babel.core import get_global
+
+    meta = get_global("meta_zones")
+    aliases = get_global("zone_aliases")
+    old_names = {new: old for old, new in aliases.items()}
+    metazone = meta.get(time_zone) or meta.get(old_names.get(time_zone, ""))
+    names = Locale.parse("en").meta_zones.get(metazone) if metazone else None
+    if names and "long" in names:
+        long = names["long"]
+        for variant in ("standard", "generic"):
+            if variant in long:
+                return long[variant]
+    return time_zone

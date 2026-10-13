@@ -138,3 +138,20 @@ listed whitespace character and for İ, ß and Σ. The cost is one extra
 column per key or unique column, written on every save. If the coordinator
 prefers the SQL function, it is a contained change in `tables/keys.py` and
 `_runtime_sql.py`.
+
+## Q11. Wording the spec doesn't give (2026-10-13, slice 1)
+
+**Question.** Some review notes and refusals have no wording in the spec.
+
+**Answer.** This build uses:
+- an empty file: "suppliers.xlsx is empty. Upload an .xlsx or .csv file with rows in it.";
+- a column in General format: "General format, as most cells show" (and "General format" once changed);
+- spaces kept after "Keep them": "Spaces around values kept", with "Trim them" to undo it;
+- a currency from my country: "₹, your country's currency";
+- a changed setting drops ", as most cells show" ("3 decimal places", "$", "Shown to the second"), as the spec says for formats.
+
+## Q12. When General shows scientific notation (2026-10-13, slice 1)
+
+**Question.** "In scientific notation when very small or very large" gives no thresholds.
+
+**Answer.** At or above 1E15, or below 1E-9 (but not zero), as in 1.23E-16 and 1.5E+20; between them the plain number with up to 15 significant digits. Pinned by tests.

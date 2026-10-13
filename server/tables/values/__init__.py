@@ -1,0 +1,26 @@
+"""Reading and showing cell values: the rules of tables/reading-cell-values,
+and only here (design §2.1).
+
+    read(cell, column, reading) -> Fits | DoesntFit
+    show_value(value, column, viewer) -> str
+    settings_for(type, cells, viewer) -> Settings   a new column's format, from its cells
+"""
+
+from tables.values._readers import READERS
+from tables.values._settings import Settings, settings_for
+from tables.values._show import show_value
+from tables.values._spec import ColumnSpec, DoesntFit, Fits, Reading
+from tables.values.cells import Cell
+
+
+def read(cell: Cell, column: ColumnSpec, reading: Reading) -> Fits | DoesntFit:
+    """Read one cell into one column. A blank cell reads as None (a blank
+    stays blank; required is a table rule, checked elsewhere)."""
+    if cell.is_blank:
+        return Fits(None)
+    return READERS[column.type].read(cell, column, reading)
+
+
+__all__ = [
+    "Cell", "ColumnSpec", "DoesntFit", "Fits", "Reading", "Settings", "read", "settings_for", "show_value",
+]

@@ -5,7 +5,29 @@ Any choice left out takes its default, so Choices() asks for every suggestion.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from ninja import Schema
+
+ColumnTypeName = Literal[
+    "text", "long_text", "whole_number", "number", "currency", "percent", "yes_no", "date",
+    "date_time", "single_choice", "multiple_choice", "email", "url", "phone", "link",
+]
+
+
+class ColumnChoice(Schema):
+    """Overrides for one file column; anything left out keeps its default."""
+
+    position: int  # 1 for the file's first column
+    type: ColumnTypeName | None = None
+    name: str | None = None
+    skip: bool | None = None
+    # None: as the cells show; "general": no fixed decimal places
+    decimal_places: int | Literal["general"] | None = None
+    currency: Literal["₹", "$", "€", "£", "¥"] | None = None
+    time_shown_to: Literal["minute", "second", "millisecond"] | None = None
+    time_zone: str | None = None
+    keep_spaces: bool | None = None
 
 
 class Choices(Schema):
@@ -14,3 +36,7 @@ class Choices(Schema):
     no_header: bool = False
     new_table_name: str | None = None
     module_id: int | None = None
+    columns: list[ColumnChoice] = []
+
+    def column(self, position: int) -> ColumnChoice:
+        return next((c for c in self.columns if c.position == position), ColumnChoice(position=position))

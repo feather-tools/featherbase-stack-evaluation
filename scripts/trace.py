@@ -140,6 +140,9 @@ def parse_tasks(requirements, scenario_requirement) -> list[Task]:
     return tasks
 
 
+UNNAMED: list[str] = []  # tests that name neither a scenario nor a technical reason
+
+
 def python_tests() -> tuple[dict[str, list[str]], list[str]]:
     by_scenario: dict[str, list[str]] = {}
     technical: list[str] = []
@@ -148,6 +151,13 @@ def python_tests() -> tuple[dict[str, list[str]], list[str]]:
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
+            named = any(
+                isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                and d.func.attr in ("scenario", "technical")
+                for d in node.decorator_list
+            )
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("test_") and not named:
+                UNNAMED.append(f"{path.relative_to(ROOT)}::{node.name}")
             for deco in node.decorator_list:
                 if not (isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute)):
                     continue
@@ -195,6 +205,9 @@ def main() -> int:
     for name in sorted(e2e_titles_unknown):
         if not name.startswith("Try it"):
             failures.append(f"browser test names no scenario: {name!r}")
+
+    for where in UNNAMED:
+        failures.append(f"test names neither a scenario nor a technical reason: {where}")
 
     covered_by_tasks = set().union(*(t.scenarios for t in tasks)) if tasks else set()
     for name, req in scenario_requirement.items():
