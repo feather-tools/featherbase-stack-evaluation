@@ -159,6 +159,13 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** ColumnOut */
+        ColumnOut: {
+            /** Position */
+            position: number;
+            /** Header */
+            header: string;
+        };
         /** Review */
         Review: {
             /** Upload Id */
@@ -171,6 +178,21 @@ export interface components {
             sheet: string;
             /** First Step */
             first_step: string;
+            /** Header Row */
+            header_row: number | null;
+            /** First Rows */
+            first_rows: components["schemas"]["RowOut"][];
+            /** Data Rows */
+            data_rows: number;
+            /** Columns */
+            columns: components["schemas"]["ColumnOut"][];
+        };
+        /** RowOut */
+        RowOut: {
+            /** Number */
+            number: number;
+            /** Cells */
+            cells: string[];
         };
         /** SheetOut */
         SheetOut: {
@@ -191,7 +213,7 @@ export interface components {
              * No Header
              * @default false
              */
-            no_header: boolean;
+            no_header?: boolean;
         };
         /** ModuleOut */
         ModuleOut: {

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { importRoute } from "@/router";
 import { FileStep } from "./FileStep";
-import type { Review, Step } from "./types";
+import { HeaderStep } from "./HeaderStep";
+import type { Choices, Review, Step } from "./types";
+import { useReview } from "./useReview";
 
 const TITLES: Record<Step, string> = {
   file: "File",
@@ -16,7 +18,10 @@ const TITLES: Record<Step, string> = {
 export function ImportWizard() {
   const { module } = importRoute.useSearch();
   const [step, setStep] = useState<Step>("file");
-  const [review, setReview] = useState<Review | null>(null);
+  const [uploaded, setUploaded] = useState<Review | null>(null);
+  const [choices, setChoices] = useState<Choices>({});
+  const reviewQuery = useReview(uploaded?.upload_id, choices, uploaded);
+  const review = reviewQuery.data ?? uploaded;
 
   const steps: Step[] = ["file", ...(review?.first_step === "sheet" ? (["sheet"] as Step[]) : []), "header_row", "destination", "columns", "preview", "done"];
 
@@ -37,16 +42,20 @@ export function ImportWizard() {
         <FileStep
           moduleId={module}
           onUploaded={(r) => {
-            setReview(r);
+            setUploaded(r);
+            setChoices({});
             setStep(r.first_step as Step);
           }}
         />
       )}
       {step === "header_row" && review && (
-        <section aria-label="Header row">
-          <h2 className="text-xl font-semibold">Which row holds the column names?</h2>
-          <p className="text-muted-foreground">{review.file_name} · {review.sheet}</p>
-        </section>
+        <HeaderStep
+          review={review}
+          choices={choices}
+          onChange={setChoices}
+          onBack={() => setStep(review.first_step === "sheet" ? "sheet" : "file")}
+          onNext={() => setStep("destination")}
+        />
       )}
     </div>
   );

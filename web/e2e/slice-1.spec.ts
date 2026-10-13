@@ -8,3 +8,13 @@ test("A workbook with one sheet", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Which row holds the column names?" })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Sheet" })).toHaveCount(0);
 });
+
+test("Header on row 1", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.goto(`${process.env.E2E_BASE_URL}/import`);
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40", "suppliers.xlsx"));
+  const rows = page.getByRole("table", { name: "The first 10 rows" }).getByRole("row");
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Row 1 is the header; the 40 rows below it are the data.")).toBeVisible();
+});

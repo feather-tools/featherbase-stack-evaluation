@@ -565,6 +565,24 @@
         "title": "SignIn",
         "type": "object"
       },
+      "ColumnOut": {
+        "properties": {
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "header": {
+            "title": "Header",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "header"
+        ],
+        "title": "ColumnOut",
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "upload_id": {
@@ -589,6 +607,35 @@
           "first_step": {
             "title": "First Step",
             "type": "string"
+          },
+          "header_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Row"
+          },
+          "first_rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "First Rows",
+            "type": "array"
+          },
+          "data_rows": {
+            "title": "Data Rows",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
           }
         },
         "required": [
@@ -596,9 +643,34 @@
           "file_name",
           "sheets",
           "sheet",
-          "first_step"
+          "first_step",
+          "header_row",
+          "first_rows",
+          "data_rows",
+          "columns"
         ],
         "title": "Review",
+        "type": "object"
+      },
+      "RowOut": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "number",
+          "cells"
+        ],
+        "title": "RowOut",
         "type": "object"
       },
       "SheetOut": {
