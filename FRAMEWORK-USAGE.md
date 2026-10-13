@@ -56,6 +56,7 @@ Procrastinate's return 404).
 | What | Why it isn't a library |
 |---|---|
 | `ExcelFormat`: interpreting and rendering Excel number-format codes (General, decimals, thousands, `00000`, percent, currency, scientific, date order and precision) | No maintained Python library does it. openpyxl reads format codes but doesn't render them. The Python port of SheetJS's formatter (`ssf` 0.2.2, last released 2020) fails to start on Python 3.14 with current Babel. Kept to the codes the spec needs, with a test per case. |
+| Decoding .xlsx text (`imports/spreadsheet/_ooxml_strings.py`) | openpyxl 3.1 leaves OOXML's `_xHHHH_` escapes undecoded in inline strings and formula results, and deletes `x005F_` from shared strings, losing the original. This module decodes them by the spec and hooks into openpyxl's reader; openpyxl is pinned and tests pin the behaviour, so an upgrade that changes the internals fails loudly |
 | The rights backend and its two tables | django-guardian (generic object permissions via a generic foreign key) and `rules` (predicates) don't fit the fixed set of five table rights plus one module right; two indexed tables and a `has_perm` backend are smaller (§2.4) |
 | Runtime-table SQL (`tables/_runtime_sql.py`) | Django models are fixed at start-up; tables created at run time aren't models. Identifiers come only from integer ids and are quoted by psycopg (§10) |
 | Advisory locks and the lock order (`tables/locks.py`) | Django has no advisory-lock API; the community packages wrap the same SQL calls and know nothing of our lock order (§8.1) |

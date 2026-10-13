@@ -89,3 +89,20 @@ def test_signed_currency_text():
     assert read(Cell.text("-₹1,200.00"), spec, Reading()) == Fits(Decimal("-1200.00"))
     assert read(Cell.text("- Rs 5"), spec, Reading()) == Fits(Decimal("-5.00"))
     assert show_value(Decimal("-1200"), spec, Viewer()) == "-₹1,200.00"
+
+
+@pytest.mark.technical("a conditional format, which isn't supported, shows as General")
+def test_conditional_formats_fall_back_to_general():
+    assert ExcelFormat.of("[>=100]0.0;0.00").render(12.345) == "12.345"
+    assert ExcelFormat.of("[>=100]0.0;0.00").render(-12.345) == "-12.345"
+
+
+@pytest.mark.technical("elapsed durations render in the units their format asks for")
+def test_elapsed_durations():
+    from tables.values.excel_format import render_duration
+
+    assert render_duration("[m]:ss", dt.timedelta(minutes=90, seconds=5)) == "90:05"
+    assert render_duration("[s]", dt.timedelta(seconds=95)) == "95"
+    assert render_duration("[h]:mm", dt.timedelta(hours=26, minutes=3)) == "26:03"
+    assert render_duration("[h]:mm:ss", dt.timedelta(hours=1, minutes=2, seconds=3)) == "1:02:03"
+    assert render_duration("[hh]:mm", dt.timedelta(hours=3, minutes=7)) == "03:07"

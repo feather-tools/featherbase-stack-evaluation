@@ -1,0 +1,65 @@
+"""Text in .xlsx files is read exactly: OOXML's _xHHHH_ escapes decoded,
+escaped underscores kept (Codex review of slice 1)."""
+
+import io
+import zipfile
+
+import pytest
+
+from imports.spreadsheet import open_workbook
+from imports.spreadsheet._ooxml_strings import unescape
+from tests import files
+
+
+def _texts(data: bytes) -> list[str]:
+    wb = open_workbook(io.BytesIO(data), "t.xlsx")
+    return [r.cells[0].value for r in wb.rows(wb.default_sheet)]
+
+
+@pytest.mark.technical("OOXML escapes: _x000D_ is a carriage return, _x005F_ escapes an underscore")
+def test_unescape():
+    assert unescape("line1_x000D_line2") == "line1\rline2"
+    assert unescape("_x005F_x0041_") == "_x0041_"
+    assert unescape("plain x005F_ suffix") == "plain x005F_ suffix"
+    assert unescape("a_x0000_b") == "a\x00b"
+
+
+@pytest.mark.technical("shared strings keep carriage returns, NULs and escape-like text exactly")
+def test_shared_strings_read_exactly():
+    rows = [["Text", "x"], ["line1\rline2", 1], ["plain x005F_ suffix", 1], ["_x0041_ literal", 1], ["a\x00b", 1]]
+    assert _texts(files.xlsx({"S": rows}))[1:] == ["line1\rline2", "plain x005F_ suffix", "_x0041_ literal", "a\x00b"]
+
+
+def _with_inline_string(data: bytes, raw: str) -> bytes:
+    """Rewrite cell A2 of sheet 1 as an inline string holding raw XML text."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = content.decode()
+                import re
+
+                text = re.sub(r'<c r="A2"( s="\d+")? t="s"><v>\d+</v></c>',
+                              f'<c r="A2" t="inlineStr"><is><t>{raw}</t></is></c>', text)
+                content = text.encode()
+            dst.writestr(item, content)
+    return out.getvalue()
+
+
+@pytest.mark.technical("inline strings and formula string results are decoded too")
+def test_inline_strings_read_exactly():
+    data = _with_inline_string(files.xlsx({"S": [["Text", "x"], ["placeholder", 1]]}), "a_x000D_b _x005F_x0041_")
+    assert _texts(data)[1] == "a\rb _x0041_"
+    # A formula's string result, as Excel saves a carriage return in it.
+    formula = files.xlsx({"S": [["Text", "x"], [files.Formula('="a"&CHAR(13)&"b"', "PLACEHOLDER"), 1]]})
+    src = zipfile.ZipFile(io.BytesIO(formula))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                content = content.replace(b"<v>PLACEHOLDER</v>", b"<v>a_x000D_b</v>")
+            dst.writestr(item, content)
+    assert _texts(out.getvalue())[1] == "a\rb"

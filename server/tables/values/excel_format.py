@@ -333,6 +333,11 @@ def _is_fraction(section: str) -> bool:
     return re.search(r"[0#?]\s*/\s*[0-9#?]", bare) is not None
 
 
+def _has_condition(section: str) -> bool:
+    """A conditional section such as [>=100]."""
+    return any(tok.startswith("[") and tok[1:2] in "<>=" for tok in _TOKEN.findall(section))
+
+
 def _parse(code: str) -> ExcelFormat:
     if code.lower() == "general":
         return ExcelFormat("General")
@@ -342,8 +347,8 @@ def _parse(code: str) -> ExcelFormat:
     first = raw_sections[0]
     if _is_date_section(first):
         return _parse_date(code, first)
-    if any(_is_fraction(s) for s in raw_sections):
-        return ExcelFormat(code)  # fractions aren't supported: shown as General
+    if any(_is_fraction(s) or _has_condition(s) for s in raw_sections):
+        return ExcelFormat(code)  # fractions and conditions aren't supported: shown as General
     sections = tuple(_parse_number_section(s) for s in raw_sections[:3])
     main = sections[0]
     currency = _currency_in(main.prefix + main.suffix)
@@ -500,9 +505,33 @@ def render_date(code: str, value) -> str:
 
 
 def render_duration(code: str, value: dt.timedelta) -> str:
-    total = int(value.total_seconds())
-    hours, rest = divmod(total, 3600)
-    minutes, seconds = divmod(rest, 60)
-    if "s" in code.lower():
-        return f"{hours}:{minutes:02d}:{seconds:02d}"
-    return f"{hours}:{minutes:02d}"
+    """Elapsed time: [h], [m] or [s] is the total in that unit; later mm, ss
+    and .0 are what remains."""
+    total_ms = round(value.total_seconds() * 1000)
+    sign = "-" if total_ms < 0 else ""
+    total_ms = abs(total_ms)
+    toks = _date_tokens(code.split(";")[0])
+    out = []
+    elapsed = None  # the unit of the leading [h]/[m]/[s]
+    for tok in toks:
+        low = tok.lower()
+        if low in ("[h]", "[hh]", "[m]", "[mm]", "[s]", "[ss]"):
+            elapsed = low[1]
+            width = len(low) - 2
+            n = total_ms // {"h": 3_600_000, "m": 60_000, "s": 1000}[elapsed]
+            out.append(f"{n:0{width}d}")
+        elif low in ("mimi", "mi", "mm", "m"):
+            n = (total_ms // 60_000) % 60 if elapsed == "h" else (total_ms // 60_000)
+            out.append(f"{n:02d}" if low in ("mimi", "mm") else str(n))
+        elif low in ("ss", "s"):
+            n = (total_ms // 1000) % 60 if elapsed in ("h", "m") else total_ms // 1000
+            out.append(f"{n:02d}" if low == "ss" else str(n))
+        elif low in ("hh", "h"):
+            n = total_ms // 3_600_000
+            out.append(f"{n:02d}" if low == "hh" else str(n))
+        elif low.startswith(".0"):
+            digits = len(low) - 1
+            out.append("." + f"{total_ms % 1000:03d}"[:digits])
+        else:
+            out.append(_pattern_text(tok))
+    return sign + "".join(out)

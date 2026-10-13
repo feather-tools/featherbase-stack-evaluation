@@ -13,9 +13,13 @@ from typing import BinaryIO, Iterator
 
 import openpyxl
 
+from imports.spreadsheet._ooxml_strings import install as _decode_strings_exactly
 from imports.spreadsheet._workbook import SheetRow, Workbook
 from tables.values import cells as C
 from tables.values.cells import BLANK_CELL, Cell
+
+
+_decode_strings_exactly()
 
 
 def read_xlsx(file: BinaryIO) -> Workbook:
