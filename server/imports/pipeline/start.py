@@ -29,6 +29,23 @@ def require_rights(dest: destination.Destination, user) -> None:
         raise Denied(f"You can't create tables in {dest.module.name}.")
 
 
+def blocked(planned: _plan.Plan, dest: destination.Destination) -> str | None:
+    """Why Import can't be pressed with these choices, if it can't. The one
+    rule, shown on the review and refused by start."""
+    return planned.over_limit or destination.name_problem(dest.name) or _not_kept_yet(planned)
+
+
+def _not_kept_yet(planned: _plan.Plan) -> str | None:
+    """Until Rows to fix exists (slice 4), rows that don't fit would be
+    lost, so they block Import instead (VERIFY-1 D1)."""
+    n = planned.preview.to_fix
+    if n == 0:
+        return None
+    if n == 1:
+        return "1 row doesn't fit yet; fix it in the file first."
+    return f"{n:,} rows don't fit yet; fix them in the file first."
+
+
 def destination_of(upload_name: str, started_from, choices: Choices, user) -> destination.Destination:
     return destination.choose(
         file_name=upload_name, started_from=started_from, user=user,
@@ -48,9 +65,9 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
     dest = destination_of(upload.name, upload.started_from, choices, user)
     require_rights(dest, user)
     planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)
-    blocked = planned.over_limit or destination.name_problem(dest.name)
-    if blocked:
-        raise Refused(blocked)
+    reason = blocked(planned, dest)
+    if reason:
+        raise Refused(reason)
     counts = seen["counts"]
     with transaction.atomic():
         imp = Import(

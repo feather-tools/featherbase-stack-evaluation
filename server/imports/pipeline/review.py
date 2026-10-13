@@ -9,6 +9,7 @@ from accounts.viewer import Viewer
 from imports import spreadsheet
 from imports.pipeline import _columns, _plan, _preview, destination
 from imports.pipeline.choices import Choices
+from imports.pipeline.start import blocked
 from tables import values
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
@@ -175,7 +176,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=None,
         ),
-        blocked=p.over_limit or destination.name_problem(dest.name),
+        blocked=blocked(p, dest),
         preview=PreviewOut(counts=pv.counts, groups=pv.groups, button=pv.button,
                            snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
