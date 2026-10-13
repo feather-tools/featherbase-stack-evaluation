@@ -26,7 +26,14 @@ def _arrivals():
     return files.xlsx({"Arrivals": rows})
 
 
+def _several_sheets():
+    return files.xlsx({"Read me": [["Notes for the buyer"], ["Updated weekly"]],
+                       "Suppliers": files.suppliers(10),
+                       "Archive": files.suppliers(3)}, hidden=("Archive",))
+
+
 KINDS = {
+    "several-sheets": _several_sheets,
     "suppliers-150": lambda: files.xlsx({"Suppliers": files.suppliers(150)}),
     "arrivals": _arrivals,
     "suppliers-40": lambda: files.xlsx({"Suppliers": files.suppliers(40)}),

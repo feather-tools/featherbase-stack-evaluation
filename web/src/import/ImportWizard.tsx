@@ -8,6 +8,7 @@ import { DestinationStep } from "./DestinationStep";
 import { FileStep } from "./FileStep";
 import { HeaderStep } from "./HeaderStep";
 import { PreviewStep } from "./PreviewStep";
+import { SheetStep } from "./SheetStep";
 import type { Choices, Review, Step } from "./types";
 import { useReview } from "./useReview";
 
@@ -69,6 +70,15 @@ export function ImportWizard() {
             setChoices({});
             setStep(r.first_step as Step);
           }}
+        />
+      )}
+      {step === "sheet" && review && (
+        <SheetStep
+          review={review}
+          choices={choices}
+          onChange={setChoices}
+          onBack={() => setStep("file")}
+          onNext={() => setStep("header_row")}
         />
       )}
       {step === "header_row" && review && (

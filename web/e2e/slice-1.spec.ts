@@ -118,3 +118,15 @@ test("Try it: signing in works before the CSRF cookie has arrived", async ({ pag
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Modules" })).toBeVisible();
 });
+
+test("Try it: a workbook with several sheets asks which sheet first", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("several-sheets", "suppliers.xlsx"));
+  await expect(page.getByRole("heading", { name: "Which sheet?" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Suppliers/ })).toBeChecked();
+  await expect(page.getByText("hidden")).toBeVisible();
+  await page.getByRole("radio", { name: /Archive/ }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Row 1 is the header; the 3 rows below it are the data.")).toBeVisible();
+});

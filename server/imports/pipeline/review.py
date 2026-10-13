@@ -105,13 +105,17 @@ class Review(Schema):
     new_table_modules: list[ModuleRef]  # where I can create tables
 
 
+FIRST_ROWS_WIDTH = 200  # columns shown when choosing the header
+
+
 def _first_rows(rows, width: int) -> list[RowOut]:
-    """Rows 1 to 10 of the sheet as it shows them, empty rows included."""
+    """Rows 1 to 10 of the sheet as it shows them, empty rows included, to
+    at most FIRST_ROWS_WIDTH columns."""
     by_number = {r.number: r for r in rows if r.number <= 10}
     out = []
     last = max(by_number, default=0)
     for n in range(1, last + 1):
-        cells = [shown_text(c) for c in by_number[n].cells] if n in by_number else []
+        cells = [shown_text(c) for c in by_number[n].cells[:width]] if n in by_number else []
         out.append(RowOut(number=n, cells=cells + [""] * (width - len(cells))))
     return out
 
@@ -164,7 +168,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         sheet=sheet,
         first_step="sheet" if len(sheets) > 1 else "header_row",
         header_row=frame.header_row,
-        first_rows=_first_rows(rows, frame.width),
+        first_rows=_first_rows(rows, min(frame.width, FIRST_ROWS_WIDTH)),
         data_rows=len(frame.data),
         columns=_review_columns(plans, outcomes, frame, viewer),
         destination=DestinationOut(

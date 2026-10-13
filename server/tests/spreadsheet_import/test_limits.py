@@ -72,3 +72,17 @@ def test_too_many_columns(upload, review, monkeypatch):
 def test_unstorable_table_name(upload, review):
     r = upload("s.xlsx", files.xlsx({"S": _sheet(2)}))
     review(r["upload_id"], {"new_table_name": "a\x00b"}, expect=422)
+
+
+@pytest.mark.technical("a sheet too wide to plan is refused before any cell is read into columns")
+def test_too_wide_to_plan(upload, monkeypatch):
+    from imports.pipeline import _columns, _plan
+
+    monkeypatch.setattr(_plan, "PLAN_CELL_LIMIT", 50)
+    calls = []
+    monkeypatch.setattr(_columns, "read_column", lambda *a, **k: calls.append(1))
+    rows = [["A", "B", "C"]] + [[1, 2, 3]] * 20
+    r = upload("wide.xlsx", files.xlsx({"S": rows}))
+    assert r["blocked"] == ("This sheet has 20 rows of 3 columns, more than 50 cells; the limit is 50 per import. "
+                           "Delete the rows or columns you don't need in Excel and upload it again.")
+    assert calls == []

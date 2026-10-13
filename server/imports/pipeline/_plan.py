@@ -17,6 +17,9 @@ NAME_LIMIT = 100
 # Postgres holds at most 1,600 columns in a table, counting system columns,
 # key columns (k_<id>) and columns dropped later; 1,000 leaves room for them.
 COLUMN_LIMIT = 1_000
+# Cells planned (rows × columns, blanks included) per import: checked before
+# any column is read, so a sparse sheet with one far cell can't expand.
+PLAN_CELL_LIMIT = 5_000_000
 
 
 def _final_names(plans: list[_columns.ColumnPlan]) -> list[_columns.ColumnPlan]:
@@ -52,11 +55,14 @@ class Plan:
     rows: list[_check.RowOutcome]
     preview: _preview.Preview
     rows_below_header: int  # every filled row below the header, kept in memory or not
+    too_large: str | None = None  # set when the sheet was too large to plan at all
 
     @property
     def over_limit(self) -> str | None:
         """Why these rows can't be imported, if they can't: too many below the
         header, or a header so far down that its data wasn't all kept."""
+        if self.too_large:
+            return self.too_large
         if self.rows_below_header > LIMIT_ROWS:
             return f"This sheet has {self.rows_below_header:,} rows; the limit is {LIMIT_ROWS:,} per import."
         kept = sum(1 for c in self.columns if not c.skip)
@@ -79,6 +85,14 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
     sheet = choices.sheet or workbook.default_sheet
     rows = workbook.rows(sheet)  # refuses an unknown sheet
     frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
+    below = workbook.rows_below(sheet, frame.header_row)
+    planned_cells = frame.width * len(frame.data)
+    if planned_cells > PLAN_CELL_LIMIT:
+        message = (f"This sheet has {len(frame.data):,} rows of {frame.width:,} columns, more than "
+                   f"{PLAN_CELL_LIMIT:,} cells; the limit is {PLAN_CELL_LIMIT:,} per import. "
+                   "Delete the rows or columns you don't need in Excel and upload it again.")
+        empty = _preview.preview([])
+        return Plan(sheet, frame, [], {}, [], empty, below, message)
     plans, outcomes = [], {}
     for i, header in enumerate(frame.headers):
         position = i + 1
@@ -90,5 +104,4 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
     plans = _final_names(plans)
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
-    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked),
-                workbook.rows_below(sheet, frame.header_row))
+    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked), below)
