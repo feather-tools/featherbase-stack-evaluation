@@ -144,3 +144,30 @@ def test_i_change_the_time_zone(upload, review):
     assert note(column(r, "Arrived"), "time_zone")["text"] == "Times read as UTC"
     # Stored as 09:15 UTC: the stored value, shown to a viewer in UTC.
     assert column(r, "Arrived")["stored_samples"][0] == "2026-03-01T09:15:00+00:00"
+
+
+@pytest.mark.scenario("I keep the spaces")
+@pytest.mark.django_db(transaction=True, databases=["default", "progress"])
+def test_i_keep_the_spaces_when_stored(upload, review, client_for, siraj):
+    import json
+
+    from django.db import connections
+
+    from imports.models import Import
+    from tests.jobs import run_queued_jobs
+
+    names = [f"  Supplier {i} " for i in range(12)]
+    r = upload("s.xlsx", files.xlsx({"S": [["Supplier name", "City"]] + [[n, " Pune "] for n in names]}))
+    choices = {"columns": [{"position": 1, "keep_spaces": True}]}
+    r = review(r["upload_id"], choices)
+    body = {"choices": choices, "snapshot": r["preview"]["snapshot"]}
+    started = client_for(siraj).post(f"/api/uploads/{r['upload_id']}/import", json.dumps(body),
+                                     content_type="application/json").json()
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    name, city = imp.table.columns.order_by("position")
+    with connections["default"].cursor() as c:
+        c.execute(f"SELECT c_{name.id}, c_{city.id} FROM t_{imp.table_id} ORDER BY id")
+        stored = c.fetchall()
+    assert [n for n, _ in stored] == names  # stored with their spaces
+    assert {c for _, c in stored} == {"Pune"}  # other columns still trimmed

@@ -208,3 +208,53 @@ def test_a_long_header_renamed_imports(upload, client_for, siraj):
     started = start(client_for(siraj), r, choices)
     run_queued_jobs()
     assert Import.objects.get(pk=started["id"]).status == "done"
+
+
+@pytest.mark.technical("the final done write is for this attempt only: a line that moved on meanwhile rolls the import back")
+@COMMITTED
+def test_the_final_write_checks_the_attempt(upload, client_for, siraj, monkeypatch):
+    from imports import import_job
+    from tables.models import Table
+
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    started = start(client_for(siraj), review)
+    original = import_job._progress
+    calls = []
+
+    def line_moves_on_after_the_last_progress(import_id, attempt, done):
+        original(import_id, attempt, done)
+        calls.append(done)
+        if calls.count(5) == 2:  # the last progress write, just before the final one
+            with connections["progress"].cursor() as c:
+                c.execute("UPDATE imports_import SET status = 'interrupted', stopped_because = 'moved on' "
+                          "WHERE id = %s", [import_id])
+
+    monkeypatch.setattr(import_job, "_progress", line_moves_on_after_the_last_progress)
+    import_job.run(started["id"])
+    imp = Import.objects.get(pk=started["id"])
+    assert (imp.status, imp.stopped_because, imp.table_id, imp.added) == ("interrupted", "moved on", None, 0)
+    assert not Table.objects.exists()
+    with connections["default"].cursor() as c:
+        c.execute("SELECT count(*) FROM pg_tables WHERE tablename ~ '^t_[0-9]+$'")
+        assert c.fetchone()[0] == 0
+
+
+@pytest.mark.technical("progress is written after every batch of 500 rows, while the import's own transaction is open")
+@COMMITTED
+def test_progress_is_written_every_batch(upload, client_for, siraj, monkeypatch):
+    from imports import import_job
+
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(1_200)}))
+    client = client_for(siraj)
+    started = start(client, review)
+    seen = {}
+
+    def look(n):
+        if n in (1, 501, 1001):
+            seen[n] = Import.objects.using("progress").get(pk=started["id"]).done_rows
+
+    monkeypatch.setattr(import_job, "after_row", look)
+    import_job.run(started["id"])
+    assert seen == {1: 0, 501: 500, 1001: 1000}
+    line = client.get(f"/api/imports/{started['id']}").json()
+    assert (line["status"], line["summary"]) == ("done", "1,200 added")

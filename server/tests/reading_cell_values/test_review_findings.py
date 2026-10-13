@@ -209,3 +209,67 @@ def test_format_fallbacks_are_logged(monkeypatch, caplog):
         assert ExcelFormat.of("0.00").kind == "general"
     assert any("0.00" in r.getMessage() and r.exc_info for r in caplog.records)
     ExcelFormat.of.cache_clear()
+
+
+@pytest.mark.technical("Text holds 255 characters exactly; 256 don't fit")
+def test_the_text_limit_boundary():
+    from tables.values import Fits
+
+    spec = ColumnSpec("text")
+    assert read(Cell("text", "x" * 255), spec, NEW_YORK) == Fits("x" * 255)
+    assert read(Cell("text", "x" * 256), spec, NEW_YORK) == DoesntFit("is longer than 255 characters")
+
+
+@pytest.mark.technical("General: plain up to 15 significant digits below 1E15 and from 1E-9; scientific beyond (V19, Q12)")
+def test_general_thresholds():
+    from decimal import Decimal
+
+    from tables.values.excel_format import general
+
+    assert general(Decimal("999999999999999")) == "999999999999999"
+    assert general(Decimal("1E15")) == "1E+15"
+    assert general(Decimal("1.5E20")) == "1.5E+20"
+    assert general(Decimal("0.000000001")) == "0.000000001"
+    assert general(Decimal("0.00000000099")) == "9.9E-10"
+    assert general(Decimal("1.23E-16")) == "1.23E-16"
+    assert general(Decimal("-123456.789")) == "-123456.789"
+    assert general(Decimal("123456.789"), thousands=True) == "123,456.789"
+    assert general(0.1 + 0.2) == "0.3"
+
+
+@pytest.mark.technical("time formats: milliseconds, and mm as minutes beside hours or seconds, months elsewhere")
+def test_time_formats():
+    import datetime as dt
+
+    t = dt.datetime(2024, 6, 14, 9, 5, 7, 250_000)
+    assert ExcelFormat.of("hh:mm:ss.000").render(t) == "09:05:07.250"
+    assert ExcelFormat.of("hh:mm:ss.0").render(t) == "09:05:07.2"
+    assert ExcelFormat.of("hh:mm:ss.000").time_shown_to == "millisecond"
+    assert ExcelFormat.of("hh:mm:ss").time_shown_to == "second"
+    assert ExcelFormat.of("dd/mm/yyyy hh:mm").time_shown_to == "minute"
+    assert ExcelFormat.of("mm:ss").render(t) == "05:07"  # mm before ss: minutes
+    assert ExcelFormat.of("h:mm").render(t) == "9:05"  # mm after h: minutes
+    assert ExcelFormat.of("dd/mm/yyyy").render(t) == "14/06/2024"  # mm between days and years: the month
+    assert ExcelFormat.of("mmm yyyy").render(t) == "Jun 2024"
+
+
+@pytest.mark.technical("Rs and INR in a format code are the rupee; $, €, £ and ¥ are themselves")
+def test_currency_words_in_format_codes():
+    assert ExcelFormat.of('"Rs" #,##0.00').currency == "₹"
+    assert ExcelFormat.of('"INR" #,##0.00').currency == "₹"
+    assert ExcelFormat.of("[$₹-4009]#,##0.00").currency == "₹"
+    assert ExcelFormat.of("[$$-409]#,##0.00").currency == "$"
+    assert ExcelFormat.of("[$€-1]#,##0.00").currency == "€"
+    assert ExcelFormat.of('"£"#,##0').currency == "£"
+    assert ExcelFormat.of("¥#,##0").currency == "¥"
+    assert ExcelFormat.of("#,##0.00").currency == ""
+
+
+@pytest.mark.technical("commas: between digits they group thousands; before the point or at the end they scale")
+def test_commas_group_or_scale():
+    assert ExcelFormat.of("#,##0").render(1234567) == "1,234,567"
+    assert ExcelFormat.of("#,##0.00").render(1234.5) == "1,234.50"
+    assert ExcelFormat.of("0,").render(1234567) == "1235"  # thousands
+    assert ExcelFormat.of("0.0,,").render(1234567) == "1.2"  # millions
+    assert ExcelFormat.of("#,##0,").render(1234567) == "1,235"
+    assert ExcelFormat.of("0,.00").render(1234567) == "1234.57"  # a comma before the point scales
