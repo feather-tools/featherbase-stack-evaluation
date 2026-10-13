@@ -42,6 +42,24 @@ def frame(rows: list[SheetRow], header_row: int | None, no_header: bool, header_
     names = []
     for i in range(width):
         cell = header.cells[i] if header and i < len(header.cells) else None
-        names.append(header_text(cell) if cell is not None and not cell.is_blank else "")
+        text = header_text(cell).strip() if cell is not None and not cell.is_blank else ""
+        names.append(text or f"Column {i + 1}")
     data = [r for r in rows if header_row is None or r.number > header_row]
-    return Frame(header_row, names, rows, data)
+    return Frame(header_row, unique_names(names), rows, data)
+
+
+def unique_names(names: list[str]) -> list[str]:
+    """A name another column already has (letter case and spaces ignored, as
+    table columns compare) gets " (2)", " (3)", ..."""
+    from tables.keys import normalise_key
+
+    taken: set[str] = set()
+    out = []
+    for name in names:
+        candidate, n = name, 1
+        while normalise_key(candidate) in taken:
+            n += 1
+            candidate = f"{name} ({n})"
+        taken.add(normalise_key(candidate))
+        out.append(candidate)
+    return out

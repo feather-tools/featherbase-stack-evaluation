@@ -25,6 +25,7 @@ class ColumnPlan:
     reading: Reading
     settings: Settings  # where each format setting came from
     type_reason: str  # why the type was suggested, or "Chosen by you"
+    name_note: str = ""  # "Saved as “Code (2)”: another column is called Code."
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,8 @@ def notes(plan: ColumnPlan, outcome: Outcome) -> list[dict]:
     """What reading chose or did for this column, each with its override."""
     out: list[dict] = []
     spec, s = plan.spec, plan.settings
+    if plan.name_note:
+        out.append({"key": "name", "text": plan.name_note, "action": None})
     if spec.type == "text":
         trimmed = outcome.noted("trimmed")
         if plan.reading.keep_spaces:

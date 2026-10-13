@@ -32,6 +32,15 @@ class ColumnChoice(Schema):
     time_zone: str | None = None
     keep_spaces: bool | None = None
 
+    @field_validator("type")
+    @classmethod
+    def _a_readable_type(cls, value: str | None) -> str | None:
+        from tables.values import TYPES
+
+        if value is not None and value not in TYPES:
+            raise ValueError(f"{value} columns can't be imported yet")
+        return value
+
     @field_validator("time_zone")
     @classmethod
     def _a_real_time_zone(cls, value: str | None) -> str | None:

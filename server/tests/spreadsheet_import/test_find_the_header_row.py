@@ -15,3 +15,10 @@ def test_header_on_row_1(upload):
     assert [r["number"] for r in first] == list(range(1, 11))
     assert first[0]["cells"] == ["Supplier name", "Code", "City"]
     assert first[1]["cells"] == ["S1", "C1", "Chennai"]
+
+
+@pytest.mark.scenario("Blank or repeated headers")
+def test_blank_or_repeated_headers(upload):
+    rows = [["Name", None, "Name"], ["a", "b", "c"]]
+    review = upload("s.xlsx", files.xlsx({"S": rows}))
+    assert [c["name"] for c in review["columns"]] == ["Name", "Column 2", "Name (2)"]

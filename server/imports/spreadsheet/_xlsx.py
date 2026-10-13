@@ -61,10 +61,16 @@ def _read(file: BinaryIO) -> Workbook:
         book = fromstring(z.read("xl/workbook.xml"))
         rels = fromstring(z.read("xl/_rels/workbook.xml.rels"))
         targets = {r.get("Id"): r.get("Target") for r in rels}
+        by_type = {(r.get("Type") or "").rsplit("/", 1)[-1]: _part(r.get("Target") or "") for r in rels}
         pr = book.find(f"{MAIN}workbookPr")
         date1904 = pr is not None and pr.get("date1904") in ("1", "true")
-        formats = _cell_formats(z) if "xl/styles.xml" in names else []
-        shared = read_string_table(z.open("xl/sharedStrings.xml")) if "xl/sharedStrings.xml" in names else []
+        # Parts are found through the workbook's relationships, wherever they are.
+        styles_part, strings_part = by_type.get("styles"), by_type.get("sharedStrings")
+        for part in (styles_part, strings_part):
+            if part is not None and part not in names:
+                raise Refused(DAMAGED, status=422)
+        formats = _cell_formats(z, styles_part) if styles_part else []
+        shared = read_string_table(z.open(strings_part)) if strings_part else []
 
         sheet_rows: dict[str, list[SheetRow]] = {}
         filled: dict[str, int] = {}
@@ -101,9 +107,9 @@ def _part(target: str) -> str:
     return posixpath.normpath(posixpath.join("xl", target))
 
 
-def _cell_formats(z: zipfile.ZipFile) -> list[str]:
+def _cell_formats(z: zipfile.ZipFile, part: str) -> list[str]:
     """The number-format code of each cell style (cellXfs), by style index."""
-    styles = fromstring(z.read("xl/styles.xml"))
+    styles = fromstring(z.read(part))
     custom = {}
     numfmts = styles.find(f"{MAIN}numFmts")
     if numfmts is not None:
@@ -155,8 +161,8 @@ def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterato
 
 def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
     t = el.get("t") or "n"
-    s = el.get("s")
-    fmt = formats[int(s)] if s and s.isdigit() and int(s) < len(formats) else "General"
+    s = el.get("s") or "0"  # no style index means style 0
+    fmt = formats[int(s)] if s.isdigit() and int(s) < len(formats) else "General"
     v = el.find(f"{MAIN}v")
     raw = v.text if v is not None else None
     has_formula = el.find(f"{MAIN}f") is not None

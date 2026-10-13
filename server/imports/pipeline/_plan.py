@@ -13,6 +13,33 @@ from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
 
+NAME_LIMIT = 100
+
+
+def _final_names(plans: list[_columns.ColumnPlan]) -> list[_columns.ColumnPlan]:
+    """The names the new table's columns will have: unique among the columns
+    kept (letter case and spaces ignored). Columns keeping their header claim
+    their names first; a column I renamed onto a taken name gets " (2)"."""
+    from dataclasses import replace
+
+    from tables.keys import normalise_key
+
+    taken: set[str] = set()
+    final: dict[int, _columns.ColumnPlan] = {}
+    kept = [p for p in plans if not p.skip]
+    for p in [p for p in kept if p.name == p.header] + [p for p in kept if p.name != p.header]:
+        name, n = p.name, 1
+        while normalise_key(name) in taken:
+            n += 1
+            name = f"{p.name} ({n})"
+        taken.add(normalise_key(name))
+        if name != p.name:
+            note = f"Saved as “{name}”: another column is called {p.name}."
+            p = replace(p, name=name, name_note=note, spec=replace(p.spec, name=name))
+        final[p.position] = p
+    return [final.get(p.position, p) for p in plans]
+
+
 @dataclass
 class Plan:
     sheet: str
@@ -29,6 +56,9 @@ class Plan:
         header, or a header so far down that its data wasn't all kept."""
         if self.rows_below_header > LIMIT_ROWS:
             return f"This sheet has {self.rows_below_header:,} rows; the limit is {LIMIT_ROWS:,} per import."
+        for c in self.columns:
+            if not c.skip and len(c.name) > NAME_LIMIT:
+                return f"The column name “{c.name}” is longer than {NAME_LIMIT} characters. Rename it."
         if len(self.frame.data) < self.rows_below_header:
             above = sum(1 for r in self.frame.rows if self.frame.header_row and r.number < self.frame.header_row)
             return (f"This sheet has {above:,} rows above its header; with them, it is too long to import. "
@@ -51,6 +81,7 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
                                  memo=memo)
         plans.append(p)
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
+    plans = _final_names(plans)
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
     return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked),
                 workbook.rows_below(sheet, frame.header_row))

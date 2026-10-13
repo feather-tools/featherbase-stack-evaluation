@@ -368,3 +368,39 @@ def test_uncompressed_size_is_bounded(monkeypatch):
     with pytest.raises(Refused) as refused:
         open_workbook(io.BytesIO(data), "t.xlsx")
     assert refused.value.message == "This file is too large to read once it is uncompressed."
+
+
+@pytest.mark.technical("a cell without a style index uses style 0; shared strings are found by their relationship")
+def test_style_zero_and_relocated_shared_strings():
+    import datetime as dt
+
+    data = files.xlsx({"S": [["Name", "Day"], ["Acme", files.Fmt(45292, "yyyy-mm-dd")]]})
+    # Make style 0 the date style and drop B2's s attribute.
+    import re
+
+    def sheet(content):
+        return re.sub(rb'<c r="B2" s="\d+">', b'<c r="B2">', content)
+
+    def styles(content):
+        m = re.search(rb'<cellXfs count="(\d+)">(<xf [^>]*/>)(<xf [^>]*/>)', content)
+        return content.replace(m.group(2) + m.group(3), m.group(3) + m.group(3), 1)
+
+    moved = _rewrite(_rewrite(data, "xl/worksheets/sheet1.xml", sheet), "xl/styles.xml", styles)
+    # Move the shared strings to xl/text/strings.xml.
+    src = zipfile.ZipFile(io.BytesIO(moved))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            name = item.filename
+            if name == "xl/sharedStrings.xml":
+                name = "xl/text/strings.xml"
+            elif name == "xl/_rels/workbook.xml.rels":
+                content = content.replace(b'Target="sharedStrings.xml"', b'Target="text/strings.xml"')
+            elif name == "[Content_Types].xml":
+                content = content.replace(b"/xl/sharedStrings.xml", b"/xl/text/strings.xml")
+            dst.writestr(name, content)
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    row = book.rows(book.default_sheet)[1]
+    assert row.cells[0].value == "Acme"
+    assert row.cells[1].kind == "datetime" and row.cells[1].value == dt.datetime(2024, 1, 1)
