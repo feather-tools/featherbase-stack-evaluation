@@ -12,6 +12,8 @@ LIMIT_ROWS = 50_000
 KEEP_ROWS = LIMIT_ROWS + 1_000
 # Cells read per sheet, so a small compressed file can't fill memory.
 LIMIT_CELLS = 5_000_000
+# All parts together, uncompressed, checked before anything is read.
+LIMIT_UNCOMPRESSED_BYTES = 1_000_000_000
 
 
 @dataclass(frozen=True)

@@ -282,3 +282,89 @@ def test_sparse_sheets_are_cheap():
     assert time.perf_counter() - started < 1.0
     assert [r.number for r in rows] == [1, 1000000]
     assert rows[1].cells[16383].value == "far"
+
+
+def _rewrite(data: bytes, part: str, change) -> bytes:
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == part:
+                content = change(content)
+            dst.writestr(item.filename, content)
+    return out.getvalue()
+
+
+@pytest.mark.technical("XML entities in a workbook are refused (the parser is defused)")
+def test_xml_entities_are_refused():
+    from featherbase.errors import Refused
+
+    bomb = (b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;">]>'
+            b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>&b;</t></si></sst>')
+    data = _rewrite(files.xlsx({"S": [["A", "B"], ["x", "y"]]}), "xl/sharedStrings.xml", lambda _: bomb)
+    with pytest.raises(Refused):
+        open_workbook(io.BytesIO(data), "t.xlsx")
+
+
+@pytest.mark.technical("ISO date cells: an offset is kept, a date is a date, a time is a time")
+def test_iso_date_cells():
+    import datetime as dt
+
+    from tables.values import ColumnSpec, Fits, Reading, read
+    from tables.values.cells import TIME
+
+    data = files.xlsx({"S": [["A", "B"], ["x", "y"]]})
+
+    def iso(content):
+        return content.replace(b'<c r="A2" t="s"><v>2</v></c>', b'<c r="A2" t="d"><v>2024-06-14T09:45:00Z</v></c>') \
+                      .replace(b'<c r="B2" t="s"><v>3</v></c>', b'<c r="B2" t="d"><v>09:15:30</v></c>')
+
+    book = open_workbook(io.BytesIO(_rewrite(data, "xl/worksheets/sheet1.xml", iso)), "t.xlsx")
+    at, time_ = book.rows(book.default_sheet)[1].cells
+    result = read(at, ColumnSpec("date_time"), Reading(time_zone="Asia/Kolkata"))
+    assert result.value == dt.datetime(2024, 6, 14, 9, 45, tzinfo=dt.timezone.utc)
+    assert time_.kind == TIME and time_.value == dt.time(9, 15, 30)
+    assert read(time_, ColumnSpec("text"), Reading()) == Fits("09:15:30")
+
+
+@pytest.mark.technical("date serials are checked against the workbook's own date system")
+def test_date_serial_bounds():
+    import datetime as dt
+
+    data = files.xlsx({"S": [["A", "x"], [files.Fmt(2958465.5, "yyyy-mm-dd hh:mm"), 1]]})
+    book = open_workbook(io.BytesIO(data), "t.xlsx")
+    assert book.rows(book.default_sheet)[1].cells[0].value == dt.datetime(9999, 12, 31, 12, 0)
+    # The same serial in a 1904 workbook is past 9999: not a date, and no crash.
+    data1904 = _rewrite(data, "xl/workbook.xml", lambda c: c.replace(b"<workbookPr", b'<workbookPr date1904="1"'))
+    book = open_workbook(io.BytesIO(data1904), "t.xlsx")
+    assert book.rows(book.default_sheet)[1].cells[0].kind == "invalid_date"
+
+
+@pytest.mark.technical("sheet targets are resolved as package paths; a missing sheet part is refused")
+def test_relative_sheet_targets():
+    from featherbase.errors import Refused
+
+    data = files.xlsx({"S": [["A", "B"], ["x", "y"]]})
+    rel = _rewrite(data, "xl/_rels/workbook.xml.rels",
+                   lambda c: c.replace(b'Target="worksheets/sheet1.xml"', b'Target="./worksheets/../worksheets/sheet1.xml"'))
+    book = open_workbook(io.BytesIO(rel), "t.xlsx")
+    assert book.rows("S")[1].cells[0].value == "x"
+    gone = _rewrite(data, "xl/_rels/workbook.xml.rels",
+                    lambda c: c.replace(b'Target="worksheets/sheet1.xml"', b'Target="worksheets/nothing.xml"'))
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(gone), "t.xlsx")
+    assert refused.value.message == ("This workbook is damaged: a sheet is missing. "
+                                     "Open it in Excel, save it again, and upload that.")
+
+
+@pytest.mark.technical("a workbook that is too large once uncompressed is refused before it is read")
+def test_uncompressed_size_is_bounded(monkeypatch):
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    monkeypatch.setattr(_workbook, "LIMIT_UNCOMPRESSED_BYTES", 1000)
+    data = files.xlsx({"S": [["A", "B"]] + [["x" * 50, "y"]] * 50})
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This file is too large to read once it is uncompressed."

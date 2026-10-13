@@ -184,6 +184,8 @@ class DateReader(Reader):
             return bad
         if cell.kind == C.DATETIME:
             value = _to_ms(cell.value)
+            if value.tzinfo is not None:
+                value = value.astimezone(ZoneInfo(reading.time_zone)).replace(tzinfo=None)
             if value.time() != dt.time():
                 return DoesntFit("isn't a date")
             return Fits(value.date())

@@ -17,6 +17,7 @@ the workbook's parts are read as OOXML (ECMA-376) describes them.
 from __future__ import annotations
 
 import datetime as dt
+import posixpath
 import re
 import zipfile
 from typing import BinaryIO, Iterator
@@ -38,8 +39,24 @@ _REF = re.compile(r"([A-Za-z]{1,3})([0-9]*)")
 MAX_COLUMNS = 16_384  # XFD, Excel's last column
 
 
+DAMAGED = "This workbook is damaged. Open it in Excel, save it again, and upload that."
+MISSING_SHEET = "This workbook is damaged: a sheet is missing. Open it in Excel, save it again, and upload that."
+TOO_LARGE = "This file is too large to read once it is uncompressed."
+
+
 def read_xlsx(file: BinaryIO) -> Workbook:
+    try:
+        return _read(file)
+    except Refused:
+        raise
+    except Exception as exc:  # malformed XML, forbidden entities (defusedxml), missing parts
+        raise Refused(DAMAGED, status=422) from exc
+
+
+def _read(file: BinaryIO) -> Workbook:
     with zipfile.ZipFile(file) as z:
+        if sum(i.file_size for i in z.infolist()) > _workbook.LIMIT_UNCOMPRESSED_BYTES:
+            raise Refused(TOO_LARGE, status=422)
         names = set(z.namelist())
         book = fromstring(z.read("xl/workbook.xml"))
         rels = fromstring(z.read("xl/_rels/workbook.xml.rels"))
@@ -58,8 +75,7 @@ def read_xlsx(file: BinaryIO) -> Workbook:
                 hidden.add(name)
             path = _part(targets.get(sheet.get(REL_ID), ""))
             if path not in names:
-                sheet_rows[name], filled[name] = [], 0
-                continue
+                raise Refused(MISSING_SHEET, status=422)
             kept: list[SheetRow] = []
             count = cells = 0
             with z.open(path) as src:
@@ -78,7 +94,11 @@ def read_xlsx(file: BinaryIO) -> Workbook:
 
 
 def _part(target: str) -> str:
-    return target.lstrip("/") if target.startswith("/") else f"xl/{target}"
+    """A relationship target as a package path: absolute from the package
+    root, or relative to the workbook part in xl/."""
+    if target.startswith("/"):
+        return posixpath.normpath(target.lstrip("/"))
+    return posixpath.normpath(posixpath.join("xl", target))
 
 
 def _cell_formats(z: zipfile.ZipFile) -> list[str]:
@@ -161,10 +181,7 @@ def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
     if t == "e":
         return Cell(C.ERROR, raw, fmt)
     if t == "d":
-        try:
-            return Cell(C.DATETIME, dt.datetime.fromisoformat(raw).replace(tzinfo=None), fmt)
-        except ValueError:
-            return Cell(C.INVALID_DATE, raw, fmt)
+        return _iso_cell(raw.strip(), fmt)
     try:
         number = int(raw) if re.fullmatch(r"-?\d+", raw) else float(raw)
     except ValueError:
@@ -175,6 +192,19 @@ def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
     return Cell(C.NUMBER, number, fmt)
 
 
+def _iso_cell(raw: str, fmt: str) -> Cell:
+    """An ISO 8601 date cell (t="d"): a date and time (an offset, if given,
+    is kept), a date, or a time of day."""
+    try:
+        if "T" in raw or " " in raw:
+            return Cell(C.DATETIME, dt.datetime.fromisoformat(raw.replace("Z", "+00:00")), fmt)
+        if ":" in raw:
+            return Cell(C.TIME, dt.time.fromisoformat(raw), fmt)
+        return Cell(C.DATETIME, dt.datetime.combine(dt.date.fromisoformat(raw), dt.time()), fmt)
+    except ValueError:
+        return Cell(C.INVALID_DATE, raw, fmt)
+
+
 def _text(value: str, fmt: str) -> Cell:
     if value == "":
         return BLANK_CELL
@@ -183,14 +213,16 @@ def _text(value: str, fmt: str) -> Cell:
 
 WINDOWS_EPOCH = dt.datetime(1899, 12, 30)  # serial 61 onwards (after Excel's fictitious 29 Feb 1900)
 MAC_EPOCH = dt.datetime(1904, 1, 1)
-LAST_SERIAL = 2_958_465  # 31 December 9999
+LAST_SERIAL = 2_958_465  # 31 December 9999 (any time that day)
+LAST_SERIAL_1904 = LAST_SERIAL - 1_462
 
 
 def _date_cell(serial: float, f: ExcelFormat, fmt: str, date1904: bool) -> Cell:
     """A date-formatted number: one rule for every workbook."""
     if f.has_elapsed:
         return Cell(C.DURATION, dt.timedelta(milliseconds=round(serial * 86_400_000)), fmt)
-    if serial < 0 or serial > LAST_SERIAL:
+    last = LAST_SERIAL_1904 if date1904 else LAST_SERIAL
+    if serial < 0 or serial >= last + 1:
         return Cell(C.INVALID_DATE, "#" * 8, fmt)  # Excel shows ######## for these
     days = int(serial)
     ms = round((serial - days) * 86_400_000)
@@ -207,4 +239,7 @@ def _date_cell(serial: float, f: ExcelFormat, fmt: str, date1904: bool) -> Cell:
         base = dt.datetime(1899, 12, 31)
     else:
         base = WINDOWS_EPOCH
-    return Cell(C.DATETIME, base + dt.timedelta(days=days, milliseconds=ms), fmt)
+    try:
+        return Cell(C.DATETIME, base + dt.timedelta(days=days, milliseconds=ms), fmt)
+    except OverflowError:
+        return Cell(C.INVALID_DATE, "#" * 8, fmt)

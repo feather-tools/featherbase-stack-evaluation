@@ -43,6 +43,7 @@ Procrastinate's return 404).
 | Postgres driver | psycopg 3 | Django's recommended driver; `psycopg.sql` composes runtime-table SQL safely (§10) |
 | .xlsx | openpyxl's defused XML parser and built-in number-format table; the sheet XML is read by our adapter | See the hand-rolled table: openpyxl's read-only reader drops or corrupts values in several valid files |
 | .csv | Python's `csv` module, `csv.Sniffer` | Standard library |
+| Hardened XML parsing | defusedxml | openpyxl's XML helpers use it when installed, so DTD entities in an upload are refused |
 | Password-protected and old .xls workbooks | olefile | Finds the `EncryptedPackage` stream of an encrypted workbook, or the `Workbook` stream of an .xls, which is refused (V17) |
 | Phones | phonenumbers | Google's libphonenumber: validity per country and the international layout |
 | Tests | pytest, pytest-django | The community's usual runner; the test database name carries a per-checkout suffix (§14.1) |

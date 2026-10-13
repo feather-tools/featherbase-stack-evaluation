@@ -190,3 +190,12 @@ Rename it.", and a name made from a long file name is cut to 100 characters.
 - Excel's 29 February 1900 (serial 60), a day that never existed, doesn't
   fit any column ("isn't a date"), so it waits in Rows to fix showing
   "1900-02-29".
+
+## Q16. A damaged or oversized workbook (2026-10-13, Codex review of slice 1)
+
+**Answer.** A workbook whose parts can't be read (malformed XML, XML
+entities, a missing part) is refused with "This workbook is damaged. Open it
+in Excel, save it again, and upload that.", or, when a sheet it lists is
+missing, "This workbook is damaged: a sheet is missing. Open it in Excel, save
+it again, and upload that." A workbook over 1,000 MB once uncompressed is
+refused with "This file is too large to read once it is uncompressed."
