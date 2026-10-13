@@ -63,3 +63,36 @@ def test_inline_strings_read_exactly():
                 content = content.replace(b"<v>PLACEHOLDER</v>", b"<v>a_x000D_b</v>")
             dst.writestr(item, content)
     assert _texts(out.getvalue())[1] == "a\rb"
+
+
+@pytest.mark.technical("an escaped surrogate pair is one character; a lone surrogate can't be stored")
+def test_surrogate_pairs():
+    assert unescape("smile _xD83D__xDE00_") == "smile 😀"
+    lone = unescape("bad _xD83D_ end")
+    from tables.values import ColumnSpec, DoesntFit, Reading, read
+    from tables.values.cells import Cell
+
+    assert read(Cell.text(lone), ColumnSpec("text"), Reading()) == DoesntFit("has a character that can't be stored")
+
+
+@pytest.mark.technical("an array formula saved without a value has no saved value; it is never read as blank")
+def test_uncached_array_formula():
+    import openpyxl
+    from openpyxl.worksheet.formula import ArrayFormula
+
+    from tables.values.cells import FORMULA_WITHOUT_VALUE
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Total", "A", "B"])
+    ws.append([None, 1, 2])
+    ws["A2"] = ArrayFormula("A2", "=SUM(B2:C2)")
+    ws.append([None, None, None])
+    ws["A3"] = ArrayFormula("A3", "=SUM(B3:C3)")  # a row holding only a formula
+    buf = io.BytesIO()
+    wb.save(buf)
+    book = open_workbook(io.BytesIO(buf.getvalue()), "t.xlsx")
+    rows = book.rows(book.default_sheet)
+    assert [r.number for r in rows] == [1, 2, 3]
+    assert rows[1].cells[0].kind == FORMULA_WITHOUT_VALUE
+    assert rows[2].cells[0].kind == FORMULA_WITHOUT_VALUE

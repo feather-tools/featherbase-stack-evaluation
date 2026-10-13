@@ -68,9 +68,11 @@ def _cell(vcell, fcell) -> Cell:
     value = getattr(vcell, "value", None)
     fmt = getattr(vcell, "number_format", None) or "General"
     if value is None:
-        formula = getattr(fcell, "value", None)
-        if isinstance(formula, str) and formula.startswith("="):
-            return Cell(C.FORMULA_WITHOUT_VALUE, formula, fmt)
+        # Any formula, including array and data-table formulas, saved without a value.
+        if getattr(fcell, "data_type", None) == "f":
+            formula = getattr(fcell, "value", None)
+            text = formula if isinstance(formula, str) else getattr(formula, "text", None) or "formula"
+            return Cell(C.FORMULA_WITHOUT_VALUE, str(text), fmt)
         return BLANK_CELL
     data_type = getattr(vcell, "data_type", None)
     if data_type == "e":

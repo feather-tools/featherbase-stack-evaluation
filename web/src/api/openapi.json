@@ -1415,6 +1415,8 @@
           "decimal_places": {
             "anyOf": [
               {
+                "maximum": 15,
+                "minimum": 0,
                 "type": "integer"
               },
               {

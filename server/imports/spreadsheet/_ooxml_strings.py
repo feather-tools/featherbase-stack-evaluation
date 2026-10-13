@@ -21,9 +21,16 @@ import re
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 
 
+_PAIR = re.compile("[\ud800-\udbff][\udc00-\udfff]")
+
+
 def unescape(text: str) -> str:
-    """Decode _xHHHH_ left to right, so _x005F_x0041_ is the literal "_x0041_"."""
-    return _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
+    """Decode _xHHHH_ left to right, so _x005F_x0041_ is the literal "_x0041_".
+    An escaped UTF-16 surrogate pair becomes its one character; a lone
+    surrogate stays, and the readers refuse it as a character that can't be
+    stored."""
+    decoded = _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
+    return _PAIR.sub(lambda m: m.group(0).encode("utf-16-le", "surrogatepass").decode("utf-16-le"), decoded)
 
 
 def read_string_table(xml_source) -> list[str]:

@@ -17,6 +17,8 @@ from tables.values.cells import Cell
 from tables.values.excel_format import CURRENCY_SYMBOLS, ExcelFormat, round15
 
 TEXT_LIMIT = 255
+# NUL, and lone UTF-16 surrogates: Postgres text can hold neither.
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 
 _NUMBER_TEXT = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 
@@ -44,7 +46,7 @@ def _common(cell: Cell) -> DoesntFit | None:
         return DoesntFit("is an Excel error")
     if cell.kind == C.FORMULA_WITHOUT_VALUE:
         return DoesntFit("has no saved value")
-    if cell.kind == C.TEXT and "\x00" in cell.value:
+    if cell.kind == C.TEXT and _UNSTORABLE.search(cell.value):
         return DoesntFit("has a character that can't be stored")
     return None
 

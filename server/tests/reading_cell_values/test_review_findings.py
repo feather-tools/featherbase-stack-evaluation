@@ -106,3 +106,12 @@ def test_elapsed_durations():
     assert render_duration("[h]:mm", dt.timedelta(hours=26, minutes=3)) == "26:03"
     assert render_duration("[h]:mm:ss", dt.timedelta(hours=1, minutes=2, seconds=3)) == "1:02:03"
     assert render_duration("[hh]:mm", dt.timedelta(hours=3, minutes=7)) == "03:07"
+
+
+@pytest.mark.technical("decimal places outside 0–15 are refused as a bad request")
+def test_decimal_places_are_bounded(upload, review):
+    r = upload("n.xlsx", files.xlsx({"S": [["Weight", "x"], [12.345, 1]]}))
+    for bad in (-1, 16, 400):
+        review(r["upload_id"], {"columns": [{"position": 1, "type": "number", "decimal_places": bad}]}, expect=422)
+    ok = review(r["upload_id"], {"columns": [{"position": 1, "type": "number", "decimal_places": 15}]})
+    assert ok["columns"][0]["decimal_places"] == 15

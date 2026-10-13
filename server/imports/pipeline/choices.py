@@ -5,10 +5,10 @@ Any choice left out takes its default, so Choices() asks for every suggestion.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from ninja import Schema
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
 from accounts.viewer import valid_time_zone
 
@@ -26,7 +26,7 @@ class ColumnChoice(Schema):
     name: str | None = None
     skip: bool | None = None
     # None: as the cells show; "general": no fixed decimal places
-    decimal_places: int | Literal["general"] | None = None
+    decimal_places: Annotated[int, Field(ge=0, le=15)] | Literal["general"] | None = None
     currency: Literal["₹", "$", "€", "£", "¥"] | None = None
     time_shown_to: Literal["minute", "second", "millisecond"] | None = None
     time_zone: str | None = None
