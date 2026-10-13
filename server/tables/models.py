@@ -51,7 +51,8 @@ class TableQuerySet(models.QuerySet):
 class Table(models.Model):
     module = models.ForeignKey(Module, on_delete=models.PROTECT, related_name="tables")
     name = models.CharField(max_length=100)
-    name_key = models.CharField(max_length=100)  # tables.keys.normalise_key(name)
+    # tables.keys.normalise_key(name): case folding can make it up to 3 times longer.
+    name_key = models.CharField(max_length=300)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     key_column = models.ForeignKey(
         "Column", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -90,14 +91,14 @@ class Column(models.Model):
     table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name="columns")
     position = models.PositiveIntegerField()
     name = models.CharField(max_length=100)
-    name_key = models.CharField(max_length=100)
+    name_key = models.CharField(max_length=300)  # case folding can make it up to 3 times longer
     type = models.CharField(max_length=20, choices=ColumnType.choices)
     required = models.BooleanField(default=False)
     unique = models.BooleanField(default=False)
     options = models.JSONField(default=list, blank=True)  # choice options
     decimal_places = models.PositiveSmallIntegerField(null=True, blank=True)  # None: General
     currency = models.CharField(max_length=3, blank=True)  # symbol, e.g. "₹"
-    date_pattern = models.CharField(max_length=40, blank=True)
+    date_pattern = models.TextField(blank=True)
     time_shown_to = models.CharField(max_length=12, choices=TimeShownTo.choices, blank=True)
     link_to = models.ForeignKey(
         Table, null=True, blank=True, on_delete=models.PROTECT, related_name="linked_from"

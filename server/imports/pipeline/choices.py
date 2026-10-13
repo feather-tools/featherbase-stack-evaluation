@@ -32,6 +32,15 @@ class ColumnChoice(Schema):
     time_zone: str | None = None
     keep_spaces: bool | None = None
 
+    @field_validator("name")
+    @classmethod
+    def _a_storable_name(cls, value: str | None) -> str | None:
+        import re
+
+        if value is not None and re.search("[\x00\ud800-\udfff]", value):
+            raise ValueError("a column name can't hold that character")
+        return value
+
     @field_validator("type")
     @classmethod
     def _a_readable_type(cls, value: str | None) -> str | None:

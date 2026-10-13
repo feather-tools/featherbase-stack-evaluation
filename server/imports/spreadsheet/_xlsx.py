@@ -176,10 +176,10 @@ def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
             return BLANK_CELL
         return Cell(C.FORMULA_WITHOUT_VALUE, "formula", fmt) if has_formula else BLANK_CELL
     if t == "s":
-        try:
-            return _text(shared[int(raw)], fmt)
-        except (ValueError, IndexError):
-            return Cell(C.ERROR, "#REF!", fmt)
+        index = int(raw) if raw.strip().isdigit() else -1
+        if not 0 <= index < len(shared):
+            return Cell(C.ERROR, "#REF!", fmt)  # a damaged reference: never another string
+        return _text(shared[index], fmt)
     if t == "str":
         return _text(unescape(raw), fmt)
     if t == "b":

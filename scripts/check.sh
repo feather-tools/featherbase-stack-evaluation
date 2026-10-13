@@ -9,6 +9,9 @@ npx --yes openspec validate --all --strict --no-interactive
 echo "== trace: every scenario of a finished task has a test, every test names a scenario"
 python3 scripts/trace.py
 
+echo "== no model change without a migration"
+(cd server && uv run python manage.py makemigrations --check --dry-run >/dev/null) || { echo "a model changed without a migration"; exit 1; }
+
 echo "== server tests (pytest)"
 (cd server && uv run pytest -q)
 

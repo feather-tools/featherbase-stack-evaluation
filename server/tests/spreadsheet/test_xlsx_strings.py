@@ -404,3 +404,12 @@ def test_style_zero_and_relocated_shared_strings():
     row = book.rows(book.default_sheet)[1]
     assert row.cells[0].value == "Acme"
     assert row.cells[1].kind == "datetime" and row.cells[1].value == dt.datetime(2024, 1, 1)
+
+
+@pytest.mark.technical("a shared-string reference out of range is an error, never another string")
+def test_bad_shared_string_references():
+    data = files.xlsx({"S": [["Name", "x"], ["Acme", 1], ["Unrelated", 1]]})
+    bad = _rewrite(data, "xl/worksheets/sheet1.xml",
+                   lambda c: __import__("re").sub(rb'(<c r="A2"[^>]*><v>)\d+(</v>)', rb"\g<1>-1\2", c))
+    book = open_workbook(io.BytesIO(bad), "t.xlsx")
+    assert book.rows(book.default_sheet)[1].cells[0].kind == "error"

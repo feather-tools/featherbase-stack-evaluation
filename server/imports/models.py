@@ -140,7 +140,7 @@ class ImportColumn(models.Model):
     options = models.JSONField(default=list, blank=True)
     decimal_places = models.PositiveSmallIntegerField(null=True, blank=True)
     currency = models.CharField(max_length=3, blank=True)
-    date_pattern = models.CharField(max_length=40, blank=True)
+    date_pattern = models.TextField(blank=True)
     date_order = models.CharField(max_length=10, blank=True)
     time_zone = models.CharField(max_length=64, blank=True)
     time_shown_to = models.CharField(max_length=12, choices=TimeShownTo.choices, blank=True)

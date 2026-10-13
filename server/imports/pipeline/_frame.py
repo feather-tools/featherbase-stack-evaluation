@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from imports.spreadsheet import SheetRow
@@ -43,9 +44,18 @@ def frame(rows: list[SheetRow], header_row: int | None, no_header: bool, header_
     for i in range(width):
         cell = header.cells[i] if header and i < len(header.cells) else None
         text = header_text(cell).strip() if cell is not None and not cell.is_blank else ""
-        names.append(text or f"Column {i + 1}")
+        names.append(_storable(text) or f"Column {i + 1}")
     data = [r for r in rows if header_row is None or r.number > header_row]
     return Frame(header_row, unique_names(names), rows, data)
+
+
+_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+
+
+def _storable(name: str) -> str:
+    """A header is a name, not a value: a character Postgres can't hold (NUL,
+    a lone surrogate) is shown as \ufffd, visibly, so it can be renamed."""
+    return _UNSTORABLE.sub("\ufffd", name)
 
 
 def unique_names(names: list[str]) -> list[str]:

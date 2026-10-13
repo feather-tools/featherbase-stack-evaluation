@@ -167,3 +167,29 @@ def test_start_uses_the_previewed_settings(upload, client_for, siraj):
         col = imp.table.columns.get(name="Arrived")
         c.execute(f"SELECT c_{col.id} AT TIME ZONE 'UTC' FROM t_{imp.table_id}")
         assert c.fetchone()[0] == dt.datetime(2026, 3, 1, 3, 45)  # 09:15 IST
+
+
+@pytest.mark.technical("long date patterns, names that grow when case-folded, and NULs in headers all import")
+@COMMITTED
+def test_metadata_that_must_fit_its_fields(upload, client_for, siraj):
+    import datetime as dt
+
+    from tests.files import Fmt
+
+    long_pattern = 'dddd", the "dd" day of "mmmm" in the year "yyyy'
+    name = "N" * 90 + "ß" * 10
+    rows = [[name, "a\x00b", "Day"], ["Acme", "x", Fmt(dt.datetime(2024, 6, 14), long_pattern)]]
+    review = upload("m.xlsx", files.xlsx({"M": rows}))
+    assert review["blocked"] is None
+    assert [c["name"] for c in review["columns"]][1] == "a�b"
+    started = start(client_for(siraj), review, {"columns": [{"position": 3, "type": "date"}]}, expect=409)
+    assert started["message"].startswith("The preview is out of date")  # choices must be previewed
+    from tests.spreadsheet_import.conftest import column  # noqa: F401
+
+    r = client_for(siraj).post(f"/api/uploads/{review['upload_id']}/review",
+                               json.dumps({"columns": [{"position": 3, "type": "date"}]}),
+                               content_type="application/json").json()
+    started = start(client_for(siraj), r, {"columns": [{"position": 3, "type": "date"}]})
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    assert (imp.status, imp.added) == ("done", 1), imp.stopped_because
