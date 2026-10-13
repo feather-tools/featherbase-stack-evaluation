@@ -70,7 +70,10 @@ def _read(file: BinaryIO) -> Workbook:
             if part is not None and part not in names:
                 raise Refused(DAMAGED, status=422)
         formats = _cell_formats(z, styles_part) if styles_part else []
-        shared = read_string_table(z.open(strings_part)) if strings_part else []
+        shared = read_string_table(
+            z.open(strings_part), max_entries=_workbook.LIMIT_WORKBOOK_CELLS,
+            max_characters=_workbook.LIMIT_TEXT_CHARACTERS, refuse=_refuse_over,
+        ) if strings_part else []
 
         sheet_rows: dict[str, list[SheetRow]] = {}
         filled: dict[str, int] = {}
@@ -115,6 +118,16 @@ def _read(file: BinaryIO) -> Workbook:
         return Workbook("xlsx", sheet_rows, hidden, filled)
 
 
+def _refuse_over(kind: str):
+    if kind == "text":
+        raise Refused(
+            f"This workbook holds more than {_workbook.LIMIT_TEXT_CHARACTERS:,} characters of text; "
+            f"the limit is {_workbook.LIMIT_TEXT_CHARACTERS:,} per file.", status=422)
+    raise Refused(
+        f"This workbook has more than {_workbook.LIMIT_WORKBOOK_CELLS:,} cells; "
+        f"the limit is {_workbook.LIMIT_WORKBOOK_CELLS:,} per file.", status=422)
+
+
 def _part(target: str) -> str:
     """A relationship target as a package path: absolute from the package
     root, or relative to the workbook part in xl/."""
@@ -153,8 +166,13 @@ def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterato
     row_number = 0
     by_column: dict[int, Cell] = {}
     position = 0
-    for _, el in iterparse(src, events=("end",)):
+    sheet_data = None
+    for event, el in iterparse(src, events=("start", "end")):
         tag = el.tag
+        if event == "start":
+            if tag == f"{MAIN}sheetData":
+                sheet_data = el
+            continue
         if tag == f"{MAIN}c":
             ref = el.get("r")
             m = _REF.fullmatch(ref) if ref else None
@@ -172,7 +190,10 @@ def _rows(src, shared: list[str], formats: list[str], date1904: bool) -> Iterato
                 width = max(by_column)
                 yield row_number, [by_column.get(i, BLANK_CELL) for i in range(1, width + 1)]
             by_column, position = {}, 0
-            el.clear()
+            if sheet_data is not None:
+                sheet_data.clear()  # detach the rows read, so memory stays flat
+            else:
+                el.clear()
 
 
 def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:

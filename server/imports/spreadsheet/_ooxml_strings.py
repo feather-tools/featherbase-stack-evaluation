@@ -50,11 +50,23 @@ def text_of(node) -> str:
     return _join_pairs("".join(parts))
 
 
-def read_string_table(xml_source) -> list[str]:
-    """The workbook's shared strings, decoded exactly."""
-    strings = []
-    for _, node in iterparse(xml_source, events=("end",)):
-        if node.tag == f"{MAIN}si":
-            strings.append(text_of(node))
-            node.clear()
+def read_string_table(xml_source, *, max_entries: int, max_characters: int, refuse) -> list[str]:
+    """The workbook's shared strings, decoded exactly. Every entry, used or
+    not, counts towards the budgets; refuse(kind) is called when one is
+    passed. Each <si> is detached once read, so memory stays flat."""
+    strings: list[str] = []
+    characters = 0
+    root = None
+    for event, node in iterparse(xml_source, events=("start", "end")):
+        if root is None:
+            root = node
+        if event == "end" and node.tag == f"{MAIN}si":
+            text = text_of(node)
+            characters += len(text)
+            strings.append(text)
+            if len(strings) > max_entries:
+                refuse("cells")
+            if characters > max_characters:
+                refuse("text")
+            root.clear()  # detach what was read
     return strings

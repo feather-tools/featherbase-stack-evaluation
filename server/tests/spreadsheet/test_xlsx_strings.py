@@ -487,3 +487,22 @@ def test_memo_bounded_by_bytes_and_entries():
     big = _columns._Memo(budget=100)
     big.get("huge", lambda: "v", weight=1000)
     assert "huge" not in big.items  # larger than the whole budget: not kept
+
+
+@pytest.mark.technical("the shared-string table is budgeted while it is read, used or not")
+def test_shared_strings_budget(monkeypatch):
+    from featherbase.errors import Refused
+    from imports.spreadsheet import _workbook
+
+    unused = b"".join(b"<si><t>abc</t></si>" for _ in range(100))
+    data = _rewrite(files.xlsx({"S": [["A", "B"], ["x", "y"]]}), "xl/sharedStrings.xml",
+                    lambda c: c.replace(b"</sst>", unused + b"</sst>"))
+    monkeypatch.setattr(_workbook, "LIMIT_TEXT_CHARACTERS", 50)
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This workbook holds more than 50 characters of text; the limit is 50 per file."
+    monkeypatch.setattr(_workbook, "LIMIT_TEXT_CHARACTERS", 10**9)
+    monkeypatch.setattr(_workbook, "LIMIT_WORKBOOK_CELLS", 50)
+    with pytest.raises(Refused) as refused:
+        open_workbook(io.BytesIO(data), "t.xlsx")
+    assert refused.value.message == "This workbook has more than 50 cells; the limit is 50 per file."
