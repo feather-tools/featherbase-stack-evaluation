@@ -88,14 +88,21 @@ def install() -> None:
     def parse_cell(self, element):
         data = original(self, element)
         raw_type = element.get("t")
-        if not isinstance(data.get("value"), str) or data.get("data_type") == "f":
-            return data  # not text, or the formula itself (the formula pass)
+        if data.get("data_type") == "f":
+            return data  # the formula itself (the formula pass)
+        if raw_type == "str":
+            # A formula's text result. An empty saved result (<v></v>) is "",
+            # which openpyxl turns into None, the same as no saved value.
+            saved = element.findtext(_reader.VALUE_TAG)
+            if saved is not None:
+                data["value"] = unescape(saved)
+            return data
+        if not isinstance(data.get("value"), str):
+            return data
         if raw_type == "inlineStr":
             inline = element.find(_reader.INLINE_STRING)
             if inline is not None:
                 data["value"] = text_of(inline)
-        elif raw_type == "str":
-            data["value"] = unescape(element.findtext(_reader.VALUE_TAG) or "")
         return data
 
     _reader.WorkSheetParser.parse_cell = parse_cell

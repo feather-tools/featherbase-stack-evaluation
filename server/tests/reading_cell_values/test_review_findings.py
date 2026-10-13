@@ -115,3 +115,13 @@ def test_decimal_places_are_bounded(upload, review):
         review(r["upload_id"], {"columns": [{"position": 1, "type": "number", "decimal_places": bad}]}, expect=422)
     ok = review(r["upload_id"], {"columns": [{"position": 1, "type": "number", "decimal_places": 15}]})
     assert ok["columns"][0]["decimal_places"] == 15
+
+
+@pytest.mark.technical("whitespace in a Currency column is blank, and absurd exponents aren't numbers")
+def test_currency_whitespace_and_huge_exponents():
+    spec = ColumnSpec("currency", currency="₹", decimal_places=2)
+    assert read(Cell.text("   "), spec, Reading()) == Fits(None)
+    assert read(Cell("text", "   "), spec, Reading()) == Fits(None)
+    assert read(Cell.text("1e100000000"), ColumnSpec("whole_number"), Reading()) == DoesntFit("isn't a whole number")
+    assert read(Cell.text("1e100000000"), ColumnSpec("number"), Reading()) == DoesntFit("isn't a number")
+    assert read(Cell.text("1e300"), ColumnSpec("number"), Reading()) == Fits(Decimal("1E300"))

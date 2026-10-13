@@ -125,3 +125,25 @@ def test_rich_text_runs_decode_one_by_one():
                                  b'<c r="A2" t="inlineStr"><is><r><t>_x00</t></r><r><t>41_</t></r></is></c>', content)
             dst.writestr(item, content)
     assert _texts(out.getvalue())[1] == "_x0041_"
+
+
+@pytest.mark.technical("a formula's saved empty result is a blank that fits; a formula with no saved value isn't")
+def test_cached_empty_formula_result():
+    from tables.values.cells import FORMULA_WITHOUT_VALUE
+
+    rows = [["Name", "Note"], ["Acme", files.Formula('=IF(1=2,"x","")', "PLACEHOLDER")],
+            ["Bharat", files.Formula('=IF(1=2,"x","")', None)], [None, files.Formula('=IF(1=2,"x","")', "PLACEHOLDER")]]
+    data = files.xlsx({"S": rows})
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                content = content.replace(b"<v>PLACEHOLDER</v>", b"<v></v>")
+            dst.writestr(item, content)
+    book = open_workbook(io.BytesIO(out.getvalue()), "t.xlsx")
+    rows_read = book.rows(book.default_sheet)
+    assert [r.number for r in rows_read] == [1, 2, 3]  # row 4 holds nothing
+    assert rows_read[1].cells[0].value == "Acme" and len(rows_read[1].cells) == 1  # the empty result is blank
+    assert rows_read[2].cells[1].kind == FORMULA_WITHOUT_VALUE

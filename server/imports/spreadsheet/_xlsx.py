@@ -52,9 +52,9 @@ def _rows(ws_values, ws_formulas) -> Iterator[SheetRow]:
         vby, fby = _by_column(vrow), _by_column(frow)
         width = max(max(vby, default=0), max(fby, default=0))
         cells = [_cell(vby.get(i), fby.get(i)) for i in range(1, width + 1)]
-        while cells and cells[-1] is BLANK_CELL:
+        while cells and cells[-1].is_blank:
             cells.pop()
-        if cells:
+        if cells:  # a row of empty results holds nothing
             yield SheetRow(number, cells)
 
 
@@ -89,4 +89,6 @@ def _cell(vcell, fcell) -> Cell:
         return Cell(C.DURATION, value, fmt)
     if isinstance(value, (int, float)):
         return Cell(C.NUMBER, value, fmt)
+    if value == "":
+        return BLANK_CELL  # an empty text, such as a formula's empty result
     return Cell(C.TEXT, str(value), None if fmt == "General" else fmt)

@@ -17,6 +17,7 @@ from tables.values.cells import Cell
 from tables.values.excel_format import CURRENCY_SYMBOLS, ExcelFormat, round15
 
 TEXT_LIMIT = 255
+MAX_EXPONENT = 308  # Excel's numbers are doubles: about 1E-308 to 1E308
 # NUL, and lone UTF-16 surrogates: Postgres text can hold neither.
 _UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 
@@ -29,9 +30,12 @@ def number_from_text(text: str) -> Decimal | None:
     if not s or not _NUMBER_TEXT.match(s) or not re.search(r"\d", s):
         return None
     try:
-        return round15(Decimal(s.replace(",", "")))
+        n = Decimal(s.replace(",", ""))
     except InvalidOperation:
         return None
+    if n and abs(n.adjusted()) > MAX_EXPONENT:
+        return None  # beyond any number Excel can hold
+    return round15(n)
 
 
 def _shown(cell: Cell) -> str:
@@ -153,7 +157,7 @@ def _split_currency(text: str) -> tuple[str, str]:
     before the symbol (-₹1,200.00). Returns the symbol and the signed number text."""
     s = text.strip()
     sign = ""
-    if s[:1] in "+-":
+    if s and s[0] in "+-":
         sign, s = s[0], s[1:].lstrip()
     for symbol in _SYMBOLS:
         found = "₹" if symbol in ("Rs.", "Rs", "INR") else symbol
