@@ -166,6 +166,22 @@ export interface components {
             /** Header */
             header: string;
         };
+        /** DestinationOut */
+        DestinationOut: {
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            module: components["schemas"]["ModuleRef"];
+            table: components["schemas"]["TableRef"] | null;
+        };
+        /** ModuleRef */
+        ModuleRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** Review */
         Review: {
             /** Upload Id */
@@ -186,6 +202,9 @@ export interface components {
             data_rows: number;
             /** Columns */
             columns: components["schemas"]["ColumnOut"][];
+            destination: components["schemas"]["DestinationOut"];
+            /** New Table Modules */
+            new_table_modules: components["schemas"]["ModuleRef"][];
         };
         /** RowOut */
         RowOut: {
@@ -203,6 +222,13 @@ export interface components {
             /** Rows */
             rows: number;
         };
+        /** TableRef */
+        TableRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** Choices */
         Choices: {
             /** Sheet */
@@ -214,6 +240,10 @@ export interface components {
              * @default false
              */
             no_header?: boolean;
+            /** New Table Name */
+            new_table_name?: string | null;
+            /** Module Id */
+            module_id?: number | null;
         };
         /** ModuleOut */
         ModuleOut: {
@@ -225,13 +255,6 @@ export interface components {
             can_create_tables: boolean;
             /** Tables */
             tables: components["schemas"]["TableRef"][];
-        };
-        /** TableRef */
-        TableRef: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
         };
     };
     responses: never;

@@ -12,3 +12,5 @@ class Choices(Schema):
     sheet: str | None = None
     header_row: int | None = None  # the spreadsheet row number of the header
     no_header: bool = False
+    new_table_name: str | None = None
+    module_id: int | None = None

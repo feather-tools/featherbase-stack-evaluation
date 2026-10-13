@@ -7,7 +7,7 @@ from ninja import Schema
 
 from accounts.viewer import Viewer
 from imports import spreadsheet
-from imports.pipeline import _frame
+from imports.pipeline import _frame, destination
 from imports.pipeline.choices import Choices
 from tables.values.shown import shown_text
 
@@ -28,6 +28,24 @@ class ColumnOut(Schema):
     header: str
 
 
+class ModuleRef(Schema):
+    id: int
+    name: str
+
+
+class TableRef(Schema):
+    id: int
+    name: str
+    module: str
+
+
+class DestinationOut(Schema):
+    kind: str  # "new" or "existing"
+    name: str
+    module: ModuleRef
+    table: TableRef | None
+
+
 class Review(Schema):
     upload_id: str
     file_name: str
@@ -38,6 +56,8 @@ class Review(Schema):
     first_rows: list[RowOut]  # the first 10 rows, to choose another header
     data_rows: int
     columns: list[ColumnOut]
+    destination: DestinationOut
+    new_table_modules: list[ModuleRef]  # where I can create tables
 
 
 def _first_rows(rows, width: int) -> list[RowOut]:
@@ -57,6 +77,10 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     sheet = choices.sheet or workbook.default_sheet
     rows = workbook.rows(sheet)  # refuses an unknown sheet
     frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
+    dest = destination.choose(
+        file_name=upload.name, started_from=upload.started_from, user=user,
+        new_name=choices.new_table_name, module_id=choices.module_id,
+    )
     return Review(
         upload_id=str(upload.id),
         file_name=upload.name,
@@ -67,4 +91,9 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         first_rows=_first_rows(rows, frame.width),
         data_rows=len(frame.data),
         columns=[ColumnOut(position=i + 1, header=h) for i, h in enumerate(frame.headers)],
+        destination=DestinationOut(
+            kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
+            table=None,
+        ),
+        new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
     )

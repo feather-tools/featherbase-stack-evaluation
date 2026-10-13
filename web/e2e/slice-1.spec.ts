@@ -18,3 +18,14 @@ test("Header on row 1", async ({ page }) => {
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Row 1 is the header; the 40 rows below it are the data.")).toBeVisible();
 });
+
+test("Into a new table", async ({ page }) => {
+  await signIn(page, "siraj");
+  await page.getByRole("region", { name: "Purchasing" }).getByRole("link", { name: "Import from Excel or CSV" }).click();
+  await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40", "suppliers-2026.xlsx"));
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Where should the rows go?" })).toBeVisible();
+  await expect(page.getByLabel("Table name")).toHaveValue("Suppliers");
+  await expect(page.getByLabel("Module")).toHaveText("Purchasing");
+  await expect(page.getByText("The new table “Suppliers” will be in Purchasing.")).toBeVisible();
+});

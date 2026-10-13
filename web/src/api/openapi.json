@@ -583,6 +583,57 @@
         "title": "ColumnOut",
         "type": "object"
       },
+      "DestinationOut": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "module": {
+            "$ref": "#/components/schemas/ModuleRef"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TableRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "module",
+          "table"
+        ],
+        "title": "DestinationOut",
+        "type": "object"
+      },
+      "ModuleRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ModuleRef",
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "upload_id": {
@@ -636,6 +687,16 @@
             },
             "title": "Columns",
             "type": "array"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/DestinationOut"
+          },
+          "new_table_modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleRef"
+            },
+            "title": "New Table Modules",
+            "type": "array"
           }
         },
         "required": [
@@ -647,7 +708,9 @@
           "header_row",
           "first_rows",
           "data_rows",
-          "columns"
+          "columns",
+          "destination",
+          "new_table_modules"
         ],
         "title": "Review",
         "type": "object"
@@ -696,6 +759,24 @@
         "title": "SheetOut",
         "type": "object"
       },
+      "TableRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TableRef",
+        "type": "object"
+      },
       "Choices": {
         "properties": {
           "sheet": {
@@ -724,6 +805,28 @@
             "default": false,
             "title": "No Header",
             "type": "boolean"
+          },
+          "new_table_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Table Name"
+          },
+          "module_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Module Id"
           }
         },
         "title": "Choices",
@@ -758,24 +861,6 @@
           "tables"
         ],
         "title": "ModuleOut",
-        "type": "object"
-      },
-      "TableRef": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TableRef",
         "type": "object"
       }
     },
