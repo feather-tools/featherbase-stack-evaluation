@@ -24,17 +24,42 @@ _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 _PAIR = re.compile("[\ud800-\udbff][\udc00-\udfff]")
 
 
-def unescape(text: str) -> str:
-    """Decode _xHHHH_ left to right, so _x005F_x0041_ is the literal "_x0041_".
-    An escaped UTF-16 surrogate pair becomes its one character; a lone
+def _decode(text: str) -> str:
+    """_xHHHH_ escapes of one text node, left to right, so _x005F_x0041_ is
+    the literal "_x0041_"."""
+    return _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
+
+
+def _join_pairs(text: str) -> str:
+    """An escaped UTF-16 surrogate pair becomes its one character; a lone
     surrogate stays, and the readers refuse it as a character that can't be
     stored."""
-    decoded = _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text)
-    return _PAIR.sub(lambda m: m.group(0).encode("utf-16-le", "surrogatepass").decode("utf-16-le"), decoded)
+    return _PAIR.sub(lambda m: m.group(0).encode("utf-16-le", "surrogatepass").decode("utf-16-le"), text)
+
+
+def unescape(text: str) -> str:
+    """One text node's escapes decoded."""
+    return _join_pairs(_decode(text))
+
+
+def text_of(node) -> str:
+    """The text of an <si> or <is> element: each <t> (plain, or in a rich-text
+    run <r>) decoded on its own, then joined, so an escape can never be
+    formed across two runs. Phonetic runs (<rPh>) aren't part of the text."""
+    from openpyxl.xml.constants import SHEET_MAIN_NS
+
+    t_tag, r_tag = "{%s}t" % SHEET_MAIN_NS, "{%s}r" % SHEET_MAIN_NS
+    parts = []
+    for child in node:
+        if child.tag == t_tag:
+            parts.append(_decode(child.text or ""))
+        elif child.tag == r_tag:
+            t = child.find(t_tag)
+            parts.append(_decode(t.text or "") if t is not None else "")
+    return _join_pairs("".join(parts))
 
 
 def read_string_table(xml_source) -> list[str]:
-    from openpyxl.cell.text import Text
     from openpyxl.xml.constants import SHEET_MAIN_NS
     from openpyxl.xml.functions import iterparse
 
@@ -42,7 +67,7 @@ def read_string_table(xml_source) -> list[str]:
     tag = "{%s}si" % SHEET_MAIN_NS
     for _, node in iterparse(xml_source):
         if node.tag == tag:
-            strings.append(unescape(Text.from_tree(node).content))
+            strings.append(text_of(node))
             node.clear()
     return strings
 
@@ -63,8 +88,14 @@ def install() -> None:
     def parse_cell(self, element):
         data = original(self, element)
         raw_type = element.get("t")
-        if raw_type in ("inlineStr", "str") and isinstance(data.get("value"), str):
-            data["value"] = unescape(data["value"])
+        if not isinstance(data.get("value"), str) or data.get("data_type") == "f":
+            return data  # not text, or the formula itself (the formula pass)
+        if raw_type == "inlineStr":
+            inline = element.find(_reader.INLINE_STRING)
+            if inline is not None:
+                data["value"] = text_of(inline)
+        elif raw_type == "str":
+            data["value"] = unescape(element.findtext(_reader.VALUE_TAG) or "")
         return data
 
     _reader.WorkSheetParser.parse_cell = parse_cell

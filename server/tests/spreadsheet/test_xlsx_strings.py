@@ -96,3 +96,32 @@ def test_uncached_array_formula():
     assert [r.number for r in rows] == [1, 2, 3]
     assert rows[1].cells[0].kind == FORMULA_WITHOUT_VALUE
     assert rows[2].cells[0].kind == FORMULA_WITHOUT_VALUE
+
+
+@pytest.mark.technical("escape-like text split across rich-text runs stays literal, in shared and inline strings")
+def test_rich_text_runs_decode_one_by_one():
+    import xlsxwriter
+
+    buf = io.BytesIO()
+    book = xlsxwriter.Workbook(buf, {"in_memory": True})
+    sheet = book.add_worksheet("S")
+    bold = book.add_format({"bold": True})
+    sheet.write_row(0, 0, ["Text", "x"])
+    sheet.write_rich_string(1, 0, "_x00", bold, "41_")
+    sheet.write(1, 1, 1)
+    book.close()
+    data = buf.getvalue()
+    assert _texts(data)[1] == "_x0041_"
+    # The same runs as an inline string.
+    src = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as dst:
+        for item in src.infolist():
+            content = src.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                import re
+
+                content = re.sub(rb'<c r="A2"( s="\d+")? t="s"><v>\d+</v></c>',
+                                 b'<c r="A2" t="inlineStr"><is><r><t>_x00</t></r><r><t>41_</t></r></is></c>', content)
+            dst.writestr(item, content)
+    assert _texts(out.getvalue())[1] == "_x0041_"
