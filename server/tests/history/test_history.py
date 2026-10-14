@@ -10,6 +10,7 @@ from django.utils import timezone
 from imports.models import Import
 from rows_to_fix.models import RowToFix
 from tables import records, rights, schema
+from tables.models import Table
 from tests import factories, files
 from tests.rows_to_fix.conftest import column_id, edit, imported, listing, row_of, suppliers  # noqa: F401
 from tests.spreadsheet_import.conftest import client_for, purchasing, review, siraj, upload  # noqa: F401
@@ -380,3 +381,49 @@ def test_a_fix_waits_for_an_undo_holding_the_import(imported):
     assert r.json()["message"] == "This import is being undone; try again in a moment."
 
 
+
+
+@pytest.mark.technical("undo while a real import into a table that links to this one runs: \"An import linking to <table> is running…\" (V16, D32)")
+def test_undo_while_a_linking_import_runs(upload, client_for, siraj, purchasing, monkeypatch):
+    import threading
+
+    from imports import import_job, spreadsheet
+
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imp = into_products(upload, client, table, [("P-901", "A", 1)])
+    orders_linking(purchasing, siraj, table, [])
+    r = upload("orders.xlsx", files.xlsx({"Orders": [["Order", "Product"], ["O-1", "P-101"]]}))
+    r = reviewed(client, r["upload_id"], {"destination": "existing", "table_id": Table.objects.get(name="Orders").id,
+                                          "mode": "add"})
+    started = client.post(f"/api/uploads/{r['upload_id']}/import",
+                          json.dumps({"choices": {"destination": "existing", "mode": "add",
+                                                  "table_id": Table.objects.get(name="Orders").id},
+                                      "snapshot": r["preview"]["snapshot"]}), content_type="application/json")
+    assert started.status_code == 202, started.content
+    reading, go_on = threading.Event(), threading.Event()
+    real = spreadsheet.open_workbook
+
+    def slow_open(*args, **kwargs):
+        reading.set()
+        go_on.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(spreadsheet, "open_workbook", slow_open)
+
+    def job():
+        try:
+            import_job.run(started.json()["id"])
+        finally:
+            connections.close_all()
+
+    t = threading.Thread(target=job)
+    t.start()
+    try:
+        assert reading.wait(10)
+        refused = undo(client, imp, expect=409)
+    finally:
+        go_on.set()
+        t.join()
+    assert refused["message"] == "An import linking to Products is running; try again in a moment."
+    assert imp.added_records.count() == 1

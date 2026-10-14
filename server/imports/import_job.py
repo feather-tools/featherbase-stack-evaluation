@@ -197,10 +197,6 @@ def _work(import_id: int, attempt: int) -> None:
     viewer = Viewer(**imp.viewer)
     user = imp.created_by
 
-    # 1. Parse the stored original, before any transaction is open.
-    with imp.original_file.open("rb") as f:
-        workbook = spreadsheet.open_workbook(f, imp.file_name)
-
     with transaction.atomic():
         with connections["default"].cursor() as c:
             c.execute("SET LOCAL idle_in_transaction_session_timeout = '10min'")
@@ -215,7 +211,11 @@ def _work(import_id: int, attempt: int) -> None:
             table = Table.objects.filter(pk=imp.table_id, trashed_at__isnull=True).first()
             if table is None:
                 raise Refused(f"{imp.table_name} has been removed; start a new import.")
-            locks.lock_import_exclusive([table.id], sorted(lookup.table.id for lookup in links.values()))
+            # Link targets: those the file's new link columns name, and those
+            # the table's own link columns point at (rows may link to them).
+            targets = {lookup.table.id for lookup in links.values()} | set(
+                table.columns.filter(link_to__isnull=False).exclude(link_to=table).values_list("link_to_id", flat=True))
+            locks.lock_import_exclusive([table.id], sorted(targets))
             target = _target.target_for(table, choices, user)
             problem = _target.rights_problem(target, any(c.add and not c.skip for c in choices.columns))
             if problem:
@@ -223,14 +223,18 @@ def _work(import_id: int, attempt: int) -> None:
         else:
             require_rights(_destination.Destination("new", imp.table_name, imp.module, None), user)
             locks.lock_import_exclusive([], sorted(lookup.table.id for lookup in links.values()))
-        # 3. Plan: reads only, against the table as it is now.
+        # 3. Parse the stored original only now, holding the table: from the
+        # claim, the table's columns and its undo are refused (VERIFY-3 D30).
+        with imp.original_file.open("rb") as f:
+            workbook = spreadsheet.open_workbook(f, imp.file_name)
+        # 4. Plan: reads only, against the table as it is now.
         planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False, links=links,
                              target=target)
         if planned.over_limit:
             raise Refused(planned.over_limit)
         _progress(imp.id, attempt, 0)
         kept = [c for c in planned.columns if not c.skip]
-        # 4. DDL, late, so its locks are held only for the batches.
+        # 5. DDL, late, so its locks are held only for the batches.
         with connections["default"].cursor() as c:
             c.execute("SET LOCAL lock_timeout = '30s'")
         if target is None:
@@ -244,7 +248,7 @@ def _work(import_id: int, attempt: int) -> None:
         for position, column_id in column_of.items():  # what each file column became
             ImportColumn.objects.filter(source=imp, position=position).update(column_id=column_id)
         match_id = target.match_column.id if target and target.match_column else None
-        # 5. Batches through the one row-save path.
+        # 6. Batches through the one row-save path.
         counted = {ADD: 0, UPDATE: 0, UNCHANGED: 0}
         added: list[int] = []
         done = 0
@@ -271,7 +275,7 @@ def _work(import_id: int, attempt: int) -> None:
 
         sent_to_fix = waiting.keep(imp, table, column_of, planned)
         _progress(imp.id, attempt, len(planned.rows))
-        # 6. The final Import update, the last statement, for this attempt only.
+        # 7. The final Import update, the last statement, for this attempt only.
         updated = Import.objects.filter(pk=imp.id, attempt=attempt, status=Status.IMPORTING).update(
             status=Status.DONE, table=table, added=len(added), updated=counted[UPDATE],
             unchanged=counted[UNCHANGED], sent_to_fix=sent_to_fix, done_rows=len(planned.rows),

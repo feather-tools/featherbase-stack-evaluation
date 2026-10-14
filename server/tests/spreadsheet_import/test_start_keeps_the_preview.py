@@ -101,3 +101,49 @@ def test_a_previewed_table_removed_before_import(upload, client_for, siraj, purc
         schema.trash(stock, siraj)
     refused = press(client, r, expect=409)
     assert refused["message"] == "Stock has been removed; start a new import."
+
+
+@pytest.mark.technical("from the claim, while the job still reads the file, the table's columns and undo are refused (D30)")
+def test_the_table_is_held_while_the_file_is_read(upload, client_for, siraj, purchasing, monkeypatch):
+    import threading
+
+    from django.db import connections as conns
+
+    from imports import import_job, spreadsheet
+
+    big, ids = products(purchasing, siraj, name="Big")
+    client = client_for(siraj)
+    earlier = press(client, review(client, upload("a.xlsx", price_list([("P-901", "A", "x")]))["upload_id"],
+                                   {"mode": "add"}), {"mode": "add"})
+    run_queued_jobs()
+    r = review(client, upload("b.xlsx", price_list([("P-101", "x", 5)]))["upload_id"])
+    started = press(client, r)
+    reading, go_on = threading.Event(), threading.Event()
+    real = spreadsheet.open_workbook
+
+    def slow_open(*args, **kwargs):
+        reading.set()
+        go_on.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(spreadsheet, "open_workbook", slow_open)
+
+    def job():
+        try:
+            import_job.run(started["id"])
+        finally:
+            conns.close_all()
+
+    t = threading.Thread(target=job)
+    t.start()
+    try:
+        assert reading.wait(10)
+        added = client.post(f"/api/tables/{big.id}/columns", json.dumps({"name": "Notes", "type": "text"}),
+                            content_type="application/json")
+        undone = client.post(f"/api/imports/{earlier['id']}/undo")
+    finally:
+        go_on.set()
+        t.join()
+    assert (added.status_code, added.json()["message"]) == (409, "An import into Big is running; try again in a moment.")
+    assert (undone.status_code, undone.json()["message"]) == (409, "An import into Big is running; try again in a moment.")
+    assert Import.objects.get(pk=started["id"]).status == "done"
