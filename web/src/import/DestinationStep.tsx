@@ -49,6 +49,8 @@ export function DestinationStep({
           onValueChange={(v) => (v === "new" ? chooseNew() : chooseTable(Number(v.slice(6))))}
           aria-label="Destination"
         >
+          {/* "A new table" only where I can create tables (Who can import, "Can't create tables"). */}
+          {review.new_table_modules.length > 0 && (
           <div className="flex items-start gap-3 rounded-md border p-4">
             <RadioGroupItem value="new" id="dest-new" aria-label="A new table" />
             <div className="grid flex-1 gap-3">
@@ -94,6 +96,7 @@ export function DestinationStep({
               )}
             </div>
           </div>
+          )}
           <div className="grid gap-3 rounded-md border p-4">
             <span className="font-medium">An existing table</span>
             <Input aria-label="Search tables" placeholder="Search tables" value={query} onChange={(e) => setQuery(e.target.value)} className="w-64" />

@@ -43,6 +43,7 @@ test("Try it: Sam, who can only view Products, doesn't see it as a destination",
   await expect(sam.getByRole("radiogroup", { name: "Destination" })).toBeVisible();
   await sam.getByLabel("Search tables").fill("Products");
   await expect(sam.getByRole("radio", { name: "Products 7 in Purchasing" })).toHaveCount(0);
+  await expect(sam.getByRole("radio", { name: "A new table" })).toHaveCount(0); // he can't create tables
 });
 
 test("Try it: import 50,000 rows and watch the count", async ({ page }) => {
