@@ -4230,6 +4230,10 @@
             "title": "State",
             "type": "string"
           },
+          "stopped_because": {
+            "title": "Stopped Because",
+            "type": "string"
+          },
           "progress": {
             "anyOf": [
               {
@@ -4288,6 +4292,7 @@
           "counts",
           "status",
           "state",
+          "stopped_because",
           "progress",
           "left_to_fix",
           "table_id",

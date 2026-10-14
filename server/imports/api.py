@@ -171,6 +171,7 @@ class HistoryLine(Schema):
     counts: str
     status: str  # "Done", or "Undone by Siraj, 1 Oct 10:42"
     state: str  # the status's code
+    stopped_because: str  # why an interrupted import stopped
     progress: str | None
     left_to_fix: str | None  # "4 of 18 left to fix"
     table_id: int | None
@@ -191,7 +192,7 @@ def _line(imp: Import, user, time_zone: str) -> HistoryLine:
     return HistoryLine(
         id=imp.id, file_name=imp.file_name, by=imp.created_by.display_name,
         when=history.when(imp.created_at, time_zone), counts=imp.summary, status=history.status_text(imp, time_zone),
-        state=imp.status, progress=history.progress_text(imp), left_to_fix=history.left_to_fix(imp),
+        state=imp.status, stopped_because=imp.stopped_because, progress=history.progress_text(imp), left_to_fix=history.left_to_fix(imp),
         table_id=imp.table_id, table_name=imp.table.name if imp.table else imp.table_name,
         table_removed=bool(imp.table is None or imp.table.trashed_at is not None),
         can_download=history.can_download(imp, user), can_undo=can_undo(imp, user),

@@ -55,7 +55,7 @@ def test_a_row_that_starts_to_fit(upload, client_for, siraj, purchasing):
     with transaction.atomic():
         records.save_rows(table, [records.Add({ids["Code"]: "P-900", ids["Name"]: "Gear"})], siraj)
     row = row_of(listing(client, table), 2)
-    assert (row["status"], row["fits_now"], row["reason"]) == ("open", True, "")
+    assert (row["status"], row["fits_now"], row["can_save"], row["reason"]) == ("open", True, True, "")  # with Save
     assert stored(table, ids, "P-900", "Price") is None  # not saved until someone chooses Save
     saved = client.post(f"/api/rows-to-fix/{row['id']}/save", json.dumps({"version": row["version"]}),
                         content_type="application/json").json()

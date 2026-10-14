@@ -201,11 +201,12 @@ def test_update_matching_rows(upload, client_for, siraj, purchasing):
 def test_letter_case_and_spaces_in_a_key(upload, client_for, siraj, purchasing):
     table, ids = products(purchasing, siraj)
     client = client_for(siraj)
-    r = upload("p.xlsx", price_list([("p-104 ", "Part 4", 40), ("P-105", "Part 5", 55)]))
+    r = upload("p.xlsx", price_list([("p-104 ", "Part 4", 44), ("P-105", "Part 5", 50)]))
     choices = {"mode": "update"}
     r = reviewed(client, r["upload_id"], choices)
     assert r["preview"]["counts"] == "1 will be updated · 1 unchanged"
     start_and_run(client, r, choices)
+    assert stored(table, ids, "P-104", "Price") == Decimal(44)  # "p-104 " matched P-104 and updated it
     assert stored(table, ids, "P-104", "Code") == "P-104"  # the stored spelling stays
 
 
@@ -438,3 +439,22 @@ def test_each_table_rule_reason(upload, review, setup, case, mode, rows, reason,
     r = review(upload("p.xlsx", price_list(rows))["upload_id"], {"mode": mode})
     assert r["preview"]["fix_reasons"] == [reason]
     assert r["preview"]["groups"] == [group]
+
+
+@COMMITTED
+@pytest.mark.scenario("Each reason")
+@pytest.mark.parametrize("case, mode, rows, reason, group", TABLE_REASONS, ids=[c[0] for c in TABLE_REASONS])
+def test_each_table_rule_reason_after_the_import(upload, client_for, siraj, purchasing, case, mode, rows, reason, group):
+    """The reason the preview gave is the one the waiting row keeps (VERIFY-3 D33)."""
+    from tests.rows_to_fix.conftest import listing
+
+    table, _ = products(purchasing, siraj)
+    client = client_for(siraj)
+    r = reviewed(client, upload("p.xlsx", price_list(rows))["upload_id"], {"mode": mode})
+    start_and_run(client, r, {"mode": mode})
+    if case == "Key or unique, repeated in the file":
+        # its first row was added by the import, and the recheck finds it
+        # ("A repeated key is checked against the table")
+        reason = "Code: “P-301” already exists"
+    assert [row["reason"] for row in listing(client, table)["rows"]] == [reason]
+

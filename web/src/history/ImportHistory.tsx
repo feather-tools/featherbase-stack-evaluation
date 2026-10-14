@@ -93,7 +93,10 @@ function ImportLines({ lines, label, showTable }: { lines: Line[]; label: string
                   l.left_to_fix && <div className="text-sm text-muted-foreground">{l.left_to_fix}</div>
                 )}
               </TableCell>
-              <TableCell>{l.progress ?? l.status}</TableCell>
+              <TableCell>
+                {l.progress ?? l.status}
+                {l.stopped_because && <div className="text-sm text-muted-foreground">{l.stopped_because}</div>}
+              </TableCell>
               <TableCell className="whitespace-nowrap text-right">
                 {l.can_download && (
                   <Button variant="ghost" size="sm" asChild>

@@ -105,6 +105,9 @@ def test_someone_took_the_name_first(upload, client_for, siraj, purchasing):
     assert (out["status_label"], out["stopped_because"]) == ("Interrupted",
                                                              "Purchasing already has a table called Suppliers.")
     assert out["import_into"] == {"id": suppliers.id, "name": "Suppliers"}  # offered on the import's own page
+    [history] = [h for h in client_for(siraj).get("/api/imports").json()["lines"] if h["id"] == started["id"]]
+    assert (history["status"], history["stopped_because"]) == ("Interrupted",
+                                                               "Purchasing already has a table called Suppliers.")
 
 
 @pytest.mark.scenario("Waiting for another import")
@@ -115,11 +118,13 @@ def test_waiting_for_another_import(upload, client_for, siraj, purchasing):
                                           {"mode": "update"}), {"mode": "update"})
     second = press_import(client, reviewed(client, upload("b.xlsx", price_list([("P-102", "y", 8)]))["upload_id"],
                                            {"mode": "update"}), {"mode": "update"})
-    seen = []
+    seen, progress = [], []
     real = import_job.after_row
 
     def watch(done, *rest):
-        seen.append(line(client, second["id"])["status_label"])
+        out = line(client, second["id"])
+        seen.append(out["status_label"])
+        progress.append(out["progress"])
         real(done, *rest)
 
     import_job.after_row = watch
@@ -129,6 +134,7 @@ def test_waiting_for_another_import(upload, client_for, siraj, purchasing):
         import_job.after_row = real
     assert seen[0] == "Queued"  # while the first ran
     assert "Importing" in seen  # then its own run
+    assert "0 of 1 imported" in progress  # "<n> of <total> imported" while it runs
     a, b = Import.objects.get(pk=first["id"]), Import.objects.get(pk=second["id"])
     assert (a.status, b.status) == ("done", "done") and a.claimed_at < b.claimed_at
 

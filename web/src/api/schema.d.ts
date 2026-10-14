@@ -929,6 +929,8 @@ export interface components {
             status: string;
             /** State */
             state: string;
+            /** Stopped Because */
+            stopped_because: string;
             /** Progress */
             progress: string | null;
             /** Left To Fix */
