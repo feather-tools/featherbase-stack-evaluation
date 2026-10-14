@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from imports.spreadsheet import SheetRow
+from tables.values.cells import UNSTORABLE
 
 
 @dataclass(frozen=True)
@@ -49,13 +49,12 @@ def frame(rows: list[SheetRow], header_row: int | None, no_header: bool, header_
     return Frame(header_row, unique_names(names), rows, data)
 
 
-_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 
 
 def _storable(name: str) -> str:
     """A header is a name, not a value: a character Postgres can't hold (NUL,
     a lone surrogate) is shown as \ufffd, visibly, so it can be renamed."""
-    return _UNSTORABLE.sub("\ufffd", name)
+    return UNSTORABLE.sub("\ufffd", name)
 
 
 def unique_names(names: list[str]) -> list[str]:

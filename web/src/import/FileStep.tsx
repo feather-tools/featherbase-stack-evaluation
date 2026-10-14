@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Review } from "./types";
 
+// Mirrors the server's UPLOAD_LIMIT_BYTES, so a large file is refused before it is sent.
 const LIMIT = 50 * 1024 * 1024;
 
 /** Step 1: choose a file. Checks the size before uploading (design §5). */

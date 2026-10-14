@@ -39,7 +39,7 @@ running for an import to finish.
 ## Test
 
 ```sh
-./scripts/check.sh      # everything below, in order (about a minute)
+./scripts/check.sh      # everything below, in order (about three minutes; pytest is two and a half)
 ```
 
 | Command | What |

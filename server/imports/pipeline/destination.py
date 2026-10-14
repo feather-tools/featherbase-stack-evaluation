@@ -11,7 +11,7 @@ from tables import rights
 from tables.models import Module, Table
 
 
-NAME_LIMIT = 100
+from tables.schema import NAME_LIMIT  # noqa: E402
 
 
 def table_name_from_file(file_name: str) -> str:

@@ -6,6 +6,7 @@ import uuid
 from typing import Annotated
 
 from annotated_types import Ge, Lt
+from django.conf import settings
 from django.db import transaction
 from ninja import File, Form, Router, Schema, Status
 from ninja.files import UploadedFile
@@ -21,7 +22,7 @@ from tables.models import Module
 
 router = Router(tags=["imports"])
 
-TOO_LARGE = "This file is larger than 50 MB."
+TOO_LARGE = f"This file is larger than {settings.UPLOAD_LIMIT_BYTES // (1024 * 1024)} MB."
 
 
 @router.post("/uploads", response={200: pipeline.Review, 413: Message, **ERRORS})
@@ -30,7 +31,7 @@ def upload_file(request, file: UploadedFile | None = File(None), started_from: i
         raise Refused(TOO_LARGE, status=413)
     if file is None:
         raise Refused("Choose a file to upload.", status=422)
-    if file.size > 50 * 1024 * 1024:
+    if file.size > settings.UPLOAD_LIMIT_BYTES:
         raise Refused(TOO_LARGE, status=413)
     if file.size == 0:
         raise Refused(spreadsheet.empty(file.name), status=422)

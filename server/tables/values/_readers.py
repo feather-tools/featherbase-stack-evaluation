@@ -23,8 +23,6 @@ from tables.values import reasons
 
 TEXT_LIMIT = 255
 MAX_EXPONENT = 308  # Excel's numbers are doubles: about 1E-308 to 1E308
-# NUL, and lone UTF-16 surrogates: Postgres text can hold neither.
-_UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 
 _NUMBER_TEXT = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 
@@ -57,7 +55,7 @@ def _common(cell: Cell) -> DoesntFit | None:
         return DoesntFit("has no saved value")
     if cell.kind == C.INVALID_DATE:
         return DoesntFit("isn't a date")
-    if cell.kind == C.TEXT and _UNSTORABLE.search(cell.value):
+    if cell.kind == C.TEXT and C.UNSTORABLE.search(cell.value):
         return DoesntFit("has a character that can't be stored")
     return None
 

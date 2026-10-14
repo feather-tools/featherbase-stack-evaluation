@@ -177,3 +177,19 @@ def test_the_worker_process_uses_the_test_database(db):
     env = worker_environment()
     assert env["DB_DATABASE"] == settings.DATABASES["default"]["NAME"]
     assert env["DB_DATABASE"].startswith("fb2_django_t_")
+
+
+@pytest.mark.technical("an import waiting with no worker running reads Queued, before and after the sweep (H15)")
+@COMMITTED
+def test_queued_with_no_worker_stays_queued(upload, client_for, siraj, settings):
+    from imports import history
+
+    settings.FEATHERBASE_STALLED_WORKER_SECONDS = 0
+    client = client_for(siraj)
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    started = start(client, review)
+    time.sleep(0.5)
+    assert client.get(f"/api/imports/{started['id']}").json()["status"] == "queued"
+    history.sweep()
+    line = client.get(f"/api/imports/{started['id']}").json()
+    assert (line["status"], line["stopped_because"]) == ("queued", "")

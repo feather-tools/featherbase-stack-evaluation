@@ -12,6 +12,10 @@ from tables.keys import normalise_key
 from tables.models import Column, Module, Table
 
 
+# The longest name a table or a column can have (spreadsheet-import, Q14).
+NAME_LIMIT = 100
+
+
 @dataclass(frozen=True)
 class NewColumn:
     name: str

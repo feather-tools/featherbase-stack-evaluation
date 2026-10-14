@@ -11,6 +11,7 @@ from ninja import Schema
 from pydantic import Field, field_validator
 
 from accounts.viewer import valid_time_zone
+from tables.values.cells import UNSTORABLE
 
 ColumnTypeName = Literal[
     "text", "long_text", "whole_number", "number", "currency", "percent", "yes_no", "date",
@@ -44,9 +45,7 @@ class ColumnChoice(Schema):
     @field_validator("name")
     @classmethod
     def _a_storable_name(cls, value: str | None) -> str | None:
-        import re
-
-        if value is not None and re.search("[\x00\ud800-\udfff]", value):
+        if value is not None and UNSTORABLE.search(value):
             raise ValueError("a column name can't hold that character")
         return value
 
@@ -91,9 +90,7 @@ class Choices(Schema):
     @field_validator("new_table_name")
     @classmethod
     def _a_storable_table_name(cls, value: str | None) -> str | None:
-        import re
-
-        if value is not None and re.search("[\x00\ud800-\udfff]", value):
+        if value is not None and UNSTORABLE.search(value):
             raise ValueError("a table name can't hold that character")
         return value
 

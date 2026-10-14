@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass
 from typing import Any
+
+# NUL, and lone UTF-16 surrogates: Postgres text can hold neither.
+UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
 
 BLANK = "blank"
 TEXT = "text"

@@ -13,7 +13,7 @@ from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
 
-NAME_LIMIT = 100
+from tables.schema import NAME_LIMIT  # noqa: E402
 # Postgres holds at most 1,600 columns in a table, counting system columns,
 # key columns (k_<id>) and columns dropped later; 1,000 leaves room for them.
 COLUMN_LIMIT = 1_000
