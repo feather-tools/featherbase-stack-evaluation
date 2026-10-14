@@ -107,7 +107,7 @@ def _import_column(imp: Import, c: ColumnPlan) -> ImportColumn:
         name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places, currency=c.spec.currency,
         date_pattern=c.spec.date_pattern, date_order=c.reading.date_order, time_zone=c.reading.time_zone,
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,
-        percent_reading=c.reading.percent_reading, kept_as_written=kept,
+        percent_reading=c.reading.percent_reading, kept_as_written=kept, options=list(c.spec.options),
     )
 
 

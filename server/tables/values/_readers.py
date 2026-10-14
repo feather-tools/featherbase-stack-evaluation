@@ -11,6 +11,10 @@ import re
 from decimal import Decimal, InvalidOperation, localcontext
 from zoneinfo import ZoneInfo
 
+from django.core.exceptions import ValidationError
+from django.core.validators import EmailValidator, URLValidator
+
+from tables.values import _phones, _text_dates
 from tables.values import cells as C
 from tables.values._spec import ColumnSpec, DoesntFit, Fits, Reading
 from tables.values.cells import Cell
@@ -178,38 +182,171 @@ def _to_ms(value: dt.datetime) -> dt.datetime:
     return base + dt.timedelta(milliseconds=ms)
 
 
+def _when(cell: Cell, reading: Reading) -> dt.datetime | DoesntFit:
+    """The date and time a date cell, or a date written as text, holds."""
+    if cell.kind == C.DATETIME:
+        return _to_ms(cell.value)
+    if cell.kind == C.TEXT:
+        value = _text_dates.read(cell.value, reading.date_order)
+        if value == _text_dates.OTHER_ORDER:
+            return DoesntFit(f"isn't a date in {reading.date_order} order")
+        if isinstance(value, dt.datetime):
+            return _to_ms(value)
+    return DoesntFit("isn't a date")
+
+
 class DateReader(Reader):
     def read(self, cell, column, reading):
         if bad := _common(cell):
             return bad
-        if cell.kind == C.DATETIME:
-            value = _to_ms(cell.value)
-            if value.tzinfo is not None:
-                value = value.astimezone(ZoneInfo(reading.time_zone)).replace(tzinfo=None)
-            if value.time() != dt.time():
-                return DoesntFit("isn't a date")
-            return Fits(value.date())
-        return DoesntFit("isn't a date")
+        value = _when(cell, reading)
+        if isinstance(value, DoesntFit):
+            return value
+        if value.tzinfo is not None:
+            value = value.astimezone(ZoneInfo(reading.time_zone)).replace(tzinfo=None)
+        if value.time() != dt.time():
+            return DoesntFit("isn't a date")
+        return Fits(value.date())
 
 
 class DateTimeReader(Reader):
     def read(self, cell, column, reading):
         if bad := _common(cell):
             return bad
-        if cell.kind == C.DATETIME:
-            value = _to_ms(cell.value)
-            if value.tzinfo is None:
-                zone = ZoneInfo(reading.time_zone)
-                local = value.replace(tzinfo=zone)  # fold=0: an ambiguous time is its first occurrence
-                try:
-                    back = local.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None)
-                except OverflowError:
-                    return DoesntFit("isn't a date")  # past what can be stored (year 10000 in UTC)
-                if back != value:
-                    return DoesntFit("isn't a date")  # a time that doesn't exist there (a DST gap)
-                value = local
-            return Fits(value)
-        return DoesntFit("isn't a date")
+        value = _when(cell, reading)
+        if isinstance(value, DoesntFit):
+            return value
+        if value.tzinfo is None:
+            zone = ZoneInfo(reading.time_zone)
+            local = value.replace(tzinfo=zone)  # fold=0: an ambiguous time is its first occurrence
+            try:
+                back = local.astimezone(dt.timezone.utc).astimezone(zone).replace(tzinfo=None)
+            except OverflowError:
+                return DoesntFit("isn't a date")  # past what can be stored (year 10000 in UTC)
+            if back != value:
+                return DoesntFit("isn't a date")  # a time that doesn't exist there (a DST gap)
+            value = local
+        return Fits(value)
+
+
+class PercentReader(_NumberReader):
+    """A percent cell holding 0.125 is 12.5; a plain number or a text number
+    is the percentage itself, unless read as fractions; "12.5%" is 12.5."""
+
+    not_a_number = "isn't a percentage"
+
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        fraction = reading.percent_reading == "fractions"
+        if cell.kind == C.NUMBER:
+            n = round15(cell.value)
+            fraction = fraction or ExcelFormat.of(cell.format).is_percent
+        elif cell.kind == C.TEXT:
+            text = cell.value.strip()
+            if text.endswith("%"):
+                text, fraction = text[:-1], False
+            n = number_from_text(text)
+        else:
+            n = None
+        if n is None:
+            return DoesntFit(self.not_a_number)
+        return Fits(_plain_decimal(round15(n * 100)) if fraction else n)
+
+
+def _plain_decimal(d: Decimal) -> Decimal:
+    """Without trailing zeros, never in exponent form: 12.500 → 12.5, 10.0 → 10."""
+    d = d.normalize()
+    return d.quantize(Decimal(1)) if d.as_tuple().exponent > 0 else d
+
+
+def _choice_text(cell: Cell) -> str:
+    return (cell.value if cell.kind == C.TEXT else _shown(cell)).strip()
+
+
+def _option(text: str, options: tuple[str, ...]) -> str | None:
+    """The option a value names: its own spelling first, else ignoring letter case."""
+    if text in options:
+        return text
+    folded = text.casefold()
+    return next((o for o in options if o.casefold() == folded), None)
+
+
+class SingleChoiceReader(Reader):
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        text = _choice_text(cell)
+        option = _option(text, column.options)
+        if option is None:
+            return DoesntFit("isn't one of the options")
+        return Fits(option, ("spelling merged",) if option != text else ())
+
+
+def choice_parts(text: str) -> list[str]:
+    return [p.strip() for p in text.split(",") if p.strip()]
+
+
+class MultipleChoiceReader(Reader):
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        chosen: list[str] = []
+        merged = False
+        for part in choice_parts(_choice_text(cell)):
+            option = _option(part, column.options)
+            if option is None:
+                return DoesntFit("isn't one of the options")
+            merged = merged or option != part
+            if option not in chosen:
+                chosen.append(option)
+        return Fits(chosen, ("spelling merged",) if merged else ())
+
+
+_EMAIL = EmailValidator()
+_URL = URLValidator(schemes=["http", "https"])
+
+
+class EmailReader(Reader):
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        text = _choice_text(cell)
+        try:
+            _EMAIL(text)
+        except ValidationError:
+            return DoesntFit("isn't an email address")
+        return Fits(text)
+
+
+class UrlReader(Reader):
+    """A web address missing https:// gets it, unless kept as written."""
+
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        text = _choice_text(cell)
+        full = text if "://" in text else f"https://{text}"
+        try:
+            _URL(full)
+        except ValidationError:
+            return DoesntFit("isn't a web address")
+        if full == text or reading.keep_links:
+            return Fits(text)
+        return Fits(full, ("https added",))
+
+
+class PhoneReader(Reader):
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        text = _choice_text(cell)
+        if not _phones.is_phone(text):
+            return DoesntFit("isn't a phone number")
+        if reading.keep_phones:
+            return Fits(text)
+        tidied = _phones.tidy(text, reading.phone_country)
+        return Fits(tidied, ("phone tidied",) if tidied != text else ())
 
 
 _YES = {"yes", "y", "1", "true"}
@@ -239,7 +376,13 @@ READERS: dict[str, Reader] = {
     "whole_number": WholeNumberReader(),
     "number": NumberReader(),
     "currency": CurrencyReader(),
+    "percent": PercentReader(),
+    "yes_no": YesNoReader(),
     "date": DateReader(),
     "date_time": DateTimeReader(),
-    "yes_no": YesNoReader(),
+    "single_choice": SingleChoiceReader(),
+    "multiple_choice": MultipleChoiceReader(),
+    "email": EmailReader(),
+    "url": UrlReader(),
+    "phone": PhoneReader(),
 }

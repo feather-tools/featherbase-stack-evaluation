@@ -258,3 +258,44 @@ def test_progress_is_written_every_batch(upload, client_for, siraj, monkeypatch)
     assert seen == {1: 0, 501: 500, 1001: 1000}
     line = client.get(f"/api/imports/{started['id']}").json()
     assert (line["status"], line["summary"]) == ("done", "1,200 added")
+
+
+@pytest.mark.technical("every value type of slice 2 is stored as read, with its column's options and reading, and shown")
+@COMMITTED
+def test_every_value_type_is_stored(upload, client_for, siraj):
+    import datetime as dt
+    from decimal import Decimal
+
+    from imports.models import ImportColumn
+    from tests.files import Fmt
+
+    rows = [["Discount", "Since", "City", "Colours", "Email", "Website", "Phone"],
+            [Fmt(0.125, "0.0%"), "11/02/2021", "Chennai", "Red, Blue", "a@acme.in", "acme.in", "044-2345 6789"],
+            [Fmt(0.08, "0.0%"), "25/12/2020", "chennai", "Blue", "b@acme.in", "https://kovai.in", "9800040001"]]
+    choices = {"columns": [{"position": 1, "type": "percent"}, {"position": 2, "type": "date"},
+                           {"position": 3, "type": "single_choice"}, {"position": 4, "type": "multiple_choice"},
+                           {"position": 5, "type": "email"}, {"position": 6, "type": "url"},
+                           {"position": 7, "type": "phone"}]}
+    client = client_for(siraj)
+    r = upload("v.xlsx", files.xlsx({"S": rows}))
+    r = client.post(f"/api/uploads/{r['upload_id']}/review", json.dumps(choices),
+                    content_type="application/json").json()
+    assert r["blocked"] is None, r["blocked"]
+    started = start(client, r, choices)
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    assert imp.status == "done", imp.stopped_because
+    cols = list(imp.table.columns.order_by("position"))
+    assert [c.type for c in cols] == ["percent", "date", "single_choice", "multiple_choice", "email", "url", "phone"]
+    assert cols[2].options == ["Chennai"] and cols[3].options == ["Red", "Blue"]
+    with connections["default"].cursor() as c:
+        c.execute(f"SELECT {', '.join(f'c_{col.id}' for col in cols)} FROM t_{imp.table_id} ORDER BY id")
+        first, second = c.fetchall()
+    assert first == (Decimal("12.5"), dt.date(2021, 2, 11), "Chennai", ["Red", "Blue"], "a@acme.in",
+                     "https://acme.in", "+91 44 2345 6789")
+    assert second[2] == "Chennai" and second[6] == "+91 98000 40001"
+    kept = ImportColumn.objects.get(source=imp, position=2)
+    assert (kept.date_order, kept.phone_country) == ("day/month", "IN")
+    page = client.get(f"/api/tables/{imp.table_id}/rows").json()
+    assert page["rows"][0]["cells"] == ["12.5%", "11/02/2021", "Chennai", "Red, Blue", "a@acme.in",
+                                        "https://acme.in", "+91 44 2345 6789"]

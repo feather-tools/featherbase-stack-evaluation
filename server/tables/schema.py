@@ -23,6 +23,7 @@ class NewColumn:
     required: bool = False
     unique: bool = False
     link_to: int | None = None
+    options: tuple[str, ...] = ()
 
 
 class TableNameTaken(Refused):
@@ -49,6 +50,7 @@ def create_table(module: Module, name: str, columns: list[NewColumn], by) -> tup
             table=table, position=i + 1, name=c.name, name_key=normalise_key(c.name), type=c.type,
             decimal_places=c.decimal_places, currency=c.currency, date_pattern=c.date_pattern,
             time_shown_to=c.time_shown_to, required=c.required, unique=c.unique, link_to_id=c.link_to,
+            options=list(c.options),
         )
         for i, c in enumerate(columns)
     ]

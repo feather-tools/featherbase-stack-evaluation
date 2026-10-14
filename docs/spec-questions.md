@@ -207,3 +207,12 @@ text; the limit is 200,000,000 per file." A workbook with more than
 file." A new table can have at most 1,000 columns (Postgres holds 1,600, counting
 the app's own columns and room for later changes): "This sheet has <n>
 columns to import; the limit is 1,000. Skip the columns you don't need."
+
+## Q17. More wording the spec doesn't give (2026-10-14, checkpoint 1 fixes and slice 2)
+
+**Answer.** As Q11, the builder's, recorded here:
+- until Rows to fix exists (slice 4): "<n> rows don't fit yet; fix them in the file first." ("1 row doesn't fit yet; fix it in the file first."), as the coordinator asked (VERIFY-1 D1);
+- a file with no filled rows, CSV or not: "<file> is empty. Upload an .xlsx or .csv file with rows in it.";
+- the overrides undone: "Plain numbers read as fractions (0.125 = 12.5%)" with "Read as percentages"; "Spellings kept apart" with "Merge them"; "Links kept as written" with "Add https://"; "Phone numbers kept as written" with "Tidy them";
+- the text-date order: "Text dates read as day/month" with "Change" (the spec's "I see the order" asks only that "day/month" is shown);
+- several merged groups in one column: one note, groups joined by "; ", each "<others> and <option> merged as <option>".

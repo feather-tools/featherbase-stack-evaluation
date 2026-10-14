@@ -262,6 +262,12 @@ export interface components {
             time_shown_to: string;
             /** Time Zone */
             time_zone: string;
+            /** Date Order */
+            date_order: string;
+            /** Phone Country */
+            phone_country: string;
+            /** Options */
+            options: string[];
             /** Notes */
             notes: components["schemas"]["NoteOut"][];
             /** Samples */
@@ -346,6 +352,8 @@ export interface components {
             blocked: string | null;
             /** New Table Modules */
             new_table_modules: components["schemas"]["ModuleRef"][];
+            /** Country Options */
+            country_options: components["schemas"]["Option"][];
         };
         /** RowOut */
         RowOut: {
@@ -414,6 +422,18 @@ export interface components {
             time_zone?: string | null;
             /** Keep Spaces */
             keep_spaces?: boolean | null;
+            /** Date Order */
+            date_order?: ("day/month" | "month/day") | null;
+            /** Percent Reading */
+            percent_reading?: ("percentages" | "fractions") | null;
+            /** Phone Country */
+            phone_country?: string | null;
+            /** Keep Links */
+            keep_links?: boolean | null;
+            /** Keep Phones */
+            keep_phones?: boolean | null;
+            /** Keep Spellings Apart */
+            keep_spellings_apart?: boolean | null;
         };
         /** Started */
         Started: {

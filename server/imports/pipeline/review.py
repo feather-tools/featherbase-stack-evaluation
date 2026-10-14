@@ -3,6 +3,8 @@ Nothing here writes to the database."""
 
 from __future__ import annotations
 
+from functools import cache
+
 from ninja import Schema
 
 from accounts.viewer import Viewer
@@ -51,6 +53,9 @@ class ColumnOut(Schema):
     date_pattern: str
     time_shown_to: str
     time_zone: str
+    date_order: str  # how text dates are read: day/month or month/day
+    phone_country: str  # "" when phones without a code are kept as written
+    options: list[str]  # a choice column's options
     notes: list[NoteOut]
     samples: list[str]  # as they will be shown
     stored_samples: list[str | None]  # as they will be stored (None: doesn't fit)
@@ -104,6 +109,7 @@ class Review(Schema):
     preview: PreviewOut
     blocked: str | None  # why Import can't be pressed with these choices, if it can't
     new_table_modules: list[ModuleRef]  # where I can create tables
+    country_options: list[Option]  # for a phone column's country
 
 
 FIRST_ROWS_WIDTH = 200  # columns shown when choosing the header
@@ -142,6 +148,9 @@ def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
             date_pattern=plan.spec.date_pattern,
             time_shown_to=plan.spec.time_shown_to,
             time_zone=plan.reading.time_zone,
+            date_order=plan.reading.date_order,
+            phone_country=plan.reading.phone_country,
+            options=list(plan.spec.options),
             notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)],
             samples=shown,
             stored_samples=stored,
@@ -181,4 +190,16 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
                            snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
+        country_options=_countries(),
     )
+
+
+@cache
+def _countries() -> list[Option]:
+    """Every country a phone number can be read for, by name."""
+    import phonenumbers
+
+    from tables.values._phones import country_label
+
+    return sorted((Option(value=r, label=country_label(r)) for r in phonenumbers.SUPPORTED_REGIONS),
+                  key=lambda o: o.label)

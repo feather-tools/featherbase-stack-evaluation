@@ -11,7 +11,8 @@ from accounts.viewer import Viewer, zone_name
 from imports.pipeline.choices import ColumnChoice
 from tables.models import ColumnType
 from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read, settings_for, show_value, suggest
-from tables.values._settings import CELLS, COUNTRY, YOU, Settings
+from tables.values import _phones, _text_dates
+from tables.values._settings import CELLS, COUNTRY, YOU, Settings, choice_options
 from tables.values.cells import Cell
 from tables.values.shown import shown_text
 
@@ -27,6 +28,8 @@ class ColumnPlan:
     settings: Settings  # where each format setting came from
     type_reason: str  # why the type was suggested, or "Chosen by you"
     name_note: str = ""  # "Saved as “Code (2)”: another column is called Code."
+    merges: tuple = ()  # (option, (other spellings)) for each spelling merged into an option
+    date_order_from: str = ""  # who decided how text dates are read: cells, you or default
 
 
 @dataclass(frozen=True)
@@ -59,22 +62,33 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
         settings = replace(settings, currency=choice.currency, currency_from=YOU)
     if choice.time_shown_to is not None:
         settings = replace(settings, time_shown_to=choice.time_shown_to, time_from=YOU)
+    keep_apart = bool(choice.keep_spellings_apart)
+    options, merges = choice_options(type_, cells, keep_apart) if type_ in CHOICE_TYPES else ((), [])
     spec = ColumnSpec(
         type=type_,
         decimal_places=settings.decimal_places,
         currency=settings.currency,
+        options=options,
         date_pattern=settings.date_pattern,
         time_shown_to=settings.time_shown_to,
         name=choice.name or header,
     )
     reading = Reading(
         time_zone=choice.time_zone or viewer.time_zone,
-        date_order=viewer.date_order,
-        phone_country=viewer.country,
+        date_order=choice.date_order or settings.date_order or viewer.date_order,
+        phone_country=viewer.country if choice.phone_country is None else choice.phone_country,
+        percent_reading=choice.percent_reading or "percentages",
         keep_spaces=bool(choice.keep_spaces),
+        keep_links=bool(choice.keep_links),
+        keep_phones=bool(choice.keep_phones),
+        keep_spellings_apart=keep_apart,
     )
     return ColumnPlan(position, header, choice.name or header, bool(choice.skip), spec, reading, settings,
-                      type_reason)
+                      type_reason, merges=tuple((o, tuple(x)) for o, x in merges),
+                      date_order_from=YOU if choice.date_order else settings.date_order_from)
+
+
+CHOICE_TYPES = ("single_choice", "multiple_choice")
 
 
 def _suggestion(key, cells: list[Cell], viewer: Viewer):
@@ -174,6 +188,38 @@ def notes(plan: ColumnPlan, outcome: Outcome) -> list[dict]:
         elif s.currency_from == COUNTRY:
             text += ", your country's currency"
         out.append({"key": "currency", "text": text, "action": "Change"})
+    if spec.type == "percent" and _has_plain_numbers(outcome):
+        if plan.reading.percent_reading == "fractions":
+            out.append({"key": "percent_reading", "text": "Plain numbers read as fractions (0.125 = 12.5%)",
+                        "action": "Read as percentages"})
+        else:
+            out.append({"key": "percent_reading", "text": "Plain numbers read as percentages (12.5 = 12.5%)",
+                        "action": "Read as fractions"})
+    if spec.type in ("date", "date_time") and _has_text_dates(outcome):
+        out.append({"key": "date_order", "text": f"Text dates read as {plan.reading.date_order}", "action": "Change"})
+    if spec.type in CHOICE_TYPES:
+        if plan.reading.keep_spellings_apart:
+            out.append({"key": "spellings", "text": "Spellings kept apart", "action": "Merge them"})
+        elif plan.merges:
+            text = "; ".join(f"{_and([*others, option])} merged as {option}" for option, others in plan.merges)
+            out.append({"key": "spellings", "text": text, "action": "Keep them apart"})
+    if spec.type == "url":
+        if plan.reading.keep_links:
+            out.append({"key": "links", "text": "Links kept as written", "action": "Add https://"})
+        elif n := outcome.noted("https added"):
+            out.append({"key": "links", "text": f"https:// added to {n:,} {_plural(n, 'link', 'links')}",
+                        "action": "Keep as written"})
+    if spec.type == "phone":
+        if plan.reading.keep_phones:
+            out.append({"key": "phones", "text": "Phone numbers kept as written", "action": "Tidy them"})
+        elif n := outcome.noted("phone tidied"):
+            out.append({"key": "phones", "text": f"{n:,} {_plural(n, 'phone number', 'phone numbers')} tidied",
+                        "action": "Keep as written"})
+        if not plan.reading.keep_phones and _has_phones_without_code(outcome):
+            country = plan.reading.phone_country
+            text = (f"Phones without a code read as {_phones.country_label(country)}" if country
+                    else "Phones without a code kept as written; choose a country to tidy them")
+            out.append({"key": "phone_country", "text": text, "action": "Change"})
     if spec.type == "date_time":
         text = f"Shown to the {spec.time_shown_to}"
         if s.time_from == CELLS:
@@ -182,6 +228,37 @@ def notes(plan: ColumnPlan, outcome: Outcome) -> list[dict]:
         out.append({"key": "time_zone", "text": f"Times read as {zone_name(plan.reading.time_zone)}",
                     "action": "Change"})
     return out
+
+
+def _and(items: list[str]) -> str:
+    """"a", "a and b", "a, b and c"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _texts(outcome: Outcome):
+    return (c.value.strip() for _, c, _ in outcome.results if c.kind == "text")
+
+
+def _has_plain_numbers(outcome: Outcome) -> bool:
+    from tables.values.excel_format import ExcelFormat
+
+    for _, c, _ in outcome.results:
+        if c.kind == "number" and not ExcelFormat.of(c.format).is_percent:
+            return True
+        if c.kind == "text" and c.value.strip() and not c.value.strip().endswith("%"):
+            return True
+    return False
+
+
+def _has_text_dates(outcome: Outcome) -> bool:
+    return any(_text_dates.looks_like_text_date(t) for t in _texts(outcome))
+
+
+def _has_phones_without_code(outcome: Outcome) -> bool:
+    for _, c, _ in outcome.results:
+        if not c.is_blank and not (c.kind == "text" and c.value.strip().startswith("+")):
+            return True
+    return False
 
 
 def samples(plan: ColumnPlan, outcome: Outcome, viewer: Viewer, limit: int = 3) -> tuple[list[str], list[str]]:
@@ -205,6 +282,8 @@ def samples(plan: ColumnPlan, outcome: Outcome, viewer: Viewer, limit: int = 3) 
 def _stored_text(value) -> str | None:
     if value is None:
         return None
+    if isinstance(value, list):
+        return ", ".join(value)
     if hasattr(value, "isoformat"):
         from zoneinfo import ZoneInfo
 

@@ -8,11 +8,13 @@ from dataclasses import dataclass
 
 from babel.numbers import get_currency_precision, get_currency_symbol, get_territory_currencies
 
-from accounts.viewer import Viewer
+from accounts.viewer import MONTH_DAY, Viewer
+from tables.values import _text_dates
 from tables.values import cells as C
 from tables.values._show import default_date_pattern
 from tables.values.cells import Cell
 from tables.values.excel_format import CURRENCY_SYMBOLS, ExcelFormat
+from tables.values.shown import shown_text
 
 CELLS, COUNTRY, YOU, DEFAULT = "cells", "country", "you", "default"
 
@@ -26,6 +28,9 @@ class Settings:
     date_pattern: str = ""
     time_shown_to: str = ""
     time_from: str = DEFAULT
+    date_order: str = ""  # how text dates are read
+    date_order_from: str = DEFAULT  # CELLS when the values decided it
+    has_text_dates: bool = False
 
 
 def country_currency(country: str) -> tuple[str, int] | None:
@@ -54,6 +59,8 @@ def settings_for(type_: str, cells: list[Cell], viewer: Viewer) -> Settings:
     formats = [ExcelFormat.of(c.format) for c in cells if c.kind in (C.NUMBER, C.DATETIME)]
     if type_ in ("number", "percent", "currency"):
         numeric = [f for f in formats if not f.is_date]
+        if type_ == "percent" and any(f.is_percent for f in numeric):
+            numeric = [f for f in numeric if f.is_percent]
         decimals = _most_common([None if f.kind == "general" else f.decimals for f in numeric])
         from_ = CELLS if numeric else DEFAULT
         if type_ == "currency":
@@ -68,9 +75,44 @@ def settings_for(type_: str, cells: list[Cell], viewer: Viewer) -> Settings:
         return Settings(decimal_places=decimals, decimals_from=from_)
     if type_ in ("date", "date_time"):
         dated = [f for f in formats if f.is_date]
-        pattern = _most_common([f.date_pattern for f in dated if f.date_pattern]) or default_date_pattern(viewer)
+        texts = [c.value for c in cells if c.kind == C.TEXT and _text_dates.looks_like_text_date(c.value)]
+        order, decided = _text_dates.order_of(texts, viewer.date_order)
+        orders = dict(date_order=order, date_order_from=CELLS if decided else DEFAULT, has_text_dates=bool(texts))
+        pattern = _most_common([f.date_pattern for f in dated if f.date_pattern])
+        if not pattern:
+            pattern = "mm/dd/yyyy" if texts and order == MONTH_DAY else (
+                "dd/mm/yyyy" if texts else default_date_pattern(viewer))
         if type_ == "date":
-            return Settings(date_pattern=pattern)
+            return Settings(date_pattern=pattern, **orders)
         shown = _most_common([f.time_shown_to for f in dated if f.time_shown_to])
-        return Settings(date_pattern=pattern, time_shown_to=shown or "minute", time_from=CELLS if shown else DEFAULT)
-    return Settings()
+        return Settings(date_pattern=pattern, time_shown_to=shown or "minute", time_from=CELLS if shown else DEFAULT,
+                        **orders)
+    return Settings(date_order=viewer.date_order)
+
+
+def choice_options(type_: str, cells: list[Cell], keep_apart: bool) -> tuple[tuple[str, ...], list[tuple[str, list[str]]]]:
+    """A new choice column's options, from its values: spellings that differ
+    only in letter case become one option, with the most common spelling,
+    unless kept apart. Returns the options, in the order they first appear,
+    and each merge as (option, [the other spellings])."""
+    from tables.values._readers import choice_parts
+
+    values: list[str] = []
+    for c in cells:
+        if c.is_blank or c.kind in (C.ERROR, C.FORMULA_WITHOUT_VALUE):
+            continue
+        text = (c.value if c.kind == C.TEXT else shown_text(c)).strip()
+        values += choice_parts(text) if type_ == "multiple_choice" else ([text] if text else [])
+    if keep_apart:
+        return tuple(dict.fromkeys(values)), []
+    groups: dict[str, list[str]] = {}
+    for v in values:
+        groups.setdefault(v.casefold(), []).append(v)
+    options, merges = [], []
+    for spellings in groups.values():
+        option = _most_common(spellings)
+        options.append(option)
+        others = [s for s in dict.fromkeys(spellings) if s != option]
+        if others:
+            merges.append((option, others))
+    return tuple(options), merges

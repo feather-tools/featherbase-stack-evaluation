@@ -35,6 +35,10 @@ def show_value(value, column: ColumnSpec, viewer: Viewer) -> str:
     kind = column.type
     if kind in ("whole_number", "number"):
         return number_text(Decimal(value), column.decimal_places)
+    if kind == "percent":
+        return number_text(Decimal(value), column.decimal_places) + "%"
+    if kind == "multiple_choice":
+        return ", ".join(value)
     if kind == "currency":
         text = number_text(Decimal(value), column.decimal_places)
         if text.startswith("-"):

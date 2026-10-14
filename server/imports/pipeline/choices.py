@@ -31,6 +31,12 @@ class ColumnChoice(Schema):
     time_shown_to: Literal["minute", "second", "millisecond"] | None = None
     time_zone: str | None = None
     keep_spaces: bool | None = None
+    date_order: Literal["day/month", "month/day"] | None = None  # how text dates are read
+    percent_reading: Literal["percentages", "fractions"] | None = None  # how plain numbers are read
+    phone_country: str | None = None  # "" for none: phones without a code are kept as written
+    keep_links: bool | None = None
+    keep_phones: bool | None = None
+    keep_spellings_apart: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -49,6 +55,15 @@ class ColumnChoice(Schema):
         if value is not None and value not in TYPES:
             raise ValueError(f"{value} columns can't be imported yet")
         return value
+
+    @field_validator("phone_country")
+    @classmethod
+    def _a_real_country(cls, value: str | None) -> str | None:
+        from accounts.viewer import valid_country
+
+        if value and valid_country(value) is None:
+            raise ValueError(f"{value} isn't a country")
+        return value.upper() if value else value
 
     @field_validator("time_zone")
     @classmethod

@@ -1030,6 +1030,21 @@
             "title": "Time Zone",
             "type": "string"
           },
+          "date_order": {
+            "title": "Date Order",
+            "type": "string"
+          },
+          "phone_country": {
+            "title": "Phone Country",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/NoteOut"
@@ -1087,6 +1102,9 @@
           "date_pattern",
           "time_shown_to",
           "time_zone",
+          "date_order",
+          "phone_country",
+          "options",
           "notes",
           "samples",
           "stored_samples",
@@ -1310,6 +1328,13 @@
             },
             "title": "New Table Modules",
             "type": "array"
+          },
+          "country_options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Country Options",
+            "type": "array"
           }
         },
         "required": [
@@ -1326,7 +1351,8 @@
           "type_options",
           "preview",
           "blocked",
-          "new_table_modules"
+          "new_table_modules",
+          "country_options"
         ],
         "title": "Review",
         "type": "object"
@@ -1585,6 +1611,80 @@
               }
             ],
             "title": "Keep Spaces"
+          },
+          "date_order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day/month",
+                  "month/day"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Order"
+          },
+          "percent_reading": {
+            "anyOf": [
+              {
+                "enum": [
+                  "percentages",
+                  "fractions"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent Reading"
+          },
+          "phone_country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Country"
+          },
+          "keep_links": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Links"
+          },
+          "keep_phones": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Phones"
+          },
+          "keep_spellings_apart": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Spellings Apart"
           }
         },
         "required": [

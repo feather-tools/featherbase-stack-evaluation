@@ -10,6 +10,16 @@ type Column = Review["columns"][number];
 type ColumnChoice = NonNullable<Choices["columns"]>[number];
 
 const CURRENCIES = ["₹", "$", "€", "£", "¥"];
+
+/** Notes whose action switches a reading choice on or off; the action's
+ * wording says which way. */
+const TOGGLES: Record<string, (action: string) => Partial<ColumnChoice>> = {
+  spaces: (a) => ({ keep_spaces: a === "Keep them" }),
+  percent_reading: (a) => ({ percent_reading: a === "Read as fractions" ? "fractions" : "percentages" }),
+  spellings: (a) => ({ keep_spellings_apart: a === "Keep them apart" }),
+  links: (a) => ({ keep_links: a === "Keep as written" }),
+  phones: (a) => ({ keep_phones: a === "Keep as written" }),
+};
 const PRECISIONS = ["minute", "second", "millisecond"];
 
 function zones(): string[] {
@@ -94,6 +104,11 @@ function ColumnCard({ col, review, onChange }: { col: Column; review: Review; on
       <p className="truncate text-sm" title={col.samples.join(" · ")}>
         {col.samples.join(" · ")}
       </p>
+      {col.options.length > 0 && (
+        <p className="truncate text-sm text-muted-foreground" title={col.options.join(", ")}>
+          Options: {col.options.join(", ")}
+        </p>
+      )}
       {col.notes.map((n) => (
         <div key={n.key} className="grid gap-1 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -104,7 +119,8 @@ function ColumnCard({ col, review, onChange }: { col: Column; review: Review; on
                 size="sm"
                 className="h-auto p-0"
                 onClick={() => {
-                  if (n.key === "spaces") onChange({ keep_spaces: n.action === "Keep them" });
+                  const toggle = TOGGLES[n.key];
+                  if (toggle) onChange(toggle(n.action ?? ""));
                   else setOpen(open === n.key ? null : n.key);
                 }}
               >
@@ -153,6 +169,32 @@ function ColumnCard({ col, review, onChange }: { col: Column; review: Review; on
                 {PRECISIONS.map((p) => (
                   <SelectItem key={p} value={p}>
                     {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {open === n.key && n.key === "date_order" && (
+            <Select value={col.date_order} onValueChange={(v) => onChange({ date_order: v as ColumnChoice["date_order"] })}>
+              <SelectTrigger className="w-40" aria-label={`Date order of ${col.header}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="day/month">day/month</SelectItem>
+                <SelectItem value="month/day">month/day</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          {open === n.key && n.key === "phone_country" && (
+            <Select value={col.phone_country || "none"} onValueChange={(v) => onChange({ phone_country: v === "none" ? "" : v })}>
+              <SelectTrigger className="w-64" aria-label={`Phone country of ${col.header}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">No country: keep as written</SelectItem>
+                {review.country_options.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>
+                    {c.label}
                   </SelectItem>
                 ))}
               </SelectContent>

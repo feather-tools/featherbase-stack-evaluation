@@ -485,9 +485,12 @@ _DATE_TOKEN = re.compile(
 _PART_LETTERS = ("y", "m", "d", "h", "s")
 
 
+_ELAPSED = ("[h]", "[hh]", "[m]", "[mm]", "[s]", "[ss]")
+
+
 def _is_part(tok: str) -> bool:
     low = tok.lower()
-    return low[:1] in _PART_LETTERS and low.isalpha()
+    return (low[:1] in _PART_LETTERS and low.isalpha()) or low in _ELAPSED
 
 
 def _date_tokens(code: str) -> list[str]:
@@ -502,7 +505,7 @@ def _date_tokens(code: str) -> list[str]:
             continue
         before = toks[parts[n - 1]].lower() if n > 0 else ""
         after = toks[parts[n + 1]].lower() if n + 1 < len(parts) else ""
-        if before in ("h", "hh") or after in ("s", "ss"):
+        if before in ("h", "hh", "[h]", "[hh]") or after in ("s", "ss", "[s]", "[ss]"):
             out[i] = "MI" if low == "m" else "MIMI"
     return out
 
