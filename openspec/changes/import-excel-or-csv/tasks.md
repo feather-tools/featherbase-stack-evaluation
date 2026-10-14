@@ -28,7 +28,7 @@ the review.
 
 ## 3. Messy files and the review
 - [x] 3.1 Choose a file: all remaining scenarios
-- [ ] 3.2 Find the header row: all remaining scenarios
+- [x] 3.2 Find the header row: all remaining scenarios
 - [ ] 3.3 Choose where the rows go: all remaining scenarios
 - [ ] 3.4 Review the columns of a new table: all remaining scenarios
 - [ ] 3.5 Reading cell values: Links, all scenarios
