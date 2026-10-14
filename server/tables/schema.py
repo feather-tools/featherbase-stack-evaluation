@@ -66,3 +66,18 @@ def create_table(module: Module, name: str, columns: list[NewColumn], by) -> tup
     _runtime_sql.create_table(table, created)
     rights.grant(by, table, "Owner")
     return table, created
+
+
+def add_column(table: Table, column: NewColumn, by) -> Column:
+    """A new column at the end of a table, and its runtime column (and key
+    column, when unique). Must run inside the caller's transaction; the
+    caller holds the table's import lock."""
+    position = (table.columns.order_by("-position").values_list("position", flat=True).first() or 0) + 1
+    created = Column.objects.create(
+        table=table, position=position, name=column.name, name_key=normalise_key(column.name), type=column.type,
+        decimal_places=column.decimal_places, currency=column.currency, date_pattern=column.date_pattern,
+        time_shown_to=column.time_shown_to, required=column.required, unique=column.unique,
+        link_to_id=column.link_to, options=list(column.options),
+    )
+    _runtime_sql.add_column(table, created)
+    return created

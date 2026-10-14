@@ -390,6 +390,10 @@ export interface components {
             phone_country: string;
             /** Options */
             options: string[];
+            /** Maps To */
+            maps_to: number | null;
+            /** Adds */
+            adds: boolean;
             /** Required */
             required: boolean;
             /** Unique */
@@ -457,6 +461,12 @@ export interface components {
             counts: string;
             /** Left Out */
             left_out: string | null;
+            /** Warning */
+            warning: string | null;
+            /** Typed Count */
+            typed_count: number | null;
+            /** Fix Reasons */
+            fix_reasons: string[];
             /** Groups */
             groups: string[];
             /** Button */
@@ -489,6 +499,18 @@ export interface components {
             /** Display Column */
             display_column: number | null;
             destination: components["schemas"]["DestinationOut"];
+            /** Mode */
+            mode: string | null;
+            /** Modes */
+            modes: components["schemas"]["Option"][];
+            /** Match Column */
+            match_column: number | null;
+            /** Match Options */
+            match_options: components["schemas"]["Option"][];
+            /** Can Add Columns */
+            can_add_columns: boolean;
+            /** Table Columns */
+            table_columns: components["schemas"]["TableColumnOut"][];
             /** Alternatives */
             alternatives: components["schemas"]["DestinationTable"][];
             /** Type Options */
@@ -521,6 +543,15 @@ export interface components {
             /** Rows */
             rows: number;
         };
+        /** TableColumnOut */
+        TableColumnOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+        };
         /** Choices */
         Choices: {
             /** Sheet */
@@ -540,6 +571,10 @@ export interface components {
             new_table_name?: string | null;
             /** Module Id */
             module_id?: number | null;
+            /** Mode */
+            mode?: ("add" | "update" | "update_and_add") | null;
+            /** Match Column */
+            match_column?: number | null;
             /** Key Column */
             key_column?: number | null;
             /** Display Column */
@@ -591,6 +626,10 @@ export interface components {
             unique?: boolean | null;
             /** Link To */
             link_to?: number | null;
+            /** Maps To */
+            maps_to?: number | null;
+            /** Add */
+            add?: boolean | null;
         };
         /** Started */
         Started: {

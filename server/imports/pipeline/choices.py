@@ -41,6 +41,8 @@ class ColumnChoice(Schema):
     required: bool | None = None
     unique: bool | None = None
     link_to: int | None = None  # the table a Link column links to
+    maps_to: int | None = None  # into an existing table: the column this file column goes into
+    add: bool | None = None  # into an existing table: added as a new column
 
     @field_validator("name")
     @classmethod
@@ -83,6 +85,8 @@ class Choices(Schema):
     table_id: int | None = None  # the existing table, when destination is "existing"
     new_table_name: str | None = None
     module_id: int | None = None
+    mode: Literal["add", "update", "update_and_add"] | None = None  # into an existing table
+    match_column: int | None = None  # the column rows match on (a key or unique column's id)
     key_column: int | None = None  # the file column (position) that is the new table's key
     display_column: int | None = None  # the file column records show as; None: the default
     columns: list[ColumnChoice] = []

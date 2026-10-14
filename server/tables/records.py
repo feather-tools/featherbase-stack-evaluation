@@ -181,6 +181,16 @@ def save_rows(table: Table, drafts: list, by, *, source: Source = Source()) -> l
             for d in drafts]
 
 
+def stored(table, ids: list[int], column_ids: list[int]) -> dict[int, dict]:
+    """{record id: {column id: value}}: what records hold now."""
+    return _runtime_sql.select_values(table.id, ids, column_ids)
+
+
+def same(old, new) -> bool:
+    """Is a stored value the same as the one an update would write?"""
+    return _same(old, new)
+
+
 def _same(old, new) -> bool:
     if old is None or new is None:
         return old is new

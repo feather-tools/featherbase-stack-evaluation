@@ -14,7 +14,7 @@ from accounts.viewer import Viewer
 from featherbase.errors import Denied, Refused
 from imports import spreadsheet
 from imports.models import Destination, Import, ImportColumn, Upload
-from imports.pipeline import _plan, _preview, destination
+from imports.pipeline import _plan, _preview, _target, destination
 from imports.pipeline._columns import ColumnPlan
 from imports.pipeline.choices import Choices
 
@@ -32,18 +32,28 @@ def require_rights(dest: destination.Destination, user) -> None:
 def blocked(planned: _plan.Plan, dest: destination.Destination, user) -> str | None:
     """Why Import can't be pressed with these choices, if it can't. The one
     rule, shown on the review and refused by start."""
+    if planned.target is not None:
+        adds = any(c.adds and not c.skip for c in planned.columns)
+        return planned.over_limit or _target.rights_problem(planned.target, adds)
     return planned.over_limit or destination.rights_problem(dest, user) or destination.name_problem(dest)
 
 
-def destination_of(upload, choices: Choices, user, planned: _plan.Plan) -> destination.Destination:
-    return destination.choose(
+def prepare(upload, choices: Choices, user, viewer: Viewer):
+    """The file, where its rows go, and the plan: the same for the review and
+    for pressing Import. Returns (plan, destination)."""
+    workbook = spreadsheet.open_upload(upload)
+    dest = destination.choose(
         file_name=upload.name, started_from=upload.started_from, user=user,
         new_name=choices.new_table_name, module_id=choices.module_id,
-        headers=[c.header for c in planned.columns], kind=choices.destination, table_id=choices.table_id,
+        headers=_plan.headers(workbook, choices), kind=choices.destination, table_id=choices.table_id,
     )
+    target = _target.target_for(dest.table, choices, user) if dest.kind == "existing" else None
+    planned = _plan.plan(workbook, str(upload.id), choices, viewer, links=_plan.link_lookups(choices, user),
+                         target=target)
+    return planned, dest
 
 
-def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer) -> Import:
+def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer, typed_count: int | None = None) -> Import:
     try:
         seen = _preview.unsign(snapshot)
     except signing.BadSignature:
@@ -52,21 +62,26 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
         raise Refused(STALE)
     # Read with the settings the preview was made with, not today's.
     viewer = Viewer(**seen["viewer"])
-    planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer,
-                         links=_plan.link_lookups(choices, user))
-    dest = destination_of(upload, choices, user, planned)
+    planned, dest = prepare(upload, choices, user, viewer)
     if dest.kind == "new":
         require_rights(dest, user)
     reason = blocked(planned, dest, user)
     if reason:
-        raise Refused(reason)
+        raise Refused(reason, status=403 if reason.startswith("You can't") else 409)
     counts = seen["counts"]
+    to_type = counts.get("updated", 0) if counts.get("updated", 0) > _preview.TYPE_ABOVE else None
+    if to_type is not None and typed_count != to_type:
+        raise Refused(f"Type {to_type} to import these rows.")
+    target = planned.target
     with transaction.atomic():
         imp = Import(
-            destination=Destination.NEW_TABLE,
+            destination=Destination.EXISTING_TABLE if target else Destination.NEW_TABLE,
+            table=target.table if target else None,
+            mode=target.mode if target else "add",
+            match_column=target.match_column if target else None,
             module=dest.module,
             table_name=dest.name,
-            created_table=True,
+            created_table=target is None,
             file_name=upload.name,
             sheet=planned.sheet,
             header_row=planned.frame.header_row,
@@ -94,9 +109,11 @@ def _import_column(imp: Import, c: ColumnPlan, planned: _plan.Plan) -> ImportCol
     kept = [name for name, on in (("spaces", c.reading.keep_spaces), ("links", c.reading.keep_links),
                                   ("phone numbers", c.reading.keep_phones),
                                   ("spellings", c.reading.keep_spellings_apart)) if on]
+    action = (ImportColumn.Action.SKIPPED if c.skip else ImportColumn.Action.MAPPED if c.maps_to
+              else ImportColumn.Action.ADDED)
     return ImportColumn(
-        source=imp, position=c.position, header=c.header,
-        action=ImportColumn.Action.SKIPPED if c.skip else ImportColumn.Action.ADDED,
+        source=imp, position=c.position, header=c.header, action=action,
+        column_id=c.maps_to if c.maps_to and not c.skip else None,
         name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places, currency=c.spec.currency,
         date_pattern=c.spec.date_pattern, date_order=c.reading.date_order, time_zone=c.reading.time_zone,
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,

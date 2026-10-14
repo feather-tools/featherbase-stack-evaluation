@@ -110,7 +110,7 @@ class ImportOut(Schema):
 @router.post("/uploads/{upload_id}/import", response={202: Started, **ERRORS})
 def start_import(request, upload_id: uuid.UUID, payload: StartIn):
     upload = _own_upload(request, upload_id)
-    imp = start(upload, payload.choices, payload.snapshot, request.user, viewer(request))
+    imp = start(upload, payload.choices, payload.snapshot, request.user, viewer(request), payload.typed_count)
     return Status(202, Started(id=imp.id, status=imp.status))
 
 

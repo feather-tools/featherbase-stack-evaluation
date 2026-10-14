@@ -105,17 +105,11 @@ def creatable_modules(user) -> list[Module]:
     return [m for m in Module.objects.order_by("name") if rights.can(user, "create_tables", m)]
 
 
-# Importing into an existing table is task 5 (Q18).
-NOT_YET_EXISTING = "Importing into an existing table isn't available yet; choose A new table."
-
-
 def rights_problem(dest: Destination, user) -> str | None:
     """What the choices would do that the user can't do by hand."""
     if dest.kind == "new" and not rights.can(user, "create_tables", dest.module):
         return f"You can't create tables in {dest.module.name}."
-    if dest.kind == "existing":
-        return NOT_YET_EXISTING
-    return None
+    return None  # into an existing table: _target.rights_problem
 
 
 def taken_by(dest: Destination) -> Table | None:

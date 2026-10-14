@@ -1806,6 +1806,21 @@
             "title": "Options",
             "type": "array"
           },
+          "maps_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maps To"
+          },
+          "adds": {
+            "title": "Adds",
+            "type": "boolean"
+          },
           "required": {
             "title": "Required",
             "type": "boolean"
@@ -1885,6 +1900,8 @@
           "date_order",
           "phone_country",
           "options",
+          "maps_to",
+          "adds",
           "required",
           "unique",
           "link_to",
@@ -2047,6 +2064,35 @@
             ],
             "title": "Left Out"
           },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          },
+          "typed_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typed Count"
+          },
+          "fix_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fix Reasons",
+            "type": "array"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -2066,6 +2112,9 @@
         "required": [
           "counts",
           "left_out",
+          "warning",
+          "typed_count",
+          "fix_reasons",
           "groups",
           "button",
           "snapshot"
@@ -2152,6 +2201,53 @@
           "destination": {
             "$ref": "#/components/schemas/DestinationOut"
           },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "modes": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "match_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Column"
+          },
+          "match_options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Match Options",
+            "type": "array"
+          },
+          "can_add_columns": {
+            "title": "Can Add Columns",
+            "type": "boolean"
+          },
+          "table_columns": {
+            "items": {
+              "$ref": "#/components/schemas/TableColumnOut"
+            },
+            "title": "Table Columns",
+            "type": "array"
+          },
           "alternatives": {
             "items": {
               "$ref": "#/components/schemas/DestinationTable"
@@ -2226,6 +2322,12 @@
           "key_column",
           "display_column",
           "destination",
+          "mode",
+          "modes",
+          "match_column",
+          "match_options",
+          "can_add_columns",
+          "table_columns",
           "alternatives",
           "type_options",
           "preview",
@@ -2280,6 +2382,29 @@
           "rows"
         ],
         "title": "SheetOut",
+        "type": "object"
+      },
+      "TableColumnOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "title": "TableColumnOut",
         "type": "object"
       },
       "Choices": {
@@ -2358,6 +2483,33 @@
               }
             ],
             "title": "Module Id"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "add",
+                  "update",
+                  "update_and_add"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "match_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Column"
           },
           "key_column": {
             "anyOf": [
@@ -2629,6 +2781,28 @@
               }
             ],
             "title": "Link To"
+          },
+          "maps_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maps To"
+          },
+          "add": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add"
           }
         },
         "required": [

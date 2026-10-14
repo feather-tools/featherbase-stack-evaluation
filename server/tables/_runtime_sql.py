@@ -60,6 +60,16 @@ def create_table(table, columns) -> None:
                 sql.Identifier(f"t_{int(table.id)}_k_{int(c.id)}"), _t(table.id), _k(c.id)))
 
 
+def add_column(table, column) -> None:
+    """ALTER TABLE … ADD COLUMN c_<id>, and k_<id> with its unique index for a unique column."""
+    with connection.cursor() as cur:
+        cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN {}").format(_t(table.id), _column_ddl(column)))
+        if column.has_key_column:
+            cur.execute(sql.SQL("ALTER TABLE {} ADD COLUMN {} text").format(_t(table.id), _k(column.id)))
+            cur.execute(sql.SQL("CREATE UNIQUE INDEX {} ON {} ({})").format(
+                sql.Identifier(f"t_{int(table.id)}_k_{int(column.id)}"), _t(table.id), _k(column.id)))
+
+
 def next_ids(table_id: int, n: int) -> list[int]:
     """Record ids for n new rows, in order, taken only when rows are written."""
     if n == 0:

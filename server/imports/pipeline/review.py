@@ -9,9 +9,9 @@ from ninja import Schema
 
 from accounts.viewer import Viewer
 from imports import spreadsheet
-from imports.pipeline import _columns, _plan, _preview, destination
+from imports.pipeline import _columns, _plan, _preview, _target, destination
 from imports.pipeline.choices import Choices
-from imports.pipeline.start import blocked, destination_of
+from imports.pipeline.start import blocked, prepare
 from tables import values
 from tables.models import Table
 from tables.values.cells import BLANK_CELL
@@ -58,6 +58,8 @@ class ColumnOut(Schema):
     date_order: str  # how text dates are read: day/month or month/day
     phone_country: str  # "" when phones without a code are kept as written
     options: list[str]  # a choice column's options
+    maps_to: int | None  # into an existing table: the column it goes into
+    adds: bool  # into an existing table: added as a new column
     required: bool
     unique: bool  # a unique or key column
     link_to: int | None  # the table a Link column links to
@@ -88,6 +90,12 @@ class DestinationOut(Schema):
     import_into: DestinationTable | None  # the table that already has the new name, when I can view it
 
 
+class TableColumnOut(Schema):
+    id: int
+    name: str
+    type: str
+
+
 class Option(Schema):
     value: str
     label: str
@@ -96,6 +104,9 @@ class Option(Schema):
 class PreviewOut(Schema):
     counts: str  # "37 will be added · 3 will go to Rows to fix"
     left_out: str | None  # "Rows 1–2 above the header and 3 empty rows are not imported"
+    warning: str | None  # "8 rows will be updated. Undo can't restore their old values."
+    typed_count: int | None  # a large update: the number to type before Import starts
+    fix_reasons: list[str]  # the first rows going to Rows to fix: "Code: “P-900” matches no row in Products"
     groups: list[str]  # "Rating: isn't a whole number (2)"
     button: str  # "Import 37 rows"
     snapshot: str  # signed; start checks it and stores what was previewed
@@ -114,6 +125,12 @@ class Review(Schema):
     key_column: int | None  # the new table's key column, by file position
     display_column: int | None  # the column records show as, by file position
     destination: DestinationOut
+    mode: str | None  # into an existing table: add | update | update_and_add
+    modes: list[Option]  # the modes offered: only what I could do by hand
+    match_column: int | None  # the column rows match on, when the mode updates
+    match_options: list[Option]  # the key and unique columns
+    can_add_columns: bool
+    table_columns: list[TableColumnOut]  # the existing table's columns, to map to
     alternatives: list[DestinationTable]  # existing tables matching the file, best first
     type_options: list[Option]  # the column types a column can be given
     preview: PreviewOut
@@ -125,6 +142,11 @@ class Review(Schema):
 
 
 FIRST_ROWS_WIDTH = 200  # columns shown when choosing the header
+FIX_REASONS = 100  # the rows going to Rows to fix whose reasons the preview names
+
+
+def _reason(row) -> str:
+    return "; ".join(p.text for p in row.problems)
 
 
 def _first_rows(rows, width: int) -> list[RowOut]:
@@ -182,6 +204,8 @@ def _review_columns(p, viewer: Viewer) -> list[ColumnOut]:
             options=list(plan.spec.options),
             notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)] + _rule_notes(p, plan),
             link_to=plan.spec.link_to,
+            maps_to=plan.maps_to,
+            adds=plan.adds,
             required=plan.required or plan.key,
             unique=plan.unique or plan.key,
             samples=shown,
@@ -196,10 +220,10 @@ def _review_columns(p, viewer: Viewer) -> list[ColumnOut]:
 def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     workbook = spreadsheet.open_upload(upload)
     sheets = workbook.sheets
-    p = _plan.plan(workbook, str(upload.id), choices, viewer, links=_plan.link_lookups(choices, user))
+    p, dest = prepare(upload, choices, user, viewer)
     sheet, frame, plans, outcomes, pv = p.sheet, p.frame, p.columns, p.outcomes, p.preview
     rows = workbook.rows(sheet)
-    dest = destination_of(upload, choices, user, p)
+    target = p.target
     return Review(
         upload_id=str(upload.id),
         file_name=upload.name,
@@ -218,7 +242,15 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         ),
         alternatives=[table_ref(t) for t in dest.alternatives],
         blocked=blocked(p, dest, user),
+        mode=target.mode if target else None,
+        modes=[Option(value=m, label=_target.MODE_LABELS[m]) for m in target.modes] if target else [],
+        match_column=target.match_column.id if target and target.match_column else None,
+        match_options=[Option(value=str(c.id), label=c.name) for c in target.match_options] if target else [],
+        can_add_columns=target.can_add_columns if target else False,
+        table_columns=[TableColumnOut(id=c.id, name=c.name, type=c.type) for c in target.columns] if target else [],
         preview=PreviewOut(counts=pv.counts, left_out=pv.left_out, groups=pv.groups, button=pv.button,
+                           warning=pv.warning, typed_count=pv.typed_count,
+                           fix_reasons=[_reason(r) for r in p.rows if r.action == "fix"][:FIX_REASONS],
                            snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],

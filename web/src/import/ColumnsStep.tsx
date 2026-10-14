@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Choices, Review } from "./types";
 
@@ -49,16 +50,49 @@ export function ColumnsStep({
     const current = (choices.columns ?? []).find((c) => c.position === position) ?? { position };
     onChange({ ...choices, columns: [...others, { ...current, ...patch }] });
   }
+  const existing = review.destination.kind === "existing";
+  const updates = review.mode === "update" || review.mode === "update_and_add";
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Columns of the new table “{review.destination.name}”</h2>
+          <h2>{existing ? `Map the columns to “${review.destination.name}”` : `Columns of the new table “${review.destination.name}”`}</h2>
         </CardTitle>
-        <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
+        <CardDescription>
+          {existing ? "Each file column goes into the table column with its name. Change any of them." : "Each type is chosen for you, with the reason. Change any of them."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        {existing && (
+          <div className="grid gap-2">
+            <RadioGroup value={review.mode ?? undefined} onValueChange={(v) => onChange({ ...choices, mode: v as Choices["mode"] })} aria-label="Mode">
+              {review.modes.map((m) => (
+                <label key={m.value} className="flex items-center gap-2 text-sm">
+                  <RadioGroupItem value={m.value} aria-label={m.label} />
+                  {m.label}
+                </label>
+              ))}
+            </RadioGroup>
+            {updates && (
+              <div className="flex items-center gap-2 text-sm">
+                <span>Match rows on</span>
+                <Select value={review.match_column ? String(review.match_column) : undefined} onValueChange={(v) => onChange({ ...choices, match_column: Number(v) })}>
+                  <SelectTrigger className="w-48" aria-label="Match rows on">
+                    <SelectValue placeholder="Choose a column" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {review.match_options.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
+        <div className={existing ? "hidden" : "flex flex-wrap items-center gap-2 text-sm"}>
           <span>Records show as</span>
           <Select
             value={review.display_column ? String(review.display_column) : undefined}
@@ -84,6 +118,7 @@ export function ColumnsStep({
               key={col.position}
               col={col}
               review={review}
+              existing={existing}
               isKey={review.key_column === col.position}
               onKey={(on) => onChange({ ...choices, key_column: on ? col.position : null })}
               onChange={(p) => setColumn(col.position, p)}
@@ -104,12 +139,14 @@ export function ColumnsStep({
 function ColumnCard({
   col,
   review,
+  existing,
   isKey,
   onKey,
   onChange,
 }: {
   col: Column;
   review: Review;
+  existing: boolean;
   isKey: boolean;
   onKey: (on: boolean) => void;
   onChange: (p: Partial<ColumnChoice>) => void;
@@ -120,14 +157,39 @@ function ColumnCard({
   useEffect(() => setName(col.name), [col.name]);
   return (
     <fieldset role="group" aria-label={col.header} className="grid gap-2 rounded-lg border p-3">
+      {existing && (
+        <Select
+          value={col.skip ? "skip" : col.adds ? "add" : String(col.maps_to)}
+          onValueChange={(v) =>
+            onChange(v === "skip" ? { skip: true, add: null, maps_to: null } : v === "add" ? { add: true, skip: null, maps_to: null } : { maps_to: Number(v), skip: null, add: null })
+          }
+        >
+          <SelectTrigger className="w-full" aria-label={`${col.header} goes into`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {review.table_columns.map((t) => (
+              <SelectItem key={t.id} value={String(t.id)}>
+                {t.name}
+              </SelectItem>
+            ))}
+            <SelectItem value="skip">Skip</SelectItem>
+            {review.can_add_columns && <SelectItem value="add">Add as a new column</SelectItem>}
+          </SelectContent>
+        </Select>
+      )}
+      {existing && !col.adds ? (
+        <p className="text-sm font-medium">{col.header}</p>
+      ) : (
       <Input
         aria-label={`Name of ${col.header}`}
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name !== col.name && onChange({ name })}
       />
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={col.type} onValueChange={(v) => onChange({ type: v as ColumnChoice["type"] })}>
+        {(!existing || col.adds) && <Select value={col.type} onValueChange={(v) => onChange({ type: v as ColumnChoice["type"] })}>
           <SelectTrigger className="w-44" aria-label={`Type of ${col.header}`}>
             <SelectValue />
           </SelectTrigger>
@@ -138,7 +200,7 @@ function ColumnCard({
               </SelectItem>
             ))}
           </SelectContent>
-        </Select>
+        </Select>}
         {col.bad_count ? (
           <Button variant="link" size="sm" className="h-auto p-0 text-destructive" aria-expanded={showBad} onClick={() => setShowBad(!showBad)}>
             {col.fit}
@@ -156,7 +218,7 @@ function ColumnCard({
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-4 text-sm">
+      <div className={existing && !col.adds ? "hidden" : "flex flex-wrap gap-4 text-sm"}>
         {(
           [
             ["Skip", col.skip, (on: boolean) => onChange({ skip: on })],

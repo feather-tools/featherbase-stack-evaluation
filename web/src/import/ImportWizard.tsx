@@ -117,10 +117,10 @@ export function ImportWizard() {
           starting={startImport.isPending}
           error={startImport.error ? messageOf(startImport.error) : null}
           onBack={() => setStep("columns")}
-          onImport={() =>
+          onImport={(typedCount) =>
             startImport.mutate({
               params: { path: { upload_id: review.upload_id } },
-              body: { choices, snapshot: review.preview.snapshot },
+              body: { choices, snapshot: review.preview.snapshot, typed_count: typedCount },
             })
           }
         />

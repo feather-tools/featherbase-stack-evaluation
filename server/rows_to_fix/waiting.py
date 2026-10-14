@@ -37,6 +37,8 @@ def keep(imp, table, column_of: dict[int, int], planned) -> int:
                    if str(pos) in file_cells}
         row = RowToFix(
             table=table, source=imp, row_number=outcome.number, original=file_cells, current=current,
+            action=RowToFix.Action.UPDATE if outcome.intent == "update" else RowToFix.Action.ADD,
+            matched_record_id=outcome.record_id,
             problems=[{"column_id": column_of.get(p.position), "column": p.column, "reason": p.reason,
                        "value": cells.escape(p.value)} for p in outcome.problems],
         )

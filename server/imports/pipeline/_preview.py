@@ -13,6 +13,7 @@ from django.core import signing
 from imports.pipeline._check import ADD, FIX, UNCHANGED, UPDATE, RowOutcome
 
 SALT = "featherbase.import.preview"
+TYPE_ABOVE = 1_000  # updates above this many must be typed before Import starts
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,19 @@ class Preview:
     fix_rows: list[int]
     above_header: int = 0  # rows above the header, not imported
     empty_rows: int = 0  # empty rows among the data, not imported
+    existing: bool = False  # into an existing table
+
+    @property
+    def warning(self) -> str | None:
+        if not self.updated:
+            return None
+        rows = "1 row will be updated" if self.updated == 1 else f"{self.updated:,} rows will be updated"
+        return f"{rows}. Undo can't restore their old values."
+
+    @property
+    def typed_count(self) -> int | None:
+        """A large update must be typed before it starts (TYPE_ABOVE)."""
+        return self.updated if self.updated > TYPE_ABOVE else None
 
     @property
     def left_out(self) -> str | None:
@@ -47,6 +61,8 @@ class Preview:
 
     @property
     def counts(self) -> str:
+        if self.nothing_fits and self.existing:
+            return f"No rows would be added or updated; all {self.to_fix:,} would go to Rows to fix."
         if self.nothing_fits:
             return f"No rows would be added; all {self.to_fix:,} would go to Rows to fix."
         parts = []
@@ -62,13 +78,15 @@ class Preview:
 
     @property
     def button(self) -> str:
+        if self.nothing_fits and self.existing:
+            return f"Send {self.to_fix:,} rows to Rows to fix"
         if self.nothing_fits:
             return f"Create the table and send {self.to_fix:,} rows to Rows to fix"
         n = self.added + self.updated
         return f"Import {n:,} {'row' if n == 1 else 'rows'}"
 
 
-def preview(rows: list[RowOutcome], *, above_header: int = 0, empty_rows: int = 0) -> Preview:
+def preview(rows: list[RowOutcome], *, above_header: int = 0, empty_rows: int = 0, existing: bool = False) -> Preview:
     actions = Counter(r.action for r in rows)
     groups: Counter = Counter()
     first: dict[str, tuple] = {}
@@ -89,6 +107,7 @@ def preview(rows: list[RowOutcome], *, above_header: int = 0, empty_rows: int = 
         fix_rows=[r.number for r in rows if r.action == FIX],
         above_header=above_header,
         empty_rows=empty_rows,
+        existing=existing,
     )
 
 

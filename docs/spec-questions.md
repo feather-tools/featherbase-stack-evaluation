@@ -217,7 +217,7 @@ columns to import; the limit is 1,000. Skip the columns you don't need."
 - the text-date order: "Text dates read as day/month" with "Change" (the spec's "I see the order" asks only that "day/month" is shown);
 - several merged groups in one column: one note, groups joined by "; ", each "<others> and <option> merged as <option>".
 
-## Q18. An existing table chosen before slice 5 (2026-10-14, task 3.3)
+## Q18. An existing table chosen before slice 5 (resolved by slice 5) (2026-10-14, task 3.3)
 
 **Question.** Task 3.3 chooses, ranks and searches existing tables, but importing into one (mapping, modes) is slice 5. What happens between?
 
@@ -226,3 +226,14 @@ columns to import; the limit is 1,000. Skip the columns you don't need."
 ## Q19. A Link column with no table chosen (2026-10-14, task 3.5)
 
 **Answer.** Choosing the type Link asks which table; until one is chosen, Import is blocked with "Choose the table <column> links to.", and its values show "isn't linked to a table yet". Tables offered are those I can view; another table's id is answered as not found.
+
+
+## Q20. Wording for imports into an existing table (2026-10-14, slice 5)
+
+**Answer.** Builder's wording, where the spec gives none:
+- a large update: "Type 1200 to import these rows." (the count, without separators, as the spec writes it);
+- two file columns mapped to one table column: "Two file columns go into <column>; skip one.";
+- a column added under a name the table has: "<table> already has a column called <name>; map to it instead.";
+- updating with no match column chosen: "Choose the column to match on.";
+- rights, as the grid's: "You can't add records to <table>.", "You can't edit records of <table>.", "You can't change the columns of <table>.";
+- a table removed between Import and the job: "<table> has been removed; start a new import.".

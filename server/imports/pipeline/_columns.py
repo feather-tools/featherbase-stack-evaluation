@@ -32,6 +32,9 @@ class ColumnPlan:
     required: bool = False
     unique: bool = False
     key: bool = False  # the new table's key column: required and unique
+    maps_to: int | None = None  # into an existing table: the column the values go into
+    adds: bool = False  # into an existing table: a column the import adds
+    gone: bool = False  # mapped to a column that no longer exists
     date_order_from: str = ""  # who decided how text dates are read: cells, you or default
 
 
@@ -104,6 +107,30 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
 
 
 CHOICE_TYPES = ("single_choice", "multiple_choice")
+
+
+def plan_mapped(key, position: int, header: str, cells: list[Cell], choice: ColumnChoice, viewer: Viewer,
+                column, *, links=None) -> ColumnPlan:
+    """A file column going into an existing table's column: read as that
+    column is (its type and settings); only how the cells are read (date
+    order, time zone, percent, phone country, kept as written) comes from
+    the cells and my choices."""
+    spec = ColumnSpec.of_column(column)
+    found = settings_for(column.type, cells, viewer)
+    settings = Settings(decimal_places=spec.decimal_places, currency=spec.currency, date_pattern=spec.date_pattern,
+                        time_shown_to=spec.time_shown_to, date_order=found.date_order,
+                        date_order_from=found.date_order_from, has_text_dates=found.has_text_dates)
+    reading = Reading(
+        time_zone=choice.time_zone or viewer.time_zone,
+        date_order=choice.date_order or found.date_order or viewer.date_order,
+        phone_country=viewer.country if choice.phone_country is None else choice.phone_country,
+        percent_reading=choice.percent_reading or "percentages",
+        keep_spaces=bool(choice.keep_spaces), keep_links=bool(choice.keep_links),
+        keep_phones=bool(choice.keep_phones), keep_spellings_apart=bool(choice.keep_spellings_apart),
+        links=links if column.type == "link" else None,
+    )
+    return ColumnPlan(position, header, column.name, False, spec, reading, settings, f"Maps to {column.name}",
+                      date_order_from=YOU if choice.date_order else found.date_order_from, maps_to=column.id)
 
 
 def _suggestion(key, cells: list[Cell], viewer: Viewer):

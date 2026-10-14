@@ -26,9 +26,12 @@ from imports import spreadsheet
 from imports.history import SERVER_STOPPED
 from imports.models import AddedRecord, Import, ImportColumn, Status
 from imports.pipeline import _plan
-from imports.pipeline._check import ADD
+from imports.pipeline._check import ADD, UNCHANGED, UPDATE
 from imports.pipeline.choices import Choices
-from imports.pipeline.destination import Destination
+from imports.models import Destination
+from imports.pipeline import _target
+from imports.pipeline import destination as _destination
+from tables.models import Table
 from imports.pipeline.start import require_rights
 from tables import locks, records, schema
 from tables.keys import normalise_key
@@ -137,6 +140,17 @@ def _finish(import_id: int, attempt: int, status: str, message: str, taken_by: i
 
 # --- the job ---------------------------------------------------------------
 
+def _add_column(table, column, user):
+    """ALTER TABLE … ADD COLUMN, in a savepoint, retried once on a lock timeout."""
+    for tries in (1, 2):
+        try:
+            with transaction.atomic():
+                return schema.add_column(table, column, user)
+        except OperationalError as exc:
+            if tries == 2 or not isinstance(exc.__cause__, psycopg_errors.LockNotAvailable):
+                raise
+    raise AssertionError("unreachable")
+
 def _create_table(module, name, columns, user):
     """The DDL, in a savepoint, retried once if it waited too long for a lock
     (design §7.2 step 6)."""
@@ -175,7 +189,7 @@ def run(import_id: int) -> None:
 
 
 def _work(import_id: int, attempt: int) -> None:
-    imp = Import.objects.select_related("module", "created_by").get(pk=import_id)
+    imp = Import.objects.select_related("module", "created_by", "table").get(pk=import_id)
     choices = Choices(**imp.choices)
     viewer = Viewer(**imp.viewer)
     user = imp.created_by
@@ -189,15 +203,26 @@ def _work(import_id: int, attempt: int) -> None:
             c.execute("SET LOCAL idle_in_transaction_session_timeout = '10min'")
             c.execute("SET LOCAL statement_timeout = '5min'")
             c.execute("SET LOCAL lock_timeout = '60s'")
-        # 2. Locks, then the re-checks.
-        dest = Destination("new", imp.table_name, imp.module, None)
-        require_rights(dest, user)
-        # Each table linked to is locked shared, so its import or undo can't
-        # run under this one (design §8.1); then rights to view it are re-checked.
+        # 2. Locks, then the re-checks. The destination's import lock is
+        # exclusive and each linked table's shared, in id order (design §8.1),
+        # so its column changes, undo and fixes wait or are refused.
         links = _plan.link_lookups(choices, user)
-        locks.lock_import_exclusive([], sorted(lookup.table.id for lookup in links.values()))
-        # 3. Plan: reads only.
-        planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False, links=links)
+        target = None
+        if imp.destination == Destination.EXISTING_TABLE:
+            table = Table.objects.filter(pk=imp.table_id, trashed_at__isnull=True).first()
+            if table is None:
+                raise Refused(f"{imp.table_name} has been removed; start a new import.")
+            locks.lock_import_exclusive([table.id], sorted(lookup.table.id for lookup in links.values()))
+            target = _target.target_for(table, choices, user)
+            problem = _target.rights_problem(target, any(c.add and not c.skip for c in choices.columns))
+            if problem:
+                raise Refused(problem)
+        else:
+            require_rights(_destination.Destination("new", imp.table_name, imp.module, None), user)
+            locks.lock_import_exclusive([], sorted(lookup.table.id for lookup in links.values()))
+        # 3. Plan: reads only, against the table as it is now.
+        planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False, links=links,
+                             target=target)
         if planned.over_limit:
             raise Refused(planned.over_limit)
         _progress(imp.id, attempt, 0)
@@ -205,32 +230,35 @@ def _work(import_id: int, attempt: int) -> None:
         # 4. DDL, late, so its locks are held only for the batches.
         with connections["default"].cursor() as c:
             c.execute("SET LOCAL lock_timeout = '30s'")
-        table, columns = _create_table(
-            imp.module, imp.table_name,
-            [schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
-                              currency=c.spec.currency, date_pattern=c.spec.date_pattern,
-                              time_shown_to=c.spec.time_shown_to, options=c.spec.options, required=c.required,
-                              unique=c.unique, key=c.key, display=c.position == planned.display_column,
-                              link_to=c.spec.link_to)
-             for c in kept],
-            user,
-        )
-        column_of = {plan.position: col.id for plan, col in zip(kept, columns)}
+        if target is None:
+            table, columns = _create_table(imp.module, imp.table_name, [_new_column(c, planned) for c in kept], user)
+            column_of = {plan.position: col.id for plan, col in zip(kept, columns)}
+        else:
+            column_of = {c.position: c.maps_to for c in kept if c.maps_to}
+            for c in kept:
+                if c.adds:
+                    column_of[c.position] = _add_column(table, _new_column(c, planned), user).id
         for position, column_id in column_of.items():  # what each file column became
             ImportColumn.objects.filter(source=imp, position=position).update(column_id=column_id)
+        match_id = target.match_column.id if target and target.match_column else None
         # 5. Batches through the one row-save path.
-        to_add = [r for r in planned.rows if r.action == ADD]
+        counted = {ADD: 0, UPDATE: 0, UNCHANGED: 0}
         added: list[int] = []
         done = 0
-        for start_at in range(0, len(to_add), BATCH):
-            batch = to_add[start_at:start_at + BATCH]
-            saved = records.save_rows(
-                table,
-                [records.Add({column_of[p]: v for p, v in r.values.items() if p in column_of}) for r in batch],
-                user,
-                source=records.Source(import_id=imp.id),
-            )
-            added += [s.record_id for s in saved]
+        for start_at in range(0, len(planned.rows), BATCH):
+            batch = planned.rows[start_at:start_at + BATCH]
+            drafts = []
+            for r in batch:
+                values = {column_of[p]: v for p, v in r.values.items() if p in column_of}
+                if r.action == ADD:
+                    drafts.append(records.Add(values))
+                elif r.action == UPDATE:
+                    drafts.append(records.Update(r.record_id, {c: v for c, v in values.items()
+                                                               if v is not None and c != match_id}))
+                if r.action in counted:
+                    counted[r.action] += 1
+            saved = records.save_rows(table, drafts, user, source=records.Source(import_id=imp.id)) if drafts else []
+            added += [s.record_id for s in saved if s.action == "added"]
             for _ in batch:
                 done += 1
                 after_row(done)
@@ -242,8 +270,17 @@ def _work(import_id: int, attempt: int) -> None:
         _progress(imp.id, attempt, len(planned.rows))
         # 6. The final Import update, the last statement, for this attempt only.
         updated = Import.objects.filter(pk=imp.id, attempt=attempt, status=Status.IMPORTING).update(
-            status=Status.DONE, table=table, added=len(added), sent_to_fix=sent_to_fix,
-            done_rows=len(planned.rows), last_progress_at=timezone.now(),
+            status=Status.DONE, table=table, added=len(added), updated=counted[UPDATE],
+            unchanged=counted[UNCHANGED], sent_to_fix=sent_to_fix, done_rows=len(planned.rows),
+            last_progress_at=timezone.now(),
         )
         if updated != 1:
             raise ProgressLost(f"import {imp.id} attempt {attempt} is no longer importing")
+
+
+def _new_column(c, planned) -> schema.NewColumn:
+    return schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
+                            currency=c.spec.currency, date_pattern=c.spec.date_pattern,
+                            time_shown_to=c.spec.time_shown_to, options=c.spec.options, required=c.required,
+                            unique=c.unique, key=c.key, display=c.position == planned.display_column,
+                            link_to=c.spec.link_to)
