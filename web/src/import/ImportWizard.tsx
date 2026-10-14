@@ -57,7 +57,8 @@ export function ImportWizard() {
           <AlertDescription>{messageOf(reviewQuery.error)} The last change wasn't applied.</AlertDescription>
         </Alert>
       )}
-      {review?.blocked && step !== "file" && step !== "done" && (
+      {/* Why Import can't be pressed: from the destination on, where it can be acted on. */}
+      {review?.blocked && ["destination", "columns", "preview"].includes(step) && (
         <Alert variant="destructive">
           <AlertDescription>{review.blocked}</AlertDescription>
         </Alert>

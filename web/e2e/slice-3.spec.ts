@@ -8,6 +8,7 @@ test("Try it: a messy workbook — its sheet, its header, a renamed table and a 
   await expect(page.getByRole("heading", { name: "Which sheet?" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Suppliers/ })).toBeChecked();
   await expect(page.getByText("hidden")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0); // a block about the destination waits for that step
   await page.getByRole("button", { name: "Next" }).click();
 
   const rows = page.getByRole("table", { name: "The first 10 rows" }).getByRole("row");
