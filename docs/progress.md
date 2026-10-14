@@ -162,3 +162,22 @@ A dated log of this build, with timings.
   no missing migration; pytest 487 passed in 232 s; API client up to date; tsc
   clean; Playwright 27 passed in 1.7 min.
 - Next: the final check.
+
+## 2026-10-14: VERIFY-3 fixes (D24–D33, sabotage gaps)
+
+- D24, D25 e75a332: the review signs every default it resolved into the
+  snapshot (destination, table, module, name, mode, match column, each column's
+  mapping); Start applies them and never chooses again.
+- D26 ff9b4ce, D27 aba76f1, D28 f01398f (export 50,000 rows in 2.4 s), D29
+  0112030, D30 8dee2c7 (also locks the targets of an existing table's link
+  columns), D31 42eef9d, D32 e2e40ae, D33 28d56c0 and 382f361.
+- Sabotage gaps, each proven by breaking the code and watching the named test
+  fail: X2 (`test_edit_lost_while_queued_interrupts`), X3
+  (`test_an_update_keeps_the_keys_spelling`,
+  `test_a_fixed_update_row_keeps_the_keys_spelling`), X10
+  (`test_import_into_needs_the_view_right`), X15
+  (`test_updated_count_leaves_out_added_records`), X17 (verify-3.spec.ts, a real
+  refetch by reconnect under the open editor), 98825ce and 869007b.
+- `scripts/check.sh` all green in 407 s at 19:55: trace OK (195, 191 with a
+  test, 1 n/a); pytest 509 passed in 278 s; Playwright 30 passed in 1.9 min.
+- Next: VERIFY-4.
