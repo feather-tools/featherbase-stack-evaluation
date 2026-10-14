@@ -1,12 +1,73 @@
 """The one row-save path (design §2.6): imports and Rows to fix save rows
-here, and nothing else writes records."""
+here, and nothing else writes records.
+
+    TableRules.for_new(rules).check(rows)   the table's own rules on drafted rows
+    save_rows(table, drafts, by, source=)   write rows and their history
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from tables.keys import normalise_key
+
 from tables import _runtime_sql
 from tables.models import RecordChange, Table
+
+
+@dataclass(frozen=True)
+class Rule:
+    """One column's table rules."""
+
+    key: object  # how the caller names the column (a file position, a column id)
+    name: str
+    required: bool = False
+    unique: bool = False  # a key or unique column
+
+
+@dataclass(frozen=True)
+class RuleProblem:
+    key: object
+    name: str
+    reason: str  # "is blank", "is also in row <n>", "already exists"
+    value: object = None
+
+
+class TableRules:
+    """The table's own rules, checked on drafted rows: required columns and
+    key or unique values (compared by the one key rule), within the rows
+    and, for a live table, against its records (slice 4 adds that). The
+    same rules check an import's preview, the import and every fix."""
+
+    def __init__(self, rules: list[Rule]):
+        self.rules = rules
+
+    @staticmethod
+    def for_new(rules: list[Rule]) -> "TableRules":
+        return TableRules(rules)
+
+    def check(self, rows: list[tuple[int, dict, set]]) -> list[list[RuleProblem]]:
+        """rows: (row number, values by rule key, keys with a value problem
+        already). Returns each row's problems, in the rules' order."""
+        seen: dict[object, dict[str, int]] = {r.key: {} for r in self.rules if r.unique}
+        out = []
+        for number, values, bad in rows:
+            problems = []
+            for rule in self.rules:
+                if rule.key in bad:
+                    continue
+                value = values.get(rule.key)
+                if value is None or value == "" or value == []:
+                    if rule.required:
+                        problems.append(RuleProblem(rule.key, rule.name, "is blank"))
+                    continue
+                if rule.unique:
+                    k = normalise_key(value)
+                    first = seen[rule.key].setdefault(k, number)
+                    if first != number:
+                        problems.append(RuleProblem(rule.key, rule.name, f"is also in row {first}", value))
+            out.append(problems)
+        return out
 
 
 @dataclass(frozen=True)
@@ -31,10 +92,13 @@ class Saved:
 def save_rows(table: Table, drafts: list[Add], by, *, source: Source = Source()) -> list[Saved]:
     """Save drafts as records, with a history entry each. Call inside a
     transaction that holds the table's save lock."""
-    columns = [c.id for c in table.columns.all()]
+    all_columns = list(table.columns.all())
+    columns = [c.id for c in all_columns]
+    keyed = [c.id for c in all_columns if c.has_key_column]
     ids = _runtime_sql.next_ids(table.id, len(drafts))
-    rows = [(rid, *(d.values.get(cid) for cid in columns)) for rid, d in zip(ids, drafts)]
-    _runtime_sql.insert_rows(table.id, columns, rows, by.id)
+    rows = [(rid, *(d.values.get(cid) for cid in columns), *(_key(d.values.get(cid)) for cid in keyed))
+            for rid, d in zip(ids, drafts)]
+    _runtime_sql.insert_rows(table.id, columns, rows, by.id, keyed)
     RecordChange.objects.bulk_create(
         [
             RecordChange(
@@ -47,3 +111,7 @@ def save_rows(table: Table, drafts: list[Add], by, *, source: Source = Source())
         batch_size=500,
     )
     return [Saved(rid, "added") for rid in ids]
+
+
+def _key(value) -> str | None:
+    return None if value is None or value == "" else normalise_key(value)

@@ -205,7 +205,9 @@ def _work(import_id: int, attempt: int) -> None:
             imp.module, imp.table_name,
             [schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
                               currency=c.spec.currency, date_pattern=c.spec.date_pattern,
-                              time_shown_to=c.spec.time_shown_to, options=c.spec.options) for c in kept],
+                              time_shown_to=c.spec.time_shown_to, options=c.spec.options, required=c.required,
+                              unique=c.unique, key=c.key, display=c.position == planned.display_column)
+             for c in kept],
             user,
         )
         column_of = {plan.position: col.id for plan, col in zip(kept, columns)}

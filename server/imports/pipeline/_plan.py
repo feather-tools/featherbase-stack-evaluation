@@ -3,7 +3,7 @@ code for the review and for the job (design §2.4)."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from accounts.viewer import Viewer
 from imports.pipeline import _check, _columns, _frame, _preview
@@ -56,6 +56,13 @@ class Plan:
     preview: _preview.Preview
     rows_below_header: int  # every filled row below the header, kept in memory or not
     too_large: str | None = None  # set when the sheet was too large to plan at all
+    key_column: int | None = None  # file position
+    display_column: int | None = None  # file position
+
+    def rule_count(self, position: int, reason_start: str) -> int:
+        """Rows with a table-rule problem on this column, such as "is blank"."""
+        return sum(1 for r in self.rows for pos, reason in r.rule_problems
+                   if pos == position and reason.startswith(reason_start))
 
     @property
     def over_limit(self) -> str | None:
@@ -103,5 +110,23 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
         plans.append(p)
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
     plans = _final_names(plans)
+    key = choices.key_column if any(p.position == choices.key_column and not p.skip for p in plans) else None
+    plans = [replace(p, key=True) if p.position == key else p for p in plans]
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
-    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked), below)
+    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked), below,
+                key_column=key, display_column=display_column(plans, choices.display_column))
+
+
+def display_column(plans: list[_columns.ColumnPlan], chosen: int | None) -> int | None:
+    """The column records show as: the one I chose, else the first Text column
+    that isn't the key, else the key, else the first column (V5)."""
+    kept = [p for p in plans if not p.skip]
+    if chosen is not None and any(p.position == chosen for p in kept):
+        return chosen
+    for p in kept:
+        if p.spec.type == "text" and not p.key:
+            return p.position
+    key = next((p for p in kept if p.key), None)
+    if key is not None:
+        return key.position
+    return kept[0].position if kept else None

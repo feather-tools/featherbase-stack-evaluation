@@ -288,6 +288,10 @@ export interface components {
             phone_country: string;
             /** Options */
             options: string[];
+            /** Required */
+            required: boolean;
+            /** Unique */
+            unique: boolean;
             /** Notes */
             notes: components["schemas"]["NoteOut"][];
             /** Samples */
@@ -374,6 +378,10 @@ export interface components {
             data_rows: number;
             /** Columns */
             columns: components["schemas"]["ColumnOut"][];
+            /** Key Column */
+            key_column: number | null;
+            /** Display Column */
+            display_column: number | null;
             destination: components["schemas"]["DestinationOut"];
             /** Alternatives */
             alternatives: components["schemas"]["DestinationTable"][];
@@ -422,6 +430,10 @@ export interface components {
             new_table_name?: string | null;
             /** Module Id */
             module_id?: number | null;
+            /** Key Column */
+            key_column?: number | null;
+            /** Display Column */
+            display_column?: number | null;
             /**
              * Columns
              * @default []
@@ -463,6 +475,10 @@ export interface components {
             keep_phones?: boolean | null;
             /** Keep Spellings Apart */
             keep_spellings_apart?: boolean | null;
+            /** Required */
+            required?: boolean | null;
+            /** Unique */
+            unique?: boolean | null;
         };
         /** Started */
         Started: {
@@ -541,6 +557,8 @@ export interface components {
             id: number;
             /** Version */
             version: number;
+            /** Label */
+            label: string;
             /** Cells */
             cells: string[];
         };

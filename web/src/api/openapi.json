@@ -1138,6 +1138,14 @@
             "title": "Options",
             "type": "array"
           },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "unique": {
+            "title": "Unique",
+            "type": "boolean"
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/NoteOut"
@@ -1198,6 +1206,8 @@
           "date_order",
           "phone_country",
           "options",
+          "required",
+          "unique",
           "notes",
           "samples",
           "stored_samples",
@@ -1425,6 +1435,28 @@
             "title": "Columns",
             "type": "array"
           },
+          "key_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Column"
+          },
+          "display_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Column"
+          },
           "destination": {
             "$ref": "#/components/schemas/DestinationOut"
           },
@@ -1481,6 +1513,8 @@
           "first_rows",
           "data_rows",
           "columns",
+          "key_column",
+          "display_column",
           "destination",
           "alternatives",
           "type_options",
@@ -1612,6 +1646,28 @@
               }
             ],
             "title": "Module Id"
+          },
+          "key_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Column"
+          },
+          "display_column": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Column"
           },
           "columns": {
             "default": [],
@@ -1828,6 +1884,28 @@
               }
             ],
             "title": "Keep Spellings Apart"
+          },
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          },
+          "unique": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unique"
           }
         },
         "required": [
@@ -2053,6 +2131,10 @@
             "title": "Version",
             "type": "integer"
           },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
           "cells": {
             "items": {
               "type": "string"
@@ -2064,6 +2146,7 @@
         "required": [
           "id",
           "version",
+          "label",
           "cells"
         ],
         "title": "RecordRow",

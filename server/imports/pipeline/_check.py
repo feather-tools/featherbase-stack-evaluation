@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from imports.pipeline._columns import ColumnPlan, Outcome
+from tables import records
 from tables.values import DoesntFit
 from tables.values.shown import shown_text
 
@@ -31,19 +32,30 @@ class RowOutcome:
     action: str  # add | update | unchanged | fix
     values: dict[int, object] = field(default_factory=dict)  # by file column position
     problems: list[Problem] = field(default_factory=list)
+    rule_problems: list = field(default_factory=list)  # (file position, reason) of the table-rule problems
 
 
 def check(row_numbers: list[int], plans: list[ColumnPlan], outcomes: dict[int, Outcome]) -> list[RowOutcome]:
+    """Each value read, then the table's own rules; a row's value problems
+    come before its table-rule problems, each in column order (V5)."""
     rows = [RowOutcome(n, ADD) for n in row_numbers]
-    for plan in plans:
-        if plan.skip:
-            continue
-        for row, (_, cell, result) in zip(rows, outcomes[plan.position].results):
+    kept = [p for p in plans if not p.skip]
+    written: list[dict[int, str]] = [{} for _ in rows]
+    for plan in kept:
+        for row, shown, (_, cell, result) in zip(rows, written, outcomes[plan.position].results):
+            shown[plan.position] = "" if cell.is_blank else shown_text(cell)
             if isinstance(result, DoesntFit):
-                row.problems.append(Problem(plan.name, result.reason, "" if cell.is_blank else shown_text(cell)))
+                row.problems.append(Problem(plan.name, result.reason, shown[plan.position]))
             else:
                 row.values[plan.position] = result.value
-    for row in rows:
+    rules = records.TableRules.for_new([
+        records.Rule(p.position, p.name, required=p.required or p.key, unique=p.unique or p.key) for p in kept
+    ])
+    bad = [{p.position for p in kept if p.position not in r.values} for r in rows]
+    checked = rules.check([(r.number, r.values, b) for r, b in zip(rows, bad)])
+    for row, shown, problems in zip(rows, written, checked):
+        row.problems += [Problem(p.name, p.reason, shown[p.key] if p.value is not None else "") for p in problems]
+        row.rule_problems = [(p.key, p.reason) for p in problems]
         if row.problems:
             row.action = FIX
     return rows

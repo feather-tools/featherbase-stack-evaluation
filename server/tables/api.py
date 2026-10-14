@@ -58,6 +58,7 @@ class ColumnHead(Schema):
 class RecordRow(Schema):
     id: int
     version: int
+    label: str  # the record shown as its display column
     cells: list[str]  # as shown
 
 
@@ -85,13 +86,24 @@ def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
     v = viewer(request)
     raw = _runtime_sql.select_rows(table.id, [c.id for c in columns], limit=page_size,
                                    offset=(max(page, 1) - 1) * page_size)
-    rows = [
-        RecordRow(id=r[0], version=r[1], cells=[show_value(val, spec, v) for val, spec in zip(r[2:], specs)])
-        for r in raw
-    ]
+    shown_as = display_position(table, columns)
+    rows = []
+    for r in raw:
+        cells = [show_value(val, spec, v) for val, spec in zip(r[2:], specs)]
+        rows.append(RecordRow(id=r[0], version=r[1], label=cells[shown_as] if cells else "", cells=cells))
     return RowsPage(
         table=TableRef(id=table.id, name=table.name),
         columns=[ColumnHead(id=c.id, name=c.name, type=c.type) for c in columns],
         rows=rows,
         total=_runtime_sql.count_rows(table.id),
     )
+
+
+def display_position(table: Table, columns: list) -> int:
+    """Which column a record shows as: the display column, else the key,
+    else the first column."""
+    for wanted in (table.display_column_id, table.key_column_id):
+        for i, c in enumerate(columns):
+            if c.id == wanted:
+                return i
+    return 0

@@ -29,6 +29,9 @@ class ColumnPlan:
     type_reason: str  # why the type was suggested, or "Chosen by you"
     name_note: str = ""  # "Saved as “Code (2)”: another column is called Code."
     merges: tuple = ()  # (option, (other spellings)) for each spelling merged into an option
+    required: bool = False
+    unique: bool = False
+    key: bool = False  # the new table's key column: required and unique
     date_order_from: str = ""  # who decided how text dates are read: cells, you or default
 
 
@@ -87,6 +90,7 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
     )
     return ColumnPlan(position, header, choice.name or header, bool(choice.skip), spec, reading, settings,
                       type_reason, merges=tuple((o, tuple(x)) for o, x in merges),
+                      required=bool(choice.required), unique=bool(choice.unique),
                       date_order_from=YOU if choice.date_order else settings.date_order_from)
 
 

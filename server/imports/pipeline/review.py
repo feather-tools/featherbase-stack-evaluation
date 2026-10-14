@@ -56,6 +56,8 @@ class ColumnOut(Schema):
     date_order: str  # how text dates are read: day/month or month/day
     phone_country: str  # "" when phones without a code are kept as written
     options: list[str]  # a choice column's options
+    required: bool
+    unique: bool  # a unique or key column
     notes: list[NoteOut]
     samples: list[str]  # as they will be shown
     stored_samples: list[str | None]  # as they will be stored (None: doesn't fit)
@@ -105,6 +107,8 @@ class Review(Schema):
     first_rows: list[RowOut]  # the first 10 rows, to choose another header
     data_rows: int
     columns: list[ColumnOut]
+    key_column: int | None  # the new table's key column, by file position
+    display_column: int | None  # the column records show as, by file position
     destination: DestinationOut
     alternatives: list[DestinationTable]  # existing tables matching the file, best first
     type_options: list[Option]  # the column types a column can be given
@@ -129,7 +133,24 @@ def _first_rows(rows, width: int) -> list[RowOut]:
     return out
 
 
-def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
+def _rule_notes(p, plan) -> list[NoteOut]:
+    """What the table's rules find on a column: blanks in a required column,
+    repeated keys or values."""
+    out = []
+    if plan.required or plan.key:
+        n = p.rule_count(plan.position, "is blank")
+        if n:
+            out.append(NoteOut(key="required", text=f"{n:,} blank in a required column"))
+    if plan.key or plan.unique:
+        n = p.rule_count(plan.position, "is also in row")
+        if n:
+            what = ("repeated key", "repeated keys") if plan.key else ("repeated value", "repeated values")
+            out.append(NoteOut(key="key" if plan.key else "unique", text=f"{n:,} {what[0] if n == 1 else what[1]}"))
+    return out
+
+
+def _review_columns(p, viewer: Viewer) -> list[ColumnOut]:
+    plans, outcomes, frame = p.columns, p.outcomes, p.frame
     out = []
     total = len(frame.data)
     for plan in plans:
@@ -153,7 +174,9 @@ def _review_columns(plans, outcomes, frame, viewer: Viewer) -> list[ColumnOut]:
             date_order=plan.reading.date_order,
             phone_country=plan.reading.phone_country,
             options=list(plan.spec.options),
-            notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)],
+            notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)] + _rule_notes(p, plan),
+            required=plan.required or plan.key,
+            unique=plan.unique or plan.key,
             samples=shown,
             stored_samples=stored,
             fit=f"all {total:,} fit" if not bad else f"{len(bad):,} of {total:,} don't fit",
@@ -179,7 +202,9 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         header_row=frame.header_row,
         first_rows=_first_rows(rows, min(frame.width, FIRST_ROWS_WIDTH)),
         data_rows=len(frame.data),
-        columns=_review_columns(plans, outcomes, frame, viewer),
+        columns=_review_columns(p, viewer),
+        key_column=p.key_column,
+        display_column=p.display_column,
         destination=DestinationOut(
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
             table=table_ref(dest.table), import_into=table_ref(dest.import_into),

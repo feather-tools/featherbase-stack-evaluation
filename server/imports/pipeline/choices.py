@@ -37,6 +37,8 @@ class ColumnChoice(Schema):
     keep_links: bool | None = None
     keep_phones: bool | None = None
     keep_spellings_apart: bool | None = None
+    required: bool | None = None
+    unique: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -81,6 +83,8 @@ class Choices(Schema):
     table_id: int | None = None  # the existing table, when destination is "existing"
     new_table_name: str | None = None
     module_id: int | None = None
+    key_column: int | None = None  # the file column (position) that is the new table's key
+    display_column: int | None = None  # the file column records show as; None: the default
     columns: list[ColumnChoice] = []
 
     @field_validator("new_table_name")

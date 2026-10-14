@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,9 +58,36 @@ export function ColumnsStep({
         <CardDescription>Each type is chosen for you, with the reason. Change any of them.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>Records show as</span>
+          <Select
+            value={review.display_column ? String(review.display_column) : undefined}
+            onValueChange={(v) => onChange({ ...choices, display_column: Number(v) })}
+          >
+            <SelectTrigger className="w-56" aria-label="Display column">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {review.columns
+                .filter((c) => !c.skip)
+                .map((c) => (
+                  <SelectItem key={c.position} value={String(c.position)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
           {review.columns.map((col) => (
-            <ColumnCard key={col.position} col={col} review={review} onChange={(p) => setColumn(col.position, p)} />
+            <ColumnCard
+              key={col.position}
+              col={col}
+              review={review}
+              isKey={review.key_column === col.position}
+              onKey={(on) => onChange({ ...choices, key_column: on ? col.position : null })}
+              onChange={(p) => setColumn(col.position, p)}
+            />
           ))}
         </div>
         <div className="flex justify-between">
@@ -73,9 +101,22 @@ export function ColumnsStep({
   );
 }
 
-function ColumnCard({ col, review, onChange }: { col: Column; review: Review; onChange: (p: Partial<ColumnChoice>) => void }) {
+function ColumnCard({
+  col,
+  review,
+  isKey,
+  onKey,
+  onChange,
+}: {
+  col: Column;
+  review: Review;
+  isKey: boolean;
+  onKey: (on: boolean) => void;
+  onChange: (p: Partial<ColumnChoice>) => void;
+}) {
   const [name, setName] = useState(col.name);
   const [open, setOpen] = useState<string | null>(null);
+  const [showBad, setShowBad] = useState(false);
   useEffect(() => setName(col.name), [col.name]);
   return (
     <fieldset role="group" aria-label={col.header} className="grid gap-2 rounded-lg border p-3">
@@ -98,7 +139,42 @@ function ColumnCard({ col, review, onChange }: { col: Column; review: Review; on
             ))}
           </SelectContent>
         </Select>
-        <Badge variant={col.bad_count ? "destructive" : "secondary"}>{col.fit}</Badge>
+        {col.bad_count ? (
+          <Button variant="link" size="sm" className="h-auto p-0 text-destructive" aria-expanded={showBad} onClick={() => setShowBad(!showBad)}>
+            {col.fit}
+          </Button>
+        ) : (
+          <Badge variant="secondary">{col.fit}</Badge>
+        )}
+      </div>
+      {showBad && (
+        <ul className="grid gap-0.5 text-sm" aria-label={`Values of ${col.header} that don't fit`}>
+          {col.bad_values.map((b) => (
+            <li key={b.row}>
+              Row {b.row}: {b.value} <span className="text-muted-foreground">({b.reason})</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-4 text-sm">
+        {(
+          [
+            ["Skip", col.skip, (on: boolean) => onChange({ skip: on })],
+            ["Required", col.required, (on: boolean) => onChange({ required: on })],
+            ["Unique", col.unique, (on: boolean) => onChange({ unique: on })],
+            ["Key column", isKey, onKey],
+          ] as const
+        ).map(([label, checked, set]) => (
+          <label key={label} className="flex items-center gap-1.5">
+            <Checkbox
+              aria-label={`${label}: ${col.header}`}
+              checked={checked}
+              disabled={label !== "Skip" && col.skip}
+              onCheckedChange={(v) => set(v === true)}
+            />
+            {label}
+          </label>
+        ))}
       </div>
       <p className="text-sm text-muted-foreground">{col.type_reason}</p>
       <p className="truncate text-sm" title={col.samples.join(" · ")}>

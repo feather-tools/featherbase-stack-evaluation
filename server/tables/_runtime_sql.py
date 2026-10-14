@@ -49,8 +49,15 @@ def create_table(table, columns) -> None:
         sql.SQL("updated_by bigint NOT NULL"),
     ]
     pieces += [_column_ddl(c) for c in columns]
+    keyed = [c for c in columns if c.has_key_column]
+    # A key or unique column stores its normalised key (tables.keys) beside
+    # it; the unique index is on that, so the database applies the one rule.
+    pieces += [sql.SQL("{} text").format(_k(c.id)) for c in keyed]
     with connection.cursor() as cur:
         cur.execute(sql.SQL("CREATE TABLE {} ({})").format(_t(table.id), sql.SQL(", ").join(pieces)))
+        for c in keyed:
+            cur.execute(sql.SQL("CREATE UNIQUE INDEX {} ON {} ({})").format(
+                sql.Identifier(f"t_{int(table.id)}_k_{int(c.id)}"), _t(table.id), _k(c.id)))
 
 
 def next_ids(table_id: int, n: int) -> list[int]:
@@ -67,13 +74,15 @@ def next_ids(table_id: int, n: int) -> list[int]:
         return [r[0] for r in cur.fetchall()]
 
 
-def insert_rows(table_id: int, column_ids: list[int], rows: list[tuple], by: int) -> None:
-    """rows: (record id, value per column id in column_ids order)."""
+def insert_rows(table_id: int, column_ids: list[int], rows: list[tuple], by: int,
+                key_column_ids: list[int] = ()) -> None:
+    """rows: (record id, value per column id in column_ids order, then the
+    normalised key per column id in key_column_ids order)."""
     if not rows:
         return
     cols = [sql.Identifier("id"), sql.Identifier("created_by"), sql.Identifier("updated_by")] + [
         _c(i) for i in column_ids
-    ]
+    ] + [_k(i) for i in key_column_ids]
     query = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
         _t(table_id), sql.SQL(", ").join(cols), sql.SQL(", ").join(sql.Placeholder() * len(cols))
     )

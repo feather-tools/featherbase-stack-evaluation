@@ -24,6 +24,8 @@ class NewColumn:
     unique: bool = False
     link_to: int | None = None
     options: tuple[str, ...] = ()
+    key: bool = False  # the table's key column (required and unique)
+    display: bool = False  # the column records show as
 
 
 class TableNameTaken(Refused):
@@ -49,11 +51,14 @@ def create_table(module: Module, name: str, columns: list[NewColumn], by) -> tup
         Column.objects.create(
             table=table, position=i + 1, name=c.name, name_key=normalise_key(c.name), type=c.type,
             decimal_places=c.decimal_places, currency=c.currency, date_pattern=c.date_pattern,
-            time_shown_to=c.time_shown_to, required=c.required, unique=c.unique, link_to_id=c.link_to,
+            time_shown_to=c.time_shown_to, required=c.required or c.key, unique=c.unique, link_to_id=c.link_to,
             options=list(c.options),
         )
         for i, c in enumerate(columns)
     ]
+    table.key_column = next((col for col, c in zip(created, columns) if c.key), None)
+    table.display_column = next((col for col, c in zip(created, columns) if c.display), None)
+    table.save(update_fields=["key_column", "display_column"])
     _runtime_sql.create_table(table, created)
     rights.grant(by, table, "Owner")
     return table, created

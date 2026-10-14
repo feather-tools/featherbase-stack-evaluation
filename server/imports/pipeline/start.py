@@ -81,6 +81,8 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
             file_name=upload.name,
             sheet=planned.sheet,
             header_row=planned.frame.header_row,
+            key_column_position=planned.key_column,
+            display_column_position=planned.display_column,
             choices=choices.model_dump(mode="json"),
             viewer=asdict(viewer),
             preview_counts=counts,
@@ -91,14 +93,14 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
         imp.save()
         with upload.file.open("rb") as f:
             imp.original_file.save(upload.name, ContentFile(f.read()), save=True)
-        ImportColumn.objects.bulk_create([_import_column(imp, c) for c in planned.columns])
+        ImportColumn.objects.bulk_create([_import_column(imp, c, planned) for c in planned.columns])
         from imports.import_job import queue
 
         queue(imp)
     return imp
 
 
-def _import_column(imp: Import, c: ColumnPlan) -> ImportColumn:
+def _import_column(imp: Import, c: ColumnPlan, planned: _plan.Plan) -> ImportColumn:
     """What was chosen for one file column, as the review resolved it."""
     kept = [name for name, on in (("spaces", c.reading.keep_spaces), ("links", c.reading.keep_links),
                                   ("phone numbers", c.reading.keep_phones),
@@ -110,6 +112,7 @@ def _import_column(imp: Import, c: ColumnPlan) -> ImportColumn:
         date_pattern=c.spec.date_pattern, date_order=c.reading.date_order, time_zone=c.reading.time_zone,
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,
         percent_reading=c.reading.percent_reading, kept_as_written=kept, options=list(c.spec.options),
+        required=c.required or c.key, unique=c.unique, key=c.key, display_column=c.position == planned.display_column,
     )
 
 
