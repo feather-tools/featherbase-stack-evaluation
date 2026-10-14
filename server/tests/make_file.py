@@ -76,7 +76,15 @@ def _suppliers_to_fix():
     return files.xlsx({"Suppliers": rows})
 
 
+def _many_to_fix():
+    """150 suppliers with no Supplier name (to make it required), after one with."""
+    rows = [["Supplier name", "Code", "Rating"], ["Supplier 0", "SUP-000", 1]]
+    rows += [[None, f"SUP-{i:03}", (i % 5) + 1] for i in range(1, 151)]
+    return files.xlsx({"Suppliers": rows})
+
+
 KINDS = {
+    "many-to-fix": _many_to_fix,
     "suppliers-to-fix": _suppliers_to_fix,
     "messy-suppliers": _messy_suppliers,
     "value-types": _value_types,

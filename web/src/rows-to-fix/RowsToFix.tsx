@@ -24,10 +24,11 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
   const [status, setStatus] = useState("open");
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
+  const [pageNo, setPageNo] = useState(1);
   const queryClient = useQueryClient();
   const query = { source, problem, status };
   const page = $api.useQuery("get", "/api/tables/{table_id}/rows-to-fix", {
-    params: { path: { table_id: tableId }, query },
+    params: { path: { table_id: tableId }, query: { ...query, page: pageNo } },
   });
   const refresh = () => queryClient.invalidateQueries();
 
@@ -53,7 +54,7 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={source ? String(source) : ALL} onValueChange={(v) => setSource(v === ALL ? undefined : Number(v))}>
+        <Select value={source ? String(source) : ALL} onValueChange={(v) => { setSource(v === ALL ? undefined : Number(v)); setPageNo(1); }}>
           <SelectTrigger className="w-56" aria-label="Filter by import">
             <SelectValue />
           </SelectTrigger>
@@ -66,7 +67,7 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
             ))}
           </SelectContent>
         </Select>
-        <Select value={problem ?? ALL} onValueChange={(v) => setProblem(v === ALL ? undefined : v)}>
+        <Select value={problem ?? ALL} onValueChange={(v) => { setProblem(v === ALL ? undefined : v); setPageNo(1); }}>
           <SelectTrigger className="w-64" aria-label="Filter by problem">
             <SelectValue />
           </SelectTrigger>
@@ -79,7 +80,7 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
             ))}
           </SelectContent>
         </Select>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={(v) => { setStatus(v); setPageNo(1); }}>
           <SelectTrigger className="w-36" aria-label="Status">
             <SelectValue />
           </SelectTrigger>
@@ -146,6 +147,20 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
           </Table>
         </div>
       )}
+      {p.total > p.page_size && (
+        <nav className="flex items-center gap-3" aria-label="Pages of rows to fix">
+          <Button variant="outline" size="sm" disabled={p.page === 1} onClick={() => setPageNo(p.page - 1)}>
+            Previous
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            Rows {((p.page - 1) * p.page_size + 1).toLocaleString("en-IN")}–
+            {Math.min(p.page * p.page_size, p.total).toLocaleString("en-IN")} of {p.total.toLocaleString("en-IN")}
+          </span>
+          <Button variant="outline" size="sm" disabled={p.page * p.page_size >= p.total} onClick={() => setPageNo(p.page + 1)}>
+            Next
+          </Button>
+        </nav>
+      )}
     </div>
   );
 }
@@ -162,8 +177,10 @@ function FillFix({ fix, onFill }: { fix: Fix; onFill: (value: string) => void })
   );
 }
 
-/** One waiting row. A cell's draft lives here while it is edited, so a
- * background refetch never replaces what the editor has open. */
+/** One waiting row. While I edit, the row stays as it was when I started:
+ * a refetch never changes the version my save is checked against, so a save
+ * made meanwhile by someone else refuses mine (design review item 23). A
+ * commit takes the draft at once, so Enter then Tab can't send it twice. */
 function WaitingRowView({
   row,
   canFix,
@@ -177,13 +194,14 @@ function WaitingRowView({
   onSelect: (on: boolean) => void;
   onChanged: () => void;
 }) {
-  const [shown, setShown] = useState<Row>(row);
+  const [saved, setSaved] = useState<Row | null>(null); // the row as my own last request returned it
+  const [base, setBase] = useState<Row | null>(null); // the row as it was when I started editing
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const [reason, setReason] = useState("");
-  // The editor keeps the row its own save returned until a refetch brings a newer version.
-  const current = shown.version >= row.version ? shown : row;
+  const newest = saved && saved.version >= row.version ? saved : row;
+  const current = base ?? newest;
 
   async function post(path: string, body: object) {
     setError(null);
@@ -197,18 +215,25 @@ function WaitingRowView({
     const data = await r.json();
     if (!r.ok) {
       setError(messageOf(data));
-      if (data.row) setShown(data.row); // the row as it is now, with its version
-      return null;
+      if (data.row) setSaved(data.row); // the row as it is now
+    } else {
+      setSaved(data);
     }
-    setShown(data);
-    setDrafts({});
     onChanged();
-    return data as Row;
   }
 
-  const commit = (columnId: number) => {
-    if (!(columnId in drafts)) return;
-    void post(`/api/rows-to-fix/${row.id}/edit`, { cells: { [columnId]: drafts[columnId] }, version: current.version });
+  const edit = (columnId: number, text: string) => {
+    if (!base) setBase(newest);
+    setDrafts({ ...drafts, [columnId]: text });
+  };
+
+  const commit = () => {
+    if (Object.keys(drafts).length === 0 || !base) return;
+    const cells = drafts;
+    const version = base.version;
+    setDrafts({});
+    setBase(null);
+    void post(`/api/rows-to-fix/${row.id}/edit`, { cells, version });
   };
 
   return (
@@ -225,7 +250,7 @@ function WaitingRowView({
           <TableCell
             key={c.column_id}
             className={c.problem ? "bg-destructive/10" : ""}
-            title={c.original !== c.shown ? `In the file: ${c.original}` : undefined}
+            title={cellTitle(c)}
           >
             {canFix ? (
               <Input
@@ -233,9 +258,9 @@ function WaitingRowView({
                 aria-invalid={!!c.problem}
                 className="h-8 min-w-28"
                 value={drafts[c.column_id] ?? c.shown}
-                onChange={(e) => setDrafts({ ...drafts, [c.column_id]: e.target.value })}
-                onBlur={() => commit(c.column_id)}
-                onKeyDown={(e) => e.key === "Enter" && commit(c.column_id)}
+                onChange={(e) => edit(c.column_id, e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => e.key === "Enter" && commit()}
               />
             ) : (
               <span>{c.shown}</span>
@@ -252,7 +277,7 @@ function WaitingRowView({
           )}
         </TableCell>
         <TableCell className="whitespace-nowrap">
-          {canFix && current.fits_now && (
+          {canFix && current.fits_now && current.can_save && (
             <Button size="sm" onClick={() => post(`/api/rows-to-fix/${row.id}/save`, { version: current.version })}>
               Save
             </Button>
@@ -279,4 +304,13 @@ function WaitingRowView({
       )}
     </>
   );
+}
+
+/** What a cell shows on hover: the file's value, and a held number's own value
+ * when its format shows another (3.5 shown as 4). */
+function cellTitle(c: Row["cells"][number]): string | undefined {
+  const parts = [];
+  if (c.original && c.original !== c.shown) parts.push(`In the file: ${c.original}`);
+  if (c.held) parts.push(`Held as ${c.held}`);
+  return parts.length ? parts.join(" · ") : undefined;
 }
