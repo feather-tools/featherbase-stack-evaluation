@@ -105,3 +105,31 @@ A dated log of this build, with timings.
   the line "The new table “Suppliers” will be in Purchasing." keeps the old
   name until the field loses focus.
 - Next: checkpoint 1 verification, then slice 2.
+
+## 2026-10-13/14: VERIFY-1 fixes, slices 2–4 (checkpoint 2)
+
+- VERIFY-1 (NOT YET on f296458) fixed first, test-first, 18:02–18:33 on 13 Oct:
+  D1 f2ddc5b (block until Rows to fix; removed again in 4.2 3d0538d), D2/D6
+  3fc13a6 (sweep, stall rule, Run again; tests SIGKILL and SIGSTOP a real worker
+  process), D3 7b46c6e, D4 c74348c, D5 2c9a941 (CSV built), D9–D11 65f4aa3, D8
+  8b4befc (each sabotage now caught), D7 7e25d3d (upload cleanup and DDL retry
+  built; docs aligned). D12's items landed in slice 2 (9a68a56, 39fa275).
+- Slice 2 (every value type): 2.1 9a68a56, 2.2 97b7f34, 2.3 39fa275; Try it
+  85bb12b and a fix it found, 74d660d (text dates shown in their read order).
+- Slice 3 (messy files and the review): 3.1 54fa969, 3.2 7c2f157 (both already
+  built; tests checked by sabotage), 3.3 0a06345, 3.4 b8195d4 + 92c9de2, 3.5
+  92c9de2; Try it bb156e5 and a fix it found, 2904cf7 (the block alert waits for
+  the destination step).
+- Slice 4 (rows to fix): 4.1 991a38d, 4.2 3d0538d, 4.3–4.6 83a4218 (server) and
+  15b11a1 (screens, Try it).
+- Work was stopped twice by network errors (13 Oct 18:40 to 14 Oct about 06:00,
+  and 07:05 to 10:40); a browser-test run that spanned the machine's sleep showed
+  18-minute timeouts and was rerun.
+- `scripts/check.sh` all green in 3m10s at 11:17 on 14 Oct: openspec 1 passed;
+  trace OK (195 scenarios, 111 with a test, 1 n/a; tasks 1.1–4.6); no missing
+  migration; pytest 383 passed in 142 s; API client up to date; tsc clean;
+  Playwright 15 passed in 30 s.
+- Tried slices 2, 3 and 4 in a real browser on `scripts/dev.py` (details in the
+  checkpoint 2 report).
+- Next: checkpoint 2 verification, then slice 5 (into an existing table), which
+  also removes Q18's block.
