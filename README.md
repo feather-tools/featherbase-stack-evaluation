@@ -121,6 +121,23 @@ Known gaps: importing into an existing table is slice 5 (it is chosen and refuse
    only those). **Discard** asks for a reason; Discarded rows are under that status.
 6. **Export** downloads what is left as .xlsx, with the file's columns.
 
-Known gaps: assigning and comments (7.1), the import history tab and undo (6), and
-existing tables (5). While an import into a table runs, a fix waits up to 3 s, then
+Known gaps: assigning and comments (7.1), and the import history tab and undo (6). While an import into a table runs, a fix waits up to 3 s, then
 says "An import into <table> is running; try again in a moment." and keeps the edit.
+
+### Slice 5: into an existing table
+
+1. `cd server && uv run python -m tests.make_file products /tmp/products.xlsx` and
+   `… price-list /tmp/price-list.xlsx`. Import products.xlsx as a new table with
+   **Key column** on Code.
+2. Upload price-list.xlsx: its columns match, so the destination is that table.
+   The columns step maps each file column to the table column with its name, with
+   **Update matching rows** chosen and rows matched on Code.
+3. Preview: "10 will be updated" and "10 rows will be updated. Undo can't restore
+   their old values." Import, then open the table: P-104's price is 41, and its
+   blank Discount kept 5. Its history holds only the price.
+4. `… suppliers-cities /tmp/a.xlsx` and `… suppliers-pune /tmp/b.xlsx`: import the
+   first as a new table (key Code; City becomes a choice of Chennai and Mumbai), then
+   the second into it with **Update matching rows and add the rest**: 2 rows with
+   Pune wait ("City: “Pune” isn't one of the options"); in Rows to fix, **Add Pune
+   as an option** adds them.
+5. More than 1,000 updates must be typed before Import starts.

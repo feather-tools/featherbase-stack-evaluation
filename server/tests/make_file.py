@@ -83,7 +83,37 @@ def _many_to_fix():
     return files.xlsx({"Suppliers": rows})
 
 
+def _products():
+    """Products, keyed by Code: Name, Price and Discount."""
+    rows = [["Code", "Name", "Price", "Discount"]]
+    rows += [[f"P-{100 + i}", f"Part {i}", 10 * i, 5] for i in range(1, 11)]
+    return files.xlsx({"Products": rows})
+
+
+def _price_list():
+    """New prices for P-101 to P-110, P-104's Discount left blank."""
+    rows = [["Code", "Name", "Price", "Discount"]]
+    rows += [[f"P-{100 + i}", f"Part {i}", 10 * i + 1, None if i == 4 else 5] for i in range(1, 11)]
+    return files.xlsx({"Prices": rows})
+
+
+def _suppliers_cities():
+    rows = [["Supplier name", "Code", "City"]]
+    rows += [[f"Supplier {i}", f"SUP-{i:03}", ["Chennai", "Mumbai"][i % 2]] for i in range(1, 21)]
+    return files.xlsx({"Suppliers": rows})
+
+
+def _suppliers_pune():
+    rows = [["Supplier name", "Code", "City"]]
+    rows += [[f"Supplier {i}", f"SUP-{i:03}", "Pune" if i in (22, 25) else "Chennai"] for i in range(21, 27)]
+    return files.xlsx({"Suppliers": rows})
+
+
 KINDS = {
+    "products": _products,
+    "price-list": _price_list,
+    "suppliers-cities": _suppliers_cities,
+    "suppliers-pune": _suppliers_pune,
     "many-to-fix": _many_to_fix,
     "suppliers-to-fix": _suppliers_to_fix,
     "messy-suppliers": _messy_suppliers,
