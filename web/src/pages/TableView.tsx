@@ -2,6 +2,8 @@ import { useState } from "react";
 import { $api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RowsToFix } from "@/rows-to-fix/RowsToFix";
 import { tableRoute } from "@/router";
 
 const PAGE = 100;
@@ -9,9 +11,35 @@ const PAGE = 100;
 /** The read-only table view: its records, as each column shows them. */
 export function TableView() {
   const { tableId } = tableRoute.useParams();
+  const { tab, source } = tableRoute.useSearch();
+  const navigate = tableRoute.useNavigate();
+  const counts = $api.useQuery("get", "/api/tables/{table_id}/rows", {
+    params: { path: { table_id: Number(tableId) }, query: { page: 1, page_size: 1 } },
+  });
+  const name = counts.data?.table.name;
+  return (
+    <div className="grid gap-4">
+      {name && <h1 className="text-2xl font-semibold">{name}</h1>}
+      <Tabs value={tab ?? "rows"} onValueChange={(v) => navigate({ search: { tab: v === "fix" ? "fix" : undefined, source } })}>
+        <TabsList>
+          <TabsTrigger value="rows">Rows</TabsTrigger>
+          <TabsTrigger value="fix">Rows to fix ({counts.data?.rows_to_fix ?? 0})</TabsTrigger>
+        </TabsList>
+        <TabsContent value="rows">
+          <Records tableId={Number(tableId)} />
+        </TabsContent>
+        <TabsContent value="fix">
+          <RowsToFix tableId={Number(tableId)} source={source} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function Records({ tableId }: { tableId: number }) {
   const [pageNo, setPageNo] = useState(1);
   const page = $api.useQuery("get", "/api/tables/{table_id}/rows", {
-    params: { path: { table_id: Number(tableId) }, query: { page: pageNo, page_size: PAGE } },
+    params: { path: { table_id: tableId }, query: { page: pageNo, page_size: PAGE } },
   });
   if (page.isPending) return <p className="text-muted-foreground">Loading…</p>;
   if (page.error) return <p role="alert">{"message" in page.error ? String(page.error.message) : "Couldn't load the table."}</p>;
@@ -19,7 +47,6 @@ export function TableView() {
   return (
     <div className="grid gap-4">
       <div className="flex items-baseline gap-3">
-        <h1 className="text-2xl font-semibold">{p.table.name}</h1>
         <span className="text-muted-foreground">
           {p.total.toLocaleString("en-IN")} {p.total === 1 ? "record" : "records"}
         </span>

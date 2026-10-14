@@ -62,7 +62,22 @@ def _messy_suppliers():
                        "Archive": files.suppliers(3)}, hidden=("Archive",))
 
 
+def _suppliers_to_fix():
+    """Slice 4's Try it: 20 suppliers; Rating "n/a" on sheet rows 5 and 9,
+    Quantity 3.5 and 2.5 on rows 7 and 12, no Supplier name on row 15, and a
+    City "Pune" among them."""
+    cities = ["Chennai", "Mumbai", "Pune", "Delhi"]
+    rows = [["Supplier name", "Code", "City", "Rating", "Quantity"]]
+    for i in range(1, 21):
+        rows.append([f"Supplier {i}", f"SUP-{i:03}", cities[i % 4], (i % 5) + 1, 10 * i])
+    rows[4][3] = rows[8][3] = "n/a"
+    rows[6][4], rows[11][4] = 3.5, 2.5
+    rows[14][0] = None
+    return files.xlsx({"Suppliers": rows})
+
+
 KINDS = {
+    "suppliers-to-fix": _suppliers_to_fix,
     "messy-suppliers": _messy_suppliers,
     "value-types": _value_types,
     "several-sheets": _several_sheets,

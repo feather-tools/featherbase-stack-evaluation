@@ -68,9 +68,7 @@ running for an import to finish.
 7. **Import 40 rows**: the line shows Queued, then Done with "40 added".
    **Open table** shows the 40 records.
 
-Known gaps at this point: rows that don't fit block Import ("<n> rows don't fit
-yet; fix them in the file first.") until Rows to fix exists (slice 4); existing
-tables, links, history and undo come in later slices. .csv files are read; an old
+Known gaps at this point: existing tables, history and undo come in later slices. .csv files are read; an old
 .xls or a password-protected workbook is refused with the spec's sentence.
 
 ### Slice 2: every value type
@@ -104,6 +102,25 @@ tables, links, history and undo come in later slices. .csv files are read; an ol
    Supplier name. Make a column Required, Unique or a Link to another table; click
    "<n> of <m> don't fit" to see the rows.
 6. Preview: "29 will be added · 1 will go to Rows to fix" with "Code: is also in row
-   10 (1)". Until slice 4, Import waits ("1 row doesn't fit yet…").
+   10 (1)".
 
 Known gaps: importing into an existing table is slice 5 (it is chosen and refused, Q18).
+
+### Slice 4: rows to fix
+
+1. `cd server && uv run python -m tests.make_file suppliers-to-fix /tmp/to-fix.xlsx`
+   writes 20 suppliers: Rating "n/a" on rows 5 and 9, Quantity 3.5 and 2.5 on rows 7
+   and 12, no Supplier name on row 15, and a City "Pune".
+2. Import it as **siraj** into a new table, with Supplier name **Required** ("1 blank
+   in a required column"). Preview: "15 will be added · 5 will go to Rows to fix".
+3. After "15 added · 5 sent to Rows to fix", follow the link: the table's **Rows to fix
+   (5)** tab, with each problem cell marked and its reason; hover a changed cell for
+   the file's value. Filter by import, problem or status.
+4. Type 3 into row 5's Rating: it joins the table. Type "three" to see it stay.
+5. **Round all 2**, then **Fill all with…** "Unknown" (or select rows first to fill
+   only those). **Discard** asks for a reason; Discarded rows are under that status.
+6. **Export** downloads what is left as .xlsx, with the file's columns.
+
+Known gaps: assigning and comments (7.1), the import history tab and undo (6), and
+existing tables (5). While an import into a table runs, a fix waits up to 3 s, then
+says "An import into <table> is running; try again in a moment." and keeps the edit.

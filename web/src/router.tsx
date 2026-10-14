@@ -22,7 +22,15 @@ export const importRoute = createRoute({
   component: ImportWizard,
 });
 
-export const tableRoute = createRoute({ getParentRoute: () => appRoute, path: "/tables/$tableId", component: TableView });
+export const tableRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/tables/$tableId",
+  validateSearch: (search: Record<string, unknown>): { tab?: "fix"; source?: number } => ({
+    tab: search.tab === "fix" ? "fix" : undefined,
+    source: search.source ? Number(search.source) : undefined,
+  }),
+  component: TableView,
+});
 
 const routeTree = rootRoute.addChildren([signInRoute, appRoute.addChildren([homeRoute, importRoute, tableRoute])]);
 

@@ -38,6 +38,18 @@ export function DoneStep({ importId }: { importId: number }) {
           {l.progress && <span>{l.progress}</span>}
         </div>
         {l.status === "done" && <p className="text-lg font-medium">{l.summary}</p>}
+        {l.rows_to_fix && (
+          <div>
+            <Link
+              className="text-sm underline underline-offset-4"
+              to="/tables/$tableId"
+              params={{ tableId: String(l.rows_to_fix.table_id) }}
+              search={{ tab: "fix", source: l.rows_to_fix.import_id }}
+            >
+              See the {l.rows_to_fix.count.toLocaleString("en-IN")} {l.rows_to_fix.count === 1 ? "row" : "rows"} in Rows to fix
+            </Link>
+          </div>
+        )}
         {l.stopped_because && (
           <Alert variant="destructive">
             <AlertDescription>{l.stopped_because}</AlertDescription>
