@@ -252,6 +252,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/imports/{import_id}/import-into": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Into
+         * @description "Import into Suppliers" after someone took the name first: the same
+         *     file, uploaded again for me, with the table that has the name as its
+         *     destination (design review item 27, Adonis H14).
+         */
+        post: operations["imports_api_import_into"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/modules": {
         parameters: {
             query?: never;
@@ -340,6 +362,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tables/{table_id}/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Column
+         * @description Add a column by hand: refused at once while an import into the table runs.
+         */
+        post: operations["tables_api_add_column"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tables/{table_id}/rows-to-fix": {
         parameters: {
             query?: never;
@@ -347,10 +389,67 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Rows */
+        /**
+         * List Rows
+         * @description assignee: a person's id, or "me" for the rows assigned to me.
+         */
         get: operations["rows_to_fix_api_list_rows"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tables/{table_id}/rows-to-fix/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Assignees
+         * @description rows: comma-separated row ids; all open rows when left out.
+         */
+        get: operations["rows_to_fix_api_list_assignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tables/{table_id}/rows-to-fix/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign Rows */
+        post: operations["rows_to_fix_api_assign_rows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rows-to-fix/{row_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment On Row */
+        post: operations["rows_to_fix_api_comment_on_row"];
         delete?: never;
         options?: never;
         head?: never;
@@ -794,6 +893,9 @@ export interface components {
             /** Can Run Again */
             can_run_again: boolean;
             rows_to_fix: components["schemas"]["RowsToFixLink"] | null;
+            /** Changed Since Preview */
+            changed_since_preview: string | null;
+            import_into: components["schemas"]["TableLink"] | null;
         };
         /** RowsToFixLink */
         RowsToFixLink: {
@@ -909,6 +1011,8 @@ export interface components {
             rows_to_fix: number;
             /** Can Remove */
             can_remove: boolean;
+            /** Can Change Columns */
+            can_change_columns: boolean;
         };
         /** Restored */
         Restored: {
@@ -932,6 +1036,16 @@ export interface components {
             /** Removed */
             removed: string;
         };
+        /** NewColumnIn */
+        NewColumnIn: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default text
+             */
+            type?: string;
+        };
         /** CellOut */
         CellOut: {
             /** Column Id */
@@ -954,6 +1068,15 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CommentOut */
+        CommentOut: {
+            /** By */
+            by: string;
+            /** When */
+            when: string;
+            /** Text */
+            text: string;
+        };
         /** Fix */
         Fix: {
             /** Id */
@@ -975,6 +1098,13 @@ export interface components {
             id: number;
             /** File Name */
             file_name: string;
+        };
+        /** Person */
+        Person: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** ProblemOut */
         ProblemOut: {
@@ -1007,6 +1137,8 @@ export interface components {
             problems: string[];
             /** Fixes */
             fixes: components["schemas"]["Fix"][];
+            /** People */
+            people: components["schemas"]["Person"][];
             /** Can Fix */
             can_fix: boolean;
             /** Can Change Columns */
@@ -1044,6 +1176,28 @@ export interface components {
             problems: components["schemas"]["ProblemOut"][];
             /** Cells */
             cells: components["schemas"]["CellOut"][];
+            assignee: components["schemas"]["Person"] | null;
+            /** Comments */
+            comments: components["schemas"]["CommentOut"][];
+        };
+        /** Assigned */
+        Assigned: {
+            /** Assigned */
+            assigned: number;
+        };
+        /** AssignIn */
+        AssignIn: {
+            /** Assignee */
+            assignee: number | null;
+            /** Rows */
+            rows?: number[] | null;
+            /** Source */
+            source?: number | null;
+        };
+        /** CommentIn */
+        CommentIn: {
+            /** Text */
+            text: string;
         };
         /** EditIn */
         EditIn: {
@@ -2002,6 +2156,73 @@ export interface operations {
             };
         };
     };
+    imports_api_import_into: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
     tables_api_list_modules: {
         parameters: {
             query?: never;
@@ -2336,12 +2557,84 @@ export interface operations {
             };
         };
     };
+    tables_api_add_column: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewColumnIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ColumnHead"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
     rows_to_fix_api_list_rows: {
         parameters: {
             query?: {
                 source?: number | null;
                 problem?: string | null;
                 status?: string;
+                assignee?: string | null;
                 page?: number;
             };
             header?: never;
@@ -2359,6 +2652,217 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RowsToFixPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
+    rows_to_fix_api_list_assignees: {
+        parameters: {
+            query?: {
+                rows?: string | null;
+            };
+            header?: never;
+            path: {
+                table_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
+    rows_to_fix_api_assign_rows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                table_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assigned"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
+    rows_to_fix_api_comment_on_row: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                row_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingRow"];
                 };
             };
             /** @description Unauthorized */

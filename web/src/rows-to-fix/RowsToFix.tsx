@@ -22,11 +22,12 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
   const [source, setSource] = useState<number | undefined>(initialSource);
   const [problem, setProblem] = useState<string | undefined>();
   const [status, setStatus] = useState("open");
+  const [assignee, setAssignee] = useState<string | undefined>();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
   const [pageNo, setPageNo] = useState(1);
   const queryClient = useQueryClient();
-  const query = { source, problem, status };
+  const query = { source, problem, status, assignee };
   const page = $api.useQuery("get", "/api/tables/{table_id}/rows-to-fix", {
     params: { path: { table_id: tableId }, query: { ...query, page: pageNo } },
   });
@@ -90,6 +91,39 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
             <SelectItem value="discarded">Discarded</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={assignee ?? ALL} onValueChange={(v) => { setAssignee(v === ALL ? undefined : v); setPageNo(1); }}>
+          <SelectTrigger className="w-44" aria-label="Filter by person">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Anyone</SelectItem>
+            <SelectItem value="me">Assigned to me</SelectItem>
+            {p.people.map((person) => (
+              <SelectItem key={person.id} value={String(person.id)}>
+                Assigned to {person.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {p.can_fix && status === "open" && p.rows.length > 0 && (
+          <AssignControl
+            tableId={tableId}
+            rows={selected.size ? [...selected] : source ? null : p.rows.map((r) => r.id)}
+            source={selected.size ? undefined : source}
+            label={
+              selected.size
+                ? `the ${selected.size} selected`
+                : source
+                  ? `the rows from ${p.imports.find((i) => i.id === source)?.file_name ?? "this import"}`
+                  : `the ${p.rows.length} rows shown`
+            }
+            onDone={async (text) => {
+              setMessage(text);
+              setSelected(new Set());
+              await refresh();
+            }}
+          />
+        )}
         <Button asChild variant="outline" size="sm">
           <a href={exportUrl} download>
             Export
@@ -165,6 +199,49 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
   );
 }
 
+function AssignControl({
+  tableId,
+  rows,
+  source,
+  label,
+  onDone,
+}: {
+  tableId: number;
+  rows: number[] | null;
+  source?: number;
+  label: string;
+  onDone: (message: string) => void;
+}) {
+  const people = $api.useQuery("get", "/api/tables/{table_id}/rows-to-fix/assignees", {
+    params: { path: { table_id: tableId }, query: { rows: rows ? rows.join(",") : undefined } },
+  });
+  const assign = async (value: string) => {
+    const assignee = value === "nobody" ? null : Number(value);
+    const { data, error } = await fetchClient.POST("/api/tables/{table_id}/rows-to-fix/assign", {
+      params: { path: { table_id: tableId } },
+      body: { assignee, rows: rows ?? null, source: source ?? null },
+    });
+    if (error) return onDone(messageOf(error));
+    const who = assignee === null ? "no one" : people.data?.find((p) => p.id === assignee)?.name;
+    onDone(`${data.assigned} ${data.assigned === 1 ? "row" : "rows"} assigned to ${who}`);
+  };
+  return (
+    <Select value="" onValueChange={assign}>
+      <SelectTrigger className="w-64" aria-label={`Assign ${label} to`}>
+        <SelectValue placeholder={`Assign ${label} to…`} />
+      </SelectTrigger>
+      <SelectContent>
+        {(people.data ?? []).map((person) => (
+          <SelectItem key={person.id} value={String(person.id)}>
+            {person.name}
+          </SelectItem>
+        ))}
+        <SelectItem value="nobody">No one</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
+
 function FillFix({ fix, onFill }: { fix: Fix; onFill: (value: string) => void }) {
   const [value, setValue] = useState("");
   return (
@@ -199,6 +276,8 @@ function WaitingRowView({
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [discussing, setDiscussing] = useState(false);
+  const [comment, setComment] = useState("");
   const [reason, setReason] = useState("");
   const newest = saved && saved.version >= row.version ? saved : row;
   const current = base ?? newest;
@@ -245,6 +324,7 @@ function WaitingRowView({
         <TableCell className="tabular-nums">
           {row.row_number}
           <div className="text-xs text-muted-foreground">{row.file_name}</div>
+          {current.assignee && <div className="text-xs">Assigned to {current.assignee.name}</div>}
         </TableCell>
         {current.cells.map((c) => (
           <TableCell
@@ -287,8 +367,38 @@ function WaitingRowView({
               Discard
             </Button>
           )}
+          <Button variant="ghost" size="sm" onClick={() => setDiscussing(!discussing)}>
+            Comments ({newest.comments.length})
+          </Button>
         </TableCell>
       </TableRow>
+      {discussing && (
+        <TableRow>
+          <TableCell />
+          <TableCell colSpan={current.cells.length + 3}>
+            <ul className="grid gap-1 text-sm" aria-label={`Comments on row ${row.row_number}`}>
+              {newest.comments.map((c, i) => (
+                <li key={i}>
+                  <span className="font-medium">{c.by}</span> <span className="text-muted-foreground">{c.when}</span>: {c.text}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex items-center gap-2">
+              <Input aria-label={`Comment on row ${row.row_number}`} placeholder="Add a comment" className="h-8 w-96" value={comment} onChange={(e) => setComment(e.target.value)} />
+              <Button
+                size="sm"
+                disabled={!comment.trim()}
+                onClick={async () => {
+                  await post(`/api/rows-to-fix/${row.id}/comments`, { text: comment });
+                  setComment("");
+                }}
+              >
+                Comment
+              </Button>
+            </div>
+          </TableCell>
+        </TableRow>
+      )}
       {discarding && (
         <TableRow>
           <TableCell />

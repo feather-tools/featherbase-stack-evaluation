@@ -64,3 +64,16 @@ class Problem(models.Model):
     class Meta:
         indexes = [models.Index(fields=["table", "column", "value_key"]),
                    models.Index(fields=["table", "code", "column"])]
+
+
+class RowComment(models.Model):
+    """A comment on a waiting row; anyone who can view the table may comment
+    (rows-to-fix, "Assign and discuss")."""
+
+    row = models.ForeignKey(RowToFix, on_delete=models.CASCADE, related_name="comments")
+    text = models.TextField()
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at", "id"]

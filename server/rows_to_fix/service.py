@@ -38,7 +38,7 @@ from accounts.viewer import Viewer
 from featherbase.errors import Denied, NotFound, Refused
 from imports.models import AddedRecord, Import, ImportColumn
 from rows_to_fix import cells
-from rows_to_fix.models import Problem, RowToFix
+from rows_to_fix.models import Problem, RowComment, RowToFix
 from rows_to_fix.waiting import problem_of
 from tables import locks, records, rights
 from tables.keys import normalise_key
@@ -48,6 +48,7 @@ from tables.values import ColumnSpec, DoesntFit, Reading, read, reasons
 from tables.values.cells import BLANK_CELL, NUMBER, TEXT, Cell
 from tables.values.excel_format import general
 from tables.values.shown import written
+from imports.history import when
 
 RUNNING = "An import into {table} is running; try again in a moment."
 CHANGED = "{name} changed this row while you were editing it. Your change wasn't saved."
@@ -632,11 +633,21 @@ def row_out(row: RowToFix, ctx: _Context, user) -> dict:
         "can_save": row.status == RowToFix.Status.OPEN and can_save(user, row, ctx.table),
         "record_id": row.record_id, "discard_reason": row.discard_reason, "reason": reason_of(row.problems),
         "problems": [{**p, "value": cells.unescape(p["value"])} for p in row.problems], "cells": out_cells,
+        "assignee": _person(row.assignee) if row.assignee_id else None,
+        "comments": [{"by": c.by.display_name, "when": when(c.at, ctx.viewer.time_zone), "text": c.text}
+                     for c in row.comments.all()],
     }
 
 
-def filtered(table: Table, *, source: int | None = None, problem: str | None = None, status: str = "open"):
+def _person(user) -> dict:
+    return {"id": user.id, "name": user.display_name}
+
+
+def filtered(table: Table, *, source: int | None = None, problem: str | None = None, status: str = "open",
+             assignee: int | None = None):
     rows = RowToFix.objects.filter(table=table, status=status)
+    if assignee:
+        rows = rows.filter(assignee_id=assignee)
     if source:
         rows = rows.filter(source_id=source)
     if problem:
@@ -644,14 +655,19 @@ def filtered(table: Table, *, source: int | None = None, problem: str | None = N
     return rows.order_by("source_id", "row_number")
 
 
-def listing(table_id: int, user, viewer: Viewer, *, source=None, problem=None, status="open",
+def listing(table_id: int, user, viewer: Viewer, *, source=None, problem=None, status="open", assignee=None,
             page: int = 1, page_size: int = PAGE_SIZE) -> dict:
-    """One page of waiting rows, with counts, the filters and the fixes on offer."""
+    """One page of waiting rows, with counts, the filters and the fixes on offer.
+    assignee: a person's id, or "me"."""
     table = _viewable(table_id, user)
     ctx = _Context(table, viewer)
-    rows = filtered(table, source=source, problem=problem, status=status)
+    if assignee == "me":
+        assignee = user.id
+    rows = filtered(table, source=source, problem=problem, status=status,
+                    assignee=int(assignee) if assignee and str(assignee).isdigit() else None)
     page = max(page, 1)
-    shown = list(rows[(page - 1) * page_size: page * page_size])
+    shown = list(rows.select_related("assignee").prefetch_related("comments__by")
+                 [(page - 1) * page_size: page * page_size])
     open_rows = RowToFix.objects.filter(table=table, status=RowToFix.Status.OPEN)
     imports = Import.objects.filter(pk__in=open_rows.values("source_id")).order_by("pk").values("id", "file_name")
     return {
@@ -664,6 +680,66 @@ def listing(table_id: int, user, viewer: Viewer, *, source=None, problem=None, s
         "imports": list(imports),
         "problems": sorted(set(Problem.objects.filter(table=table).values_list("reason", flat=True).distinct())),
         "fixes": fixes(table, user),
+        "people": [_person(u) for u in User.objects.filter(
+            pk__in=open_rows.exclude(assignee=None).values("assignee_id")).order_by("first_name", "username")],
         "can_fix": can_fix(user, table),
         "can_change_columns": rights.can(user, "change_columns", table),
     }
+
+
+# --- assign and discuss ------------------------------------------------------
+
+def _needs(rows) -> set[str]:
+    """The rights saving these rows needs: add for rows to be added, edit for updates."""
+    actions = set(rows.values_list("action", flat=True).distinct())
+    return {"add" if a == RowToFix.Action.ADD else "edit" for a in actions}
+
+
+def can_fix_rows(person, table: Table, rows) -> bool:
+    return can_fix(person, table) and all(rights.can(person, r, table) for r in _needs(rows))
+
+
+def people_who_can_fix(table_id: int, user, row_ids: list[int] | None = None) -> list[dict]:
+    """Whoever holds every right these rows need (all open rows when none are
+    named): those are the only people rows can be assigned to."""
+    table = _viewable(table_id, user)
+    rows = RowToFix.objects.filter(table=table, status=RowToFix.Status.OPEN)
+    if row_ids:
+        rows = rows.filter(pk__in=row_ids)
+    candidates = User.objects.filter(Q(is_superuser=True) | Q(table_rights__table=table), is_active=True).distinct()
+    return [_person(u) for u in candidates.order_by("first_name", "username") if can_fix_rows(u, table, rows)]
+
+
+def assign(table_id: int, user, *, assignee: int | None, row_ids: list[int] | None = None,
+           source: int | None = None) -> int:
+    """Assign open rows (these, or all of one import's) to a person, or to no one."""
+    table = _viewable(table_id, user)
+    if not can_fix(user, table):
+        raise Denied("You can't fix rows of this table.")
+    rows = RowToFix.objects.filter(table=table, status=RowToFix.Status.OPEN)
+    if row_ids is not None:
+        rows = rows.filter(pk__in=row_ids)
+    elif source is not None:
+        rows = rows.filter(source_id=source)
+    else:
+        raise Refused("Choose the rows to assign.", status=422)
+    person = None
+    if assignee is not None:
+        person = User.objects.filter(pk=assignee, is_active=True).first()
+        if person is None:
+            raise NotFound()
+        if not can_fix_rows(person, table, rows):
+            raise Refused(f"{person.display_name} can't fix these rows.")
+    return rows.update(assignee=person)
+
+
+def comment(row_id: int, text: str, user, viewer: Viewer) -> dict:
+    """Anyone who can view the table may comment on a waiting row."""
+    row = RowToFix.objects.select_related("table").filter(pk=row_id).first()
+    if row is None:
+        raise NotFound()
+    rights.require(user, "view", row.table)
+    if not (text or "").strip():
+        raise Refused("Write the comment first.", status=422)
+    RowComment.objects.create(row=row, text=text.strip(), by=user)
+    return row_out(row, _Context(row.table, viewer), user)

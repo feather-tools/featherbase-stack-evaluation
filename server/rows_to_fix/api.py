@@ -33,6 +33,17 @@ class ProblemOut(Schema):
     value: str
 
 
+class Person(Schema):
+    id: int
+    name: str
+
+
+class CommentOut(Schema):
+    by: str
+    when: str  # "14 Oct 16:05"
+    text: str
+
+
 class WaitingRow(Schema):
     id: int
     row_number: int
@@ -49,6 +60,8 @@ class WaitingRow(Schema):
     reason: str  # "Rating: “n/a” isn't a whole number; Supplier name: is blank"
     problems: list[ProblemOut]
     cells: list[CellOut]
+    assignee: Person | None
+    comments: list[CommentOut]
 
 
 class ColumnRef(Schema):
@@ -80,6 +93,7 @@ class RowsToFixPage(Schema):
     imports: list[ImportRef]
     problems: list[str]
     fixes: list[Fix]
+    people: list[Person]  # who open rows are assigned to: the person filter's choices
     can_fix: bool
     can_change_columns: bool
 
@@ -111,9 +125,42 @@ class GroupFixOut(Schema):
 
 @router.get("/tables/{table_id}/rows-to-fix", response={200: RowsToFixPage, **ERRORS})
 def list_rows(request, table_id: Id, source: int | None = None, problem: str | None = None, status: str = "open",
-              page: int = 1):
+              assignee: str | None = None, page: int = 1):
+    """assignee: a person's id, or "me" for the rows assigned to me."""
     return service.listing(table_id, request.user, viewer(request), source=source, problem=problem, status=status,
-                           page=page)
+                           assignee=assignee, page=page)
+
+
+@router.get("/tables/{table_id}/rows-to-fix/assignees", response={200: list[Person], **ERRORS})
+def list_assignees(request, table_id: Id, rows: str | None = None):
+    """rows: comma-separated row ids; all open rows when left out."""
+    ids = [int(i) for i in rows.split(",") if i.strip().isdigit()] if rows else None
+    return service.people_who_can_fix(table_id, request.user, ids)
+
+
+class AssignIn(Schema):
+    assignee: int | None  # None: no one
+    rows: list[int] | None = None
+    source: int | None = None  # every open row from this import
+
+
+class Assigned(Schema):
+    assigned: int
+
+
+@router.post("/tables/{table_id}/rows-to-fix/assign", response={200: Assigned, **ERRORS})
+def assign_rows(request, table_id: Id, payload: AssignIn):
+    return Assigned(assigned=service.assign(table_id, request.user, assignee=payload.assignee, row_ids=payload.rows,
+                                            source=payload.source))
+
+
+class CommentIn(Schema):
+    text: str
+
+
+@router.post("/rows-to-fix/{row_id}/comments", response={200: WaitingRow, **ERRORS})
+def comment_on_row(request, row_id: Id, payload: CommentIn):
+    return service.comment(row_id, payload.text, request.user, viewer(request))
 
 
 @router.post("/rows-to-fix/{row_id}/edit", response={200: WaitingRow, **ERRORS})
