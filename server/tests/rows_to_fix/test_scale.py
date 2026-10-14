@@ -60,3 +60,25 @@ def test_twenty_thousand_waiting_rows(imported):
     assert grew < 200e6, f"Fill all grew the process by {grew / 1e6:.0f} MB"
     assert records(client, table)["total"] == WAITING + 1
     assert not RowToFix.objects.filter(table=table, status="open").exists()
+
+
+@pytest.mark.technical("the export of 50,000 waiting rows takes linear time: under 30 s, in one request (D28)")
+def test_exporting_fifty_thousand_waiting_rows(imported):
+    import io
+
+    import openpyxl
+
+    n = 50_000
+    rows = [["Name", "Code"]] + [[None, f"C{i}"] for i in range(n)]  # the most one import holds
+    client, imp, table = imported(rows, {"columns": [{"position": 1, "required": True}]})
+    assert imp.sent_to_fix == n
+    started = time.perf_counter()
+    r = client.get(f"/api/tables/{table.id}/rows-to-fix/export")
+    body = b"".join(r.streaming_content) if r.streaming else r.content
+    took = time.perf_counter() - started
+    print(f"export of {n:,} waiting rows: {took:.1f} s, {len(body) / 1e6:.1f} MB")
+    assert r.status_code == 200
+    sheet = openpyxl.load_workbook(io.BytesIO(body), read_only=True).active
+    rows = list(sheet.iter_rows(values_only=True))
+    assert len(rows) == n + 1 and rows[1][:2] == (2, "Name: is blank")
+    assert took < 30, f"the export took {took:.1f} s"

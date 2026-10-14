@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 from imports.models import ImportColumn
@@ -35,11 +36,16 @@ def _value(cell: Cell):
 
 
 def _append(sheet, values: list) -> None:
-    """A row of the export: numbers as numbers, text always as text."""
-    sheet.append(values)
-    for c in sheet[sheet.max_row]:
-        if isinstance(c.value, str):
-            c.data_type = "s"  # never a formula, whatever it starts with
+    """A row of the export: numbers as numbers, text always as text. The
+    sheet is write-only, so each row is written once and never looked up
+    again: linear in the rows (VERIFY-3 D28)."""
+    row = []
+    for v in values:
+        cell = WriteOnlyCell(sheet, value=v)
+        if isinstance(v, str):
+            cell.data_type = "s"  # never a formula, whatever it starts with
+        row.append(cell)
+    sheet.append(row)
 
 
 def export(table_id: int, user, viewer, **filters) -> bytes:
@@ -47,9 +53,8 @@ def export(table_id: int, user, viewer, **filters) -> bytes:
     ctx = service._Context(table, viewer)
     rows = service.filtered(table, **filters)
     sources = sorted(set(rows.values_list("source_id", flat=True).distinct()))
-    book = Workbook()
-    sheet = book.active
-    sheet.title = "Rows to fix"
+    book = Workbook(write_only=True)
+    sheet = book.create_sheet("Rows to fix")
     if len(sources) == 1:
         file_columns = list(ImportColumn.objects.filter(source_id=sources[0]).order_by("position"))
         _append(sheet, ["Row", "Reason", *[_text(c.header) for c in file_columns]])
