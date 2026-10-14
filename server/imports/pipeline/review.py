@@ -16,6 +16,7 @@ from tables import values
 from tables.models import Table
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
+from tables.values import reasons
 
 
 class SheetOut(Schema):
@@ -142,11 +143,11 @@ def _rule_notes(p, plan) -> list[NoteOut]:
     repeated keys or values."""
     out = []
     if plan.required or plan.key:
-        n = p.rule_count(plan.position, "is blank")
+        n = p.rule_count(plan.position, reasons.BLANK)
         if n:
             out.append(NoteOut(key="required", text=f"{n:,} blank in a required column"))
     if plan.key or plan.unique:
-        n = p.rule_count(plan.position, "is also in row")
+        n = p.rule_count(plan.position, reasons.REPEATED)
         if n:
             what = ("repeated key", "repeated keys") if plan.key else ("repeated value", "repeated values")
             out.append(NoteOut(key="key" if plan.key else "unique", text=f"{n:,} {what[0] if n == 1 else what[1]}"))

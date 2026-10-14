@@ -19,6 +19,7 @@ from psycopg import sql
 from django.db import connection
 
 from tables.keys import display_key, normalise_key
+from tables.values import reasons
 
 MANY = object()  # two records match
 
@@ -102,9 +103,9 @@ class LinkLookup:
                 return rid
         match = self._display_index().get(display_key(value)) if self.shown_as is not None else None
         if match is MANY:
-            return f"matches more than one row in {self.table.name}"
+            return reasons.matches_more_than_one_row_in(self.table.name)
         if match is None:
-            return f"matches no row in {self.table.name}"
+            return reasons.matches_no_row_in(self.table.name)
         return match
 
     def label(self, record_id: int) -> str:

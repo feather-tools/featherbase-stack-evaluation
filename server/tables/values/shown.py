@@ -18,3 +18,8 @@ def shown_text(cell: Cell) -> str:
     from tables.values.excel_format import ExcelFormat
 
     return ExcelFormat.of(cell.format).render(cell.value, cell.kind)
+
+
+def written(cell: Cell) -> str:
+    """The value as the file shows it; "" for a blank."""
+    return "" if cell.is_blank else shown_text(cell)

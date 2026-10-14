@@ -13,6 +13,13 @@ from __future__ import annotations
 
 from rows_to_fix import cells
 from rows_to_fix.models import Problem, RowToFix
+from tables.values.reasons import code_of
+
+
+def problem_of(row: RowToFix, p: dict) -> Problem:
+    """The index entry for one of a waiting row's problems."""
+    return Problem(row=row, table_id=row.table_id, column_id=p["column_id"], reason=p["reason"],
+                   code=code_of(p["reason"]), value=p["value"], value_key=cells.problem_key(p["value"]))
 
 
 def keep(imp, table, column_of: dict[int, int], planned) -> int:
@@ -36,8 +43,6 @@ def keep(imp, table, column_of: dict[int, int], planned) -> int:
         waiting.append(row)
     RowToFix.objects.bulk_create(waiting, batch_size=1000)
     for row in waiting:
-        problems += [Problem(row=row, table=table, column_id=p["column_id"], reason=p["reason"],
-                             value_key=cells.problem_key(p["value"]))
-                     for p in row.problems]
+        problems += [problem_of(row, p) for p in row.problems]
     Problem.objects.bulk_create(problems, batch_size=1000)
     return len(waiting)

@@ -22,6 +22,7 @@ class CellOut(Schema):
     column: str
     shown: str  # the current value, as written
     original: str  # the file's value
+    held: str | None  # a held number's own value, when its format shows another (3.5 shown as 4)
     problem: str | None
 
 
@@ -42,6 +43,7 @@ class WaitingRow(Schema):
     status: str
     version: int
     fits_now: bool
+    can_save: bool  # Save is offered: the row fits, and I hold the right for its action
     record_id: int | None
     discard_reason: str
     reason: str  # "Rating: “n/a” isn't a whole number; Supplier name: is blank"
@@ -71,7 +73,9 @@ class Fix(Schema):
 class RowsToFixPage(Schema):
     columns: list[ColumnRef]
     rows: list[WaitingRow]
-    total: int
+    total: int  # rows matching the filters
+    page: int
+    page_size: int
     open_count: int
     imports: list[ImportRef]
     problems: list[str]

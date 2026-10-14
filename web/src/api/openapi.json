@@ -2953,6 +2953,17 @@
             "title": "Original",
             "type": "string"
           },
+          "held": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held"
+          },
           "problem": {
             "anyOf": [
               {
@@ -2970,6 +2981,7 @@
           "column",
           "shown",
           "original",
+          "held",
           "problem"
         ],
         "title": "CellOut",
@@ -3111,6 +3123,14 @@
             "title": "Total",
             "type": "integer"
           },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
           "open_count": {
             "title": "Open Count",
             "type": "integer"
@@ -3149,6 +3169,8 @@
           "columns",
           "rows",
           "total",
+          "page",
+          "page_size",
           "open_count",
           "imports",
           "problems",
@@ -3197,6 +3219,10 @@
             "title": "Fits Now",
             "type": "boolean"
           },
+          "can_save": {
+            "title": "Can Save",
+            "type": "boolean"
+          },
           "record_id": {
             "anyOf": [
               {
@@ -3241,6 +3267,7 @@
           "status",
           "version",
           "fits_now",
+          "can_save",
           "record_id",
           "discard_reason",
           "reason",

@@ -17,6 +17,7 @@ from django.db import transaction
 
 from tables import _runtime_sql
 from tables.models import RecordChange, Table
+from tables.values import reasons
 
 
 @dataclass(frozen=True)
@@ -71,27 +72,30 @@ class TableRules:
     def check(self, rows: list[tuple[int, dict, set]]) -> list[list[RuleProblem]]:
         """rows: (row number, values by rule key, keys with a value problem
         already). Returns each row's problems, in the rules' order."""
-        seen: dict[object, dict[str, int]] = {r.key: {} for r in self.rules if r.unique}
+        active = [r for r in self.rules if r.required or r.unique]
+        if not active:
+            return [[] for _ in rows]
+        seen: dict[object, dict[str, int]] = {r.key: {} for r in active if r.unique}
         existing = self._existing(rows)
         out = []
         for number, values, bad in rows:
             problems = []
-            for rule in self.rules:
+            for rule in active:
                 if rule.key in bad:
                     continue
                 value = values.get(rule.key)
                 if value is None or value == "" or value == []:
                     if rule.required:
-                        problems.append(RuleProblem(rule.key, rule.name, "is blank"))
+                        problems.append(RuleProblem(rule.key, rule.name, reasons.IS_BLANK))
                     continue
                 if rule.unique:
                     k = normalise_key(value)
                     if k in existing.get(rule.key, ()):
-                        problems.append(RuleProblem(rule.key, rule.name, "already exists", value))
+                        problems.append(RuleProblem(rule.key, rule.name, reasons.ALREADY_EXISTS, value))
                         continue
                     first = seen[rule.key].setdefault(k, number)
                     if first != number:
-                        problems.append(RuleProblem(rule.key, rule.name, f"is also in row {first}", value))
+                        problems.append(RuleProblem(rule.key, rule.name, reasons.also_in_row(first), value))
             out.append(problems)
         return out
 
@@ -137,8 +141,11 @@ def save_rows(table: Table, drafts: list[Add], by, *, source: Source = Source())
         ],
         batch_size=500,
     )
+    # The key and unique values written, and the display column's (a link
+    # from another table may match it), for rechecks after commit.
     touched: dict[int, set[str]] = {}
-    for cid in keyed:
+    shown_as = table.display_column_id
+    for cid in [*keyed, *([shown_as] if shown_as and shown_as not in keyed else [])]:
         touched[cid] = {k for d in drafts if (k := _key(d.values.get(cid))) is not None}
     if any(touched.values()):
         transaction.on_commit(lambda: [callback(table.id, touched) for callback in _ON_SAVED])

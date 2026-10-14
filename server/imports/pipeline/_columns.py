@@ -57,7 +57,8 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
     suggestion = _suggestion(key, cells, viewer) if memo else suggest(cells, viewer)
     type_ = choice.type or suggestion.type
     type_reason = "Chosen by you" if choice.type and choice.type != suggestion.type else suggestion.reason
-    defaults = settings_for(type_, cells, viewer)
+    defaults = _settings.get((key, type_, viewer), lambda: settings_for(type_, cells, viewer)) if memo else \
+        settings_for(type_, cells, viewer)
     settings = defaults
     if choice.decimal_places is not None:
         places = None if choice.decimal_places == "general" else choice.decimal_places
@@ -69,7 +70,12 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
     if choice.date_order and settings.pattern_from_text:
         settings = replace(settings, date_pattern=text_date_pattern(choice.date_order))
     keep_apart = bool(choice.keep_spellings_apart)
-    options, merges = choice_options(type_, cells, keep_apart) if type_ in CHOICE_TYPES else ((), [])
+    if type_ not in CHOICE_TYPES:
+        options, merges = (), []
+    elif memo:
+        options, merges = _options.get((key, type_, keep_apart), lambda: choice_options(type_, cells, keep_apart))
+    else:
+        options, merges = choice_options(type_, cells, keep_apart)
     spec = ColumnSpec(
         type=type_,
         decimal_places=settings.decimal_places,
@@ -149,6 +155,23 @@ def weight_of(numbered_cells) -> int:
 # About 400 MB: two uploads of 50,000 rows × 10 columns, more of smaller ones.
 _reads = _Memo(budget=400_000_000)
 _suggestions = _Memo(budget=2_000)
+_settings = _Memo(budget=5_000)
+_options = _Memo(budget=2_000)
+_cells = _Memo(budget=200_000_000)  # each column's cells, by upload, sheet, header and column
+
+
+def column_cells(key, data, i: int, *, memo: bool = True):
+    """(row number, cell) for the column, and its cells: an upload never
+    changes, so they are worked out once per upload, sheet and header."""
+    def make():
+        from tables.values.cells import BLANK_CELL
+
+        numbered = tuple((r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in data)
+        return numbered, [c for _, c in numbered]
+
+    if not memo:
+        return make()
+    return _cells.get(key, make, weight=len(data) * 120)
 
 
 def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan, *, memo: bool = True) -> Outcome:

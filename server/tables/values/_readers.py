@@ -19,6 +19,7 @@ from tables.values import cells as C
 from tables.values._spec import ColumnSpec, DoesntFit, Fits, Reading
 from tables.values.cells import Cell
 from tables.values.excel_format import CURRENCY_SYMBOLS, ExcelFormat, round15
+from tables.values import reasons
 
 TEXT_LIMIT = 255
 MAX_EXPONENT = 308  # Excel's numbers are doubles: about 1E-308 to 1E308
@@ -80,7 +81,7 @@ class TextReader(Reader):
                 notes = ("trimmed",)
             text = trimmed
         if not self.long and len(text) > TEXT_LIMIT:
-            return DoesntFit(f"is longer than {TEXT_LIMIT} characters")
+            return DoesntFit(reasons.longer_than(TEXT_LIMIT))
         return Fits(text, notes)
 
 
@@ -115,7 +116,7 @@ class WholeNumberReader(_NumberReader):
 
     def check(self, n, cell, column):
         if n != n.to_integral_value():
-            return DoesntFit("has decimals")
+            return DoesntFit(reasons.HAS_DECIMALS)
         return Fits(Decimal(int(n)))
 
 
@@ -148,7 +149,7 @@ class CurrencyReader(_NumberReader):
         places = column.decimal_places
         if places is not None:
             if _decimals_of(n) > places:
-                return DoesntFit(f"has more decimals than {column.currency or 'the currency'} allows")
+                return DoesntFit(reasons.more_decimals_than(column.currency or "the currency"))
             with localcontext() as ctx:
                 ctx.prec = 400  # room for any Excel number
                 n = n.quantize(Decimal(1).scaleb(-places))
@@ -279,7 +280,7 @@ class SingleChoiceReader(Reader):
         text = _choice_text(cell)
         option = _option(text, column.options)
         if option is None:
-            return DoesntFit("isn't one of the options")
+            return DoesntFit(reasons.NOT_AN_OPTION)
         return Fits(option, ("spelling merged",) if option != text else ())
 
 
@@ -296,7 +297,7 @@ class MultipleChoiceReader(Reader):
         for part in choice_parts(_choice_text(cell)):
             option = _option(part, column.options)
             if option is None:
-                return DoesntFit("isn't one of the options")
+                return DoesntFit(reasons.NOT_AN_OPTION)
             merged = merged or option != part
             if option not in chosen:
                 chosen.append(option)

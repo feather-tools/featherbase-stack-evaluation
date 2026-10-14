@@ -447,3 +447,61 @@ def test_two_saves_of_one_row_add_it_once(imported, client_for):
     [t.join() for t in threads]
     assert sorted(results) == ["Refused", "added"]
     assert records(client, table)["total"] == 40
+
+
+@pytest.mark.technical("waiting link rows are checked again when the linked table gains the record they name (D14)")
+def test_link_rows_are_rechecked(imported):
+    parts_rows = [["Code", "Name", "Price"]] + [[f"Q-{i}", f"Part {i}", i] for i in range(1, 21)]
+    parts_rows[3] = ["Q-3", "Thing", "n/a"]  # Q-3 waits
+    client, _, parts = imported(parts_rows, {"key_column": 1, "columns": [{"position": 3, "type": "whole_number"}]},
+                                name="parts.xlsx")
+    uses_rows = [["Use", "Part"], ["U-1", "Q-3"], ["U-2", "Thing"], ["U-3", "Q-1"]]
+    _, _, uses = imported(uses_rows, {"columns": [{"position": 2, "type": "link", "link_to": parts.id}]},
+                          name="uses.xlsx")
+    waiting = listing(client, uses)
+    assert [r["reason"] for r in waiting["rows"]] == ["Part: “Q-3” matches no row in Parts",
+                                                      "Part: “Thing” matches no row in Parts"]
+    edit(client, row_of(listing(client, parts), 4), {column_id(parts, "Price"): "3"})  # Q-3 joins Parts
+    after = listing(client, uses)["rows"]
+    assert [(r["status"], r["fits_now"], r["reason"]) for r in after] == [("open", True, ""), ("open", True, "")]
+
+
+@pytest.mark.technical("a conflict found after waiting for the row's lock names who saved it, never \"Someone\" (D15)")
+def test_a_race_conflict_names_the_person(imported, client_for):
+    from django.db import transaction
+
+    client, imp, table = imported(suppliers({(17, "Rating"): "n/a", (17, "Since"): "next week"}))
+    row = row_of(listing(client, table), 17)
+    assert RowToFix.objects.get(pk=row["id"]).updated_by_id is None
+    asha = editor(table)
+    locked = threading.Event()
+
+    def siraj_saves_slowly():
+        with transaction.atomic():
+            w = RowToFix.objects.select_for_update().get(pk=row["id"])
+            w.version += 1
+            w.updated_by = imp.created_by
+            w.save()
+            locked.set()
+            time.sleep(1)
+        connections.close_all()
+
+    t = threading.Thread(target=siraj_saves_slowly)
+    t.start()
+    locked.wait(5)
+    refused = edit(client_for(asha), row, {column_id(table, "Since"): "11/02/2021"}, expect=409)
+    t.join()
+    assert refused["message"] == "Siraj changed this row while you were editing it. Your change wasn't saved."
+
+
+@pytest.mark.technical("an edit-only fixer's row to be added fits but isn't saved, and Save isn't offered or allowed (D21)")
+def test_an_edit_only_fixer_gets_no_save(imported, client_for):
+    client, imp, table = imported(suppliers({(17, "Rating"): "n/a"}))
+    ed = editor(table, "ed", rights=("view", "edit"))
+    row = edit(client_for(ed), row_of(listing(client_for(ed), table), 17), {column_id(table, "Rating"): "3"})
+    assert (row["status"], row["fits_now"], row["can_save"]) == ("open", True, False)
+    r = client_for(ed).post(f"/api/rows-to-fix/{row['id']}/save", json.dumps({"version": row["version"]}),
+                            content_type="application/json")
+    assert r.status_code == 403
+    assert r.json()["message"] == "You can't add records to this table."
+    assert row_of(listing(client, table), 17)["can_save"] is True  # Siraj can

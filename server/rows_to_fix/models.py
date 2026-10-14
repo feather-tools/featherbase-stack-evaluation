@@ -57,7 +57,10 @@ class Problem(models.Model):
     table = models.ForeignKey(Table, on_delete=models.CASCADE, related_name="+")
     column = models.ForeignKey(Column, null=True, on_delete=models.CASCADE, related_name="+")
     reason = models.TextField()
+    code = models.CharField(max_length=20, blank=True)  # tables.values.reasons code_of(reason)
+    value = models.TextField(blank=True)  # as written, NUL escaped (rows_to_fix.cells)
     value_key = models.TextField(blank=True)  # tables.keys.normalise_key of the value
 
     class Meta:
-        indexes = [models.Index(fields=["table", "column", "value_key"])]
+        indexes = [models.Index(fields=["table", "column", "value_key"]),
+                   models.Index(fields=["table", "code", "column"])]

@@ -59,10 +59,12 @@ class Plan:
     key_column: int | None = None  # file position
     display_column: int | None = None  # file position
 
-    def rule_count(self, position: int, reason_start: str) -> int:
-        """Rows with a table-rule problem on this column, such as "is blank"."""
+    def rule_count(self, position: int, code: str) -> int:
+        """Rows with a table-rule problem of this kind (tables.values.reasons) on this column."""
+        from tables.values.reasons import code_of
+
         return sum(1 for r in self.rows for pos, reason in r.rule_problems
-                   if pos == position and reason.startswith(reason_start))
+                   if pos == position and code_of(reason) == code)
 
     @property
     def over_limit(self) -> str | None:
@@ -108,9 +110,9 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
     plans, outcomes = [], {}
     for i, header in enumerate(frame.headers):
         position = i + 1
-        numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
         key = (upload_key, sheet, frame.header_row, position)
-        p = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer,
+        numbered, cells = _columns.column_cells(key, frame.data, i, memo=memo)
+        p = _columns.plan_column(key, position, header, cells, choices.column(position), viewer,
                                  memo=memo, links=links.get(position))
         plans.append(p)
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)

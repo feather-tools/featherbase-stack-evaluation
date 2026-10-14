@@ -704,6 +704,8 @@ export interface components {
             shown: string;
             /** Original */
             original: string;
+            /** Held */
+            held: string | null;
             /** Problem */
             problem: string | null;
         };
@@ -755,6 +757,10 @@ export interface components {
             rows: components["schemas"]["WaitingRow"][];
             /** Total */
             total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
             /** Open Count */
             open_count: number;
             /** Imports */
@@ -788,6 +794,8 @@ export interface components {
             version: number;
             /** Fits Now */
             fits_now: boolean;
+            /** Can Save */
+            can_save: boolean;
             /** Record Id */
             record_id: number | null;
             /** Discard Reason */
