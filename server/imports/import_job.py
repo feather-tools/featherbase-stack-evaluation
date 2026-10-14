@@ -234,7 +234,9 @@ def _work(import_id: int, attempt: int) -> None:
                 after_row(done)
             _progress(imp.id, attempt, done)
         AddedRecord.objects.bulk_create([AddedRecord(source=imp, record_id=r) for r in added], batch_size=1000)
-        sent_to_fix = len(planned.rows) - len(to_add)
+        from rows_to_fix import waiting
+
+        sent_to_fix = waiting.keep(imp, table, column_of, planned)
         _progress(imp.id, attempt, len(planned.rows))
         # 6. The final Import update, the last statement, for this attempt only.
         updated = Import.objects.filter(pk=imp.id, attempt=attempt, status=Status.IMPORTING).update(

@@ -32,19 +32,7 @@ def require_rights(dest: destination.Destination, user) -> None:
 def blocked(planned: _plan.Plan, dest: destination.Destination, user) -> str | None:
     """Why Import can't be pressed with these choices, if it can't. The one
     rule, shown on the review and refused by start."""
-    return (planned.over_limit or destination.rights_problem(dest, user) or destination.name_problem(dest)
-            or _not_kept_yet(planned))
-
-
-def _not_kept_yet(planned: _plan.Plan) -> str | None:
-    """Until Rows to fix exists (slice 4), rows that don't fit would be
-    lost, so they block Import instead (VERIFY-1 D1)."""
-    n = planned.preview.to_fix
-    if n == 0:
-        return None
-    if n == 1:
-        return "1 row doesn't fit yet; fix it in the file first."
-    return f"{n:,} rows don't fit yet; fix them in the file first."
+    return planned.over_limit or destination.rights_problem(dest, user) or destination.name_problem(dest)
 
 
 def destination_of(upload, choices: Choices, user, planned: _plan.Plan) -> destination.Destination:

@@ -331,3 +331,26 @@ def test_links_are_stored_and_shown(upload, client_for, siraj, purchasing):
             c.execute(f"DELETE FROM t_{vendors.id} WHERE id = %s", [acme])  # ON DELETE RESTRICT
     page = client.get(f"/api/tables/{imp.table_id}/rows").json()
     assert [row["cells"][1] for row in page["rows"]] == ["Acme", "Kovai"]
+
+
+@pytest.mark.scenario("Rows that don't fit wait")
+@COMMITTED
+def test_rows_that_dont_fit_wait(upload, client_for, siraj):
+    from rows_to_fix.models import RowToFix
+
+    rows = files.suppliers(40)
+    rows[16][2] = "n/a"  # sheet row 17
+    rows[30][2] = "twelve"  # sheet row 31
+    client = client_for(siraj)
+    review = upload("suppliers.xlsx", files.xlsx({"Suppliers": rows}))
+    assert review["blocked"] is None
+    started = start(client, review)
+    run_queued_jobs()
+    line = client.get(f"/api/imports/{started['id']}").json()
+    assert (line["status"], line["summary"]) == ("done", "38 added · 2 sent to Rows to fix")
+    assert line["rows_to_fix"] == {"table_id": line["table"]["id"], "import_id": started["id"], "count": 2}
+    waiting = list(RowToFix.objects.filter(source_id=started["id"]).order_by("row_number"))
+    assert [(w.row_number, w.status, w.action) for w in waiting] == [(17, "open", "add"), (31, "open", "add")]
+    assert [p["reason"] for w in waiting for p in w.problems] == ["isn't a whole number"] * 2
+    page = client.get(f"/api/tables/{line['table']['id']}/rows").json()
+    assert page["total"] == 38

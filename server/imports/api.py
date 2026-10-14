@@ -86,6 +86,12 @@ class TableLink(Schema):
     name: str
 
 
+class RowsToFixLink(Schema):
+    table_id: int
+    import_id: int
+    count: int  # still open
+
+
 class ImportOut(Schema):
     id: int
     status: str
@@ -97,6 +103,7 @@ class ImportOut(Schema):
     table_name: str
     table: TableLink | None
     can_run_again: bool
+    rows_to_fix: RowsToFixLink | None  # the rows this import sent to Rows to fix
 
 
 @router.post("/uploads/{upload_id}/import", response={202: Started, **ERRORS})
@@ -119,6 +126,9 @@ def _import_out(imp: Import, user) -> ImportOut:
         table_name=imp.table_name,
         table=TableLink(id=imp.table.id, name=imp.table.name) if imp.table else None,
         can_run_again=history.can_run_again(imp, user),
+        rows_to_fix=RowsToFixLink(table_id=imp.table_id, import_id=imp.id, count=open_rows)
+        if imp.table_id and imp.sent_to_fix and (open_rows := imp.rows_to_fix.filter(status="open").count())
+        else None,
     )
 
 
