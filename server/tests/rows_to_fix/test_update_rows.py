@@ -61,3 +61,23 @@ def test_a_row_that_starts_to_fit(upload, client_for, siraj, purchasing):
                         content_type="application/json").json()
     assert saved["status"] == "updated"
     assert stored(table, ids, "P-900", "Price") == Decimal(90)
+
+
+@pytest.mark.technical("V15 in an update: the second row with a key keeps \"is also in row <n>\" until its key is changed, and never updates the record twice (D26)")
+def test_a_repeated_key_in_an_update_waits_until_changed(upload, client_for, siraj, purchasing):
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imported_update(upload, client, [("P-105", "Item 5", 205), ("P-105", "Item 5b", 305)])
+    assert stored(table, ids, "P-105", "Price") == Decimal(205)
+    second = row_of(listing(client, table), 3)
+    assert (second["reason"], second["fits_now"]) == ("Code: “P-105” is also in row 2", False)
+    again = edit(client, second, {column_id(table, "Name"): "Item 5c"})  # checked again, key unchanged
+    assert (again["status"], again["fits_now"], again["can_save"]) == ("open", False, True)
+    assert again["reason"] == "Code: “P-105” is also in row 2"
+    r = client.post(f"/api/rows-to-fix/{again['id']}/save", json.dumps({"version": again["version"]}),
+                    content_type="application/json")
+    assert (r.json()["status"], r.json()["reason"]) == ("open", "Code: “P-105” is also in row 2")
+    assert stored(table, ids, "P-105", "Price") == Decimal(205)  # no hidden second update
+    moved = edit(client, r.json(), {column_id(table, "Code"): "P-106"})
+    assert moved["status"] == "updated"
+    assert stored(table, ids, "P-106", "Price") == Decimal(305)

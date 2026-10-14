@@ -222,8 +222,10 @@ def _match(rows: list[RowToFix], checked: list[Checked], ctx: _Context) -> None:
 
 
 def _still_repeated(row: RowToFix, checked: Checked) -> list[dict]:
-    """A second file row with a key whose first row is still waiting keeps
-    "is also in row <n>" (V15): the first row may yet be added."""
+    """A second file row with the same key keeps "is also in row <n>" (V15):
+    a row that updates keeps it until its key is changed, since its first row
+    already updated that record (VERIFY-3 D26); a row to be added keeps it
+    while its first row is still waiting and may yet be added."""
     out = []
     for p in row.problems:
         if reasons.code_of(p["reason"]) != reasons.REPEATED or p["column_id"] not in checked.values:
@@ -232,8 +234,8 @@ def _still_repeated(row: RowToFix, checked: Checked) -> list[dict]:
             continue  # the rules already said something about this key
         first = int(p["reason"].rsplit(" ", 1)[1])
         same_key = normalise_key(checked.values[p["column_id"]]) == normalise_key(cells.unescape(p["value"]) or "")
-        if same_key and RowToFix.objects.filter(source_id=row.source_id, row_number=first,
-                                                status=RowToFix.Status.OPEN).exists():
+        if same_key and (row.action == RowToFix.Action.UPDATE or RowToFix.objects.filter(
+                source_id=row.source_id, row_number=first, status=RowToFix.Status.OPEN).exists()):
             out.append(p)
     return out
 
