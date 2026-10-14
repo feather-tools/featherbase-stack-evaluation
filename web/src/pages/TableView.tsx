@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { $api, fetchClient, messageOf } from "@/api/client";
 import { ImportsTab } from "@/history/ImportHistory";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RowsToFix } from "@/rows-to-fix/RowsToFix";
@@ -39,12 +40,41 @@ export function TableView() {
           <ImportsTab tableId={Number(tableId)} />
         </TabsContent>
         <TabsContent value="rows">
+          {counts.data?.can_change_columns && <AddColumn tableId={Number(tableId)} />}
           <Records tableId={Number(tableId)} />
         </TabsContent>
         <TabsContent value="fix">
           <RowsToFix tableId={Number(tableId)} source={source} />
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function AddColumn({ tableId }: { tableId: number }) {
+  const [name, setName] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const add = async () => {
+    const { data, error } = await fetchClient.POST("/api/tables/{table_id}/columns", {
+      params: { path: { table_id: tableId } },
+      body: { name, type: "text" },
+    });
+    if (error) {
+      setSaid(messageOf(error));
+      return;
+    }
+    setSaid(`${data.name} added.`);
+    setName("");
+    await queryClient.invalidateQueries();
+  };
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <Input aria-label="New column name" placeholder="New text column" className="h-8 w-56" value={name} onChange={(e) => setName(e.target.value)} />
+      <Button size="sm" variant="outline" disabled={!name.trim()} onClick={add}>
+        Add column
+      </Button>
+      {said && <span role="status">{said}</span>}
     </div>
   );
 }

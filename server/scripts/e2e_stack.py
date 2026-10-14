@@ -61,7 +61,9 @@ def main() -> int:
         conn.execute(f'CREATE DATABASE "{db}"')
     media = tempfile.mkdtemp(prefix="fb2-e2e-media-")
     child_env = {**env, "DB_DATABASE": db, "FEATHERBASE_MEDIA_ROOT": media, "DJANGO_DEBUG": "1",
-                 "PYTHONUNBUFFERED": "1"}
+                 "PYTHONUNBUFFERED": "1",
+                 # slice 7's Try it: this file's first attempt fails after row 5,000
+                 "FEATHERBASE_FAIL_IMPORT_AFTER_ROW": "5000", "FEATHERBASE_FAIL_IMPORT_FILE": "fail-mid-import.xlsx"}
     manage = [sys.executable, str(SERVER / "manage.py")]
     log = open(Path(media) / "server.log", "w")
     subprocess.run([*manage, "migrate", "--noinput", "-v", "0"], env=child_env, check=True, stdout=log)
@@ -84,7 +86,7 @@ def main() -> int:
             time.sleep(0.2)
     else:
         print(json.dumps({"error": f"server didn't start; see {log.name}"}), flush=True)
-    print(json.dumps({"base_url": base, "pids": [p.pid for p in procs], "log": log.name}), flush=True)
+    print(json.dumps({"base_url": base, "pids": [p.pid for p in procs], "log": log.name, "db": db}), flush=True)
     try:
         sys.stdin.read()  # until the test runner closes our stdin
     finally:

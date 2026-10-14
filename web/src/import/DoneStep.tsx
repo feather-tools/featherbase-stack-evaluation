@@ -1,15 +1,18 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { $api, messageOf } from "@/api/client";
+import { $api, fetchClient, messageOf } from "@/api/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Review } from "./types";
 
 const RUNNING = new Set(["queued", "importing"]);
 
 /** After Import: the line's status, polled while it runs. Closing the page
  * changes nothing; the import carries on and its line is in the history. */
-export function DoneStep({ importId }: { importId: number }) {
+export function DoneStep({ importId, onImportInto }: { importId: number; onImportInto?: (review: Review) => void }) {
+  const [intoError, setIntoError] = useState<string | null>(null);
   const line = $api.useQuery(
     "get",
     "/api/imports/{import_id}",
@@ -38,6 +41,7 @@ export function DoneStep({ importId }: { importId: number }) {
           {l.progress && <span>{l.progress}</span>}
         </div>
         {l.status === "done" && <p className="text-lg font-medium">{l.summary}</p>}
+        {l.changed_since_preview && <p>{l.changed_since_preview}</p>}
         {l.rows_to_fix && (
           <div>
             <Link
@@ -54,6 +58,23 @@ export function DoneStep({ importId }: { importId: number }) {
           <Alert variant="destructive">
             <AlertDescription>{l.stopped_because}</AlertDescription>
           </Alert>
+        )}
+        {l.import_into && onImportInto && (
+          <div>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                const { data, error } = await fetchClient.POST("/api/imports/{import_id}/import-into", {
+                  params: { path: { import_id: importId } },
+                });
+                if (error) setIntoError(messageOf(error));
+                else onImportInto(data as Review);
+              }}
+            >
+              Import into {l.import_into.name}
+            </Button>
+            {intoError && <p role="alert">{intoError}</p>}
+          </div>
         )}
         {l.can_run_again && (
           <div>

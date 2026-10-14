@@ -126,7 +126,7 @@ def test_the_run_lock_outlives_the_rollback(upload, client_for, siraj, monkeypat
     original = import_job._finish
     monkeypatch.setattr(import_job, "_finish", observe_lock)
 
-    def fail(_n):
+    def fail(_n, *_):
         raise RuntimeError("forced")
 
     monkeypatch.setattr(import_job, "after_row", fail)
@@ -249,7 +249,7 @@ def test_progress_is_written_every_batch(upload, client_for, siraj, monkeypatch)
     started = start(client, review)
     seen = {}
 
-    def look(n):
+    def look(n, *_):
         if n in (1, 501, 1001):
             seen[n] = Import.objects.using("progress").get(pk=started["id"]).done_rows
 

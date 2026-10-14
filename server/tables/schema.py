@@ -118,3 +118,13 @@ def restore(table: Table, by) -> str | None:
         raise Refused("Another table took that name just now; try again.") from None
     table.refresh_from_db()
     return note
+
+
+def remove_column(table: Table, column: Column) -> None:
+    """Remove a column and its values. Inside the caller's transaction; the
+    caller holds the table's import lock."""
+    if table.key_column_id == column.id or table.display_column_id == column.id:
+        raise Refused(f"{column.name} is the table's key or display column and can't be removed.")
+    column_id = column.id
+    column.delete()
+    _runtime_sql.drop_column(table.id, column_id)

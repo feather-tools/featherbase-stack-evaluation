@@ -187,3 +187,9 @@ def count_linking(from_table_id: int, column_id: int, to_ids: list[int] | None,
 def delete_rows(table_id: int, ids: list[int]) -> None:
     with connection.cursor() as cur:
         cur.execute(sql.SQL("DELETE FROM {} WHERE id = ANY(%s)").format(_t(table_id)), [list(ids)])
+
+
+def drop_column(table_id: int, column_id: int) -> None:
+    with connection.cursor() as cur:
+        cur.execute(sql.SQL("ALTER TABLE {} DROP COLUMN {}, DROP COLUMN IF EXISTS {}").format(
+            _t(table_id), _c(column_id), _k(column_id)))

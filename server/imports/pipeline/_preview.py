@@ -116,7 +116,7 @@ def choices_hash(choices) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def sign(upload_id: str, choices, p: Preview, viewer) -> str:
+def sign(upload_id: str, choices, p: Preview, viewer, mapped: list | None = None) -> str:
     """The viewer's settings are signed too: they decide how values are read,
     so Import reads with exactly the settings the preview used."""
     from dataclasses import asdict
@@ -128,6 +128,8 @@ def sign(upload_id: str, choices, p: Preview, viewer) -> str:
             "viewer": asdict(viewer),
             "counts": {"added": p.added, "updated": p.updated, "unchanged": p.unchanged, "to_fix": p.to_fix},
             "fix_rows": p.fix_rows,
+            # [[column id, name]] for each existing column the preview mapped a file column into
+            "mapped": mapped or [],
         },
         salt=SALT,
         compress=True,

@@ -105,6 +105,8 @@ class ImportOut(Schema):
     table: TableLink | None
     can_run_again: bool
     rows_to_fix: RowsToFixLink | None  # the rows this import sent to Rows to fix
+    changed_since_preview: str | None  # "2 more rows went to Rows to fix because the table changed after the preview"
+    import_into: TableLink | None  # the table that took the name first: "Import into Suppliers"
 
 
 @router.post("/uploads/{upload_id}/import", response={202: Started, **ERRORS})
@@ -130,6 +132,10 @@ def _import_out(imp: Import, user) -> ImportOut:
         rows_to_fix=RowsToFixLink(table_id=imp.table_id, import_id=imp.id, count=open_rows)
         if imp.table_id and imp.sent_to_fix and (open_rows := imp.rows_to_fix.filter(status="open").count())
         else None,
+        changed_since_preview=history.changed_since_preview(imp),
+        import_into=TableLink(id=t.id, name=t.name)
+        if imp.status == "interrupted" and (t := imp.taken_by_table) and t.trashed_at is None
+        and rights.can(user, "view", t) else None,
     )
 
 
@@ -254,3 +260,28 @@ def undo_import(request, import_id: Id):
     done = undo.undo(imp.id, request.user)
     return _line(Import.objects.select_related("table", "created_by", "undone_by").get(pk=done.pk), request.user,
                  viewer(request).time_zone)
+
+
+@router.post("/imports/{import_id}/import-into", response={200: pipeline.Review, **ERRORS})
+def import_into(request, import_id: Id):
+    """"Import into Suppliers" after someone took the name first: the same
+    file, uploaded again for me, with the table that has the name as its
+    destination (design review item 27, Adonis H14)."""
+    from django.core.files.base import ContentFile
+
+    imp = _visible_import(request, import_id)
+    table = imp.taken_by_table
+    if imp.status != "interrupted" or table is None or table.trashed_at is not None \
+            or not rights.can(request.user, "view", table):
+        raise Refused("There's no table to import this file into.")
+    with imp.original_file.open("rb") as f:
+        data = f.read()
+    with transaction.atomic():
+        upload = Upload(created_by=request.user, name=imp.file_name, size=len(data), started_from=imp.module)
+        upload.file.save(imp.file_name, ContentFile(data), save=False)
+        upload.save()
+    with upload.file.open("rb") as f:
+        workbook = spreadsheet.open_workbook(f, imp.file_name)
+    spreadsheet.store(upload, workbook)
+    return pipeline.review(upload, pipeline.Choices(destination="existing", table_id=table.id), request.user,
+                           viewer(request))

@@ -69,6 +69,7 @@ class RowsPage(Schema):
     total: int
     rows_to_fix: int  # open rows waiting in the table's Rows to fix
     can_remove: bool  # the owner or an admin may send it to the trash
+    can_change_columns: bool
 
 
 def _viewable(request, table_id: int) -> Table:
@@ -106,6 +107,7 @@ def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
         total=_runtime_sql.count_rows(table.id),
         rows_to_fix=table.rows_to_fix.filter(status="open").count(),
         can_remove=rights.can(request.user, "own", table),
+        can_change_columns=rights.can(request.user, "change_columns", table),
     )
 
 
@@ -189,3 +191,39 @@ def trash_list(request):
     return [TrashedTable(id=t.id, name=t.name, module=t.module.name,
                          removed_by=t.trashed_by.display_name if t.trashed_by else "", removed=when(t.trashed_at, tz))
             for t in trashed.order_by("-trashed_at")]
+
+
+# --- columns -----------------------------------------------------------------
+
+class NewColumnIn(Schema):
+    name: str
+    type: str = "text"
+
+
+@router.post("/tables/{table_id}/columns", response={200: ColumnHead, **ERRORS})
+def add_column(request, table_id: Id, payload: NewColumnIn):
+    """Add a column by hand: refused at once while an import into the table runs."""
+    from django.db import IntegrityError, transaction
+
+    from featherbase.errors import Refused
+    from tables import locks, schema
+    from tables.keys import normalise_key
+    from tables.values import TYPES
+
+    table = _viewable(request, table_id)
+    rights.require(request.user, "change_columns", table)
+    name = payload.name.strip()
+    if not name or len(name) > schema.NAME_LIMIT:
+        raise Refused(f"Give the column a name of up to {schema.NAME_LIMIT} characters.", status=422)
+    if payload.type not in TYPES or payload.type == "link":
+        raise Refused("Choose the column's type.", status=422)
+    with transaction.atomic():
+        if not locks.try_import_shared(table.id):
+            raise Refused(f"An import into {table.name} is running; try again in a moment.")
+        if table.columns.filter(name_key=normalise_key(name)).exists():
+            raise Refused(f"{table.name} already has a column called {name}.")
+        try:
+            column = schema.add_column(table, schema.NewColumn(name, payload.type), request.user)
+        except IntegrityError:
+            raise Refused(f"{table.name} already has a column called {name}.") from None
+    return ColumnHead(id=column.id, name=column.name, type=column.type)

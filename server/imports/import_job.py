@@ -87,11 +87,14 @@ def queue(import_: Import) -> None:
     Import.objects.filter(pk=import_.pk).update(job_id=job_id)
 
 
-def after_row(n: int) -> None:
+def after_row(n: int, file_name: str = "", attempt: int = 1) -> None:
     """Called after each saved row. Tests replace it to force a failure; in
-    development FEATHERBASE_FAIL_IMPORT_AFTER_ROW does the same (DEBUG only)."""
+    development FEATHERBASE_FAIL_IMPORT_AFTER_ROW does the same (DEBUG only),
+    on a first attempt, and only for the file FEATHERBASE_FAIL_IMPORT_FILE
+    names when it is set, so Run again can succeed."""
     fail_at = os.environ.get("FEATHERBASE_FAIL_IMPORT_AFTER_ROW")
-    if settings.DEBUG and fail_at and n == int(fail_at):
+    only = os.environ.get("FEATHERBASE_FAIL_IMPORT_FILE")
+    if settings.DEBUG and fail_at and n == int(fail_at) and attempt == 1 and (not only or file_name == only):
         raise RuntimeError(f"forced failure after row {n}")
 
 
@@ -261,7 +264,7 @@ def _work(import_id: int, attempt: int) -> None:
             added += [s.record_id for s in saved if s.action == "added"]
             for _ in batch:
                 done += 1
-                after_row(done)
+                after_row(done, imp.file_name, attempt)
             _progress(imp.id, attempt, done)
         AddedRecord.objects.bulk_create([AddedRecord(source=imp, record_id=r) for r in added], batch_size=1000)
         from rows_to_fix import waiting

@@ -38,6 +38,42 @@ def blocked(planned: _plan.Plan, dest: destination.Destination, user) -> str | N
     return planned.over_limit or destination.rights_problem(dest, user) or destination.name_problem(dest)
 
 
+def mapped_columns(planned: _plan.Plan) -> list[list]:
+    """[[column id, name]]: the existing columns file columns go into."""
+    if planned.target is None:
+        return []
+    return [[c.maps_to, planned.target.column(c.maps_to).name] for c in planned.columns
+            if c.maps_to and not c.skip and planned.target.column(c.maps_to) is not None]
+
+
+def gone(table, mapped: list[list]) -> str | None:
+    """A mapped column removed since: "Notes no longer exists in Products; start a new import."."""
+    there = set(table.columns.values_list("id", flat=True))
+    missing = [name for column_id, name in mapped if column_id not in there]
+    return f"{missing[0]} no longer exists in {table.name}; start a new import." if missing else None
+
+
+def still_possible(imp: Import) -> str | None:
+    """What stops an import from running again now (Run again, item 27): a
+    removed table, a mapped column gone, or a right its importer lost. The
+    same checks as start and the job, made at once, before anything queues."""
+    from tables.models import Table
+
+    choices = Choices(**imp.choices)
+    if imp.destination == Destination.NEW_TABLE:
+        dest = destination.Destination("new", imp.table_name, imp.module, None)
+        return destination.rights_problem(dest, imp.created_by)
+    table = Table.objects.filter(pk=imp.table_id, trashed_at__isnull=True).first()
+    if table is None:
+        return f"{imp.table_name} has been removed; start a new import."
+    mapped = [[c.column_id, c.name] for c in imp.columns.filter(action=ImportColumn.Action.MAPPED)]
+    if any(column_id is None for column_id, _ in mapped):
+        name = next(n for column_id, n in mapped if column_id is None)
+        return f"{name} no longer exists in {table.name}; start a new import."
+    target = _target.target_for(table, choices, imp.created_by)
+    return _target.rights_problem(target, any(c.add and not c.skip for c in choices.columns))
+
+
 def prepare(upload, choices: Choices, user, viewer: Viewer):
     """The file, where its rows go, and the plan: the same for the review and
     for pressing Import. Returns (plan, destination)."""
@@ -63,6 +99,8 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer,
     # Read with the settings the preview was made with, not today's.
     viewer = Viewer(**seen["viewer"])
     planned, dest = prepare(upload, choices, user, viewer)
+    if dest.kind == "existing" and (missing := gone(dest.table, seen.get("mapped", []))):
+        raise Refused(missing)
     if dest.kind == "new":
         require_rights(dest, user)
     reason = blocked(planned, dest, user)
@@ -114,7 +152,8 @@ def _import_column(imp: Import, c: ColumnPlan, planned: _plan.Plan) -> ImportCol
     return ImportColumn(
         source=imp, position=c.position, header=c.header, action=action,
         column_id=c.maps_to if c.maps_to and not c.skip else None,
-        name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places, currency=c.spec.currency,
+        name=(planned.target.column(c.maps_to).name if c.maps_to and planned.target and planned.target.column(c.maps_to)
+              else c.name), type=c.spec.type, decimal_places=c.spec.decimal_places, currency=c.spec.currency,
         date_pattern=c.spec.date_pattern, date_order=c.reading.date_order, time_zone=c.reading.time_zone,
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,
         percent_reading=c.reading.percent_reading, kept_as_written=kept, options=list(c.spec.options),
@@ -133,8 +172,8 @@ def run_again(imp: Import, user) -> Import:
 
     if not history.can_run_again(imp, user):
         raise Denied("You can't run this import again.")
-    dest = destination.Destination("new", imp.table_name, imp.module, None)
-    require_rights(dest, imp.created_by)
+    if problem := still_possible(imp):
+        raise Refused(problem)
     with transaction.atomic():
         moved = Import.objects.filter(pk=imp.pk, status=Status.INTERRUPTED).update(
             status=Status.QUEUED, stopped_because="", taken_by_table=None, done_rows=0

@@ -122,6 +122,8 @@ KINDS = {
     "suppliers-150": lambda: files.xlsx({"Suppliers": files.suppliers(150)}),
     "arrivals": _arrivals,
     "suppliers-40": lambda: files.xlsx({"Suppliers": files.suppliers(40)}),
+    "suppliers-10000": lambda: files.xlsx({"Suppliers": files.suppliers(10_000)}),
+    "suppliers-50000": lambda: files.xlsx({"Suppliers": files.suppliers(50_000)}),
     "suppliers-40-na": _suppliers_with_na,
 }
 

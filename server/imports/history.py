@@ -180,3 +180,15 @@ def can_download(imp: Import, user) -> bool:
     if imp.table.trashed_at is not None:  # kept after removal, for whoever can restore the table
         return rights.can(user, "own", imp.table)
     return rights.can(user, "edit", imp.table)
+
+
+def changed_since_preview(imp: Import) -> str | None:
+    """"2 more rows went to Rows to fix because the table changed after the
+    preview": rows sent there that the preview showed fitting."""
+    if imp.status != Status.DONE or not imp.sent_to_fix:
+        return None
+    more = imp.rows_to_fix.exclude(row_number__in=imp.preview_fix_rows or []).count()
+    if not more:
+        return None
+    rows = "1 more row went" if more == 1 else f"{more:,} more rows went"
+    return f"{rows} to Rows to fix because the table changed after the preview"

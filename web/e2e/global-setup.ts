@@ -14,10 +14,11 @@ export default async function globalSetup() {
     rl.once("line", resolve);
     child.once("exit", (code) => reject(new Error(`e2e stack exited with ${code}`)));
   });
-  const info = JSON.parse(line) as { base_url?: string; error?: string; log?: string };
+  const info = JSON.parse(line) as { base_url?: string; error?: string; log?: string; db?: string };
   if (!info.base_url) throw new Error(info.error ?? "e2e stack failed");
   process.env.E2E_BASE_URL = info.base_url;
   process.env.E2E_SERVER_LOG = info.log;
+  process.env.E2E_DB = info.db ?? "";
   return async () => {
     child.stdin!.end();
     await new Promise((r) => child.once("exit", r));

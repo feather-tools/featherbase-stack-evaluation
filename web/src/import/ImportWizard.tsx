@@ -125,7 +125,18 @@ export function ImportWizard() {
           }
         />
       )}
-      {step === "done" && importId !== null && <DoneStep importId={importId} />}
+      {step === "done" && importId !== null && (
+        <DoneStep
+          importId={importId}
+          onImportInto={(r) => {
+            // The same file again, into the table that took the name.
+            setUploaded(r);
+            setChoices({ destination: "existing", table_id: r.destination.table?.id ?? null });
+            setImportId(null);
+            setStep("destination");
+          }}
+        />
+      )}
     </div>
   );
 }
