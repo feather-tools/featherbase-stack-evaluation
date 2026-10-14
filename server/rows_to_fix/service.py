@@ -351,6 +351,30 @@ def _locked_open_row(row_id: int, version: int) -> RowToFix:
     return row
 
 
+UNDOING = "This import is being undone; try again in a moment."
+
+
+def _hold_imports(source_ids, table: Table) -> None:
+    """The rows' Import rows FOR SHARE, so an undo (FOR UPDATE) and a fix
+    never interleave (design review item 26, Adonis R8); then refuse if the
+    table went to the trash meanwhile. Waits as long as the transaction's
+    lock_timeout, at most 3 s."""
+    from django.db import OperationalError
+    from psycopg import errors
+
+    with connection.cursor() as c:
+        c.execute(f"SET LOCAL lock_timeout = '{locks.RUNNING_IMPORT_WAIT}'")
+        try:
+            c.execute(f"SELECT id FROM {Import._meta.db_table} WHERE id = ANY(%s) ORDER BY id FOR SHARE",
+                      [sorted(set(source_ids))])
+        except OperationalError as exc:
+            if isinstance(exc.__cause__, errors.LockNotAvailable):
+                raise Refused(UNDOING) from None
+            raise
+    if Table.objects.filter(pk=table.pk, trashed_at__isnull=False).exists():
+        raise Refused(f"{table.name} is in the trash.")
+
+
 def _one_row(row: RowToFix, version: int, user, viewer: Viewer, change) -> RowToFix:
     """Apply change(row) and check (and save) it in one transaction holding
     the table's import lock shared; if a running import holds the table for
@@ -359,6 +383,7 @@ def _one_row(row: RowToFix, version: int, user, viewer: Viewer, change) -> RowTo
     try:
         with transaction.atomic():
             locks.wait_for_imports(row.table_id)
+            _hold_imports([row.source_id], row.table)
             locked = _locked_open_row(row.pk, version)
             note = change(locked) or ""
             _apply([locked], ctx, user, save_if_fits=True, notes={locked.pk: note})
@@ -416,6 +441,7 @@ def discard(row_id: int, reason: str, version: int, user, viewer: Viewer) -> dic
     row = _row_for(row_id, user)
     try:
         with transaction.atomic():
+            _hold_imports([row.source_id], row.table)
             locked = _locked_open_row(row.pk, version)
             locked.status, locked.discard_reason = RowToFix.Status.DISCARDED, reason.strip()
             locked.version += 1
@@ -508,7 +534,10 @@ def group_fix(table_id: int, fix_id: str, user, viewer: Viewer, value: str | Non
         try:
             with transaction.atomic():
                 locks.wait_for_imports(table.id)
-                rows = _lock_open(ids[start:start + BATCH], skip_locked=True)  # a row being edited is left
+                batch = ids[start:start + BATCH]
+                _hold_imports(RowToFix.objects.filter(pk__in=batch).values_list("source_id", flat=True).distinct(),
+                              table)
+                rows = _lock_open(batch, skip_locked=True)  # a row being edited is left
                 notes = {r.pk: change(r) or "" for r in rows}
                 _apply(rows, ctx, user, save_if_fits=True, notes=notes)
         except locks.ImportRunning:

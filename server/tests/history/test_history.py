@@ -363,3 +363,20 @@ def test_links_from_a_trashed_table_refuse_the_undo(upload, client_for, siraj, p
     with transaction.atomic():
         schema.trash(orders, siraj)
     assert undo(client, imp, expect=409)["message"] == "2 rows of Orders link to rows this import added."
+
+
+@pytest.mark.technical("a fix locks its import's row FOR SHARE, so it can't run while an undo holds it (Adonis R8)")
+def test_a_fix_waits_for_an_undo_holding_the_import(imported):
+    client, imp, table = imported(suppliers({(17, "Rating"): "n/a"}))
+    row = row_of(listing(client, table), 17)
+    with connections["progress"].cursor() as c:
+        c.execute("BEGIN")
+        c.execute("SELECT id FROM imports_import WHERE id = %s FOR UPDATE", [imp.id])
+        r = client.post(f"/api/rows-to-fix/{row['id']}/edit",
+                        json.dumps({"cells": {column_id(table, "Rating"): "3"}, "version": row["version"]}),
+                        content_type="application/json")
+        c.execute("ROLLBACK")
+    assert r.status_code == 409, r.content
+    assert r.json()["message"] == "This import is being undone; try again in a moment."
+
+
