@@ -3,7 +3,8 @@ here, and nothing else writes records.
 
     TableRules.for_new(rules).check(rows)   the table's own rules on drafted rows
     TableRules.for_table(table)             the same, also against the table's records
-    save_rows(table, drafts, by, source=)   write rows and their history
+    match(table, column_id, values)         {key: record id}: records matched by the one key rule
+    save_rows(table, drafts, by, source=)   write added and updated rows, and their history
     on_saved(callback)                      called after commit with the key values a save touched
 """
 
@@ -28,6 +29,7 @@ class Rule:
     name: str
     required: bool = False
     unique: bool = False  # a key or unique column
+    is_key: bool = False  # the table's key column: required in every mode
 
 
 @dataclass(frozen=True)
@@ -56,41 +58,50 @@ class TableRules:
     def for_table(table) -> "TableRules":
         """Rules keyed by column id, checked against the table's records too."""
         return TableRules([Rule(c.id, c.name, required=c.required or c.id == table.key_column_id,
-                                unique=c.has_key_column) for c in table.columns.all()], table)
+                                unique=c.has_key_column, is_key=c.id == table.key_column_id)
+                           for c in table.columns.all()], table)
 
-    def _existing(self, rows) -> dict[object, set[str]]:
-        """Of the keys the rows hold, those the table's records already have."""
+    def _existing(self, rows) -> dict[object, dict[str, int]]:
+        """Of the keys the rows hold, those the table's records already have,
+        with the record that has each."""
         if self.table is None:
             return {}
         out = {}
         for rule in self.rules:
             if rule.unique:
-                keys = {normalise_key(v) for _, values, _ in rows if (v := values.get(rule.key)) not in (None, "", [])}
-                out[rule.key] = _runtime_sql.existing_keys(self.table.id, rule.key, sorted(keys)) if keys else set()
+                keys = {normalise_key(v) for row in rows if (v := row[1].get(rule.key)) not in (None, "", [])}
+                out[rule.key] = _runtime_sql.key_ids(self.table.id, rule.key, sorted(keys)) if keys else {}
         return out
 
-    def check(self, rows: list[tuple[int, dict, set]]) -> list[list[RuleProblem]]:
+    def check(self, rows: list[tuple]) -> list[list[RuleProblem]]:
         """rows: (row number, values by rule key, keys with a value problem
-        already). Returns each row's problems, in the rules' order."""
+        already[, action, matched record id]); the action is "add" (the
+        default) or "update". An update's blank keeps the stored value, so
+        only the key must be filled; a unique value clashes with records
+        other than the one being updated. Returns each row's problems, in
+        the rules' order."""
         active = [r for r in self.rules if r.required or r.unique]
         if not active:
             return [[] for _ in rows]
         seen: dict[object, dict[str, int]] = {r.key: {} for r in active if r.unique}
         existing = self._existing(rows)
         out = []
-        for number, values, bad in rows:
+        for row in rows:
+            number, values, bad = row[:3]
+            action, record_id = (row[3], row[4]) if len(row) > 3 else ("add", None)
             problems = []
             for rule in active:
                 if rule.key in bad:
                     continue
                 value = values.get(rule.key)
                 if value is None or value == "" or value == []:
-                    if rule.required:
+                    if rule.required and (action != "update" or rule.is_key):
                         problems.append(RuleProblem(rule.key, rule.name, reasons.IS_BLANK))
                     continue
                 if rule.unique:
                     k = normalise_key(value)
-                    if k in existing.get(rule.key, ()):
+                    holder = existing.get(rule.key, {}).get(k)
+                    if holder is not None and holder != record_id:
                         problems.append(RuleProblem(rule.key, rule.name, reasons.ALREADY_EXISTS, value))
                         continue
                     first = seen[rule.key].setdefault(k, number)
@@ -98,6 +109,13 @@ class TableRules:
                         problems.append(RuleProblem(rule.key, rule.name, reasons.also_in_row(first), value))
             out.append(problems)
         return out
+
+
+def match(table, column_id: int, values) -> dict[str, int]:
+    """Records matched on a key or unique column by the one key rule:
+    {normalised key: record id}, for the values that match one."""
+    keys = sorted({normalise_key(v) for v in values if v not in (None, "")})
+    return _runtime_sql.key_ids(table.id, column_id, keys) if keys else {}
 
 
 @dataclass(frozen=True)
@@ -114,42 +132,84 @@ class Add:
 
 
 @dataclass(frozen=True)
+class Update:
+    record_id: int
+    values: dict[int, object]  # by column id: only the columns to write (a blank keeps the stored value)
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Saved:
     record_id: int
     action: str  # "added" or "updated"
     changed: bool = True
 
 
-def save_rows(table: Table, drafts: list[Add], by, *, source: Source = Source()) -> list[Saved]:
-    """Save drafts as records, with a history entry each. Call inside a
-    transaction that holds the table's save lock."""
+def save_rows(table: Table, drafts: list, by, *, source: Source = Source()) -> list[Saved]:
+    """Save drafts (Add or Update) as records, with a history entry each,
+    in the order given. Call inside a transaction that holds the table's
+    save lock. An update writes only the values that differ from the stored
+    ones, and one that changes nothing writes nothing (Saved.changed)."""
     all_columns = list(table.columns.all())
     columns = [c.id for c in all_columns]
     keyed = [c.id for c in all_columns if c.has_key_column]
-    ids = _runtime_sql.next_ids(table.id, len(drafts))
-    rows = [(rid, *(d.values.get(cid) for cid in columns), *(_key(d.values.get(cid)) for cid in keyed))
-            for rid, d in zip(ids, drafts)]
+    adds = [d for d in drafts if isinstance(d, Add)]
+    ids = iter(_runtime_sql.next_ids(table.id, len(adds)))
+    added = {id(d): next(ids) for d in adds}
+    rows = [(added[id(d)], *(d.values.get(cid) for cid in columns), *(_key(d.values.get(cid)) for cid in keyed))
+            for d in adds]
     _runtime_sql.insert_rows(table.id, columns, rows, by.id, keyed)
-    RecordChange.objects.bulk_create(
-        [
-            RecordChange(
-                table=table, record_id=rid, version=1, kind=RecordChange.Kind.ADDED, by=by,
-                changes={str(cid): [None, v] for cid, v in d.values.items() if v is not None},
-                note=d.note, source_import_id=source.import_id,
-            )
-            for rid, d in zip(ids, drafts)
-        ],
-        batch_size=500,
-    )
+    history = [
+        RecordChange(table=table, record_id=added[id(d)], version=1, kind=RecordChange.Kind.ADDED, by=by,
+                     changes={str(cid): [None, v] for cid, v in d.values.items() if v is not None},
+                     note=d.note, source_import_id=source.import_id)
+        for d in adds
+    ]
+    changed = _save_updates(table, [d for d in drafts if isinstance(d, Update)], keyed, by, source, history)
+    RecordChange.objects.bulk_create(history, batch_size=500)
     # The key and unique values written, and the display column's (a link
     # from another table may match it), for rechecks after commit.
     touched: dict[int, set[str]] = {}
     shown_as = table.display_column_id
+    written = adds + [d for d in drafts if isinstance(d, Update) and changed.get(d.record_id)]
     for cid in [*keyed, *([shown_as] if shown_as and shown_as not in keyed else [])]:
-        touched[cid] = {k for d in drafts if (k := _key(d.values.get(cid))) is not None}
+        touched[cid] = {k for d in written if (k := _key(d.values.get(cid))) is not None}
     if any(touched.values()):
         transaction.on_commit(lambda: [callback(table.id, touched) for callback in _ON_SAVED])
-    return [Saved(rid, "added") for rid in ids]
+    return [Saved(added[id(d)], "added") if isinstance(d, Add) else Saved(d.record_id, "updated",
+                                                                          bool(changed.get(d.record_id)))
+            for d in drafts]
+
+
+def _same(old, new) -> bool:
+    if old is None or new is None:
+        return old is new
+    try:
+        return old == new
+    except TypeError:
+        return False
+
+
+def _save_updates(table, updates: list[Update], keyed: list[int], by, source: Source, history: list) -> dict[int, bool]:
+    """Write each update's changed values; {record id: changed?}."""
+    if not updates:
+        return {}
+    wanted = sorted({cid for u in updates for cid in u.values})
+    stored = _runtime_sql.select_values(table.id, [u.record_id for u in updates], wanted)
+    rows, out = [], {}
+    for u in updates:
+        before = stored.get(u.record_id, {})
+        diff = {cid: v for cid, v in u.values.items() if not _same(before.get(cid), v)}
+        out[u.record_id] = bool(diff)
+        if not diff:
+            continue
+        rows.append((u.record_id, diff, {cid: _key(v) for cid, v in diff.items() if cid in keyed}))
+        history.append(RecordChange(
+            table=table, record_id=u.record_id, version=before.get("version", 0) + 1, kind=RecordChange.Kind.UPDATED,
+            by=by, changes={str(cid): [before.get(cid), v] for cid, v in diff.items()}, note=u.note,
+            source_import_id=source.import_id))
+    _runtime_sql.update_rows(table.id, rows, by.id)
+    return out
 
 
 _ON_SAVED: list = []
