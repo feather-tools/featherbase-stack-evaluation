@@ -31,6 +31,7 @@ class Settings:
     date_order: str = ""  # how text dates are read
     date_order_from: str = DEFAULT  # CELLS when the values decided it
     has_text_dates: bool = False
+    pattern_from_text: bool = False  # no cell format gave the pattern: it follows the text dates' order
 
 
 def country_currency(country: str) -> tuple[str, int] | None:
@@ -79,15 +80,20 @@ def settings_for(type_: str, cells: list[Cell], viewer: Viewer) -> Settings:
         order, decided = _text_dates.order_of(texts, viewer.date_order)
         orders = dict(date_order=order, date_order_from=CELLS if decided else DEFAULT, has_text_dates=bool(texts))
         pattern = _most_common([f.date_pattern for f in dated if f.date_pattern])
-        if not pattern:
-            pattern = "mm/dd/yyyy" if texts and order == MONTH_DAY else (
-                "dd/mm/yyyy" if texts else default_date_pattern(viewer))
+        if not pattern and texts:
+            pattern, orders["pattern_from_text"] = text_date_pattern(order), True
+        pattern = pattern or default_date_pattern(viewer)
         if type_ == "date":
             return Settings(date_pattern=pattern, **orders)
         shown = _most_common([f.time_shown_to for f in dated if f.time_shown_to])
         return Settings(date_pattern=pattern, time_shown_to=shown or "minute", time_from=CELLS if shown else DEFAULT,
                         **orders)
     return Settings(date_order=viewer.date_order)
+
+
+def text_date_pattern(order: str) -> str:
+    """Dates written as text are shown in the order they are read."""
+    return "mm/dd/yyyy" if order == MONTH_DAY else "dd/mm/yyyy"
 
 
 def choice_options(type_: str, cells: list[Cell], keep_apart: bool) -> tuple[tuple[str, ...], list[tuple[str, list[str]]]]:

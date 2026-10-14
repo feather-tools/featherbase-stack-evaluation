@@ -213,3 +213,13 @@ def test_locale_prefixes_and_elapsed_times(upload, review):
     assert (took["type"], took["samples"]) == ("text", ["36:00", "6:00"])
     r = review(r["upload_id"], as_type("date"))
     assert column(r, "Took")["bad_values"][0]["reason"] == "isn't a date"
+
+
+@pytest.mark.technical("text dates are shown in the order they are read: changing the order changes the display too")
+def test_text_dates_are_shown_in_their_order(upload, review):
+    r = upload("t.xlsx", one_column("Since", ["11/02/2021", "03/04/2021", "05/06/2021"]))
+    since = column(review(r["upload_id"], as_type("date")), "Since")
+    assert (since["date_pattern"], since["samples"][0]) == ("dd/mm/yyyy", "11/02/2021")
+    since = column(review(r["upload_id"], as_type("date", date_order="month/day")), "Since")
+    assert (since["date_pattern"], since["stored_samples"][0], since["samples"][0]) == (
+        "mm/dd/yyyy", "2021-11-02", "11/02/2021")

@@ -12,7 +12,7 @@ from imports.pipeline.choices import ColumnChoice
 from tables.models import ColumnType
 from tables.values import ColumnSpec, DoesntFit, Fits, Reading, read, settings_for, show_value, suggest
 from tables.values import _phones, _text_dates
-from tables.values._settings import CELLS, COUNTRY, YOU, Settings, choice_options
+from tables.values._settings import CELLS, COUNTRY, YOU, Settings, choice_options, text_date_pattern
 from tables.values.cells import Cell
 from tables.values.shown import shown_text
 
@@ -62,6 +62,8 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
         settings = replace(settings, currency=choice.currency, currency_from=YOU)
     if choice.time_shown_to is not None:
         settings = replace(settings, time_shown_to=choice.time_shown_to, time_from=YOU)
+    if choice.date_order and settings.pattern_from_text:
+        settings = replace(settings, date_pattern=text_date_pattern(choice.date_order))
     keep_apart = bool(choice.keep_spellings_apart)
     options, merges = choice_options(type_, cells, keep_apart) if type_ in CHOICE_TYPES else ((), [])
     spec = ColumnSpec(
