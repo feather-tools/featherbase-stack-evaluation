@@ -3,7 +3,9 @@
 From one import: Row, Reason, then every column of that file in order, with
 the file's original values for columns the import skipped. From several:
 Row, File, Reason, then the table's columns in table order. Values are the
-rows' current values.
+rows' current values: a held number is written as a number; everything else
+as text, never as a formula (text starting with "=" stays text), and
+characters an .xlsx can't hold, such as NUL, as � (VERIFY-2 D20).
 """
 
 from __future__ import annotations
@@ -11,16 +13,33 @@ from __future__ import annotations
 import io
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
 from imports.models import ImportColumn
 from rows_to_fix import cells, service
+from tables.values.cells import NUMBER, Cell
 from tables.values.shown import written
 
 CELL_LIMIT = 32_767  # the most an Excel cell holds
 
 
-def _fit(text: str) -> str:
+def _text(text: str) -> str:
+    text = ILLEGAL_CHARACTERS_RE.sub("�", text)
     return text if len(text) <= CELL_LIMIT else text[: CELL_LIMIT - 1] + "…"
+
+
+def _value(cell: Cell):
+    if cell.kind == NUMBER and not isinstance(cell.value, bool):
+        return cell.value
+    return _text(written(cell))
+
+
+def _append(sheet, values: list) -> None:
+    """A row of the export: numbers as numbers, text always as text."""
+    sheet.append(values)
+    for c in sheet[sheet.max_row]:
+        if isinstance(c.value, str):
+            c.data_type = "s"  # never a formula, whatever it starts with
 
 
 def export(table_id: int, user, viewer, **filters) -> bytes:
@@ -33,22 +52,22 @@ def export(table_id: int, user, viewer, **filters) -> bytes:
     sheet.title = "Rows to fix"
     if len(sources) == 1:
         file_columns = list(ImportColumn.objects.filter(source_id=sources[0]).order_by("position"))
-        sheet.append(["Row", "Reason", *[c.header for c in file_columns]])
+        _append(sheet, ["Row", "Reason", *[_text(c.header) for c in file_columns]])
         for r in rows.iterator(chunk_size=2000):
             values = []
             for fc in file_columns:
                 if fc.column_id is not None and fc.action != ImportColumn.Action.SKIPPED:
-                    values.append(written(service._cell(r, fc.column_id)))
+                    values.append(_value(service._cell(r, fc.column_id)))
                 else:
                     original = r.original.get(str(fc.position))
-                    values.append(written(cells.from_json(original)) if original else "")
-            sheet.append([r.row_number, _fit(service.reason_of(r.problems)), *[_fit(v) for v in values]])
+                    values.append(_value(cells.from_json(original)) if original else "")
+            _append(sheet, [r.row_number, _text(service.reason_of(r.problems)), *values])
     else:
-        sheet.append(["Row", "File", "Reason", *[c.name for c in ctx.columns]])
+        _append(sheet, ["Row", "File", "Reason", *[_text(c.name) for c in ctx.columns]])
         for r in rows.iterator(chunk_size=2000):
-            values = [written(service._cell(r, c.id)) for c in ctx.columns]
-            sheet.append([r.row_number, ctx.file_name(r.source_id), _fit(service.reason_of(r.problems)),
-                          *[_fit(v) for v in values]])
+            values = [_value(service._cell(r, c.id)) for c in ctx.columns]
+            _append(sheet, [r.row_number, _text(ctx.file_name(r.source_id)), _text(service.reason_of(r.problems)),
+                            *values])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

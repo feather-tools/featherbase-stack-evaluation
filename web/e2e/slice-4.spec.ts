@@ -53,7 +53,7 @@ test("Try it: rows that don't fit wait; fix one by hand, round all, fill all, ex
   ).toString();
   expect(JSON.parse(rows)).toEqual([
     ["Row", "Reason", "Supplier name", "Code", "City", "Rating", "Quantity"],
-    [9, "Rating: “n/a” isn't a whole number", "Supplier 8", "SUP-008", "Chennai", "n/a", "80"],
+    [9, "Rating: “n/a” isn't a whole number", "Supplier 8", "SUP-008", "Chennai", "n/a", 80],
   ]);
 
   await page.getByRole("tab", { name: "Rows", exact: true }).click();

@@ -505,3 +505,20 @@ def test_an_edit_only_fixer_gets_no_save(imported, client_for):
     assert r.status_code == 403
     assert r.json()["message"] == "You can't add records to this table."
     assert row_of(listing(client, table), 17)["can_save"] is True  # Siraj can
+
+
+@pytest.mark.technical("the export keeps text as text (never a formula), numbers as numbers, and survives a NUL (D20)")
+def test_the_export_writes_values_safely(imported):
+    rows = suppliers({(17, "Notes"): "=1+2", (18, "Notes"): "@cmd", (19, "Notes"): "a\x00b",
+                      (17, "Rating"): "n/a", (18, "Rating"): "n/a", (19, "Rating"): "n/a", (20, "Rating"): 3.5})
+    client, imp, table = imported(rows)
+    r = client.get(f"/api/tables/{table.id}/rows-to-fix/export", {"source": imp.id})
+    assert r.status_code == 200, r.content
+    ws = openpyxl.load_workbook(io.BytesIO(r.content)).active
+    by_row = {row[0].value: row for row in ws.iter_rows(min_row=2)}
+    notes, rating = 6, 4  # Row, Reason, Supplier name, Code, Rating, Since, Notes
+    assert (by_row[17][notes].value, by_row[17][notes].data_type) == ("=1+2", "s")
+    assert (by_row[18][notes].value, by_row[18][notes].data_type) == ("@cmd", "s")
+    assert by_row[19][notes].value == "a�b"  # Excel can't hold a NUL; it shows as �
+    assert (by_row[20][rating].value, by_row[20][rating].data_type) == (3.5, "n")
+    assert (by_row[20][0].value, by_row[20][0].data_type) == (20, "n")
