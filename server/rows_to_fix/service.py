@@ -52,6 +52,9 @@ from imports.history import when
 
 RUNNING = "An import into {table} is running; try again in a moment."
 CHANGED = "{name} changed this row while you were editing it. Your change wasn't saved."
+# A row whose save lost a race and that, checked again, shows no other problem.
+LOST_RACE = {"column_id": None, "column": "", "reason": "Someone else saved a row like this first; check it again.",
+             "value": ""}
 PAGE_SIZE = 100
 BATCH = 500
 # The group fixes, by the code of the problem each fixes; some change the column.
@@ -256,6 +259,13 @@ def _apply(rows: list[RowToFix], ctx: _Context, user, *, save_if_fits: bool, not
     fitting = [(r, c) for r, c in zip(rows, checked)
                if not c.problems and save_if_fits and can_save(user, r, table)]
     saved_ids = _save(fitting, ctx, user, notes) if fitting else {}
+    # A fitting row the save path couldn't save lost a race for a key (V11):
+    # checked again now that the other save is committed, it keeps the reason.
+    lost = [i for i, (r, c) in enumerate(zip(rows, checked))
+            if not c.problems and save_if_fits and can_save(user, r, table) and r.pk not in saved_ids]
+    if lost:
+        for i, again in zip(lost, check_rows([rows[i] for i in lost], ctx)):
+            checked[i] = again if again.problems else Checked(again.values, [LOST_RACE])
     for row, c in zip(rows, checked):
         row.version += 1
         if user is not None:

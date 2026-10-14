@@ -81,3 +81,54 @@ def test_a_repeated_key_in_an_update_waits_until_changed(upload, client_for, sir
     moved = edit(client, r.json(), {column_id(table, "Code"): "P-106"})
     assert moved["status"] == "updated"
     assert stored(table, ids, "P-106", "Price") == Decimal(305)
+
+
+def _insert_uncommitted(table, ids, code, then_commit_after=0.5):
+    """Another save holds the key: an uncommitted insert on the progress
+    connection, committed after a moment from a thread."""
+    import threading
+    import time
+
+    from django.db import connections
+    from tables.keys import normalise_key
+
+    c = connections["progress"].cursor()
+    c.execute("BEGIN")
+    c.execute(f"INSERT INTO t_{table.id} (created_by, updated_by, c_{ids['Code']}, k_{ids['Code']}) "
+              "VALUES (%s, %s, %s, %s)", [table.owner_id, table.owner_id, code, normalise_key(code)])
+
+    def commit():
+        time.sleep(then_commit_after)
+        c.execute("COMMIT")
+
+    t = threading.Thread(target=commit)
+    t.start()
+    return t
+
+
+@pytest.mark.technical("V11: the losing fix of a key race stays waiting with \"already exists\", never \"Fits now\" with no reason (D27)")
+@pytest.mark.parametrize("path", ["edit", "save"])
+def test_the_losing_fix_keeps_a_reason(upload, client_for, siraj, purchasing, path):
+    from tests.rows_to_fix.conftest import editor
+
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imported_update(upload, client, [("P-901", "New", "abc")], mode="add")
+    row = row_of(listing(client, table), 2)
+    if path == "save":  # someone who can't add makes it fit first; Siraj presses Save
+        ed = editor(table, "ed", rights=("view", "edit"))
+        row = edit(client_for(ed), row, {column_id(table, "Price"): "9"})
+        assert (row["fits_now"], row["can_save"]) == (True, False)
+    t = _insert_uncommitted(table, ids, "P-901")
+    try:
+        if path == "edit":
+            out = edit(client, row, {column_id(table, "Price"): "9"})
+        else:
+            r = client.post(f"/api/rows-to-fix/{row['id']}/save", json.dumps({"version": row["version"]}),
+                            content_type="application/json")
+            assert r.status_code == 200, r.content
+            out = r.json()
+    finally:
+        t.join()
+    assert (out["status"], out["fits_now"]) == ("open", False)
+    assert out["reason"] == "Code: “P-901” already exists"
