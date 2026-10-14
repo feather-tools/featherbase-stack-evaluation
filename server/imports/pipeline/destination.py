@@ -38,14 +38,15 @@ class Destination:
 
 def choose(*, file_name: str, started_from: Module | None, user, new_name: str | None,
            module_id: int | None, headers: list[str] = (), kind: str | None = None,
-           table_id: int | None = None) -> Destination:
+           table_id: int | None = None, any_table: bool = False) -> Destination:
     """An existing table when at least half the file's columns match one I
     can add to or edit, unless I choose a new table; a new table otherwise,
     in the module I chose, else the one I started from when I can create
     tables there, else the first where I can."""
     alternatives = tuple(ranked(headers, file_name, started_from, user)) if headers else ()
     if kind == "existing" and table_id is not None:
-        table = importable_tables(user).filter(pk=table_id).select_related("module").first()
+        tables = Table.objects.filter(trashed_at__isnull=True) if any_table else importable_tables(user)
+        table = tables.filter(pk=table_id).select_related("module").first()
         if table is None:
             raise NotFound()
         return Destination("existing", table.name, table.module, table, alternatives)

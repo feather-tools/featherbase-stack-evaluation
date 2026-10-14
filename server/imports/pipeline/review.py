@@ -11,7 +11,7 @@ from accounts.viewer import Viewer
 from imports import spreadsheet
 from imports.pipeline import _columns, _plan, _preview, _target, destination
 from imports.pipeline.choices import Choices
-from imports.pipeline.start import blocked, mapped_columns, prepare
+from imports.pipeline.start import blocked, mapped_columns, prepare, resolved_choices
 from tables import values
 from tables.models import Table
 from tables.values.cells import BLANK_CELL
@@ -251,7 +251,8 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         preview=PreviewOut(counts=pv.counts, left_out=pv.left_out, groups=pv.groups, button=pv.button,
                            warning=pv.warning, typed_count=pv.typed_count,
                            fix_reasons=[_reason(r) for r in p.rows if r.action == "fix"][:FIX_REASONS],
-                           snapshot=_preview.sign(str(upload.id), choices, pv, viewer, mapped_columns(p))),
+                           snapshot=_preview.sign(str(upload.id), choices, pv, viewer, mapped_columns(p),
+                                                  resolved_choices(p, dest))),
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
         country_options=_countries(),

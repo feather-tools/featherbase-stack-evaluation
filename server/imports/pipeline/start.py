@@ -46,6 +46,37 @@ def mapped_columns(planned: _plan.Plan) -> list[list]:
             if c.maps_to and not c.skip and planned.target.column(c.maps_to) is not None]
 
 
+def resolved_choices(planned: _plan.Plan, dest: destination.Destination) -> dict:
+    """Every default the review resolved: where the rows go, the mode, the
+    match column and each file column's mapping. Signed into the snapshot,
+    so Start imports exactly what was previewed and never chooses again
+    (VERIFY-3 D24, D25)."""
+    out: dict = {"destination": dest.kind, "module_id": dest.module.id, "table_name": dest.name}
+    if dest.kind == "new":
+        out["new_table_name"] = dest.name
+        return out
+    target = planned.target
+    out.update(table_id=dest.table.id, mode=target.mode,
+               match_column=target.match_column.id if target.match_column else None)
+    out["columns"] = [{"position": c.position, "skip": True} if c.skip
+                      else {"position": c.position, "maps_to": c.maps_to, "skip": False} if c.maps_to
+                      else {"position": c.position, "add": True, "skip": False}
+                      for c in planned.columns]
+    return out
+
+
+def with_resolved(choices: Choices, resolved: dict) -> Choices:
+    """The choices as the review resolved them: what Start, the job and Run
+    again use."""
+    data = choices.model_dump(mode="json")
+    columns = {c["position"]: c for c in data["columns"]}
+    for c in resolved.get("columns", []):
+        columns[c["position"]] = {**columns.get(c["position"], {}), **c}
+    data.update({k: v for k, v in resolved.items() if k not in ("columns", "table_name")})
+    data["columns"] = [columns[p] for p in sorted(columns)]
+    return Choices(**data)
+
+
 def gone(table, mapped: list[list]) -> str | None:
     """A mapped column removed since: "Notes no longer exists in Products; start a new import."."""
     there = set(table.columns.values_list("id", flat=True))
@@ -74,14 +105,17 @@ def still_possible(imp: Import) -> str | None:
     return _target.rights_problem(target, any(c.add and not c.skip for c in choices.columns))
 
 
-def prepare(upload, choices: Choices, user, viewer: Viewer):
+def prepare(upload, choices: Choices, user, viewer: Viewer, *, previewed: bool = False):
     """The file, where its rows go, and the plan: the same for the review and
-    for pressing Import. Returns (plan, destination)."""
+    for pressing Import. Returns (plan, destination). previewed: the choices
+    are the review's resolved ones, so an existing table is taken as it is,
+    whatever rights remain (they are checked after, with their sentences)."""
     workbook = spreadsheet.open_upload(upload)
     dest = destination.choose(
         file_name=upload.name, started_from=upload.started_from, user=user,
         new_name=choices.new_table_name, module_id=choices.module_id,
         headers=_plan.headers(workbook, choices), kind=choices.destination, table_id=choices.table_id,
+        any_table=previewed,
     )
     target = _target.target_for(dest.table, choices, user) if dest.kind == "existing" else None
     planned = _plan.plan(workbook, str(upload.id), choices, viewer, links=_plan.link_lookups(choices, user),
@@ -96,9 +130,19 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer,
         raise Refused(STALE) from None
     if seen.get("upload") != str(upload.id) or seen.get("choices") != _preview.choices_hash(choices):
         raise Refused(STALE)
-    # Read with the settings the preview was made with, not today's.
+    # Read with the settings the preview was made with, not today's, and
+    # import where the preview said, with the mode it showed.
     viewer = Viewer(**seen["viewer"])
-    planned, dest = prepare(upload, choices, user, viewer)
+    resolved = seen.get("resolved")
+    if not resolved:
+        raise Refused(STALE)
+    if resolved["destination"] == "existing":
+        from tables.models import Table
+
+        if not Table.objects.filter(pk=resolved["table_id"], trashed_at__isnull=True).exists():
+            raise Refused(f"{resolved['table_name']} has been removed; start a new import.")
+    choices = with_resolved(choices, resolved)
+    planned, dest = prepare(upload, choices, user, viewer, previewed=True)
     if dest.kind == "existing" and (missing := gone(dest.table, seen.get("mapped", []))):
         raise Refused(missing)
     if dest.kind == "new":
