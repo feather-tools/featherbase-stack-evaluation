@@ -114,3 +114,50 @@ def test_csv_binary_and_empty(upload):
         "This file isn't a spreadsheet. Upload an .xlsx or .csv file.")
     assert upload("blank.csv", b"\r\n , \r\n\r\n", expect=422)["message"] == (
         "blank.csv is empty. Upload an .xlsx or .csv file with rows in it.")
+
+
+def _several_sheets():
+    return files.xlsx({"Read me": [["Notes for the buyer"], ["Updated weekly"]],
+                       "Suppliers": files.suppliers(10),
+                       "Archive": files.suppliers(3)}, hidden=("Archive",))
+
+
+@pytest.mark.scenario("Several sheets")
+def test_several_sheets(upload):
+    r = upload("suppliers.xlsx", _several_sheets())
+    assert r["first_step"] == "sheet"
+    assert r["sheet"] == "Suppliers"
+    assert r["sheets"] == [{"name": "Read me", "hidden": False, "rows": 2},
+                           {"name": "Suppliers", "hidden": False, "rows": 11},
+                           {"name": "Archive", "hidden": True, "rows": 4}]
+
+
+@pytest.mark.scenario("Only a one-column sheet")
+def test_only_a_one_column_sheet(upload):
+    notes = [["Notes"], ["Call Acme"], ["Pay Kovai"]]
+    r = upload("notes.xlsx", files.xlsx({"Empty": [], "Notes": notes, "Old": [["A", "B"], [1, 2]]}, hidden=("Old",)))
+    assert r["sheet"] == "Notes"
+    assert [c["name"] for c in r["columns"]] == ["Notes"]
+    assert r["data_rows"] == 2
+
+
+@pytest.mark.scenario("I choose another sheet")
+def test_i_choose_another_sheet(upload, review):
+    r = upload("suppliers.xlsx", _several_sheets())
+    r = review(r["upload_id"], {"sheet": "Archive"})
+    assert r["sheet"] == "Archive"
+    assert r["data_rows"] == 3
+    assert column(r, "Name")["samples"] == ["Supplier 1", "Supplier 2", "Supplier 3"]
+
+
+@pytest.mark.scenario("A file over 50 MB")
+def test_a_file_over_50_mb(client_for, siraj, purchasing):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from imports.models import Upload
+
+    big = SimpleUploadedFile("big.xlsx", b"PK" + b"\0" * (60 * 1024 * 1024))
+    r = client_for(siraj).post("/api/uploads", {"file": big, "started_from": str(purchasing.id)})
+    assert r.status_code == 413
+    assert r.json() == {"message": "This file is larger than 50 MB."}
+    assert not Upload.objects.exists()
