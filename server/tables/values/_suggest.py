@@ -149,6 +149,10 @@ def _long(cell: Cell) -> bool:
     return len(text.strip()) > TEXT_LIMIT or "\n" in text or "\r" in text
 
 
+def _different(n: int) -> str:
+    return "1 different value" if n == 1 else f"{n:,} different values"
+
+
 def _choice(values: list[Cell]) -> Suggestion | None:
     """Multiple choice, then Single choice: fewer distinct values (spellings
     differing only in letter case are one) than a quarter of the rows."""
@@ -156,8 +160,8 @@ def _choice(values: list[Cell]) -> Suggestion | None:
     parts = [choice_parts(_text(c)) for c in values]
     distinct_parts = {p.casefold() for ps in parts for p in ps}
     if any(len(ps) >= 2 for ps in parts) and len(distinct_parts) < quarter:
-        return Suggestion("multiple_choice", f"{len(distinct_parts)} different values")
+        return Suggestion("multiple_choice", _different(len(distinct_parts)))
     distinct = Counter(_text(c).casefold() for c in values)
     if len(distinct) < quarter:
-        return Suggestion("single_choice", f"{len(distinct)} different values")
+        return Suggestion("single_choice", _different(len(distinct)))
     return None

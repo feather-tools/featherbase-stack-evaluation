@@ -2180,6 +2180,17 @@
             ],
             "title": "Blocked"
           },
+          "destination_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Problem"
+          },
           "new_table_modules": {
             "items": {
               "$ref": "#/components/schemas/ModuleRef"
@@ -2219,6 +2230,7 @@
           "type_options",
           "preview",
           "blocked",
+          "destination_problem",
           "new_table_modules",
           "country_options",
           "link_options"

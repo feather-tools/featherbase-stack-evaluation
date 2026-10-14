@@ -194,3 +194,12 @@ def test_an_existing_table_needs_a_right(upload, review, purchasing, siraj):
     r = upload("price-list.xlsx", PRICES, user=asha)
     assert r["destination"]["kind"] == "new"  # not offered: Asha can't add to or edit it
     review(r["upload_id"], {"destination": "existing", "table_id": products.id}, user=asha, expect=404)
+
+
+@pytest.mark.technical("a destination problem (a taken or too long name) is given apart, so Next can wait for it")
+def test_a_destination_problem_stops_next(upload, review, purchasing, siraj):
+    make_table(purchasing, "Suppliers", ["Supplier name"], siraj)
+    r = upload("suppliers.xlsx", files.xlsx({"Suppliers": files.suppliers(5)}))
+    assert r["destination_problem"] == "Purchasing already has a table called Suppliers."
+    r = review(r["upload_id"], {"new_table_name": "Vendors"})
+    assert r["destination_problem"] is None

@@ -118,6 +118,7 @@ class Review(Schema):
     type_options: list[Option]  # the column types a column can be given
     preview: PreviewOut
     blocked: str | None  # why Import can't be pressed with these choices, if it can't
+    destination_problem: str | None  # why the destination step can't go on: a taken or too long name
     new_table_modules: list[ModuleRef]  # where I can create tables
     country_options: list[Option]  # for a phone column's country
     link_options: list[Option]  # the tables a column can link to: those I can view
@@ -222,7 +223,9 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
         country_options=_countries(),
-        link_options=[Option(value=str(t.id), label=t.name) for t in Table.objects.where(user, "view").order_by("name")],
+        link_options=[Option(value=str(t.id), label=f"{t.name} in {t.module.name}")
+                      for t in Table.objects.where(user, "view").select_related("module").order_by("name", "module__name")],
+        destination_problem=destination.name_problem(dest),
     )
 
 

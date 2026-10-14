@@ -152,3 +152,9 @@ def test_a_type_i_chose(upload, review):
 def test_choice_needs_few_values(upload):
     assert suggested(upload, "Name", [f"Supplier {i}" for i in range(40)])["type"] == "text"
     assert suggested(upload, "City", ["Chennai", "chennai", "Pune"] * 4)["type"] == "single_choice"
+
+
+@pytest.mark.technical("one value reads \"1 different value\"")
+def test_one_different_value(upload):
+    city = suggested(upload, "City", ["Pune"] * 12)
+    assert (city["type"], city["type_reason"]) == ("single_choice", "1 different value")

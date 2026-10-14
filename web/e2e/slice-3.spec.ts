@@ -44,4 +44,5 @@ test("Try it: a taken name is caught on the destination step", async ({ page }) 
   await page.getByLabel("Table name").press("Enter");
   await expect(page.getByRole("alert")).toContainText("Purchasing already has a table called Suppliers e2e.");
   await expect(page.getByRole("button", { name: "Import into Suppliers e2e" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
 });

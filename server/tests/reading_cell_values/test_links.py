@@ -95,7 +95,7 @@ def test_i_make_a_column_a_link(tables, client_for):
     assert [(b["value"], b["reason"]) for b in supplier["bad_values"]] == [
         ("acme", "matches more than one row in Vendors"), ("Nobody", "matches no row in Vendors")]
     assert supplier["samples"] == ["Kovai", "acme", "Nobody"]  # the linked record's label, else as written
-    assert {"value": str(vendors.id), "label": "Vendors"} in r["link_options"]
+    assert {"value": str(vendors.id), "label": "Vendors in Purchasing"} in r["link_options"]  # two tables can share a name
 
 
 @pytest.mark.technical("a link to a table I can't view is not found, and a link with no table blocks Import")

@@ -114,7 +114,10 @@ export function DestinationStep({
           <Button variant="outline" onClick={onBack}>
             Back
           </Button>
-          <Button onClick={onNext}>Next</Button>
+          {/* "I can't continue with that name": a taken or too long name keeps me here. */}
+          <Button onClick={onNext} disabled={!!review.destination_problem}>
+            Next
+          </Button>
         </div>
       </CardContent>
     </Card>

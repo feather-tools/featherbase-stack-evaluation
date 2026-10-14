@@ -496,6 +496,8 @@ export interface components {
             preview: components["schemas"]["PreviewOut"];
             /** Blocked */
             blocked: string | null;
+            /** Destination Problem */
+            destination_problem: string | null;
             /** New Table Modules */
             new_table_modules: components["schemas"]["ModuleRef"][];
             /** Country Options */
