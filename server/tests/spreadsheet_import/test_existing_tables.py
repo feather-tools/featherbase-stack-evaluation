@@ -417,3 +417,24 @@ def test_rights_for_an_existing_table(upload, review, setup):
     assert r["can_add_columns"] is False
     r = review(r["upload_id"], {"mode": "update", "columns": [{"position": 4, "add": True}]}, user=sam)
     assert r["blocked"] == "You can't change the columns of Products."
+
+
+TABLE_REASONS = [
+    ("Required, blank", "add", [(None, "x", 1)], "Code: is blank", "Code: is blank (1)"),
+    ("Key or unique, repeated in the file", "add", [("P-301", "x", 1), ("P-301", "y", 2)],
+     "Code: “P-301” is also in row 2", "Code: is also in row 2 (1)"),
+    ("Key or unique, already in the table", "add", [("P-101", "x", 1)],
+     "Code: “P-101” already exists", "Code: already exists (1)"),
+    ("Key, no match when updating", "update", [("P-900", "x", 1)],
+     "Code: “P-900” matches no row in Products", "Code: matches no row in Products (1)"),
+]
+
+
+@pytest.mark.scenario("Each reason")
+@pytest.mark.parametrize("case, mode, rows, reason, group", TABLE_REASONS, ids=[c[0] for c in TABLE_REASONS])
+def test_each_table_rule_reason(upload, review, setup, case, mode, rows, reason, group):
+    siraj, purchasing = setup
+    products(purchasing, siraj)
+    r = review(upload("p.xlsx", price_list(rows))["upload_id"], {"mode": mode})
+    assert r["preview"]["fix_reasons"] == [reason]
+    assert r["preview"]["groups"] == [group]

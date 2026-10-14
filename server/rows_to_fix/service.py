@@ -100,6 +100,14 @@ class _Context:
         self._readings: dict[tuple[int, int], Reading] = {}
         self._links: dict[int, LinkLookup] = {}
         self._file_names: dict[int, str] = {}
+        self._match_columns: dict[int, int | None] = {}
+
+    def match_column(self, source_id: int) -> int | None:
+        """The column the row's import matched on, for a row that updates."""
+        if source_id not in self._match_columns:
+            self._match_columns[source_id] = (Import.objects.filter(pk=source_id)
+                                              .values_list("match_column_id", flat=True)[0])
+        return self._match_columns[source_id]
 
     def import_columns(self, source_id: int) -> dict[int, ImportColumn]:
         if source_id not in self._import_columns:
@@ -179,8 +187,9 @@ def check_rows(rows: list[RowToFix], ctx: _Context) -> list[Checked]:
                 checked.values[column.id] = result.value
         out.append(checked)
         bad.append(problem_columns)
+    _match(rows, out, ctx)
     rule_problems = records.TableRules.for_table(ctx.table).check(
-        [(r.row_number, c.values, b) for r, c, b in zip(rows, out, bad)])
+        [(r.row_number, c.values, b, r.action, r.matched_record_id) for r, c, b in zip(rows, out, bad)])
     for row, checked, problems in zip(rows, out, rule_problems):
         for p in problems:
             checked.problems.append({"column_id": p.key, "column": p.name, "reason": p.reason,
@@ -188,6 +197,27 @@ def check_rows(rows: list[RowToFix], ctx: _Context) -> list[Checked]:
         if not any(reasons.code_of(p["reason"]) == reasons.EXISTS for p in checked.problems):
             checked.problems += _still_repeated(row, checked)
     return out
+
+
+def _match(rows: list[RowToFix], checked: list[Checked], ctx: _Context) -> None:
+    """A row that updates is matched again, on its import's match column, as
+    it is now: a corrected key finds its record; one that matches nothing
+    says so (spreadsheet-import, "A key that matches nothing")."""
+    by_column: dict[int, list[tuple[RowToFix, Checked]]] = {}
+    for row, c in zip(rows, checked):
+        if row.action == RowToFix.Action.UPDATE and (mc := ctx.match_column(row.source_id)):
+            by_column.setdefault(mc, []).append((row, c))
+    for mc, pairs in by_column.items():
+        matched = records.match(ctx.table, mc, [c.values.get(mc) for _, c in pairs])
+        column = next(col for col in ctx.columns if col.id == mc)
+        for row, c in pairs:
+            key = c.values.get(mc)
+            row.matched_record_id = matched.get(normalise_key(key)) if key not in (None, "") else None
+            if key not in (None, "") and row.matched_record_id is None and not any(
+                    p["column_id"] == mc for p in c.problems):
+                c.problems.append({"column_id": mc, "column": column.name,
+                                   "reason": reasons.matches_no_row_in(ctx.table.name),
+                                   "value": cells.escape(written(_cell(row, mc)))})
 
 
 def _still_repeated(row: RowToFix, checked: Checked) -> list[dict]:
@@ -228,7 +258,8 @@ def _apply(rows: list[RowToFix], ctx: _Context, user, *, save_if_fits: bool, not
         if user is not None:
             row.updated_by = user
         if row.pk in saved_ids:
-            row.status, row.record_id, row.fits_now, row.problems = RowToFix.Status.ADDED, saved_ids[row.pk], False, []
+            done = RowToFix.Status.UPDATED if row.action == RowToFix.Action.UPDATE else RowToFix.Status.ADDED
+            row.status, row.record_id, row.fits_now, row.problems = done, saved_ids[row.pk], False, []
         else:
             row.problems, row.fits_now = c.problems, not c.problems
     _write(rows)
@@ -246,14 +277,26 @@ def _write(rows: list[RowToFix]) -> None:
         c.execute(
             f"UPDATE {RowToFix._meta.db_table} AS r SET current = v.current::jsonb, problems = v.problems::jsonb, "
             "fits_now = v.fits_now, status = v.status, record_id = v.record_id, version = v.version, "
-            "updated_by_id = v.updated_by_id, updated_at = now() "
+            "updated_by_id = v.updated_by_id, matched_record_id = v.matched_record_id, updated_at = now() "
             "FROM (SELECT unnest(%s::bigint[]) AS id, unnest(%s::text[]) AS current, unnest(%s::text[]) AS problems, "
             "unnest(%s::boolean[]) AS fits_now, unnest(%s::text[]) AS status, unnest(%s::bigint[]) AS record_id, "
-            "unnest(%s::integer[]) AS version, unnest(%s::bigint[]) AS updated_by_id) AS v WHERE r.id = v.id",
+            "unnest(%s::integer[]) AS version, unnest(%s::bigint[]) AS updated_by_id, "
+            "unnest(%s::bigint[]) AS matched_record_id) AS v WHERE r.id = v.id",
             [[r.pk for r in rows], [json.dumps(r.current) for r in rows], [json.dumps(r.problems) for r in rows],
              [r.fits_now for r in rows], [r.status for r in rows], [r.record_id for r in rows],
-             [r.version for r in rows], [r.updated_by_id for r in rows]],
+             [r.version for r in rows], [r.updated_by_id for r in rows], [r.matched_record_id for r in rows]],
         )
+
+
+def _draft(row: RowToFix, c: Checked, ctx: _Context, notes: dict[int, str]):
+    """The row as its action: an add, or an update of its matched record
+    writing what it holds, never the match column (V7)."""
+    note = notes.get(row.pk, "")
+    if row.action == RowToFix.Action.UPDATE:
+        mc = ctx.match_column(row.source_id)
+        return records.Update(row.matched_record_id, {k: v for k, v in c.values.items() if v is not None and k != mc},
+                              note=note)
+    return records.Add(c.values, note=note)
 
 
 def _save(fitting: list[tuple[RowToFix, Checked]], ctx: _Context, user, notes: dict[int, str]) -> dict[int, int]:
@@ -266,20 +309,21 @@ def _save(fitting: list[tuple[RowToFix, Checked]], ctx: _Context, user, notes: d
         with transaction.atomic():
             for source_id in sorted({r.source_id for r, _ in fitting}):
                 group = [(r, c) for r, c in fitting if r.source_id == source_id]
-                saved = records.save_rows(ctx.table, [records.Add(c.values, note=notes.get(r.pk, "")) for r, c in group],
-                                          user, source=records.Source(import_id=source_id))
+                saved = records.save_rows(ctx.table, [_draft(r, c, ctx, notes) for r, c in group], user,
+                                          source=records.Source(import_id=source_id))
                 pairs += list(zip((r for r, _ in group), saved))
     except IntegrityError:
         pairs = []
         for row, c in fitting:
             try:
                 with transaction.atomic():
-                    saved = records.save_rows(ctx.table, [records.Add(c.values, note=notes.get(row.pk, ""))], user,
+                    saved = records.save_rows(ctx.table, [_draft(row, c, ctx, notes)], user,
                                               source=records.Source(import_id=row.source_id))
                 pairs.append((row, saved[0]))
             except IntegrityError:
                 continue
-    AddedRecord.objects.bulk_create([AddedRecord(source_id=r.source_id, record_id=s.record_id) for r, s in pairs])
+    AddedRecord.objects.bulk_create([AddedRecord(source_id=r.source_id, record_id=s.record_id)
+                                     for r, s in pairs if s.action == "added"])
     return {r.pk: s.record_id for r, s in pairs}
 
 
@@ -504,7 +548,7 @@ def recheck_touched(table_id: int, touched: dict[int, set[str]]) -> None:
         same_table |= Q(column_id=column_id, value_key__in=keys)
     all_keys = sorted({k for keys in keys_by_column.values() for k in keys})
     found = Problem.objects.filter(
-        (Q(table_id=table_id, code__in=KEY_CODES) & same_table)
+        (Q(table_id=table_id, code__in=(*KEY_CODES, reasons.NO_LINK)) & same_table)
         | Q(code__in=LINK_CODES, column__link_to_id=table_id, value_key__in=all_keys))
     by_table: dict[int, set[int]] = {}
     for t, r in found.values_list("table_id", "row_id"):
