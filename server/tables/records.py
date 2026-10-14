@@ -205,7 +205,9 @@ def _save_updates(table, updates: list[Update], keyed: list[int], by, source: So
     if not updates:
         return {}
     wanted = sorted({cid for u in updates for cid in u.values})
-    stored = _runtime_sql.select_values(table.id, [u.record_id for u in updates], wanted)
+    # Locked before reading: a concurrent save waits, and the "before" in
+    # history is what was committed (VERIFY-3 D31).
+    stored = _runtime_sql.select_values(table.id, [u.record_id for u in updates], wanted, for_update=True)
     rows, out = [], {}
     for u in updates:
         before = stored.get(u.record_id, {})
@@ -213,7 +215,7 @@ def _save_updates(table, updates: list[Update], keyed: list[int], by, source: So
         out[u.record_id] = bool(diff)
         if not diff:
             continue
-        rows.append((u.record_id, diff, {cid: _key(v) for cid, v in diff.items() if cid in keyed}))
+        rows.append((u.record_id, diff, {cid: _key(v) for cid, v in diff.items() if cid in keyed}, before["version"]))
         history.append(RecordChange(
             table=table, record_id=u.record_id, version=before.get("version", 0) + 1, kind=RecordChange.Kind.UPDATED,
             by=by, changes={str(cid): [before.get(cid), v] for cid, v in diff.items()}, note=u.note,

@@ -129,31 +129,35 @@ def key_ids(table_id: int, column_id: int, keys: list[str]) -> dict[str, int]:
         return dict(cur.fetchall())
 
 
-def select_values(table_id: int, ids: list[int], column_ids: list[int]) -> dict[int, dict]:
-    """{record id: {"version": n, column id: value}} for these records."""
+def select_values(table_id: int, ids: list[int], column_ids: list[int], *, for_update: bool = False) -> dict[int, dict]:
+    """{record id: {"version": n, column id: value}} for these records;
+    for_update locks them, in id order, until the transaction ends."""
     if not ids:
         return {}
     cols = [sql.Identifier("id"), sql.Identifier("version")] + [_c(i) for i in column_ids]
+    lock = sql.SQL(" ORDER BY id FOR UPDATE") if for_update else sql.SQL("")
     with connection.cursor() as cur:
-        cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = ANY(%s)").format(sql.SQL(", ").join(cols), _t(table_id)),
-                    [list(ids)])
+        cur.execute(sql.SQL("SELECT {} FROM {} WHERE id = ANY(%s){}").format(sql.SQL(", ").join(cols), _t(table_id),
+                                                                             lock), [list(ids)])
         return {r[0]: {"version": r[1], **dict(zip(column_ids, r[2:]))} for r in cur.fetchall()}
 
 
-def update_rows(table_id: int, rows: list[tuple[int, dict[int, object], dict[int, str | None]]], by: int) -> None:
-    """rows: (record id, {column id: value}, {key column id: normalised key});
-    each row's version goes up by one. Rows writing the same columns are sent together."""
+def update_rows(table_id: int, rows: list[tuple], by: int) -> None:
+    """rows: (record id, {column id: value}, {key column id: normalised key},
+    the version read); each row's version goes up by one, and only from the
+    version read (design §8.3). Rows writing the same columns are sent together."""
     groups: dict[tuple, list] = {}
-    for rid, values, keys in rows:
-        groups.setdefault((tuple(sorted(values)), tuple(sorted(keys))), []).append((rid, values, keys))
+    for rid, values, keys, version in rows:
+        groups.setdefault((tuple(sorted(values)), tuple(sorted(keys))), []).append((rid, values, keys, version))
     with connection.cursor() as cur:
         for (value_cols, key_cols), group in groups.items():
             sets = [sql.SQL("{} = %s").format(_c(c)) for c in value_cols] + [
                 sql.SQL("{} = %s").format(_k(c)) for c in key_cols]
             sets += [sql.SQL("version = version + 1"), sql.SQL("updated_by = %s"), sql.SQL("updated_at = now()")]
-            query = sql.SQL("UPDATE {} SET {} WHERE id = %s").format(_t(table_id), sql.SQL(", ").join(sets))
-            cur.executemany(query, [(*[v[c] for c in value_cols], *[k[c] for c in key_cols], by, rid)
-                                    for rid, v, k in group])
+            query = sql.SQL("UPDATE {} SET {} WHERE id = %s AND version = %s").format(_t(table_id),
+                                                                                      sql.SQL(", ").join(sets))
+            cur.executemany(query, [(*[v[c] for c in value_cols], *[k[c] for c in key_cols], by, rid, version)
+                                    for rid, v, k, version in group])
 
 
 def lock_rows(table_id: int, ids: list[int] | None = None) -> int:

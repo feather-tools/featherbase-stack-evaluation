@@ -132,3 +132,38 @@ def test_the_losing_fix_keeps_a_reason(upload, client_for, siraj, purchasing, pa
         t.join()
     assert (out["status"], out["fits_now"]) == ("open", False)
     assert out["reason"] == "Code: “P-901” already exists"
+
+
+@pytest.mark.technical("an update locks its record before reading it, so a concurrent change is never recorded with a stale before value (D31)")
+def test_an_update_reads_its_record_locked(upload, client_for, siraj, purchasing):
+    import threading
+    import time
+
+    from django.db import connections
+
+    from tables.models import RecordChange
+
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imported_update(upload, client, [("P-105", "Part 5", "abc")])
+    row = row_of(listing(client, table), 2)
+    c = connections["progress"].cursor()
+    c.execute("BEGIN")
+    c.execute(f"SELECT id FROM t_{table.id} WHERE k_{ids['Code']} = 'p-105' FOR UPDATE")
+    record_id = c.fetchone()[0]
+    c.execute(f"UPDATE t_{table.id} SET c_{ids['Price']} = 101, version = version + 1 WHERE id = %s", [record_id])
+
+    def commit():
+        time.sleep(0.5)
+        c.execute("COMMIT")
+
+    t = threading.Thread(target=commit)
+    t.start()
+    try:
+        out = edit(client, row, {column_id(table, "Price"): "102"})
+    finally:
+        t.join()
+    assert out["status"] == "updated"
+    change = RecordChange.objects.filter(table=table, record_id=record_id, kind="updated").latest("id")
+    assert change.changes[str(ids["Price"])] == ["101", "102"]  # the committed value, not the stale 50
+    assert change.version == 3
