@@ -97,6 +97,12 @@ def _price_list():
     return files.xlsx({"Prices": rows})
 
 
+def _price_list_bad():
+    """New prices for P-101 and P-102; P-102's price isn't a number."""
+    rows = [["Code", "Name", "Price", "Discount"], ["P-101", "Part 1", 11, 5], ["P-102", "Part 2", "abc", 5]]
+    return files.xlsx({"Prices": rows})
+
+
 def _suppliers_cities():
     rows = [["Supplier name", "Code", "City"]]
     rows += [[f"Supplier {i}", f"SUP-{i:03}", ["Chennai", "Mumbai"][i % 2]] for i in range(1, 21)]
@@ -112,6 +118,7 @@ def _suppliers_pune():
 KINDS = {
     "products": _products,
     "price-list": _price_list,
+    "price-list-bad": _price_list_bad,
     "suppliers-cities": _suppliers_cities,
     "suppliers-pune": _suppliers_pune,
     "many-to-fix": _many_to_fix,

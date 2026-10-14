@@ -88,6 +88,7 @@ export function RowsToFix({ tableId, source: initialSource }: { tableId: number;
           <SelectContent>
             <SelectItem value="open">Open</SelectItem>
             <SelectItem value="added">Added</SelectItem>
+            <SelectItem value="updated">Updated</SelectItem>
             <SelectItem value="discarded">Discarded</SelectItem>
           </SelectContent>
         </Select>
@@ -324,6 +325,7 @@ function WaitingRowView({
         <TableCell className="tabular-nums">
           {row.row_number}
           <div className="text-xs text-muted-foreground">{row.file_name}</div>
+          {current.status === "open" && <div className="text-xs text-muted-foreground">{current.action_label}</div>}
           {current.assignee && <div className="text-xs">Assigned to {current.assignee.name}</div>}
         </TableCell>
         {current.cells.map((c) => (
@@ -348,7 +350,13 @@ function WaitingRowView({
           </TableCell>
         ))}
         <TableCell className="min-w-56 text-sm">
-          {current.status === "open" ? current.reason : current.status === "discarded" ? `Discarded: ${current.discard_reason}` : "Added"}
+          {current.status === "open"
+            ? current.reason
+            : current.status === "discarded"
+              ? `Discarded: ${current.discard_reason}`
+              : current.status === "updated"
+                ? "Updated"
+                : "Added"}
           {current.fits_now && <Badge className="ml-2">Fits now</Badge>}
           {error && (
             <p role="alert" className="text-destructive">
