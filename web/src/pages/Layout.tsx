@@ -25,6 +25,14 @@ export function Layout() {
           <Link to="/" className="[&.active]:font-medium">
             Tables
           </Link>
+          {me.data.is_admin && (
+            <Link to="/imports" className="[&.active]:font-medium">
+              Imports
+            </Link>
+          )}
+          <Link to="/trash" className="[&.active]:font-medium">
+            Trash
+          </Link>
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span>{me.data.name}</span>

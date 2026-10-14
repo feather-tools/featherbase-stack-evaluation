@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { $api } from "@/api/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { $api, fetchClient, messageOf } from "@/api/client";
+import { ImportsTab } from "@/history/ImportHistory";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,12 +22,22 @@ export function TableView() {
   const name = counts.data?.table.name;
   return (
     <div className="grid gap-4">
-      {name && <h1 className="text-2xl font-semibold">{name}</h1>}
-      <Tabs value={tab ?? "rows"} onValueChange={(v) => navigate({ search: { tab: v === "fix" ? "fix" : undefined, source } })}>
+      <div className="flex items-center gap-3">
+        {name && <h1 className="text-2xl font-semibold">{name}</h1>}
+        {counts.data?.can_remove && name && <RemoveTable tableId={Number(tableId)} name={name} />}
+      </div>
+      <Tabs
+        value={tab ?? "rows"}
+        onValueChange={(v) => navigate({ search: { tab: v === "fix" || v === "imports" ? v : undefined, source } })}
+      >
         <TabsList>
           <TabsTrigger value="rows">Rows</TabsTrigger>
           <TabsTrigger value="fix">Rows to fix ({counts.data?.rows_to_fix ?? 0})</TabsTrigger>
+          <TabsTrigger value="imports">Imports</TabsTrigger>
         </TabsList>
+        <TabsContent value="imports">
+          <ImportsTab tableId={Number(tableId)} />
+        </TabsContent>
         <TabsContent value="rows">
           <Records tableId={Number(tableId)} />
         </TabsContent>
@@ -32,6 +45,42 @@ export function TableView() {
           <RowsToFix tableId={Number(tableId)} source={source} />
         </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+function RemoveTable({ tableId, name }: { tableId: number; name: string }) {
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const go = useNavigate();
+  const remove = async () => {
+    const { error } = await fetchClient.POST("/api/tables/{table_id}/trash", { params: { path: { table_id: tableId } } });
+    if (error) {
+      setRefused(messageOf(error));
+      return;
+    }
+    await go({ to: "/trash" });
+    await queryClient.invalidateQueries();
+  };
+  return (
+    <div className="ml-auto flex items-center gap-2">
+      {refused && <span role="alert">{refused}</span>}
+      {asking ? (
+        <>
+          <span className="text-sm">Send {name} to the trash?</span>
+          <Button size="sm" variant="destructive" onClick={remove}>
+            Remove {name}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setAsking(false)}>
+            Keep it
+          </Button>
+        </>
+      ) : (
+        <Button size="sm" variant="outline" onClick={() => setAsking(true)}>
+          Remove table
+        </Button>
+      )}
     </div>
   );
 }

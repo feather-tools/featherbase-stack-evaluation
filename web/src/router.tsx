@@ -4,6 +4,8 @@ import { HomePage } from "@/pages/Home";
 import { SignInPage } from "@/pages/SignIn";
 import { TableView } from "@/pages/TableView";
 import { ImportWizard } from "@/import/ImportWizard";
+import { ImportsPage } from "@/history/ImportHistory";
+import { TrashPage } from "@/history/TrashPage";
 
 const rootRoute = createRootRoute({ component: () => <Outlet /> });
 
@@ -25,14 +27,21 @@ export const importRoute = createRoute({
 export const tableRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/tables/$tableId",
-  validateSearch: (search: Record<string, unknown>): { tab?: "fix"; source?: number } => ({
-    tab: search.tab === "fix" ? "fix" : undefined,
+  validateSearch: (search: Record<string, unknown>): { tab?: "fix" | "imports"; source?: number } => ({
+    tab: search.tab === "fix" || search.tab === "imports" ? search.tab : undefined,
     source: search.source ? Number(search.source) : undefined,
   }),
   component: TableView,
 });
 
-const routeTree = rootRoute.addChildren([signInRoute, appRoute.addChildren([homeRoute, importRoute, tableRoute])]);
+const importsRoute = createRoute({ getParentRoute: () => appRoute, path: "/imports", component: ImportsPage });
+
+const trashRoute = createRoute({ getParentRoute: () => appRoute, path: "/trash", component: TrashPage });
+
+const routeTree = rootRoute.addChildren([
+  signInRoute,
+  appRoute.addChildren([homeRoute, importRoute, tableRoute, importsRoute, trashRoute]),
+]);
 
 export const router = createRouter({ routeTree });
 

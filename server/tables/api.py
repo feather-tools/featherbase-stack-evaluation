@@ -68,6 +68,7 @@ class RowsPage(Schema):
     rows: list[RecordRow]
     total: int
     rows_to_fix: int  # open rows waiting in the table's Rows to fix
+    can_remove: bool  # the owner or an admin may send it to the trash
 
 
 def _viewable(request, table_id: int) -> Table:
@@ -104,6 +105,7 @@ def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
         rows=rows,
         total=_runtime_sql.count_rows(table.id),
         rows_to_fix=table.rows_to_fix.filter(status="open").count(),
+        can_remove=rights.can(request.user, "own", table),
     )
 
 
