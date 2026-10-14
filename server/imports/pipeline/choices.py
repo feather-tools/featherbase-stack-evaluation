@@ -39,6 +39,7 @@ class ColumnChoice(Schema):
     keep_spellings_apart: bool | None = None
     required: bool | None = None
     unique: bool | None = None
+    link_to: int | None = None  # the table a Link column links to
 
     @field_validator("name")
     @classmethod

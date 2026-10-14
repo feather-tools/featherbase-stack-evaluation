@@ -176,6 +176,20 @@ function ColumnCard({
           </label>
         ))}
       </div>
+      {col.type === "link" && (
+        <Select value={col.link_to ? String(col.link_to) : undefined} onValueChange={(v) => onChange({ type: "link", link_to: Number(v) })}>
+          <SelectTrigger className="w-56" aria-label={`Link ${col.header} to`}>
+            <SelectValue placeholder="Link to…" />
+          </SelectTrigger>
+          <SelectContent>
+            {review.link_options.map((t) => (
+              <SelectItem key={t.value} value={t.value}>
+                Link to {t.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <p className="text-sm text-muted-foreground">{col.type_reason}</p>
       <p className="truncate text-sm" title={col.samples.join(" · ")}>
         {col.samples.join(" · ")}

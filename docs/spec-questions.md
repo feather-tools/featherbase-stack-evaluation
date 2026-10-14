@@ -222,3 +222,7 @@ columns to import; the limit is 1,000. Skip the columns you don't need."
 **Question.** Task 3.3 chooses, ranks and searches existing tables, but importing into one (mapping, modes) is slice 5. What happens between?
 
 **Answer.** The destination step shows and chooses existing tables as the spec says, and "Import into Suppliers" switches to one. Until slice 5 the review then says "Importing into an existing table isn't available yet; choose A new table." and Import can't be pressed. The sentence and the block go when slice 5 is built.
+
+## Q19. A Link column with no table chosen (2026-10-14, task 3.5)
+
+**Answer.** Choosing the type Link asks which table; until one is chosen, Import is blocked with "Choose the table <column> links to.", and its values show "isn't linked to a table yet". Tables offered are those I can view; another table's id is answered as not found.

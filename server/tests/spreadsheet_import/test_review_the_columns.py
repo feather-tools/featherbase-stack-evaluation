@@ -37,11 +37,11 @@ def test_a_column_name_that_is_too_long(upload):
     assert r["blocked"] == f"The column name “{long}” is longer than 100 characters. Rename it."
 
 
-@pytest.mark.technical("a column type that can't be read yet is refused as a bad request")
-def test_unavailable_types_are_refused(upload, review):
+@pytest.mark.technical("a column type that doesn't exist is refused as a bad request")
+def test_unknown_types_are_refused(upload, review):
     r = upload("s.xlsx", files.xlsx({"S": [["A", "B"], ["x", "y"]]}))
-    bad = review(r["upload_id"], {"columns": [{"position": 1, "type": "link"}]}, expect=422)
-    assert "link" in bad["message"]
+    bad = review(r["upload_id"], {"columns": [{"position": 1, "type": "photo"}]}, expect=422)
+    assert bad["message"].startswith("The request isn't valid: choices.columns.0.type")
 
 
 

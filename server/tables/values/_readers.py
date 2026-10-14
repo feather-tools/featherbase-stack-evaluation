@@ -370,6 +370,19 @@ class YesNoReader(Reader):
         return DoesntFit("isn't yes or no")
 
 
+class LinkReader(Reader):
+    """A value names a record of the linked table (tables.links): by its key,
+    then its display column; never by its internal number."""
+
+    def read(self, cell, column, reading):
+        if bad := _common(cell):
+            return bad
+        if reading.links is None:
+            raise ValueError("a link column is read with the linked table's lookup")
+        found = reading.links.find(_choice_text(cell))
+        return DoesntFit(found) if isinstance(found, str) else Fits(found)
+
+
 READERS: dict[str, Reader] = {
     "text": TextReader(),
     "long_text": LongTextReader(),
@@ -385,4 +398,5 @@ READERS: dict[str, Reader] = {
     "email": EmailReader(),
     "url": UrlReader(),
     "phone": PhoneReader(),
+    "link": LinkReader(),
 }

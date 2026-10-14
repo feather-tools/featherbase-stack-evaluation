@@ -10,7 +10,7 @@ from ninja import Router, Schema
 from featherbase.errors import ERRORS
 from accounts.viewer import viewer
 from featherbase.errors import NotFound
-from tables import _runtime_sql, rights
+from tables import _runtime_sql, links, rights
 from tables.models import Module, Table
 from tables.values import ColumnSpec, show_value
 
@@ -87,9 +87,15 @@ def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
     raw = _runtime_sql.select_rows(table.id, [c.id for c in columns], limit=page_size,
                                    offset=(max(page, 1) - 1) * page_size)
     shown_as = display_position(table, columns)
+    # A link shows the linked record's label, never its id: one query per linked table.
+    link_labels = {
+        i: links.labels(c.link_to, [r[2 + i] for r in raw])
+        for i, c in enumerate(columns) if c.type == "link" and c.link_to is not None
+    }
     rows = []
     for r in raw:
-        cells = [show_value(val, spec, v) for val, spec in zip(r[2:], specs)]
+        cells = [link_labels[i].get(val, "") if i in link_labels else show_value(val, spec, v)
+                 for i, (val, spec) in enumerate(zip(r[2:], specs))]
         rows.append(RecordRow(id=r[0], version=r[1], label=cells[shown_as] if cells else "", cells=cells))
     return RowsPage(
         table=TableRef(id=table.id, name=table.name),

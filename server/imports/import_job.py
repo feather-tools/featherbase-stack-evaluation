@@ -192,8 +192,12 @@ def _work(import_id: int, attempt: int) -> None:
         # 2. Locks, then the re-checks.
         dest = Destination("new", imp.table_name, imp.module, None)
         require_rights(dest, user)
+        # Each table linked to is locked shared, so its import or undo can't
+        # run under this one (design §8.1); then rights to view it are re-checked.
+        links = _plan.link_lookups(choices, user)
+        locks.lock_import_exclusive([], sorted(lookup.table.id for lookup in links.values()))
         # 3. Plan: reads only.
-        planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False)
+        planned = _plan.plan(workbook, f"import-{imp.id}-{attempt}", choices, viewer, memo=False, links=links)
         if planned.over_limit:
             raise Refused(planned.over_limit)
         _progress(imp.id, attempt, 0)
@@ -206,7 +210,8 @@ def _work(import_id: int, attempt: int) -> None:
             [schema.NewColumn(name=c.name, type=c.spec.type, decimal_places=c.spec.decimal_places,
                               currency=c.spec.currency, date_pattern=c.spec.date_pattern,
                               time_shown_to=c.spec.time_shown_to, options=c.spec.options, required=c.required,
-                              unique=c.unique, key=c.key, display=c.position == planned.display_column)
+                              unique=c.unique, key=c.key, display=c.position == planned.display_column,
+                              link_to=c.spec.link_to)
              for c in kept],
             user,
         )

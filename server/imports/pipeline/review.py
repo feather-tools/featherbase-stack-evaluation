@@ -13,6 +13,7 @@ from imports.pipeline import _columns, _plan, _preview, destination
 from imports.pipeline.choices import Choices
 from imports.pipeline.start import blocked, destination_of
 from tables import values
+from tables.models import Table
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
 
@@ -58,6 +59,7 @@ class ColumnOut(Schema):
     options: list[str]  # a choice column's options
     required: bool
     unique: bool  # a unique or key column
+    link_to: int | None  # the table a Link column links to
     notes: list[NoteOut]
     samples: list[str]  # as they will be shown
     stored_samples: list[str | None]  # as they will be stored (None: doesn't fit)
@@ -116,6 +118,7 @@ class Review(Schema):
     blocked: str | None  # why Import can't be pressed with these choices, if it can't
     new_table_modules: list[ModuleRef]  # where I can create tables
     country_options: list[Option]  # for a phone column's country
+    link_options: list[Option]  # the tables a column can link to: those I can view
 
 
 FIRST_ROWS_WIDTH = 200  # columns shown when choosing the header
@@ -175,6 +178,7 @@ def _review_columns(p, viewer: Viewer) -> list[ColumnOut]:
             phone_country=plan.reading.phone_country,
             options=list(plan.spec.options),
             notes=[NoteOut(**n) for n in _columns.notes(plan, outcome)] + _rule_notes(p, plan),
+            link_to=plan.spec.link_to,
             required=plan.required or plan.key,
             unique=plan.unique or plan.key,
             samples=shown,
@@ -189,7 +193,7 @@ def _review_columns(p, viewer: Viewer) -> list[ColumnOut]:
 def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     workbook = spreadsheet.open_upload(upload)
     sheets = workbook.sheets
-    p = _plan.plan(workbook, str(upload.id), choices, viewer)
+    p = _plan.plan(workbook, str(upload.id), choices, viewer, links=_plan.link_lookups(choices, user))
     sheet, frame, plans, outcomes, pv = p.sheet, p.frame, p.columns, p.outcomes, p.preview
     rows = workbook.rows(sheet)
     dest = destination_of(upload, choices, user, p)
@@ -216,6 +220,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         type_options=[Option(value=t, label=_columns.type_label(t)) for t in values.TYPES],
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
         country_options=_countries(),
+        link_options=[Option(value=str(t.id), label=t.name) for t in Table.objects.where(user, "view").order_by("name")],
     )
 
 

@@ -1146,6 +1146,17 @@
             "title": "Unique",
             "type": "boolean"
           },
+          "link_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link To"
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/NoteOut"
@@ -1208,6 +1219,7 @@
           "options",
           "required",
           "unique",
+          "link_to",
           "notes",
           "samples",
           "stored_samples",
@@ -1501,6 +1513,13 @@
             },
             "title": "Country Options",
             "type": "array"
+          },
+          "link_options": {
+            "items": {
+              "$ref": "#/components/schemas/Option"
+            },
+            "title": "Link Options",
+            "type": "array"
           }
         },
         "required": [
@@ -1521,7 +1540,8 @@
           "preview",
           "blocked",
           "new_table_modules",
-          "country_options"
+          "country_options",
+          "link_options"
         ],
         "title": "Review",
         "type": "object"
@@ -1906,6 +1926,17 @@
               }
             ],
             "title": "Unique"
+          },
+          "link_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link To"
           }
         },
         "required": [

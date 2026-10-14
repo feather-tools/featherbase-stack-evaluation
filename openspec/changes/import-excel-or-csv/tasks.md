@@ -30,8 +30,8 @@ the review.
 - [x] 3.1 Choose a file: all remaining scenarios
 - [x] 3.2 Find the header row: all remaining scenarios
 - [x] 3.3 Choose where the rows go: all remaining scenarios
-- [ ] 3.4 Review the columns of a new table: all remaining scenarios
-- [ ] 3.5 Reading cell values: Links, all scenarios
+- [x] 3.4 Review the columns of a new table: all remaining scenarios
+- [x] 3.5 Reading cell values: Links, all scenarios
 
 Try it: upload a workbook with a title row and a hidden sheet; pick the
 header; rename the table; make Code the key and see "1 repeated key".

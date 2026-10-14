@@ -292,6 +292,8 @@ export interface components {
             required: boolean;
             /** Unique */
             unique: boolean;
+            /** Link To */
+            link_to: number | null;
             /** Notes */
             notes: components["schemas"]["NoteOut"][];
             /** Samples */
@@ -394,6 +396,8 @@ export interface components {
             new_table_modules: components["schemas"]["ModuleRef"][];
             /** Country Options */
             country_options: components["schemas"]["Option"][];
+            /** Link Options */
+            link_options: components["schemas"]["Option"][];
         };
         /** RowOut */
         RowOut: {
@@ -479,6 +483,8 @@ export interface components {
             required?: boolean | null;
             /** Unique */
             unique?: boolean | null;
+            /** Link To */
+            link_to?: number | null;
         };
         /** Started */
         Started: {

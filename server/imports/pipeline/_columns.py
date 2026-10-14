@@ -50,7 +50,8 @@ class Outcome:
 
 
 def plan_column(key, position: int, header: str, cells: list[Cell], choice: ColumnChoice,
-                viewer: Viewer, *, memo: bool = True) -> ColumnPlan:
+                viewer: Viewer, *, memo: bool = True, links=None) -> ColumnPlan:
+    """links: the LinkLookup of the table a Link column links to."""
     """key names the upload, sheet, header and column; it memoises the
     suggestion, which depends only on the cells and the viewer."""
     suggestion = _suggestion(key, cells, viewer) if memo else suggest(cells, viewer)
@@ -74,6 +75,7 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
         decimal_places=settings.decimal_places,
         currency=settings.currency,
         options=options,
+        link_to=choice.link_to if type_ == "link" else None,
         date_pattern=settings.date_pattern,
         time_shown_to=settings.time_shown_to,
         name=choice.name or header,
@@ -87,6 +89,7 @@ def plan_column(key, position: int, header: str, cells: list[Cell], choice: Colu
         keep_links=bool(choice.keep_links),
         keep_phones=bool(choice.keep_phones),
         keep_spellings_apart=keep_apart,
+        links=links if type_ == "link" else None,
     )
     return ColumnPlan(position, header, choice.name or header, bool(choice.skip), spec, reading, settings,
                       type_reason, merges=tuple((o, tuple(x)) for o, x in merges),
@@ -156,7 +159,11 @@ def read_column(key, numbered_cells: list[tuple[int, Cell]], plan: ColumnPlan, *
     def make():
         return Outcome(tuple((n, c, read(c, plan.spec, plan.reading)) for n, c in numbered_cells))
 
-    if not memo:
+    if not memo or plan.spec.type == "link":  # a linked table changes: read it afresh
+        if plan.spec.type == "link" and plan.reading.links is None:
+            return Outcome(tuple((n, c, DoesntFit("isn't linked to a table yet")) for n, c in numbered_cells))
+        if plan.spec.type == "link":
+            plan.reading.links.prime([shown_text(c) for _, c in numbered_cells if not c.is_blank])
         return make()
     return _reads.get((key, plan.spec, plan.reading), make, weight=weight_of(numbered_cells))
 
@@ -274,7 +281,10 @@ def samples(plan: ColumnPlan, outcome: Outcome, viewer: Viewer, limit: int = 3) 
     for _, cell, result in outcome.results:
         if cell.is_blank:
             continue
-        if isinstance(result, Fits):
+        if isinstance(result, Fits) and plan.spec.type == "link":
+            shown.append(plan.reading.links.label(result.value))
+            stored.append(str(result.value))
+        elif isinstance(result, Fits):
             shown.append(show_value(result.value, plan.spec, viewer))
             stored.append(_stored_text(result.value))
         else:

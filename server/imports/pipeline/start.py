@@ -64,7 +64,8 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
         raise Refused(STALE)
     # Read with the settings the preview was made with, not today's.
     viewer = Viewer(**seen["viewer"])
-    planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)
+    planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer,
+                         links=_plan.link_lookups(choices, user))
     dest = destination_of(upload, choices, user, planned)
     if dest.kind == "new":
         require_rights(dest, user)
@@ -113,6 +114,7 @@ def _import_column(imp: Import, c: ColumnPlan, planned: _plan.Plan) -> ImportCol
         time_shown_to=c.spec.time_shown_to, phone_country=c.reading.phone_country,
         percent_reading=c.reading.percent_reading, kept_as_written=kept, options=list(c.spec.options),
         required=c.required or c.key, unique=c.unique, key=c.key, display_column=c.position == planned.display_column,
+        link_to_id=c.spec.link_to,
     )
 
 

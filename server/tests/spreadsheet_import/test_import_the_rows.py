@@ -299,3 +299,35 @@ def test_every_value_type_is_stored(upload, client_for, siraj):
     page = client.get(f"/api/tables/{imp.table_id}/rows").json()
     assert page["rows"][0]["cells"] == ["12.5%", "11/02/2021", "Chennai", "Red, Blue", "a@acme.in",
                                         "https://acme.in", "+91 44 2345 6789"]
+
+
+@pytest.mark.technical("a link column is stored as a foreign key to the linked record, and shown as its label, never its id")
+@COMMITTED
+def test_links_are_stored_and_shown(upload, client_for, siraj, purchasing):
+    from django.db import IntegrityError, transaction
+
+    from tables import records, schema
+
+    vendors, cols = schema.create_table(purchasing, "Vendors", [schema.NewColumn("Name", "text", display=True)], siraj)
+    records.save_rows(vendors, [records.Add({cols[0].id: "Kovai"}), records.Add({cols[0].id: "Acme"})], siraj)
+    choices = {"columns": [{"position": 2, "type": "link", "link_to": vendors.id}]}
+    client = client_for(siraj)
+    r = upload("orders.xlsx", files.xlsx({"Orders": [["Order", "Supplier"], ["O-1", "acme"], ["O-2", "Kovai"]]}))
+    r = client.post(f"/api/uploads/{r['upload_id']}/review", json.dumps(choices),
+                    content_type="application/json").json()
+    started = start(client, r, choices)
+    run_queued_jobs()
+    imp = Import.objects.get(pk=started["id"])
+    assert imp.status == "done", imp.stopped_because
+    supplier = imp.table.columns.get(name="Supplier")
+    assert (supplier.type, supplier.link_to_id) == ("link", vendors.id)
+    with connections["default"].cursor() as c:
+        c.execute(f"SELECT c_{supplier.id} FROM t_{imp.table_id} ORDER BY id")
+        linked = [v for (v,) in c.fetchall()]
+        c.execute(f"SELECT id FROM t_{vendors.id} ORDER BY id")
+        kovai, acme = [v for (v,) in c.fetchall()]
+        assert linked == [acme, kovai]
+        with pytest.raises(IntegrityError), transaction.atomic():
+            c.execute(f"DELETE FROM t_{vendors.id} WHERE id = %s", [acme])  # ON DELETE RESTRICT
+    page = client.get(f"/api/tables/{imp.table_id}/rows").json()
+    assert [row["cells"][1] for row in page["rows"]] == ["Acme", "Kovai"]

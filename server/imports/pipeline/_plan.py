@@ -77,6 +77,8 @@ class Plan:
             return (f"This sheet has {kept:,} columns to import; the limit is {COLUMN_LIMIT:,}. "
                     "Skip the columns you don't need.")
         for c in self.columns:
+            if not c.skip and c.spec.type == "link" and c.spec.link_to is None:
+                return f"Choose the table {c.name} links to."
             if not c.skip and len(c.name) > NAME_LIMIT:
                 return f"The column name “{c.name}” is longer than {NAME_LIMIT} characters. Rename it."
         if len(self.frame.data) < self.rows_below_header:
@@ -86,9 +88,12 @@ class Plan:
         return None
 
 
-def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, *, memo: bool = True) -> Plan:
+def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, *, memo: bool = True,
+         links: dict | None = None) -> Plan:
     """memo: reuse reads across reviews of one upload; the job plans once and
-    keeps nothing."""
+    keeps nothing. links: a LinkLookup for each file position that is a
+    Link (see link_lookups)."""
+    links = links or {}
     sheet = choices.sheet or workbook.default_sheet
     rows = workbook.rows(sheet)  # refuses an unknown sheet
     frame = _frame.frame(rows, choices.header_row, choices.no_header, shown_text)
@@ -106,7 +111,7 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
         numbered = [(r.number, r.cells[i] if i < len(r.cells) else BLANK_CELL) for r in frame.data]
         key = (upload_key, sheet, frame.header_row, position)
         p = _columns.plan_column(key, position, header, [c for _, c in numbered], choices.column(position), viewer,
-                                 memo=memo)
+                                 memo=memo, links=links.get(position))
         plans.append(p)
         outcomes[position] = _columns.read_column(key, numbered, p, memo=memo)
     plans = _final_names(plans)
@@ -130,3 +135,21 @@ def display_column(plans: list[_columns.ColumnPlan], chosen: int | None) -> int 
     if key is not None:
         return key.position
     return kept[0].position if kept else None
+
+
+def link_lookups(choices: Choices, user) -> dict:
+    """The lookup of each table the choices link to, refusing a table the
+    user can't view (as if it didn't exist)."""
+    from featherbase.errors import NotFound
+    from tables import rights
+    from tables.links import LinkLookup
+    from tables.models import Table
+
+    out = {}
+    for c in choices.columns:
+        if c.type == "link" and c.link_to is not None:
+            table = Table.objects.filter(pk=c.link_to).first()
+            if table is None or not rights.can(user, "view", table):
+                raise NotFound()
+            out[c.position] = LinkLookup(table)
+    return out
