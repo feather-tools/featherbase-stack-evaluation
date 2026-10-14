@@ -83,3 +83,34 @@ def is_running(import_id: int, using="default") -> bool:
     with transaction.atomic(using=using), connections[using].cursor() as c:
         c.execute("SELECT pg_try_advisory_xact_lock(%s, %s)", [RUN, import_id])
         return not c.fetchone()[0]
+
+
+RUNNING_IMPORT_WAIT = "3s"
+
+
+class ImportRunning(Exception):
+    """An import into the table held it for longer than a fix waits."""
+
+
+def wait_for_imports(table_id: int, using="default") -> None:
+    """A fix or save of a row: the table's import lock, shared, waiting up to
+    3 seconds for a running import (V10). Transaction-level; raises
+    ImportRunning when the wait runs out (its transaction is then unusable)."""
+    from django.db import OperationalError
+    from psycopg import errors
+
+    with connections[using].cursor() as c:
+        c.execute(f"SET LOCAL lock_timeout = '{RUNNING_IMPORT_WAIT}'")
+        try:
+            c.execute("SELECT pg_advisory_xact_lock_shared(%s, %s)", [IMPORT, table_id])
+        except OperationalError as exc:
+            if isinstance(exc.__cause__, errors.LockNotAvailable):
+                raise ImportRunning() from exc
+            raise
+
+
+def try_import_shared(table_id: int, using="default") -> bool:
+    """A column change: the table's import lock, shared, without waiting."""
+    with connections[using].cursor() as c:
+        c.execute("SELECT pg_try_advisory_xact_lock_shared(%s, %s)", [IMPORT, table_id])
+        return bool(c.fetchone()[0])

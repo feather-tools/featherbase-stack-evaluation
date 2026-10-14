@@ -107,3 +107,14 @@ def select_rows(table_id: int, column_ids: list[int], *, limit: int, offset: int
             [limit, offset],
         )
         return cur.fetchall()
+
+
+def existing_keys(table_id: int, column_id: int, keys: list[str]) -> set[str]:
+    """Which of these normalised keys the table's records hold in k_<column id>."""
+    with connection.cursor() as cur:
+        cur.execute(
+            sql.SQL("SELECT {} FROM {} WHERE {} = ANY(%s)").format(_k(column_id), _t(table_id), _k(column_id)),
+            [keys],
+        )
+        return {k for (k,) in cur.fetchall()}
+

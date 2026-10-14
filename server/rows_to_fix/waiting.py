@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from rows_to_fix import cells
 from rows_to_fix.models import Problem, RowToFix
-from tables.keys import normalise_key
 
 
 def keep(imp, table, column_of: dict[int, int], planned) -> int:
@@ -38,7 +37,7 @@ def keep(imp, table, column_of: dict[int, int], planned) -> int:
     RowToFix.objects.bulk_create(waiting, batch_size=1000)
     for row in waiting:
         problems += [Problem(row=row, table=table, column_id=p["column_id"], reason=p["reason"],
-                             value_key=normalise_key(cells.unescape(p["value"])) if p["value"] else "")
+                             value_key=cells.problem_key(p["value"]))
                      for p in row.problems]
     Problem.objects.bulk_create(problems, batch_size=1000)
     return len(waiting)

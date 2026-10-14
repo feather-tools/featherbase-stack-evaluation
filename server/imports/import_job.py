@@ -24,7 +24,7 @@ from accounts.viewer import Viewer
 from featherbase.errors import Refused
 from imports import spreadsheet
 from imports.history import SERVER_STOPPED
-from imports.models import AddedRecord, Import, Status
+from imports.models import AddedRecord, Import, ImportColumn, Status
 from imports.pipeline import _plan
 from imports.pipeline._check import ADD
 from imports.pipeline.choices import Choices
@@ -216,6 +216,8 @@ def _work(import_id: int, attempt: int) -> None:
             user,
         )
         column_of = {plan.position: col.id for plan, col in zip(kept, columns)}
+        for position, column_id in column_of.items():  # what each file column became
+            ImportColumn.objects.filter(source=imp, position=position).update(column_id=column_id)
         # 5. Batches through the one row-save path.
         to_add = [r for r in planned.rows if r.action == ADD]
         added: list[int] = []

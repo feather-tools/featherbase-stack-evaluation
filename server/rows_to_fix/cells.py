@@ -34,3 +34,11 @@ def from_json(data: list) -> Cell:
     if isinstance(data[1], str):
         data[1] = unescape(data[1])
     return Cell.from_json(data)
+
+
+def problem_key(escaped_value: str) -> str:
+    """The key a problem is indexed by: the value's key rule, escaped like
+    the value (so a NUL can be stored)."""
+    from tables.keys import normalise_key
+
+    return escape(normalise_key(unescape(escaped_value))) if escaped_value else ""

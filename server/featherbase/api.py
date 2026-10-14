@@ -20,3 +20,7 @@ api.add_router("", imports_router)
 from tables.api import router as tables_router  # noqa: E402
 
 api.add_router("", tables_router)
+
+from rows_to_fix.api import router as rows_to_fix_router  # noqa: E402
+
+api.add_router("", rows_to_fix_router)

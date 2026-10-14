@@ -67,6 +67,7 @@ class RowsPage(Schema):
     columns: list[ColumnHead]
     rows: list[RecordRow]
     total: int
+    rows_to_fix: int  # open rows waiting in the table's Rows to fix
 
 
 def _viewable(request, table_id: int) -> Table:
@@ -102,6 +103,7 @@ def table_rows(request, table_id: Id, page: int = 1, page_size: int = 100):
         columns=[ColumnHead(id=c.id, name=c.name, type=c.type) for c in columns],
         rows=rows,
         total=_runtime_sql.count_rows(table.id),
+        rows_to_fix=table.rows_to_fix.filter(status="open").count(),
     )
 
 
