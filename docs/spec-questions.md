@@ -216,3 +216,9 @@ columns to import; the limit is 1,000. Skip the columns you don't need."
 - the overrides undone: "Plain numbers read as fractions (0.125 = 12.5%)" with "Read as percentages"; "Spellings kept apart" with "Merge them"; "Links kept as written" with "Add https://"; "Phone numbers kept as written" with "Tidy them";
 - the text-date order: "Text dates read as day/month" with "Change" (the spec's "I see the order" asks only that "day/month" is shown);
 - several merged groups in one column: one note, groups joined by "; ", each "<others> and <option> merged as <option>".
+
+## Q18. An existing table chosen before slice 5 (2026-10-14, task 3.3)
+
+**Question.** Task 3.3 chooses, ranks and searches existing tables, but importing into one (mapping, modes) is slice 5. What happens between?
+
+**Answer.** The destination step shows and chooses existing tables as the spec says, and "Import into Suppliers" switches to one. Until slice 5 the review then says "Importing into an existing table isn't available yet; choose A new table." and Import can't be pressed. The sentence and the block go when slice 5 is built.

@@ -14,6 +14,7 @@ from accounts.viewer import viewer
 from featherbase.errors import ERRORS, Message, NotFound, Refused
 from imports import history, pipeline, spreadsheet
 from imports.models import Import, Upload
+from imports.pipeline.review import DestinationTable
 from imports.pipeline.start import run_again, start
 from tables import rights
 from tables.models import Module
@@ -58,6 +59,15 @@ def review_upload(request, upload_id: uuid.UUID, choices: pipeline.Choices):
 
 
 Id = Annotated[int, Ge(1), Lt(2**63)]
+
+
+@router.get("/destinations", response={200: list[DestinationTable], **ERRORS})
+def search_destinations(request, q: str = ""):
+    """Every table whose name contains q that I can import into."""
+    from imports.pipeline import destination
+    from imports.pipeline.review import table_ref
+
+    return [table_ref(t) for t in destination.search(request.user, q)]
 
 
 class StartIn(Schema):

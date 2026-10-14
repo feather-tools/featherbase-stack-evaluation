@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Destinations
+         * @description Every table whose name contains q that I can import into.
+         */
+        get: operations["imports_api_search_destinations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/uploads/{upload_id}/import": {
         parameters: {
             query?: never;
@@ -288,7 +308,17 @@ export interface components {
             /** Name */
             name: string;
             module: components["schemas"]["ModuleRef"];
-            table: components["schemas"]["TableRef"] | null;
+            table: components["schemas"]["DestinationTable"] | null;
+            import_into: components["schemas"]["DestinationTable"] | null;
+        };
+        /** DestinationTable */
+        DestinationTable: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Module */
+            module: string;
         };
         /** ModuleRef */
         ModuleRef: {
@@ -345,6 +375,8 @@ export interface components {
             /** Columns */
             columns: components["schemas"]["ColumnOut"][];
             destination: components["schemas"]["DestinationOut"];
+            /** Alternatives */
+            alternatives: components["schemas"]["DestinationTable"][];
             /** Type Options */
             type_options: components["schemas"]["Option"][];
             preview: components["schemas"]["PreviewOut"];
@@ -371,13 +403,6 @@ export interface components {
             /** Rows */
             rows: number;
         };
-        /** TableRef */
-        TableRef: {
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-        };
         /** Choices */
         Choices: {
             /** Sheet */
@@ -389,6 +414,10 @@ export interface components {
              * @default false
              */
             no_header?: boolean;
+            /** Destination */
+            destination?: ("new" | "existing") | null;
+            /** Table Id */
+            table_id?: number | null;
             /** New Table Name */
             new_table_name?: string | null;
             /** Module Id */
@@ -489,6 +518,13 @@ export interface components {
             can_create_tables: boolean;
             /** Tables */
             tables: components["schemas"]["TableRef"][];
+        };
+        /** TableRef */
+        TableRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** ColumnHead */
         ColumnHead: {
@@ -793,6 +829,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+        };
+    };
+    imports_api_search_destinations: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestinationTable"][];
                 };
             };
             /** @description Unauthorized */

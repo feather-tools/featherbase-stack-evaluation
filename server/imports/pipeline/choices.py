@@ -77,6 +77,8 @@ class Choices(Schema):
     sheet: str | None = None
     header_row: int | None = None  # the spreadsheet row number of the header
     no_header: bool = False
+    destination: Literal["new", "existing"] | None = None  # None: as suggested
+    table_id: int | None = None  # the existing table, when destination is "existing"
     new_table_name: str | None = None
     module_id: int | None = None
     columns: list[ColumnChoice] = []

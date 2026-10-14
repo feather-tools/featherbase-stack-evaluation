@@ -11,7 +11,7 @@ from accounts.viewer import Viewer
 from imports import spreadsheet
 from imports.pipeline import _columns, _plan, _preview, destination
 from imports.pipeline.choices import Choices
-from imports.pipeline.start import blocked
+from imports.pipeline.start import blocked, destination_of
 from tables import values
 from tables.values.cells import BLANK_CELL
 from tables.values.shown import shown_text
@@ -69,7 +69,7 @@ class ModuleRef(Schema):
     name: str
 
 
-class TableRef(Schema):
+class DestinationTable(Schema):
     id: int
     name: str
     module: str
@@ -79,7 +79,8 @@ class DestinationOut(Schema):
     kind: str  # "new" or "existing"
     name: str
     module: ModuleRef
-    table: TableRef | None
+    table: DestinationTable | None
+    import_into: DestinationTable | None  # the table that already has the new name, when I can view it
 
 
 class Option(Schema):
@@ -105,6 +106,7 @@ class Review(Schema):
     data_rows: int
     columns: list[ColumnOut]
     destination: DestinationOut
+    alternatives: list[DestinationTable]  # existing tables matching the file, best first
     type_options: list[Option]  # the column types a column can be given
     preview: PreviewOut
     blocked: str | None  # why Import can't be pressed with these choices, if it can't
@@ -167,10 +169,7 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
     p = _plan.plan(workbook, str(upload.id), choices, viewer)
     sheet, frame, plans, outcomes, pv = p.sheet, p.frame, p.columns, p.outcomes, p.preview
     rows = workbook.rows(sheet)
-    dest = destination.choose(
-        file_name=upload.name, started_from=upload.started_from, user=user,
-        new_name=choices.new_table_name, module_id=choices.module_id,
-    )
+    dest = destination_of(upload, choices, user, p)
     return Review(
         upload_id=str(upload.id),
         file_name=upload.name,
@@ -183,8 +182,9 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         columns=_review_columns(plans, outcomes, frame, viewer),
         destination=DestinationOut(
             kind=dest.kind, name=dest.name, module=ModuleRef(id=dest.module.id, name=dest.module.name),
-            table=None,
+            table=table_ref(dest.table), import_into=table_ref(dest.import_into),
         ),
+        alternatives=[table_ref(t) for t in dest.alternatives],
         blocked=blocked(p, dest, user),
         preview=PreviewOut(counts=pv.counts, groups=pv.groups, button=pv.button,
                            snapshot=_preview.sign(str(upload.id), choices, pv, viewer)),
@@ -192,6 +192,10 @@ def review(upload, choices: Choices, user, viewer: Viewer) -> Review:
         new_table_modules=[ModuleRef(id=m.id, name=m.name) for m in destination.creatable_modules(user)],
         country_options=_countries(),
     )
+
+
+def table_ref(table) -> DestinationTable | None:
+    return DestinationTable(id=table.id, name=table.name, module=table.module.name) if table is not None else None
 
 
 @cache

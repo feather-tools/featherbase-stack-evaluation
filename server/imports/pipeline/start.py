@@ -47,10 +47,11 @@ def _not_kept_yet(planned: _plan.Plan) -> str | None:
     return f"{n:,} rows don't fit yet; fix them in the file first."
 
 
-def destination_of(upload_name: str, started_from, choices: Choices, user) -> destination.Destination:
+def destination_of(upload, choices: Choices, user, planned: _plan.Plan) -> destination.Destination:
     return destination.choose(
-        file_name=upload_name, started_from=started_from, user=user,
+        file_name=upload.name, started_from=upload.started_from, user=user,
         new_name=choices.new_table_name, module_id=choices.module_id,
+        headers=[c.header for c in planned.columns], kind=choices.destination, table_id=choices.table_id,
     )
 
 
@@ -63,9 +64,10 @@ def start(upload: Upload, choices: Choices, snapshot: str, user, viewer: Viewer)
         raise Refused(STALE)
     # Read with the settings the preview was made with, not today's.
     viewer = Viewer(**seen["viewer"])
-    dest = destination_of(upload.name, upload.started_from, choices, user)
-    require_rights(dest, user)
     planned = _plan.plan(spreadsheet.open_upload(upload), str(upload.id), choices, viewer)
+    dest = destination_of(upload, choices, user, planned)
+    if dest.kind == "new":
+        require_rights(dest, user)
     reason = blocked(planned, dest, user)
     if reason:
         raise Refused(reason)

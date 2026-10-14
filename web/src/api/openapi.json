@@ -407,6 +407,99 @@
         ]
       }
     },
+    "/api/destinations": {
+      "get": {
+        "operationId": "imports_api_search_destinations",
+        "summary": "Search Destinations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DestinationTable"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every table whose name contains q that I can import into.",
+        "tags": [
+          "imports"
+        ],
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/uploads/{upload_id}/import": {
       "post": {
         "operationId": "imports_api_start_import",
@@ -1131,7 +1224,17 @@
           "table": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TableRef"
+                "$ref": "#/components/schemas/DestinationTable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "import_into": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DestinationTable"
               },
               {
                 "type": "null"
@@ -1143,9 +1246,33 @@
           "kind",
           "name",
           "module",
-          "table"
+          "table",
+          "import_into"
         ],
         "title": "DestinationOut",
+        "type": "object"
+      },
+      "DestinationTable": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "module"
+        ],
+        "title": "DestinationTable",
         "type": "object"
       },
       "ModuleRef": {
@@ -1301,6 +1428,13 @@
           "destination": {
             "$ref": "#/components/schemas/DestinationOut"
           },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/DestinationTable"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
           "type_options": {
             "items": {
               "$ref": "#/components/schemas/Option"
@@ -1348,6 +1482,7 @@
           "data_rows",
           "columns",
           "destination",
+          "alternatives",
           "type_options",
           "preview",
           "blocked",
@@ -1401,24 +1536,6 @@
         "title": "SheetOut",
         "type": "object"
       },
-      "TableRef": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "TableRef",
-        "type": "object"
-      },
       "Choices": {
         "properties": {
           "sheet": {
@@ -1447,6 +1564,32 @@
             "default": false,
             "title": "No Header",
             "type": "boolean"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "existing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
+          "table_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Id"
           },
           "new_table_name": {
             "anyOf": [
@@ -1857,6 +2000,24 @@
           "tables"
         ],
         "title": "ModuleOut",
+        "type": "object"
+      },
+      "TableRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TableRef",
         "type": "object"
       },
       "ColumnHead": {
