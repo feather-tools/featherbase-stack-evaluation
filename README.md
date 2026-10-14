@@ -30,10 +30,11 @@ there is no sign-up screen.
 python3 scripts/dev.py
 ```
 
-It starts Django, a Procrastinate worker and the Vite dev server on ports the OS
-chooses, and prints the URL (set `API_PORT` / `WEB_PORT` to fix them). Ctrl-C
-stops all three. Imports run in the worker, so it must be running for an import
-to finish.
+It starts Django, two Procrastinate workers (imports, and the maintenance queue:
+the liveness sweep every minute and the hourly upload cleanup) and the Vite dev
+server on ports the OS chooses, and prints the URL (set `API_PORT` / `WEB_PORT`
+to fix them). Ctrl-C stops them all. Imports run in the worker, so it must be
+running for an import to finish.
 
 ## Test
 
@@ -67,5 +68,24 @@ to finish.
 7. **Import 40 rows**: the line shows Queued, then Done with "40 added".
    **Open table** shows the 40 records.
 
-Known gaps at this point: rows that don't fit aren't kept yet (Rows to fix is
-slice 4), and existing tables, links, history and undo come in later slices.
+Known gaps at this point: rows that don't fit block Import ("<n> rows don't fit
+yet; fix them in the file first.") until Rows to fix exists (slice 4); existing
+tables, links, history and undo come in later slices. .csv files are read; an old
+.xls or a password-protected workbook is refused with the spec's sentence.
+
+### Slice 2: every value type
+
+1. `cd server && uv run python -m tests.make_file value-types /tmp/values.xlsx`
+   writes 20 suppliers with 12.5% cells, ₹ amounts, text dates, a City spelt
+   "Chennai" and "chennai", web addresses without https:// and local phone numbers.
+2. Upload it as **siraj** on Purchasing, and go on to the columns.
+3. Check each column's type and note: Discount "Percent cells"; Amount "₹, as most
+   cells show"; Since "Text dates read as day/month" with Change; City "chennai and
+   Chennai merged as Chennai" with Keep them apart, and its options; Website
+   "https:// added to 10 links" with Keep as written; Phone "20 phone numbers
+   tidied" and "Phones without a code read as India (+91)" with Change.
+4. Try the overrides: change Since to month/day (10 of 20 don't fit, with "isn't a
+   date in month/day order"), keep the links as written, choose Sri Lanka for the
+   phones (044-2345 6789 becomes +94 44 2345 6789).
+5. Preview and import, then open the table: 8.0%, ₹1,250.50, 25/12/2020, Mumbai,
+   https://supplier1.in and +91 98000 40001 on the first row.

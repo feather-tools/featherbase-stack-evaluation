@@ -10,5 +10,13 @@ export default defineConfig({
   reporter: [["list"]],
   globalSetup: "./e2e/global-setup.ts",
   expect: { timeout: 10_000 },
-  use: { trace: "retain-on-failure", actionTimeout: 10_000, ...devices["Desktop Chrome"] },
+  // An Indian browser, as the demo users have no profile settings: phones
+  // without a code read as India, times as India Standard Time.
+  use: {
+    trace: "retain-on-failure",
+    actionTimeout: 10_000,
+    ...devices["Desktop Chrome"],
+    locale: "en-IN",
+    timezoneId: "Asia/Kolkata",
+  },
 });

@@ -32,7 +32,26 @@ def _several_sheets():
                        "Archive": files.suppliers(3)}, hidden=("Archive",))
 
 
+def _value_types():
+    """Slice 2's Try it: percent cells, rupee amounts, text dates, a city
+    spelt two ways, web addresses without https:// and local phone numbers."""
+    cities = ["Chennai", "Mumbai", "Pune", "Chennai", "chennai"]
+    rows = [["Supplier", "Discount", "Amount", "Since", "City", "Website", "Phone"]]
+    for i in range(1, 21):
+        rows.append([
+            f"Supplier {i}",
+            files.Fmt([0.125, 0.08, 0.1, 0.05][i % 4], "0.0%"),
+            files.Fmt(1200 + 50 * i + 0.5, '"₹"#,##0.00'),
+            ["11/02/2021", "25/12/2020", "03/04/2021", "14/06/2019"][i % 4],
+            cities[i % 5],
+            f"supplier{i}.in" if i % 2 else f"https://supplier{i}.in",
+            "044-2345 6789" if i % 3 == 0 else f"98000{40000 + i}",
+        ])
+    return files.xlsx({"Suppliers": rows})
+
+
 KINDS = {
+    "value-types": _value_types,
     "several-sheets": _several_sheets,
     "suppliers-150": lambda: files.xlsx({"Suppliers": files.suppliers(150)}),
     "arrivals": _arrivals,
