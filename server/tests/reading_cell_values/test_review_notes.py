@@ -25,14 +25,15 @@ def test_im_told_about_trimmed_spaces(upload):
 @pytest.mark.scenario("I keep the spaces")
 def test_i_keep_the_spaces(upload, review):
     names = [f"  Supplier {i} " for i in range(12)]
-    r = upload("s.xlsx", files.xlsx({"S": [["Supplier name", "City"]] + [[n, " Pune "] for n in names]}))
+    rows = [["Supplier name", "City"]] + [[n, f" Town {i} "] for i, n in enumerate(names)]
+    r = upload("s.xlsx", files.xlsx({"S": rows}))
     r = review(r["upload_id"], {"columns": [{"position": 1, "keep_spaces": True}]})
     name = column(r, "Supplier name")
     assert name["samples"][:2] == ["  Supplier 0 ", "  Supplier 1 "]
     assert note(name, "spaces")["text"] == "Spaces around values kept"
     # Other columns are still trimmed.
     city = column(r, "City")
-    assert city["samples"][0] == "Pune"
+    assert city["samples"][0] == "Town 0"
     assert note(city, "spaces")["text"] == "12 values had spaces around them; trimmed"
 
 
