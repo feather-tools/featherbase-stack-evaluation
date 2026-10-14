@@ -187,14 +187,27 @@ def test_a_large_file(upload, client_for, siraj, purchasing):
 
 @pytest.mark.scenario("Closing the browser")
 def test_closing_the_browser(upload, client_for, siraj, purchasing):
+    """A worker in its own process runs the import; the session that started
+    it signs out as soon as it is running, and the import still finishes."""
+    from tests.jobs import worker_process
+
     client = client_for(siraj)
-    r = reviewed(client, upload("s.xlsx", files.xlsx({"Suppliers": files.suppliers(40)}))["upload_id"], {})
+    r = reviewed(client, upload("s.xlsx", files.xlsx({"Suppliers": files.suppliers(20_000)}))["upload_id"], {})
     started = press_import(client, r, {})
-    client.logout()  # nobody is watching
-    run_queued_jobs()
-    [history] = client_for(siraj).get(f"/api/tables/{Import.objects.get(pk=started['id']).table_id}/imports") \
-        .json()["lines"]
-    assert (history["status"], history["counts"]) == ("Done", "40 added")
+    worker = worker_process()
+    try:
+        deadline = time.monotonic() + 60
+        while Import.objects.get(pk=started["id"]).status == "queued" and time.monotonic() < deadline:
+            time.sleep(0.1)
+        client.logout()  # the browser is closed while it runs
+        while Import.objects.get(pk=started["id"]).status == "importing" and time.monotonic() < deadline:
+            time.sleep(0.2)
+    finally:
+        worker.terminate()
+        worker.wait(10)
+    imp = Import.objects.get(pk=started["id"])
+    [history] = client_for(siraj).get(f"/api/tables/{imp.table_id}/imports").json()["lines"]
+    assert (history["status"], history["counts"]) == ("Done", "20,000 added")
 
 
 @pytest.mark.scenario("An interrupted import")
