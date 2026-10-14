@@ -203,7 +203,8 @@ def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
     fmt = formats[int(s)] if s.isdigit() and int(s) < len(formats) else "General"
     v = el.find(f"{MAIN}v")
     raw = v.text if v is not None else None
-    has_formula = el.find(f"{MAIN}f") is not None
+    formula = el.find(f"{MAIN}f")
+    has_formula = formula is not None
     if t == "inlineStr":
         inline = el.find(f"{MAIN}is")
         return _text(text_of(inline) if inline is not None else "", fmt)
@@ -212,7 +213,10 @@ def _cell(el, shared: list[str], formats: list[str], date1904: bool) -> Cell:
         # any other formula with no value in <v> has no saved value.
         if t == "str" and v is not None:
             return BLANK_CELL
-        return Cell(C.FORMULA_WITHOUT_VALUE, "formula", fmt) if has_formula else BLANK_CELL
+        if not has_formula:
+            return BLANK_CELL
+        # As the file writes it; a shared formula's other cells hold no text.
+        return Cell(C.FORMULA_WITHOUT_VALUE, f"={formula.text}" if formula.text else "formula", fmt)
     if t == "s":
         index = int(raw) if raw.strip().isdigit() else -1
         if not 0 <= index < len(shared):
