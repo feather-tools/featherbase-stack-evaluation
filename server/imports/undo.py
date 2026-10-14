@@ -127,7 +127,8 @@ def warning(imp: Import, user) -> Warning:
         text = f"This removes {table.name} and its {n:,} row{'s' if n != 1 else ''}."
         return Warning(text, _others(imp, table, None, user), None, refused or _links_problem(table, None))
     added = _added_ids(imp)
-    text = f"This removes the {len(added):,} row{'s' if len(added) != 1 else ''} this import added."
+    text = (f"This removes the {len(added):,} row{'s' if len(added) != 1 else ''} this import added." if added
+            else "This import added no rows, so undo removes nothing.")
     return Warning(text, _others(imp, table, added, user) if added else None, _updated(imp, table, added),
                    refused or (_links_problem(table, added) if added else None))
 

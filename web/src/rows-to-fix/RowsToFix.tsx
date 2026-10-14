@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { $api, ensureCsrfCookie, fetchClient, messageOf } from "@/api/client";
+import { $api, browserHeaders, ensureCsrfCookie, fetchClient, messageOf } from "@/api/client";
 import type { components } from "@/api/schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -289,7 +289,7 @@ function WaitingRowView({
     const r = await fetch(path, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-CSRFToken": token ?? "" },
+      headers: { ...browserHeaders(), "Content-Type": "application/json", "X-CSRFToken": token ?? "" },
       body: JSON.stringify(body),
     });
     const data = await r.json();

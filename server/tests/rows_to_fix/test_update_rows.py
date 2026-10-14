@@ -167,3 +167,22 @@ def test_an_update_reads_its_record_locked(upload, client_for, siraj, purchasing
     change = RecordChange.objects.filter(table=table, record_id=record_id, kind="updated").latest("id")
     assert change.changes[str(ids["Price"])] == ["101", "102"]  # the committed value, not the stale 50
     assert change.version == 3
+
+
+@pytest.mark.technical("a group fix on rows that update their record counts them as saved (D32)")
+def test_a_group_fix_counts_updates(upload, client_for, siraj, purchasing):
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    from tables.models import Column
+
+    Column.objects.filter(pk=ids["Discount"]).update(type="whole_number")
+    imported_update(upload, client, [("P-101", "Part 1", 11), ("P-102", "Part 2", 12)])
+    from tests.spreadsheet_import.test_existing_tables import price_list as pl
+    r = upload("d.xlsx", pl([("P-103", "Part 3", 13, 2.5), ("P-104", "Part 4", 14, 3.5)],
+                            ("Code", "Name", "Price", "Discount")))
+    start_and_run(client, reviewed(client, r["upload_id"], {"mode": "update"}), {"mode": "update"})
+    page = listing(client, table)
+    fix = next(f for f in page["fixes"] if f["kind"] == "round")
+    done = client.post(f"/api/tables/{table.id}/rows-to-fix/group-fix", json.dumps({"fix": fix["id"]}),
+                       content_type="application/json").json()
+    assert done == {"saved": 2, "still_open": 0}

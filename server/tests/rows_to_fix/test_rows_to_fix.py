@@ -166,6 +166,8 @@ def test_fixing_while_an_import_runs(imported):
     kept = RowToFix.objects.get(pk=row["id"])
     assert (kept.status, kept.current[str(rating)]) == ("open", {"typed": "3"})  # the edit is kept
     assert refused["row"]["version"] == kept.version
+    # checked as it now is: no stale reason beside the kept "3" (D32)
+    assert (refused["row"]["reason"], refused["row"]["fits_now"]) == ("", True)
 
 
 @pytest.mark.scenario("Fixing while an import runs")

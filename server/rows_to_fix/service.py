@@ -405,9 +405,8 @@ def _one_row(row: RowToFix, version: int, user, viewer: Viewer, change) -> RowTo
         with transaction.atomic():
             locked = _locked_open_row(row.pk, version)
             change(locked)
-            locked.version += 1
-            locked.updated_by = user
-            locked.save()
+            # Checked as it now is, but not saved: the import holds the table (D32).
+            _apply([locked], ctx, user, save_if_fits=False, notes={})
         raise Refused(RUNNING.format(table=row.table.name), status=409, row=row_out(locked, ctx, user)) from None
 
 
@@ -555,7 +554,7 @@ def group_fix(table_id: int, fix_id: str, user, viewer: Viewer, value: str | Non
                 _apply(rows, ctx, user, save_if_fits=True, notes=notes)
         except locks.ImportRunning:
             raise Refused(RUNNING.format(table=table.name)) from None
-        saved += sum(r.status == RowToFix.Status.ADDED for r in rows)
+        saved += sum(r.status in (RowToFix.Status.ADDED, RowToFix.Status.UPDATED) for r in rows)
     still = RowToFix.objects.filter(pk__in=ids, status=RowToFix.Status.OPEN).count()
     return {"saved": saved, "still_open": still}
 

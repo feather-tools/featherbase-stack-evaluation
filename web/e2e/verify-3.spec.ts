@@ -39,3 +39,25 @@ test("Try it: a waiting row says it will update its record, and once fixed shows
   await expect(page.getByRole("table", { name: "Rows to fix" }).getByRole("cell", { name: "3" }).first()).toBeVisible();
   await expect(page.getByRole("table", { name: "Rows to fix" }).getByText("Updated", { exact: true })).toBeVisible();
 });
+
+test("Try it: a new comment shows its time in my time zone at once (D32)", async ({ page }) => {
+  await signIn(page, "siraj");
+  await upload(page, "suppliers-to-fix", "comments d32.xlsx");
+  await chooseNewTable(page);
+  await page.getByLabel("Table name").fill("Comments d32");
+  await page.getByLabel("Table name").press("Enter");
+  await expect(page.getByText("The new table “Comments d32” will be in Purchasing.")).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await page.getByRole("button", { name: /^Import \d+ rows$/ }).click();
+  await page.getByRole("link", { name: /^See the \d+ rows? in Rows to fix$/ }).click();
+  await page.getByRole("button", { name: /^Comments \(0\)$/ }).first().click();
+  await page.getByLabel(/^Comment on row \d+$/).first().fill("checking the time");
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false })
+    .format(new Date())
+    .padStart(2, "0");
+  const item = page.getByRole("listitem").filter({ hasText: "checking the time" });
+  await expect(item).toBeVisible();
+  await expect(item).toContainText(new RegExp(` ${hour}:\\d\\d`)); // IST, not the server's UTC
+});

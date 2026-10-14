@@ -23,10 +23,14 @@ export async function ensureCsrfCookie(): Promise<string | undefined> {
   return cookie("csrftoken");
 }
 
+/** The browser settings the server falls back on (design §4): sent with every request. */
+export function browserHeaders(): Record<string, string> {
+  return { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone, "X-Locale": navigator.language };
+}
+
 const headers: Middleware = {
   async onRequest({ request }) {
-    request.headers.set("X-Time-Zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
-    request.headers.set("X-Locale", navigator.language);
+    for (const [name, value] of Object.entries(browserHeaders())) request.headers.set(name, value);
     if (request.method !== "GET" && request.method !== "HEAD") {
       const token = await ensureCsrfCookie();
       if (token) request.headers.set("X-CSRFToken", token);

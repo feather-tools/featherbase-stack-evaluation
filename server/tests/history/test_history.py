@@ -427,3 +427,13 @@ def test_undo_while_a_linking_import_runs(upload, client_for, siraj, purchasing,
         t.join()
     assert refused["message"] == "An import linking to Products is running; try again in a moment."
     assert imp.added_records.count() == 1
+
+
+@pytest.mark.technical("undo of an import that added no rows says so, rather than \"removes the 0 rows\" (D32)")
+def test_undo_of_an_update_only_import(upload, client_for, siraj, purchasing):
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imp = into_products(upload, client, table, [("P-101", "Part 1", 999)], mode="update")
+    w = warning(client, imp)
+    assert (w["text"], w["updated"]) == ("This import added no rows, so undo removes nothing.",
+                                         "1 row was updated; undo can't restore their old values")
