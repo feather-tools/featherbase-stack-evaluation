@@ -71,13 +71,15 @@ class Preview:
 def preview(rows: list[RowOutcome], *, above_header: int = 0, empty_rows: int = 0) -> Preview:
     actions = Counter(r.action for r in rows)
     groups: Counter = Counter()
-    order: list[str] = []
+    first: dict[str, tuple] = {}
     for r in rows:
         for p in r.problems:
             key = f"{p.column}: {p.reason}"
-            if key not in groups:
-                order.append(key)
+            # Value problems before table-rule problems, each in column order (V5);
+            # reasons of one column in the order they first appear.
+            first.setdefault(key, (p.rule, p.position, len(first)))
             groups[key] += 1
+    order = sorted(first, key=first.get)
     return Preview(
         added=actions[ADD],
         updated=actions[UPDATE],

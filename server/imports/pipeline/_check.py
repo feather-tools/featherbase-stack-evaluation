@@ -19,6 +19,7 @@ class Problem:
     reason: str
     value: str  # as written in the file; "" when blank
     position: int = 0  # the file column
+    rule: bool = False  # a table-rule problem (required, key, unique), listed after value problems
 
     @property
     def text(self) -> str:
@@ -59,7 +60,7 @@ def check(row_numbers: list[int], plans: list[ColumnPlan], outcomes: dict[int, O
     checked = rules.check([(r.number, r.values, b) for r, b in zip(rows, bad)])
     for i, (row, problems) in enumerate(zip(rows, checked)):
         row.problems += [Problem(p.name, p.reason, _written(outcomes[p.key].results[i][1]) if p.value is not None
-                                 else "", p.key) for p in problems]
+                                 else "", p.key, rule=True) for p in problems]
         row.rule_problems = [(p.key, p.reason) for p in problems]
         if row.problems:
             row.action = FIX

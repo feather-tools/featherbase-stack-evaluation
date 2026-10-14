@@ -118,3 +118,16 @@ def test_i_cancel(upload, review, client_for, siraj, purchasing):
         assert c.fetchone()[0] == 1
         c.execute(f"SELECT last_value, is_called FROM t_{suppliers.id}_id_seq")
         assert c.fetchone() == before  # its next record number is untouched
+
+
+@pytest.mark.technical("the preview's groups: value problems first, then table-rule problems, each in column order (V5)")
+def test_preview_groups_follow_the_spec_order(upload, review):
+    rows = [["Supplier name", "Code", "Rating", "Notes", "Quantity"]] + [
+        [f"Supplier {i}", f"S{i}", (i % 5) + 1, f"n{i}", 10 * i] for i in range(1, 31)]
+    rows[1][0] = None  # sheet row 2: a blank required name, first in the file
+    rows[4][4] = 2.5  # row 5: Quantity (column 5) has decimals
+    rows[9][2] = "n/a"  # row 10: Rating (column 3)
+    r = upload("s.xlsx", files.xlsx({"S": rows}))
+    r = review(r["upload_id"], {"columns": [{"position": 1, "required": True}, {"position": 5, "type": "whole_number"}]})
+    assert r["preview"]["groups"] == ["Rating: isn't a whole number (1)", "Quantity: has decimals (1)",
+                                      "Supplier name: is blank (1)"]
