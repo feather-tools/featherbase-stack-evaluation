@@ -14,6 +14,7 @@ import logging
 
 from asgiref.sync import async_to_sync
 from django.conf import settings
+from django.db import connections
 from django.utils import timezone
 
 from imports.models import Import, Status
@@ -29,11 +30,36 @@ def state(imp: Import) -> Import:
     holds has no process running it: it is interrupted (conditional on its
     attempt, so a line that moved on meanwhile is left alone)."""
     if imp.status == Status.IMPORTING and not locks.is_running(imp.id):
-        Import.objects.filter(pk=imp.pk, attempt=imp.attempt, status=Status.IMPORTING).update(
+        moved = Import.objects.filter(pk=imp.pk, attempt=imp.attempt, status=Status.IMPORTING).update(
             status=Status.INTERRUPTED, stopped_because=SERVER_STOPPED
         )
         imp.refresh_from_db()
+        if moved:
+            finish_job(imp)
     return imp
+
+
+def finish_job(imp: Import) -> None:
+    """Finish an interrupted line's Procrastinate job as failed, if it is
+    still "doing", so its lock is released at once and Run again, or the
+    next import into the table, starts without waiting for the dead worker's
+    heartbeat to go stale (Elysia F32). Called only once nothing runs the
+    line: its run lock is free, or the stall rule has ended its sessions."""
+    from procrastinate import exceptions, jobs
+    from procrastinate.contrib.django import app
+
+    if not imp.job_id:
+        return
+    with connections["progress"].cursor() as c:
+        c.execute("SELECT status FROM procrastinate_jobs WHERE id = %s", [imp.job_id])
+        row = c.fetchone()
+    if not row or row[0] != "doing":
+        return
+    try:
+        async_to_sync(app.job_manager.finish_job_by_id_async)(imp.job_id, jobs.Status.FAILED, delete_job=False)
+    except exceptions.ConnectorException:
+        return  # it finished meanwhile
+    log.warning("import %s: interrupted with nothing running it; job %s finished as failed", imp.id, imp.job_id)
 
 
 def can_run_again(imp: Import, user) -> bool:
@@ -111,9 +137,11 @@ def _stop_stalled_imports() -> None:
             state(imp)
             continue
         locks.end_run(imp.id, imp.worker_pid, imp.claimed_at)
-        Import.objects.filter(pk=imp.pk, attempt=imp.attempt, status=Status.IMPORTING).update(
+        moved = Import.objects.filter(pk=imp.pk, attempt=imp.attempt, status=Status.IMPORTING).update(
             status=Status.INTERRUPTED, stopped_because=SERVER_STOPPED
         )
+        if moved:
+            finish_job(imp)
         log.warning("import %s: no progress since %s; its sessions were ended", imp.id, imp.last_progress_at)
 
 

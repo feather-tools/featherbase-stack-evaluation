@@ -113,6 +113,27 @@ def test_a_dead_workers_job_is_swept(upload, client_for, siraj, settings, spawne
     assert runtime_tables() == 1
 
 
+@pytest.mark.technical("after kill -9, the sweep finishes the dead job as it interrupts the line, so Run again leaves Queued within 15 s (Elysia F32)")
+@COMMITTED
+def test_run_again_after_a_kill_starts_at_once(upload, client_for, siraj, spawned):
+    from imports import history
+
+    client = client_for(siraj)
+    first, worker = import_partway(upload, client, "Killed", spawned)
+    worker.send_signal(signal.SIGKILL)
+    worker.wait(timeout=10)
+    dead_job = Import.objects.get(pk=first).job_id
+    history.sweep()  # the default heartbeat time hasn't passed: only the line tells it is dead
+    assert Import.objects.get(pk=first).status == "interrupted"
+    assert job_status(dead_job) == "failed"  # finished with the line, its lock released
+
+    again = client.post(f"/api/imports/{first}/run-again")
+    assert again.status_code == 202, again.content
+    spawned.append(worker_process(queues=["imports"]))
+    wait_until(lambda: Import.objects.get(pk=first).status != "queued", timeout=15, what="Run again to start")
+    wait_until(lambda: Import.objects.get(pk=first).status == "done", timeout=60, what="Run again to finish")
+
+
 @pytest.mark.technical("a frozen worker: the stall rule interrupts its line, Run again works, and the thawed worker writes nothing")
 @COMMITTED
 def test_a_frozen_worker_is_stopped_by_the_stall_rule(upload, client_for, siraj, settings, spawned):
