@@ -118,7 +118,11 @@ def plan(workbook: Workbook, upload_key: str, choices: Choices, viewer: Viewer, 
     key = choices.key_column if any(p.position == choices.key_column and not p.skip for p in plans) else None
     plans = [replace(p, key=True) if p.position == key else p for p in plans]
     checked = _check.check([r.number for r in frame.data], plans, outcomes)
-    return Plan(sheet, frame, plans, outcomes, checked, _preview.preview(checked), below,
+    above = frame.header_row - 1 if frame.header_row else 0
+    last = max((r.number for r in frame.data), default=frame.header_row or 0)
+    empty = (last - (frame.header_row or 0)) - len(frame.data)
+    pv = _preview.preview(checked, above_header=above, empty_rows=empty)
+    return Plan(sheet, frame, plans, outcomes, checked, pv, below,
                 key_column=key, display_column=display_column(plans, choices.display_column))
 
 

@@ -23,9 +23,32 @@ class Preview:
     to_fix: int
     groups: list[str]
     fix_rows: list[int]
+    above_header: int = 0  # rows above the header, not imported
+    empty_rows: int = 0  # empty rows among the data, not imported
+
+    @property
+    def left_out(self) -> str | None:
+        """"Rows 1–2 above the header and 3 empty rows are not imported"."""
+        parts = []
+        if self.above_header == 1:
+            parts.append("Row 1 above the header")
+        elif self.above_header > 1:
+            parts.append(f"Rows 1–{self.above_header} above the header")
+        if self.empty_rows:
+            parts.append(f"{self.empty_rows:,} empty {'row' if self.empty_rows == 1 else 'rows'}")
+        if not parts:
+            return None
+        one = len(parts) == 1 and (self.above_header == 1 or self.empty_rows == 1)
+        return " and ".join(parts) + (" is not imported" if one else " are not imported")
+
+    @property
+    def nothing_fits(self) -> bool:
+        return self.to_fix > 0 and not (self.added or self.updated or self.unchanged)
 
     @property
     def counts(self) -> str:
+        if self.nothing_fits:
+            return f"No rows would be added; all {self.to_fix:,} would go to Rows to fix."
         parts = []
         if self.added:
             parts.append(f"{self.added:,} will be added")
@@ -39,11 +62,13 @@ class Preview:
 
     @property
     def button(self) -> str:
+        if self.nothing_fits:
+            return f"Create the table and send {self.to_fix:,} rows to Rows to fix"
         n = self.added + self.updated
         return f"Import {n:,} {'row' if n == 1 else 'rows'}"
 
 
-def preview(rows: list[RowOutcome]) -> Preview:
+def preview(rows: list[RowOutcome], *, above_header: int = 0, empty_rows: int = 0) -> Preview:
     actions = Counter(r.action for r in rows)
     groups: Counter = Counter()
     order: list[str] = []
@@ -60,6 +85,8 @@ def preview(rows: list[RowOutcome]) -> Preview:
         to_fix=actions[FIX],
         groups=[f"{k} ({groups[k]:,})" for k in order],
         fix_rows=[r.number for r in rows if r.action == FIX],
+        above_header=above_header,
+        empty_rows=empty_rows,
     )
 
 

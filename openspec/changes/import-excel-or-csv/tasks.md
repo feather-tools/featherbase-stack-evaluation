@@ -37,7 +37,7 @@ Try it: upload a workbook with a title row and a hidden sheet; pick the
 header; rename the table; make Code the key and see "1 repeated key".
 
 ## 4. Rows to fix
-- [ ] 4.1 Preview the import: Rows that will need fixing; Rows left out; Each left-out case; No row fits a new table; I cancel
+- [x] 4.1 Preview the import: Rows that will need fixing; Rows left out; Each left-out case; No row fits a new table; I cancel
 - [ ] 4.2 Import the rows: Rows that don't fit wait
 - [ ] 4.3 Rows to fix, all scenarios of: Rows wait until they are fixed; Fix a group at once; Discard a row; Export the list
 - [ ] 4.4 Rows to fix, Fix a row: A fixed row joins the table; A repeated key is checked against the table; Still doesn't fit; Fixing while an import runs; Typed text is read as the import read it

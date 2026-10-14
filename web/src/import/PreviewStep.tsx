@@ -30,6 +30,7 @@ export function PreviewStep({
       </CardHeader>
       <CardContent className="grid gap-4">
         <p className="text-lg font-medium">{p.counts}</p>
+        {p.left_out && <p className="text-sm text-muted-foreground">{p.left_out}</p>}
         {p.groups.length > 0 && (
           <ul className="grid gap-1 text-sm" aria-label="Reasons rows will go to Rows to fix">
             {p.groups.map((g) => (

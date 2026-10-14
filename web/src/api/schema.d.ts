@@ -353,6 +353,8 @@ export interface components {
         PreviewOut: {
             /** Counts */
             counts: string;
+            /** Left Out */
+            left_out: string | null;
             /** Groups */
             groups: string[];
             /** Button */

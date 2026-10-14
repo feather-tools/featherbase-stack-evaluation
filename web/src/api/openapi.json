@@ -1368,6 +1368,17 @@
             "title": "Counts",
             "type": "string"
           },
+          "left_out": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Out"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -1386,6 +1397,7 @@
         },
         "required": [
           "counts",
+          "left_out",
           "groups",
           "button",
           "snapshot"
