@@ -147,3 +147,53 @@ def test_the_table_is_held_while_the_file_is_read(upload, client_for, siraj, pur
     assert (added.status_code, added.json()["message"]) == (409, "An import into Big is running; try again in a moment.")
     assert (undone.status_code, undone.json()["message"]) == (409, "An import into Big is running; try again in a moment.")
     assert Import.objects.get(pk=started["id"]).status == "done"
+
+
+@pytest.mark.technical("V7: an update never rewrites its match column, so \"p-101 \" updates P-101 and its Code stays \"P-101\" (X3)")
+def test_an_update_keeps_the_keys_spelling(upload, client_for, siraj, purchasing):
+    from tables.models import RecordChange
+    from tests.spreadsheet_import.test_existing_tables import stored
+
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    r = review(client, upload("p.xlsx", price_list([("p-101 ", "Part 1", 77)]))["upload_id"])
+    press(client, r)
+    run_queued_jobs()
+    assert stored(table, ids, "P-101", "Code") == "P-101"
+    assert stored(table, ids, "P-101", "Price") == 77
+    [change] = RecordChange.objects.filter(table=table, kind="updated")
+    assert set(change.changes) == {str(ids["Price"])}
+
+
+@pytest.mark.technical("V7 in Rows to fix: a fixed update row never rewrites the match column's spelling (X3)")
+def test_a_fixed_update_row_keeps_the_keys_spelling(upload, client_for, siraj, purchasing):
+    from tests.rows_to_fix.conftest import edit, listing, row_of
+    from tests.spreadsheet_import.test_existing_tables import stored
+
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    r = review(client, upload("p.xlsx", price_list([("p-103 ", "Part 3", "abc")]))["upload_id"])
+    press(client, r)
+    run_queued_jobs()
+    out = edit(client, row_of(listing(client, table), 2), {ids["Price"]: "33"})
+    assert out["status"] == "updated"
+    assert stored(table, ids, "P-103", "Code") == "P-103"
+    assert stored(table, ids, "P-103", "Price") == 33
+
+
+@pytest.mark.technical("V13: \"Import into\" is offered only to someone who can view the table that took the name (X10)")
+def test_import_into_needs_the_view_right(upload, client_for, siraj, purchasing):
+    asha = factories.user("asha", country="IN", time_zone="Asia/Kolkata")
+    rights.grant(asha, purchasing, "create_tables")
+    data = files.xlsx({"Suppliers": files.suppliers(5)})
+    hers = review(client_for(asha), upload("suppliers.xlsx", data, user=asha)["upload_id"])
+    mine = review(client_for(siraj), upload("suppliers.xlsx", data)["upload_id"])
+    press(client_for(siraj), mine)
+    started = press(client_for(asha), hers)
+    run_queued_jobs()
+    line = client_for(asha).get(f"/api/imports/{started['id']}").json()
+    assert (line["status_label"], line["stopped_because"]) == ("Interrupted",
+                                                               "Purchasing already has a table called Suppliers.")
+    assert line["import_into"] is None  # she can't view Siraj's Suppliers
+    refused = client_for(asha).post(f"/api/imports/{started['id']}/import-into")
+    assert refused.status_code == 409, refused.content

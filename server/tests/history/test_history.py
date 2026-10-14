@@ -437,3 +437,16 @@ def test_undo_of_an_update_only_import(upload, client_for, siraj, purchasing):
     w = warning(client, imp)
     assert (w["text"], w["updated"]) == ("This import added no rows, so undo removes nothing.",
                                          "1 row was updated; undo can't restore their old values")
+
+
+@pytest.mark.technical("undo's \"rows were updated\" leaves out records the import added, even when its own Rows to fix updated one (V16, X15)")
+def test_updated_count_leaves_out_added_records(upload, client_for, siraj, purchasing):
+    table, ids = products(purchasing, siraj)
+    client = client_for(siraj)
+    imp = into_products(upload, client, table, [("P-901", "New", 1), ("P-101", "Part 1", "x")])
+    waiting = row_of(listing(client, table), 3)
+    assert waiting["action"] == "update"
+    out = edit(client, waiting, {ids["Code"]: "P-901", ids["Price"]: "5"})  # now updates the record it added
+    assert out["status"] == "updated"
+    w = warning(client, imp)
+    assert (w["text"], w["updated"]) == ("This removes the 1 row this import added.", None)
