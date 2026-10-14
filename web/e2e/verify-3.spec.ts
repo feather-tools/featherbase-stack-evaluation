@@ -61,3 +61,41 @@ test("Try it: a new comment shows its time in my time zone at once (D32)", async
   await expect(item).toBeVisible();
   await expect(item).toContainText(new RegExp(` ${hour}:\\d\\d`)); // IST, not the server's UTC
 });
+
+test("Try it: a refetch under my open editor never lets my save overwrite another's (item 23, X17)", async ({ browser }) => {
+  const mine = await (await browser.newContext()).newPage();
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(mine, "siraj");
+  await upload(mine, "suppliers-to-fix", "refetch x17.xlsx");
+  await chooseNewTable(mine);
+  await mine.getByLabel("Table name").fill("Refetch x17");
+  await mine.getByLabel("Table name").press("Enter");
+  await expect(mine.getByText("The new table “Refetch x17” will be in Purchasing.")).toBeVisible();
+  await mine.getByRole("button", { name: "Next" }).click();
+  await mine.getByLabel("Required: Supplier name").click();
+  await mine.getByRole("button", { name: "Preview import" }).click();
+  await mine.getByRole("button", { name: /^Import \d+ rows?$/ }).click();
+  await mine.getByRole("link", { name: /^See the \d+ rows? in Rows to fix$/ }).click();
+  const url = mine.url();
+  await signIn(theirs, "siraj");
+  await theirs.goto(url);
+
+  await mine.getByLabel("City of row 9").fill("mine"); // my editor is open, focus stays in it
+  await theirs.getByLabel("City of row 9").fill("theirs");
+  await theirs.getByLabel("City of row 9").press("Enter");
+  await expect(theirs.getByLabel("City of row 9")).toHaveValue("theirs");
+
+  // A reconnect refetches my list while my editor stays open.
+  const refetched = mine.waitForResponse((r) => r.url().includes("/rows-to-fix?") && r.request().method() === "GET");
+  await mine.context().setOffline(true);
+  await mine.context().setOffline(false);
+  await refetched;
+  await expect(mine.getByLabel("City of row 9")).toBeFocused();
+  await expect(mine.getByLabel("City of row 9")).toHaveValue("mine");
+
+  await mine.getByLabel("City of row 9").press("Enter");
+  const row9 = mine.getByRole("row").filter({ has: mine.getByLabel("City of row 9") });
+  await expect(row9.getByRole("alert")).toHaveText("Siraj changed this row while you were editing it. Your change wasn't saved.");
+  await theirs.reload();
+  await expect(theirs.getByLabel("City of row 9")).toHaveValue("theirs");
+});
