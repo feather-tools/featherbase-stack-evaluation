@@ -81,3 +81,40 @@ def add_column(table: Table, column: NewColumn, by) -> Column:
     )
     _runtime_sql.add_column(table, created)
     return created
+
+
+def trash(table: Table, by) -> None:
+    """Send a table to the trash: hidden everywhere, its records, history,
+    imports and Rows to fix kept as they are, so a restore brings it back
+    whole. Inside the caller's transaction."""
+    from django.utils import timezone
+
+    Table.objects.filter(pk=table.pk).update(trashed_at=timezone.now(), trashed_by=by)
+    table.refresh_from_db()
+
+
+def restore(table: Table, by) -> str | None:
+    """Bring a table back from the trash. If its module has since got a
+    table of the same name, it comes back as "<name> (2)" (or the next free
+    number), and the returned note says so (V17); otherwise None."""
+    note = None
+    name = table.name
+    taken = Table.objects.filter(module=table.module, trashed_at__isnull=True)
+    if taken.filter(name_key=normalise_key(name)).exists():
+        n = 2
+        while True:
+            suffix = f" ({n})"
+            candidate = name[: NAME_LIMIT - len(suffix)] + suffix
+            if not taken.filter(name_key=normalise_key(candidate)).exists():
+                break
+            n += 1
+        note = f"Restored as “{candidate}”: {table.module.name} already has a table called {name}."
+        name = candidate
+    try:
+        with transaction.atomic():
+            Table.objects.filter(pk=table.pk).update(trashed_at=None, trashed_by=None, name=name,
+                                                     name_key=normalise_key(name))
+    except IntegrityError:
+        raise Refused("Another table took that name just now; try again.") from None
+    table.refresh_from_db()
+    return note

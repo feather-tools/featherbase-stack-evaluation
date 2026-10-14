@@ -222,6 +222,50 @@ def _save_updates(table, updates: list[Update], keyed: list[int], by, source: So
     return out
 
 
+def remove_rows(table: Table, ids: list[int], by, *, source: Source = Source()) -> int:
+    """Remove records, with a history entry each holding what they held
+    (design review item 26). Call inside a transaction that has locked them
+    (lock_rows) and counted the rows linking to them (linking): a link the
+    database still finds raises IntegrityError (23503). Returns how many."""
+    if not ids:
+        return 0
+    columns = [c.id for c in table.columns.all()]
+    before = _runtime_sql.select_values(table.id, ids, columns)
+    _runtime_sql.delete_rows(table.id, list(before))
+    RecordChange.objects.bulk_create([
+        RecordChange(table=table, record_id=rid, version=held["version"] + 1, kind=RecordChange.Kind.REMOVED, by=by,
+                     changes={str(cid): [held.get(cid), None] for cid in columns if held.get(cid) is not None},
+                     source_import_id=source.import_id)
+        for rid, held in before.items()], batch_size=500)
+    return len(before)
+
+
+def lock_rows(table: Table, ids: list[int] | None = None) -> int:
+    """Lock records (all of them when ids is None) until the transaction
+    ends, so no new link to them can be saved meanwhile; how many there are."""
+    return _runtime_sql.lock_rows(table.id, ids)
+
+
+def linking(table: Table, ids: list[int] | None = None) -> list[tuple[Table, int]]:
+    """[(table, n)]: rows of other tables, trashed ones included, that link to
+    these records of `table` (to any of its records when ids is None). Rows
+    of `table` itself count only when they aren't among the records named."""
+    from tables.models import Column
+
+    out = []
+    for col in Column.objects.filter(link_to=table).select_related("table").order_by("table__name", "id"):
+        same = col.table_id == table.id
+        if same and ids is None:
+            continue
+        n = _runtime_sql.count_linking(col.table_id, col.id, ids, excluding=ids if same else None)
+        if n:
+            out.append((col.table, n))
+    merged: dict[int, list] = {}
+    for t, n in out:
+        merged.setdefault(t.id, [t, 0])[1] += n
+    return [(t, n) for t, n in merged.values()]
+
+
 _ON_SAVED: list = []
 
 

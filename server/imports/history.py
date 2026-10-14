@@ -141,3 +141,42 @@ def remove_old_uploads() -> None:
                         default_storage.delete(f"{folder}/{name}")
 
         transaction.on_commit(delete_files)
+
+
+# --- history lines (spreadsheet-import, "See past imports") -------------------
+
+def when(at: dt.datetime, time_zone: str, now: dt.datetime | None = None) -> str:
+    """"1 Oct 10:42" in the viewer's time zone; "1 Oct 2025 10:42" when not this year."""
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo(time_zone)
+    local, today = at.astimezone(zone), (now or timezone.now()).astimezone(zone)
+    year = f" {local.year}" if local.year != today.year else ""
+    return f"{local.day} {local:%b}{year} {local:%H:%M}"
+
+
+def status_text(imp: Import, time_zone: str) -> str:
+    if imp.status == Status.UNDONE and imp.undone_at:
+        by = imp.undone_by.display_name if imp.undone_by else "someone"
+        return f"Undone by {by}, {when(imp.undone_at, time_zone)}"
+    return imp.get_status_display()
+
+
+def left_to_fix(imp: Import) -> str | None:
+    """"4 of 18 left to fix" (rows-to-fix, "Each import's share")."""
+    if not imp.sent_to_fix:
+        return None
+    open_rows = imp.rows_to_fix.filter(status="open").count()
+    return f"{open_rows:,} of {imp.sent_to_fix:,} left to fix"
+
+
+def can_download(imp: Import, user) -> bool:
+    """The original file: for whoever can edit the table (an admin can); of a
+    removed table, for whoever can restore it."""
+    from tables import rights
+
+    if imp.table is None:
+        return user.is_superuser
+    if imp.table.trashed_at is not None:  # kept after removal, for whoever can restore the table
+        return rights.can(user, "own", imp.table)
+    return rights.can(user, "edit", imp.table)

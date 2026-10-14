@@ -115,3 +115,75 @@ def display_position(table: Table, columns: list) -> int:
             if c.id == wanted:
                 return i
     return 0
+
+
+# --- the trash ---------------------------------------------------------------
+
+class Restored(Schema):
+    id: int
+    name: str
+    note: str | None  # "Restored as “Suppliers (2)”: …" when the name was taken (V17)
+
+
+class TrashedTable(Schema):
+    id: int
+    name: str
+    module: str
+    removed_by: str
+    removed: str  # "1 Oct 10:42"
+
+
+def _owned(request, table_id: int) -> Table:
+    from featherbase.errors import Denied
+
+    table = Table.objects.select_related("module").filter(pk=table_id).first()
+    # A table in the trash is visible only to whoever may restore it (tables.rights).
+    if table is None or not (rights.can(request.user, "view", table) or rights.can(request.user, "own", table)):
+        raise NotFound()
+    if not rights.can(request.user, "own", table):
+        raise Denied("Only the table's owner or an admin can remove or restore it.")
+    return table
+
+
+@router.post("/tables/{table_id}/trash", response={200: TableRef, **ERRORS})
+def trash_table(request, table_id: Id):
+    from django.db import transaction
+
+    from featherbase.errors import Refused
+    from tables import schema
+
+    table = _owned(request, table_id)
+    if table.trashed_at is not None:
+        raise Refused(f"{table.name} is already in the trash.")
+    with transaction.atomic():
+        schema.trash(table, request.user)
+    return TableRef(id=table.id, name=table.name)
+
+
+@router.post("/tables/{table_id}/restore", response={200: Restored, **ERRORS})
+def restore_table(request, table_id: Id):
+    from django.db import transaction
+
+    from featherbase.errors import Refused
+    from tables import schema
+
+    table = _owned(request, table_id)
+    if table.trashed_at is None:
+        raise Refused(f"{table.name} isn't in the trash.")
+    with transaction.atomic():
+        note = schema.restore(table, request.user)
+    return Restored(id=table.id, name=table.name, note=note)
+
+
+@router.get("/trash", response={200: list[TrashedTable], **ERRORS})
+def trash_list(request):
+    """Tables in the trash that I could restore."""
+    from imports.history import when
+
+    tz = viewer(request).time_zone
+    trashed = Table.objects.filter(trashed_at__isnull=False).select_related("module", "trashed_by")
+    if not request.user.is_superuser:
+        trashed = trashed.filter(rights__user=request.user, rights__own=True)
+    return [TrashedTable(id=t.id, name=t.name, module=t.module.name,
+                         removed_by=t.trashed_by.display_name if t.trashed_by else "", removed=when(t.trashed_at, tz))
+            for t in trashed.order_by("-trashed_at")]

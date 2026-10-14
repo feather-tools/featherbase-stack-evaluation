@@ -154,3 +154,36 @@ def update_rows(table_id: int, rows: list[tuple[int, dict[int, object], dict[int
             query = sql.SQL("UPDATE {} SET {} WHERE id = %s").format(_t(table_id), sql.SQL(", ").join(sets))
             cur.executemany(query, [(*[v[c] for c in value_cols], *[k[c] for c in key_cols], by, rid)
                                     for rid, v, k in group])
+
+
+def lock_rows(table_id: int, ids: list[int] | None = None) -> int:
+    """Lock records FOR UPDATE (every record when ids is None), so no link
+    to them can be written until the caller's transaction ends; the count."""
+    where = sql.SQL("WHERE id = ANY(%s)") if ids is not None else sql.SQL("")
+    with connection.cursor() as cur:
+        cur.execute(sql.SQL("SELECT count(*) FROM (SELECT 1 FROM {} {} ORDER BY id FOR UPDATE) AS s").format(
+            _t(table_id), where), [list(ids)] if ids is not None else [])
+        return cur.fetchone()[0]
+
+
+def count_linking(from_table_id: int, column_id: int, to_ids: list[int] | None,
+                  excluding: list[int] | None = None) -> int:
+    """Rows of from_table whose c_<column id> links to one of to_ids (or to
+    any record, when None), leaving out the rows `excluding` names."""
+    conds = [sql.SQL("{} IS NOT NULL").format(_c(column_id))]
+    params: list = []
+    if to_ids is not None:
+        conds.append(sql.SQL("{} = ANY(%s)").format(_c(column_id)))
+        params.append(list(to_ids))
+    if excluding:
+        conds.append(sql.SQL("NOT (id = ANY(%s))"))
+        params.append(list(excluding))
+    with connection.cursor() as cur:
+        cur.execute(sql.SQL("SELECT count(*) FROM {} WHERE {}").format(
+            _t(from_table_id), sql.SQL(" AND ").join(conds)), params)
+        return cur.fetchone()[0]
+
+
+def delete_rows(table_id: int, ids: list[int]) -> None:
+    with connection.cursor() as cur:
+        cur.execute(sql.SQL("DELETE FROM {} WHERE id = ANY(%s)").format(_t(table_id)), [list(ids)])

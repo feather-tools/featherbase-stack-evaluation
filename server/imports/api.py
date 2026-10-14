@@ -137,7 +137,9 @@ def _visible_import(request, import_id: int) -> Import:
     imp = Import.objects.select_related("table", "module", "created_by").filter(pk=import_id).first()
     if imp is None:
         raise NotFound()
-    if imp.created_by_id != request.user.id and not (imp.table and rights.can(request.user, "view", imp.table)):
+    user = request.user
+    if not (imp.created_by_id == user.id or user.is_superuser
+            or (imp.table and (rights.can(user, "view", imp.table) or rights.can(user, "own", imp.table)))):
         raise NotFound()
     return imp
 
@@ -151,3 +153,104 @@ def get_import(request, import_id: Id):
 def run_import_again(request, import_id: Id):
     imp = run_again(_visible_import(request, import_id), request.user)
     return Status(202, _import_out(imp, request.user))
+
+
+# --- history (spreadsheet-import, "See past imports", "Undo an import") ------
+
+class HistoryLine(Schema):
+    id: int
+    file_name: str
+    by: str
+    when: str
+    counts: str
+    status: str  # "Done", or "Undone by Siraj, 1 Oct 10:42"
+    state: str  # the status's code
+    progress: str | None
+    left_to_fix: str | None  # "4 of 18 left to fix"
+    table_id: int | None
+    table_name: str
+    table_removed: bool  # the table is in the trash
+    can_download: bool
+    can_undo: bool
+
+
+class HistoryPage(Schema):
+    lines: list[HistoryLine]
+
+
+def _line(imp: Import, user, time_zone: str) -> HistoryLine:
+    from imports.undo import can_undo
+
+    imp = history.state(imp)
+    return HistoryLine(
+        id=imp.id, file_name=imp.file_name, by=imp.created_by.display_name,
+        when=history.when(imp.created_at, time_zone), counts=imp.summary, status=history.status_text(imp, time_zone),
+        state=imp.status, progress=history.progress_text(imp), left_to_fix=history.left_to_fix(imp),
+        table_id=imp.table_id, table_name=imp.table.name if imp.table else imp.table_name,
+        table_removed=bool(imp.table is None or imp.table.trashed_at is not None),
+        can_download=history.can_download(imp, user), can_undo=can_undo(imp, user),
+    )
+
+
+def _lines(request, imports) -> HistoryPage:
+    tz = viewer(request).time_zone
+    imports = imports.select_related("table", "created_by", "undone_by").order_by("-created_at", "-id")
+    return HistoryPage(lines=[_line(i, request.user, tz) for i in imports])
+
+
+@router.get("/tables/{table_id}/imports", response={200: HistoryPage, **ERRORS})
+def table_imports(request, table_id: Id):
+    from tables.models import Table
+
+    table = Table.objects.filter(pk=table_id).first()
+    if table is None:
+        raise NotFound()
+    rights.require(request.user, "view", table)
+    return _lines(request, Import.objects.filter(table=table))
+
+
+@router.get("/imports", response={200: HistoryPage, **ERRORS})
+def all_imports(request):
+    """The app's Imports page: admins only."""
+    if not request.user.is_superuser:
+        from featherbase.errors import Denied
+
+        raise Denied("Only an admin can see every import.")
+    return _lines(request, Import.objects.all())
+
+
+@router.get("/imports/{import_id}/file", response={**ERRORS})
+def download_file(request, import_id: Id):
+    from django.http import FileResponse
+
+    from featherbase.errors import Denied
+
+    imp = _visible_import(request, import_id)
+    if not history.can_download(imp, request.user):
+        raise Denied("Only people who can edit the table can download its imported files.")
+    return FileResponse(imp.original_file.open("rb"), as_attachment=True, filename=imp.file_name)
+
+
+class UndoWarning(Schema):
+    text: str
+    others: str | None
+    updated: str | None
+    refused: str | None
+
+
+@router.get("/imports/{import_id}/undo", response={200: UndoWarning, **ERRORS})
+def undo_warning(request, import_id: Id):
+    from imports import undo
+
+    w = undo.warning(_visible_import(request, import_id), request.user)
+    return UndoWarning(text=w.text, others=w.others, updated=w.updated, refused=w.refused)
+
+
+@router.post("/imports/{import_id}/undo", response={200: HistoryLine, **ERRORS})
+def undo_import(request, import_id: Id):
+    from imports import undo
+
+    imp = _visible_import(request, import_id)
+    done = undo.undo(imp.id, request.user)
+    return _line(Import.objects.select_related("table", "created_by", "undone_by").get(pk=done.pk), request.user,
+                 viewer(request).time_zone)
