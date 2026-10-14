@@ -133,3 +133,32 @@ A dated log of this build, with timings.
   checkpoint 2 report).
 - Next: checkpoint 2 verification, then slice 5 (into an existing table), which
   also removes Q18's block.
+
+## 2026-10-14: VERIFY-2 fixes, slices 5–7 (final check)
+
+- VERIFY-2 (NOT YET on 8821b10) fixed first, test-first, each test seen failing:
+  D13 c6a3207; D14, D15, D16, D21 7d7e485 (Rows to fix paged and set-based:
+  20,000 waiting rows list in 0.11 s, Fill all 4.4 s); D20 d44099c; D17, D18,
+  D19, D21 77914e2 (browser tests that failed on the old editor); D22 1078fde;
+  D23 and X22 bc622a4. README's check time corrected.
+- Slice 5 (into an existing table): records dbcbe0f; 5.1–5.4 06a77bb; 5.5–5.6
+  736de58; 5.7 and Try it 1b9ee7e.
+- Slice 6 (history and undo): 6.1–6.2 server 9a16718; the fix path's FOR SHARE
+  on its import f0b7843 (item 26); 6.1–6.3 screens and Try it 651e387.
+- Slice 7 (people, rules, size): 7.1 a576bf6; 7.2 e195372; a fix the Try it
+  found, c6551cf ("A new table" offered to someone who can't create tables).
+  7.3 waits for automations (Q23).
+- Tried slices 5, 6 and 7 in a real browser on `scripts/dev.py`: price list into
+  Products; undo a created table, restore it from the trash; remove a table and
+  find its imports marked "table removed"; Sam (view only) not offered Products 7
+  or "A new table"; 50,000 rows counted up to "50,000 added" in about 12 s; a
+  forced failure after row 5,000 showed Interrupted, and Run again added 10,000.
+- Gotchas: a full browser run had two specs creating "Big suppliers" (slice 1's
+  file name); slice 7's table was renamed. A `timeout` around check.sh kills
+  only the shell, leaving pytest running; a second pytest then collides on the
+  test database ("already exists"). Run check.sh without a wrapping timeout.
+- `scripts/check.sh` all green in 350 s at 17:31 on 14 Oct: openspec 1 passed;
+  trace OK (195 scenarios, 191 with a test, 1 n/a; tasks 1.1–7.2, 7.3 waits);
+  no missing migration; pytest 487 passed in 232 s; API client up to date; tsc
+  clean; Playwright 27 passed in 1.7 min.
+- Next: the final check.

@@ -237,3 +237,23 @@ columns to import; the limit is 1,000. Skip the columns you don't need."
 - updating with no match column chosen: "Choose the column to match on.";
 - rights, as the grid's: "You can't add records to <table>.", "You can't edit records of <table>.", "You can't change the columns of <table>.";
 - a table removed between Import and the job: "<table> has been removed; start a new import.".
+
+## Q21. History, undo and trash details the spec leaves open (2026-10-14, slice 6)
+
+**Answer.** The builder's, recorded here:
+- the undo warning names the people who changed the rows since, leaving out the person undoing (they know their own edits); changes by later imports count as others' (V17 Q8);
+- refusals: "This import has already been undone.", "Only a finished import can be undone.", "<table> is in the trash.", "Someone is saving rows of <table>; try again in a moment." (a record lock held past 3 s), and while undo holds an import's row, a fix of its rows: "This import is being undone; try again in a moment.";
+- the trash lists tables I could restore (owner or admin); a removed table's original files stay downloadable by whoever can restore it;
+- restore onto a taken name: "Restored as “Suppliers (2)”: Purchasing already has a table called Suppliers."
+
+## Q22. Screens the spec assumes but doesn't describe (2026-10-14, slice 7)
+
+**Answer.** Built only as far as the import scenarios need:
+- rights: no screen; `manage.py grant <user> <table> <preset or rights>` sets them (README, browser tests);
+- adding a column by hand: a minimal "Add column" (text) on the table page for people who can change columns, there to show the refusal while an import runs; removing a column has no screen (`tables.schema.remove_column`, used by the tests);
+- assigning: to the selected rows, or with an import filter to all of that import's rows, or else to the rows on the page; "No one" unassigns.
+
+## Q23. Automations during an import (2026-10-14, task 7.3)
+
+**Question.** Task 7.3 waits until automations exist. **Answer.** Not built, as the task says; its three scenarios are the only ones without a test.
+

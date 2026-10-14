@@ -29,7 +29,7 @@ Procrastinate's return 404).
 | Connection timeouts | `DATABASES[...]["OPTIONS"]` (`lock_timeout`, `idle_in_transaction_session_timeout`) and `SET LOCAL` in the job (§7.3) | |
 | Progress outside the transaction | A second `DATABASES` alias, `progress`, to the same database, `CONN_MAX_AGE=0` | Django dedupes it in tests, creating the test database once; it also holds the import's session run lock (§7.1) |
 | CSRF on sign-in | `csrf_protect` on the two operations Ninja leaves unauthenticated (§3) | |
-| Commands | Management commands: `seed`, `add_user`, `procrastinate worker`, `export_openapi_schema` | |
+| Commands | Management commands: `seed`, `add_user`, `grant`, `procrastinate worker`, `export_openapi_schema` | `grant` stands in for the rights screen that doesn't exist yet |
 | Time zones | `USE_TZ`, `zoneinfo` | |
 | Serving the built SPA | A catch-all view; WhiteNoise for static files | WhiteNoise is the community's standard for static files without a separate web server |
 

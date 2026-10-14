@@ -39,7 +39,7 @@ running for an import to finish.
 ## Test
 
 ```sh
-./scripts/check.sh      # everything below, in order (about three minutes; pytest is two and a half)
+./scripts/check.sh      # everything below, in order (about six minutes; pytest is four, the browser tests under two)
 ```
 
 | Command | What |
@@ -141,3 +141,43 @@ says "An import into <table> is running; try again in a moment." and keeps the e
    Pune wait ("City: “Pune” isn't one of the options"); in Rows to fix, **Add Pune
    as an option** adds them.
 5. More than 1,000 updates must be typed before Import starts.
+
+### Slice 6: history and undo
+
+1. Import `… suppliers-40 /tmp/s.xlsx` as a new table, open it, and choose the
+   **Imports** tab: the line shows the file, who, when ("14 Oct 16:05", with the
+   year when it isn't this one), "40 added" and Done, with **Download file** for
+   whoever can edit the table.
+2. **Undo**: "This removes <table> and its 40 rows." Confirm, and you land on
+   **Trash**, where **Restore** brings the table back with its rows and its Rows
+   to fix; its line now says "Undone by Siraj, 14 Oct 16:05". A table restored
+   onto a name taken meanwhile comes back as "<name> (2)" and says so.
+3. Undo an import into an existing table: it removes the rows it added, says how
+   many it updated, and discards its waiting rows ("import undone"). Rows of
+   another table linking to them refuse it: "3 rows of Orders link to rows this
+   import added."
+4. **Remove table** on a table's page, then the admin's **Imports** page: its
+   imports are still there, marked "table removed".
+
+### Slice 7: people, rules and size
+
+There is no rights screen yet: give rights with
+`cd server && uv run python manage.py grant sam "Products" Viewer` (presets
+Viewer, Editor, Owner, or rights such as `view,add`).
+
+1. Grant Sam view-only on a table and sign in as sam: the table opens, but the
+   import's destination step never offers it, nor "A new table" (he can't create
+   tables in Purchasing).
+2. `… suppliers-50000 /tmp/big.xlsx`: import it and watch "11,500 of 50,000
+   imported" climb; about 12 seconds on a laptop.
+3. Start the app with `FEATHERBASE_FAIL_IMPORT_AFTER_ROW=5000
+   FEATHERBASE_FAIL_IMPORT_FILE=fail-mid-import.xlsx python3 scripts/dev.py`
+   (development only), make `… suppliers-10000 /tmp/fail-mid-import.xlsx` and
+   import it: "Interrupted", "The server stopped during the import. Nothing was
+   saved.", **Run again** → "10,000 added".
+4. In Rows to fix: filter by an import and **Assign the rows from <file> to…**
+   Asha (only people who can fix those rows are listed); she finds them under
+   **Assigned to me**. Anyone who can view the table can comment on a row.
+5. While an import into a table runs, **Add column** on it is refused: "An import
+   into <table> is running; try again in a moment."
+

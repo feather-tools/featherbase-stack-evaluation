@@ -49,7 +49,7 @@ test("Try it: Sam, who can only view Products, doesn't see it as a destination",
 test("Try it: import 50,000 rows and watch the count", async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page, "siraj");
-  await importNew(page, "suppliers-50000", "big.xlsx", "Big suppliers");
+  await importNew(page, "suppliers-50000", "fifty thousand.xlsx", "Fifty thousand suppliers");
   await expect(page.getByText(/^[\d,]+ of 50,000 imported$/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("50,000 added")).toBeVisible({ timeout: 180_000 });
 });
