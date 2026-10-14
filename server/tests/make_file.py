@@ -50,7 +50,20 @@ def _value_types():
     return files.xlsx({"Suppliers": rows})
 
 
+def _messy_suppliers():
+    """Slice 3's Try it: a notes sheet, a title above the header, SUP-007 on
+    sheet rows 11 and 23, and a hidden Archive sheet."""
+    cities = ["Chennai", "Mumbai", "Pune", "Delhi", "Kochi"]
+    rows = [["Supplier list 2026"], [], ["Supplier name", "Code", "City", "Rating"]]
+    for i in range(1, 31):
+        rows.append([f"Supplier {i}", f"SUP-{i:03}", cities[i % 5], (i % 5) + 1])
+    rows[22][1] = "SUP-007"  # sheet row 23 repeats sheet row 10's code
+    return files.xlsx({"Read me": [["Notes for the buyer"], ["Updated weekly"]], "Suppliers": rows,
+                       "Archive": files.suppliers(3)}, hidden=("Archive",))
+
+
 KINDS = {
+    "messy-suppliers": _messy_suppliers,
     "value-types": _value_types,
     "several-sheets": _several_sheets,
     "suppliers-150": lambda: files.xlsx({"Suppliers": files.suppliers(150)}),

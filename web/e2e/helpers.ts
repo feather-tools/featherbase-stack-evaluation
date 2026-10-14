@@ -24,3 +24,10 @@ export async function signIn(page: Page, username: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Modules" })).toBeVisible();
 }
+
+/** On the destination step: a new table, even when the file's columns match
+ * an existing table (which is then chosen for you). */
+export async function chooseNewTable(page: Page) {
+  await page.getByRole("radio", { name: "A new table" }).click();
+  await expect(page.getByLabel("Table name")).toBeVisible();
+}

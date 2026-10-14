@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { makeFile, signIn } from "./helpers";
+import { chooseNewTable, makeFile, signIn } from "./helpers";
 
 test("A workbook with one sheet", async ({ page }) => {
   await signIn(page, "siraj");
@@ -85,6 +85,7 @@ test("Try it: a table of more than 100 records pages", async ({ page }) => {
   await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
   await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-150", "big suppliers.xlsx"));
   await page.getByRole("button", { name: "Next" }).click();
+  await chooseNewTable(page);
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Preview import" }).click();
   await page.getByRole("button", { name: "Import 150 rows" }).click();
@@ -142,6 +143,7 @@ test("Try it: rows that don't fit block Import until Rows to fix exists", async 
   await page.goto(`${process.env.E2E_BASE_URL}/import?module=1`);
   await page.getByLabel("Spreadsheet file").setInputFiles(makeFile("suppliers-40-na", "misfit.xlsx"));
   await page.getByRole("button", { name: "Next" }).click();
+  await chooseNewTable(page);
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Preview import" }).click();
   await expect(page.getByText("39 will be added · 1 will go to Rows to fix")).toBeVisible();

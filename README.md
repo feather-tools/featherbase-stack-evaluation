@@ -89,3 +89,21 @@ tables, links, history and undo come in later slices. .csv files are read; an ol
    phones (044-2345 6789 becomes +94 44 2345 6789).
 5. Preview and import, then open the table: 8.0%, ₹1,250.50, 25/12/2020, Mumbai,
    https://supplier1.in and +91 98000 40001 on the first row.
+
+### Slice 3: messy files and the review
+
+1. `cd server && uv run python -m tests.make_file messy-suppliers /tmp/messy.xlsx`
+   writes a workbook with a "Read me" notes sheet, a hidden "Archive" sheet, and a
+   "Suppliers" sheet with the title "Supplier list 2026" above its header and the
+   code SUP-007 on sheet rows 10 and 23.
+2. Upload it as **siraj**: the sheet step chooses Suppliers and marks Archive hidden.
+3. The header step chooses row 3, under the title; click another row, then row 3 again.
+4. If a table with matching columns exists, it is chosen; choose **A new table** and
+   rename it. A taken name is refused here, with "Import into <table>".
+5. On the columns, tick **Key column** on Code: "1 repeated key", and records show as
+   Supplier name. Make a column Required, Unique or a Link to another table; click
+   "<n> of <m> don't fit" to see the rows.
+6. Preview: "29 will be added · 1 will go to Rows to fix" with "Code: is also in row
+   10 (1)". Until slice 4, Import waits ("1 row doesn't fit yet…").
+
+Known gaps: importing into an existing table is slice 5 (it is chosen and refused, Q18).
