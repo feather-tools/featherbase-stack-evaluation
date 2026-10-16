@@ -693,3 +693,10 @@ Never shown to implementation workers.
 - Docker server 24.0.5 (6 CPU / 8 GB VM)
 - Encore CLI v1.58.6 (brew encoredev/tap) — works locally without login
 - Playwright 1.63.0 with Chromium headless shell v1243 (acceptance suite)
+
+- **D89: One private repo for everything, with its test credentials (owner, 2026-10-16).** All the evaluation work goes into one repo, `featherbase-stack-evaluation`, pushed as a private GitHub repo:
+  - the four phases;
+  - every build with its history;
+  - the coordination records.
+
+  `secrets/` is committed on purpose, "as this would allow anyone to test". The coordinator checked it holds only local-only test credentials: localhost Postgres logins and seeded @example.com users. `previews/` stays ignored.
