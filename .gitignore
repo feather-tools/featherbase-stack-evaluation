@@ -1,9 +1,33 @@
+# Local-only material, never committed
 secrets/
+previews/
+
+# Environment files (examples are kept)
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Dependencies and toolchains
 node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+deps/
+
+# Build output
+target/
+_build/
+.svelte-kit/
+dist/
+build/
+
+# Harness output
 *.log
-reference/node_modules/
-acceptance/node_modules/
 validation/**/artifacts/
 acceptance/results/
+**/acceptance/results/
+
+# OS
 .DS_Store
-previews/

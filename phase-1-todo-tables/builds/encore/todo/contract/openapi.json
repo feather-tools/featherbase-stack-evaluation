@@ -1,0 +1,1559 @@
+{
+  "components": {
+    "responses": {
+      "Aborted": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AbortedError"
+            }
+          }
+        },
+        "description": "Someone else changed the todo after the `version` you sent. Nothing was saved; `details.current` is the todo as it is now. Send its `version` to save anyway."
+      },
+      "AlreadyExists": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/AlreadyExistsError"
+            }
+          }
+        },
+        "description": "That email is already taken."
+      },
+      "FailedPrecondition": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/FailedPreconditionError"
+            }
+          }
+        },
+        "description": "The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed."
+      },
+      "Internal": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalError"
+            }
+          }
+        },
+        "description": "Something went wrong on the server, or it built a response that breaks this contract. No internal details are included."
+      },
+      "InvalidArgument": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InvalidArgumentError"
+            }
+          }
+        },
+        "description": "The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`."
+      },
+      "NotFound": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/NotFoundError"
+            }
+          }
+        },
+        "description": "Nothing has this id (it may have been deleted), or the id can't name anything. From adding a todo: the `Idempotency-Key` belongs to a todo that was added and then deleted, so it isn't added again."
+      },
+      "Unauthenticated": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UnauthenticatedError"
+            }
+          }
+        },
+        "description": "No valid session, or a wrong email or password."
+      },
+      "Unavailable": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/UnavailableError"
+            }
+          }
+        },
+        "description": "The database is unavailable, so nothing was saved; try again shortly. From `GET /ready`: the app is not ready."
+      }
+    },
+    "schemas": {
+      "AbortedError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "aborted"
+              },
+              "details": {
+                "properties": {
+                  "current": {
+                    "$ref": "#/components/schemas/todo.Todo"
+                  }
+                },
+                "required": [
+                  "current"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        ]
+      },
+      "AlreadyExistsError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "already_exists"
+              }
+            }
+          }
+        ]
+      },
+      "Error": {
+        "properties": {
+          "code": {
+            "description": "Encore's error code.",
+            "enum": [
+              "invalid_argument",
+              "failed_precondition",
+              "unauthenticated",
+              "not_found",
+              "already_exists",
+              "aborted",
+              "internal",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "description": "null, or more about the error (see each code)."
+          },
+          "internal_message": {
+            "description": "Development servers only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "type": "object"
+      },
+      "FailedPreconditionError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "failed_precondition"
+              }
+            }
+          }
+        ]
+      },
+      "InternalError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "internal"
+              }
+            }
+          }
+        ]
+      },
+      "InvalidArgumentError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "invalid_argument"
+              }
+            }
+          }
+        ]
+      },
+      "NotFoundError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "not_found"
+              }
+            }
+          }
+        ]
+      },
+      "UnauthenticatedError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "unauthenticated"
+              }
+            }
+          }
+        ]
+      },
+      "UnavailableError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "properties": {
+              "code": {
+                "const": "unavailable"
+              }
+            }
+          }
+        ]
+      },
+      "todo.Priority": {
+        "enum": [
+          "low",
+          "normal",
+          "high"
+        ],
+        "type": "string"
+      },
+      "todo.Project": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "todo.TitleProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/todo.TitleRule"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "rule"
+        ],
+        "type": "object"
+      },
+      "todo.TitleRule": {
+        "enum": [
+          "blank",
+          "too-long",
+          "line-break"
+        ],
+        "type": "string"
+      },
+      "todo.Todo": {
+        "additionalProperties": false,
+        "properties": {
+          "createdBy": {
+            "description": "Emails; null for todos from before accounts.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "number"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/todo.Priority"
+          },
+          "projectId": {
+            "description": "The project it is in; null for none.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "Goes up by one with every change; send it back when changing the todo.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "done",
+          "priority",
+          "projectId",
+          "version",
+          "createdBy",
+          "updatedBy"
+        ],
+        "type": "object"
+      },
+      "todo.User": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "email"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "description": "Set by `POST /auth/signup` and `POST /auth/signin`.",
+        "in": "cookie",
+        "name": "session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "A shared todo list. Sign up or sign in to get the `session` cookie, then send it with every other request. Every request is checked against this document before it is handled; a response that would break it becomes a 500.",
+    "title": "Todos API",
+    "version": "6"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/auth/me": {
+      "get": {
+        "operationId": "GET:todo.me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The signed-in person."
+      }
+    },
+    "/auth/signin": {
+      "post": {
+        "operationId": "POST:todo.signin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/todo.User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Signs in with an email and password."
+      }
+    },
+    "/auth/signout": {
+      "post": {
+        "description": "auth handler here too, so a valid session shows up in the auth data.\n",
+        "operationId": "POST:todo.signout",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "signedOut": {
+                      "enum": [
+                        true
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "signedOut"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Ends this session, if there is one, and clears its cookie. Encore runs the"
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "operationId": "POST:todo.signup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "type": "string"
+                  },
+                  "password": {
+                    "minLength": 8,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/todo.User"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response",
+            "headers": {
+              "Set-Cookie": {
+                "description": "The `session` cookie (HttpOnly, SameSite=Lax). Sign-out clears it (Max-Age=0).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "409": {
+            "$ref": "#/components/responses/AlreadyExists"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Creates an account and signs it in."
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "GET:todo.openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "This document.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "The published API contract (OpenAPI 3.1), generated by `npm run contract`."
+      }
+    },
+    "/projects": {
+      "get": {
+        "operationId": "GET:todo.listProjects",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projects": {
+                      "items": {
+                        "$ref": "#/components/schemas/todo.Project"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projects"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Lists all projects, oldest first."
+      },
+      "post": {
+        "operationId": "POST:todo.createProject",
+        "parameters": [
+          {
+            "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
+            "explode": true,
+            "in": "header",
+            "name": "idempotency-key",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "title": {
+                    "description": "Trimmed, then 1 to 200 characters (Unicode code points) with no line breaks and no NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Creates a project."
+      }
+    },
+    "/projects/{id}": {
+      "delete": {
+        "operationId": "DELETE:todo.deleteProject",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidArgumentError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FailedPreconditionError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`invalid_argument`: The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`.\n\n`failed_precondition`: The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Deletes a project, only if no todo is in it."
+      },
+      "patch": {
+        "operationId": "PATCH:todo.renameProject",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "title": {
+                    "description": "Trimmed, then 1 to 200 characters (Unicode code points) with no line breaks and no NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "number"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Renames a project."
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "GET:todo.ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "schemaVersion": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "ready",
+                    "schemaVersion"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [],
+        "summary": "Ready only when the database answers and is migrated to SCHEMA_VERSION."
+      }
+    },
+    "/stars": {
+      "get": {
+        "operationId": "GET:todo.listStars",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "My starred projects, oldest star first. Stars are mine alone."
+      }
+    },
+    "/stars/{projectId}": {
+      "delete": {
+        "description": "one that isn't starred (or no longer exists) changes nothing.\n",
+        "operationId": "DELETE:todo.unstar",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Unstars a project for me; the project itself doesn't change. Unstarring"
+      },
+      "put": {
+        "operationId": "PUT:todo.star",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "projectIds": {
+                      "description": "My starred projects, in the order I starred them.",
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "projectIds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Stars a project for me. Starring it again changes nothing."
+      }
+    },
+    "/todos": {
+      "get": {
+        "operationId": "GET:todo.list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "todos": {
+                      "items": {
+                        "$ref": "#/components/schemas/todo.Todo"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "todos"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Lists all todos, newest first."
+      },
+      "post": {
+        "operationId": "POST:todo.create",
+        "parameters": [
+          {
+            "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
+            "explode": true,
+            "in": "header",
+            "name": "idempotency-key",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "priority": {
+                    "$ref": "#/components/schemas/todo.Priority"
+                  },
+                  "projectId": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "description": "Trimmed, then 1 to 200 characters (Unicode code points) with no line breaks and no NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdBy": {
+                      "description": "Emails; null for todos from before accounts.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "number"
+                    },
+                    "priority": {
+                      "$ref": "#/components/schemas/todo.Priority"
+                    },
+                    "projectId": {
+                      "description": "The project it is in; null for none.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "Goes up by one with every change; send it back when changing the todo.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "done",
+                    "priority",
+                    "projectId",
+                    "version",
+                    "createdBy",
+                    "updatedBy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidArgumentError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FailedPreconditionError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`invalid_argument`: The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`.\n\n`failed_precondition`: The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Adds a todo; the person adding it is its creator and last changer."
+      }
+    },
+    "/todos/title-problems": {
+      "get": {
+        "description": "oldest first, for someone to fix. They are never changed automatically.\n",
+        "operationId": "GET:todo.titleProblems",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "problems": {
+                      "items": {
+                        "$ref": "#/components/schemas/todo.TitleProblem"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "problems"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Todos whose titles break the title rules (from before the rules existed),"
+      }
+    },
+    "/todos/{id}": {
+      "delete": {
+        "operationId": "DELETE:todo.remove",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success response"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Deletes a todo."
+      },
+      "patch": {
+        "description": "moves it into or out of a project, if nobody changed it since \\`version\\`.\n",
+        "operationId": "PATCH:todo.update",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "style": "simple"
+          },
+          {
+            "description": "Sending the same `Idempotency-Key` again returns the result of the first request instead of repeating it.",
+            "explode": true,
+            "in": "header",
+            "name": "idempotency-key",
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Fields not listed here are ignored.",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "priority": {
+                    "$ref": "#/components/schemas/todo.Priority"
+                  },
+                  "projectId": {
+                    "description": "null takes it out of its project.",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "description": "Trimmed, then 1 to 200 characters (Unicode code points) with no line breaks and no NUL characters.",
+                    "pattern": "^[^\\u0000]*$",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "The todo's `version` you last saw. If it has changed since, the change is refused with `aborted`.",
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdBy": {
+                      "description": "Emails; null for todos from before accounts.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "number"
+                    },
+                    "priority": {
+                      "$ref": "#/components/schemas/todo.Priority"
+                    },
+                    "projectId": {
+                      "description": "The project it is in; null for none.",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "Goes up by one with every change; send it back when changing the todo.",
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "done",
+                    "priority",
+                    "projectId",
+                    "version",
+                    "createdBy",
+                    "updatedBy"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidArgumentError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FailedPreconditionError"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "`invalid_argument`: The request doesn't match the contract (malformed JSON, a wrong type, a value that isn't allowed, a title that breaks the title rules, a non-numeric id). Nothing was saved. For titles, `details.rule` says which rule: `blank`, `too-long` or `line-break`.\n\n`failed_precondition`: The request is well-formed but the data doesn't allow it: the project still has todos, or the named project doesn't exist. Nothing was changed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Aborted"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Renames a todo, marks it done or not done, changes its priority and/or"
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "The app's own origin",
+      "url": "/"
+    }
+  ]
+}

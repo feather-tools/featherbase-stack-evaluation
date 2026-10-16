@@ -1,0 +1,25 @@
+# shadcn instructions
+
+Use the latest version of Shadcn to install new components, like this command to add a button component:
+
+```bash
+pnpm dlx shadcn@latest add button
+```
+
+# Explanation Preferences
+
+When the user asks for clarification or explanation of code/concepts:
+
+1. **Provide concrete, real-world examples** - Use analogies, visual representations, and practical examples that are easy to visualize and remember
+
+2. **Explain etymology and historical context** - When explaining terms, include where they come from and why they're named that way (e.g., "shell" comes from Unix, "meta" means "about" in Greek)
+
+3. **Go line-by-line when requested** - Break down code systematically, explaining each part with context
+
+4. **Use visual representations** - ASCII diagrams, flow charts, or structured layouts to show how things connect
+
+5. **Focus on deep understanding** - Explain the "why" and "how" behind concepts, not just the "what"
+
+6. **Make it memorable** - Use analogies (like "shell is the house, children is the furniture") that stick in the mind
+
+7. **Be thorough but clear** - Don't skip steps, but keep explanations accessible even for beginners

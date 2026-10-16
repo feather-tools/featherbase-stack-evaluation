@@ -1,0 +1,385 @@
+import { expect, test } from '@playwright/test'
+import { createTestDatabase, dropTestDatabase, freePort, startServer, stopServer } from './server'
+import {
+	add,
+	addButton,
+	deleteAllTodos,
+	filter,
+	holdRequests,
+	item,
+	items,
+	newTitle,
+	shownTitles,
+	signUp,
+	chooseAction
+} from './ui'
+
+// Each test signs up a fresh account and starts from an empty shared list.
+test.beforeEach(async ({ page }) => {
+	await signUp(page)
+	await deleteAllTodos(page)
+	await page.goto('/')
+})
+
+test.describe('Requirement: Add a todo', () => {
+	test('Scenario: Add — choosing Add', async ({ page }) => {
+		await add(page, 'Buy bread')
+		await newTitle(page).fill('Buy milk')
+		await addButton(page).click()
+
+		await expect(items(page)).toHaveCount(2)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+		await expect(newTitle(page)).toHaveValue('')
+	})
+
+	test('Scenario: Add — pressing Enter', async ({ page }) => {
+		await newTitle(page).fill('Buy milk')
+		await newTitle(page).press('Enter')
+
+		await expect(items(page)).toHaveCount(1)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Add — pressing Enter twice quickly adds it once', async ({ page }) => {
+		const release = await holdRequests(page, 'POST')
+		await newTitle(page).fill('Buy milk')
+		await newTitle(page).press('Enter')
+		await newTitle(page).press('Enter')
+		release()
+
+		await expect(items(page)).toHaveCount(1)
+		await page.reload()
+		await expect(items(page)).toHaveCount(1)
+	})
+
+	test('Requirement: Add a todo — what I type while an add is saving is kept', async ({ page }) => {
+		const release = await holdRequests(page, 'POST')
+		const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/todos'))
+		await newTitle(page).fill('Buy milk')
+		await newTitle(page).press('Enter')
+		await sent
+		await expect(page.getByRole('status')).toHaveText('Adding…')
+
+		// The next todo, typed before the first one's reply arrives.
+		await newTitle(page).fill('Call Sam')
+		await page.getByRole('combobox', { name: 'New todo priority' }).selectOption('High')
+		release()
+
+		await expect(page.getByRole('status')).toHaveText('Added “Buy milk”')
+		await expect(shownTitles(page)).toHaveText(['Buy milk'])
+		await expect(newTitle(page)).toHaveValue('Call Sam')
+		await expect(page.getByRole('combobox', { name: 'New todo priority' })).toHaveValue('high')
+	})
+
+	test('The list is shared: changes made elsewhere appear when I reload', async ({ page }) => {
+		await add(page, 'Buy milk')
+		const request = page.request
+		const [milk]: { id: number; version: number }[] = await (await request.get('/api/todos')).json()
+
+		await request.post('/api/todos', { data: { title: 'Added elsewhere' } })
+		await request.patch(`/api/todos/${milk.id}`, { data: { title: 'Renamed elsewhere', done: true, version: milk.version } })
+		await page.reload()
+
+		await expect(shownTitles(page)).toHaveText(['Added elsewhere', 'Renamed elsewhere'])
+		await expect(item(page, 'Renamed elsewhere').getByRole('checkbox', { name: 'Done' })).toBeChecked()
+	})
+
+	test('Scenario: Blank title', async ({ page }) => {
+		await newTitle(page).fill('   ')
+		await newTitle(page).press('Enter')
+		await expect(page.getByText('No todos yet')).toBeVisible()
+
+		await add(page, 'Buy milk')
+		await chooseAction(page, 'Buy milk', 'Rename')
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await editor.fill('   ')
+		await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+		await editor.press('Enter')
+		await page.getByRole('button', { name: 'Cancel' }).click()
+
+		await page.reload()
+		await expect(items(page)).toHaveCount(1)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Add is unavailable while blank', async ({ page }) => {
+		await expect(addButton(page)).toBeDisabled()
+		await newTitle(page).fill('   ')
+		await expect(addButton(page)).toBeDisabled()
+		await newTitle(page).fill('Buy milk')
+		await expect(addButton(page)).toBeEnabled()
+	})
+
+	test('Scenario: Order stays put', async ({ page }) => {
+		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
+
+		await chooseAction(page, 'Buy milk', 'Rename')
+		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
+		await page.getByRole('button', { name: 'Save' }).click()
+		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
+
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
+		await page.reload()
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy bread', 'Buy oat milk'])
+	})
+})
+
+test.describe('Requirement: Rename a todo', () => {
+	test('Scenario: Rename with the button — choosing Save', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await chooseAction(page, 'Buy milk', 'Rename')
+		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+		await page.getByRole('button', { name: 'Save' }).click()
+
+		await expect(items(page)).toHaveCount(1)
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
+		await page.reload()
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
+	})
+
+	test('Scenario: Rename with the button — pressing Enter', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await chooseAction(page, 'Buy milk', 'Rename')
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await editor.fill('Buy bread')
+		await editor.press('Enter')
+
+		await expect(editor).toHaveCount(0)
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
+	})
+
+	test('Scenario: Cancel a rename — choosing Cancel', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await chooseAction(page, 'Buy milk', 'Rename')
+		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+		await page.getByRole('button', { name: 'Cancel' }).click()
+
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+		await page.reload()
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Cancel a rename — pressing Escape', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await chooseAction(page, 'Buy milk', 'Rename')
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await editor.fill('Buy bread')
+		await editor.press('Escape')
+
+		await expect(editor).toHaveCount(0)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+		await page.reload()
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Cancel a rename — double-click, type, then Escape', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await item(page, 'Buy milk').getByText('Buy milk').dblclick()
+		const editor = page.getByRole('textbox', { name: 'Todo title', exact: true })
+		await expect(editor).toBeFocused()
+		// Keys go to whatever has focus, as when a person types.
+		await page.keyboard.type('222')
+		await expect(editor).toHaveValue('Buy milk222')
+		await page.keyboard.press('Escape')
+
+		await expect(editor).toHaveCount(0)
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+		await page.reload()
+		await expect(shownTitles(page).first()).toHaveText('Buy milk')
+	})
+
+	test('Scenario: Rename by double-clicking', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await item(page, 'Buy milk').getByText('Buy milk').dblclick()
+		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy bread')
+		await page.getByRole('button', { name: 'Save' }).click()
+
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
+	})
+})
+
+test.describe('Requirement: Delete a todo', () => {
+	test('Scenario: Delete', async ({ page }) => {
+		await add(page, 'Buy bread', 'Buy milk')
+
+		await chooseAction(page, 'Buy bread', 'Delete')
+
+		await expect(items(page)).toHaveCount(1)
+		await expect(item(page, 'Buy bread')).toHaveCount(0)
+		await page.reload()
+		await expect(item(page, 'Buy bread')).toHaveCount(0)
+	})
+})
+
+test.describe('Requirement: Mark a todo done', () => {
+	test('Scenario: Toggle done', async ({ page }) => {
+		await add(page, 'Buy milk')
+		const done = item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' })
+
+		await done.check()
+		await expect(done).toBeChecked()
+		await page.reload()
+		await expect(done).toBeChecked()
+
+		await done.uncheck()
+		await expect(done).not.toBeChecked()
+		await page.reload()
+		await expect(done).not.toBeChecked()
+	})
+})
+
+test.describe('Requirement: Filter the list', () => {
+	test('Scenario: Filter', async ({ page }) => {
+		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
+		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
+
+		await filter(page, 'Done').click()
+		await expect(items(page)).toHaveCount(1)
+		await expect(shownTitles(page).first()).toHaveText('Buy bread')
+
+		await filter(page, 'Open').click()
+		await expect(shownTitles(page)).toHaveText(['Buy eggs', 'Buy milk'])
+
+		await filter(page, 'All').click()
+		await expect(items(page)).toHaveCount(3)
+		await expect(filter(page, 'All')).toHaveAccessibleName('All 3')
+	})
+
+	test('Scenario: Counts follow my changes', async ({ page }) => {
+		await add(page, 'One', 'Two', 'Three', 'Four', 'Five')
+		await item(page, 'One').getByRole('checkbox', { name: 'Done' }).check()
+		await item(page, 'Two').getByRole('checkbox', { name: 'Done' }).check()
+
+		await filter(page, 'Done').click()
+		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 2')
+		await expect(filter(page, 'Open')).toHaveAccessibleName('Open 3')
+
+		const release = await holdRequests(page, 'PATCH')
+		await item(page, 'Two').getByRole('checkbox', { name: 'Done' }).click()
+
+		// Straight away: the server has not replied yet.
+		await expect(items(page)).toHaveCount(1)
+		await expect(item(page, 'Two')).toHaveCount(0)
+		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 1')
+		await expect(filter(page, 'Open')).toHaveAccessibleName('Open 4')
+		release()
+		await page.reload()
+		await expect(filter(page, 'Done')).toHaveAccessibleName('Done 1')
+	})
+})
+
+test.describe('Requirement: Show an empty list clearly', () => {
+	test('Scenario: Nothing done yet', async ({ page }) => {
+		await add(page, 'Buy milk')
+
+		await filter(page, 'Done').click()
+
+		await expect(items(page)).toHaveCount(0)
+		await expect(page.getByText('No done todos')).toBeVisible()
+	})
+
+	test('Scenario: Nothing done yet — the same for Open when every todo is done', async ({ page }) => {
+		await add(page, 'Buy milk')
+		await item(page, 'Buy milk').getByRole('checkbox', { name: 'Done' }).check()
+
+		await filter(page, 'Open').click()
+
+		await expect(items(page)).toHaveCount(0)
+		await expect(page.getByText('No open todos')).toBeVisible()
+	})
+
+	test('Scenario: No todos yet', async ({ page }) => {
+		await expect(items(page)).toHaveCount(0)
+		await expect(page.getByText('No todos yet')).toBeVisible()
+	})
+
+	test('Scenario: Loading or failed, not empty — while loading', async ({ page }) => {
+		const release = await holdRequests(page, 'GET')
+		await page.reload()
+
+		await expect(page.getByRole('status')).toHaveText('Loading todos…')
+		await expect(page.getByText('No todos yet')).toHaveCount(0)
+
+		release()
+		await expect(page.getByText('No todos yet')).toBeVisible()
+		await expect(page.getByText('Loading todos…')).toHaveCount(0)
+	})
+
+	test('Scenario: Loading or failed, not empty — when loading fails', async ({ page }) => {
+		await page.route('**/api/todos', (route) =>
+			route.request().method() === 'GET'
+				? route.fulfill({ status: 500, json: { error: 'Something went wrong' } })
+				: route.continue()
+		)
+		await page.reload()
+
+		await expect(page.getByRole('alert')).toHaveText("Couldn't load the todos. Reload the page to try again.")
+		await expect(page.getByText('No todos yet')).toHaveCount(0)
+		await expect(items(page)).toHaveCount(0)
+	})
+})
+
+test.describe("Technical — Requirement: Errors don't reveal internals", () => {
+	test("Scenario: A title the database can't store", async ({ page }) => {
+		await newTitle(page).fill('Buy\u0000milk')
+		await addButton(page).click()
+
+		await expect(page.getByRole('alert')).toHaveText(
+			"Not added: Title can't be saved: it contains a character that isn't allowed. Your text is still here."
+		)
+		await expect(newTitle(page)).toHaveValue('Buy\u0000milk')
+		await expect(items(page)).toHaveCount(0)
+	})
+})
+
+test.describe('Requirement: Keep my todos', () => {
+	test('Scenario: Come back later — reload', async ({ page }) => {
+		await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
+		await chooseAction(page, 'Buy milk', 'Rename')
+		await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
+		await page.getByRole('button', { name: 'Save' }).click()
+		await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
+		await chooseAction(page, 'Buy eggs', 'Delete')
+		await expect(items(page)).toHaveCount(2)
+
+		await page.reload()
+
+		await expect(shownTitles(page)).toHaveText(['Buy bread', 'Buy oat milk'])
+		await expect(item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' })).toBeChecked()
+		await expect(item(page, 'Buy oat milk').getByRole('checkbox', { name: 'Done' })).not.toBeChecked()
+	})
+
+	test('Scenario: Come back later — restart', async ({ page }) => {
+		const port = await freePort()
+		const databaseUrl = createTestDatabase()
+		let server = await startServer(databaseUrl, port)
+		try {
+			await signUp(page, undefined, `http://localhost:${port}`)
+			await page.goto(`http://localhost:${port}/`)
+			await add(page, 'Buy milk', 'Buy bread', 'Buy eggs')
+			await chooseAction(page, 'Buy milk', 'Rename')
+			await page.getByRole('textbox', { name: 'Todo title', exact: true }).fill('Buy oat milk')
+			await page.getByRole('button', { name: 'Save' }).click()
+			await item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' }).check()
+			await chooseAction(page, 'Buy eggs', 'Delete')
+			await expect(items(page)).toHaveCount(2)
+
+			await stopServer(server)
+			server = await startServer(databaseUrl, port)
+			await page.goto(`http://localhost:${port}/`)
+
+			await expect(shownTitles(page)).toHaveText(['Buy bread', 'Buy oat milk'])
+			await expect(item(page, 'Buy bread').getByRole('checkbox', { name: 'Done' })).toBeChecked()
+			await expect(item(page, 'Buy oat milk').getByRole('checkbox', { name: 'Done' })).not.toBeChecked()
+		} finally {
+			await stopServer(server)
+			dropTestDatabase(databaseUrl)
+		}
+	})
+})

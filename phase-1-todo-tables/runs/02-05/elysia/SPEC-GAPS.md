@@ -1,0 +1,171 @@
+# Spec changes to carry upstream
+
+Edits agreed with the owner in this implementation, to be carried to the shared
+spec. Each entry: where, what changed, and why.
+
+## Change 01 — basic todos (agreed 2026-09-29)
+
+The coordinator's update (Enter/Escape, *Cancel a rename*, *Show an empty list
+clearly*) arrived via `impl/elysia` and is already upstream; the entries below
+are on top of it.
+
+1. **`specs/basic-todos/spec.md` — Rename a todo.** Added: "Save is unavailable
+   while the title is blank." *Why:* the spec said a blank rename isn't saved
+   but only said how for Add; this makes rename consistent with Add.
+2. **`specs/basic-todos/spec.md` — Add a todo.** "spaces at either end are
+   removed" → "whitespace at either end is removed". *Why:* tabs and line breaks
+   are just as invisible, and change 04 trims all Unicode White_Space; this
+   avoids a behaviour change later.
+3. **`proposal.md` — What Changes.** Added: "Not included: TodoMVC's 'clear
+   completed', 'toggle all' and filters kept in the URL. The list opens on
+   All." *Why:* "much like TodoMVC" left it unclear whether these were in scope.
+4. **`specs/basic-todos/spec.md` — Add a todo.** Added: "The list is shared:
+   changes made elsewhere appear when I reload." *Why:* says plainly that other
+   people's changes are not pushed live.
+5. **`specs/basic-todos/spec.md` — Add a todo.** Added "Titles are shown
+   exactly as typed, never interpreted as markup" and *Scenario: Titles show
+   exactly as typed* ("<b>milk</b>"). *Why:* ENGINEERING.md requires rendering
+   user text literally; without a scenario it could not be tested under the
+   "tests trace to the spec" rule.
+   **Withdrawn 2026-09-29** (owner's decision): the shared spec dropped its
+   "text shown as text" requirement, so this scenario was removed to match.
+   Nothing to carry upstream.
+6. **`specs/basic-todos/spec.md` — Show an empty list clearly.** Added
+   *Scenario: No todos yet*. *Why:* the requirement covers the whole list too,
+   but its only scenario covered the Done filter.
+
+## Changes 02–05 — questions decided without the owner
+
+Each entry: the change, the question, the choice built, and a proposed wording.
+None of these edits were made to the spec files.
+
+### Change 02 — users
+
+1. **Password rules.** The spec says "an email and a password" with no rules.
+   *Built:* 8 to 1000 characters; the email must look like an email and is
+   matched case-insensitively. *Proposed wording* (Sign up): "A password has
+   at least 8 characters. Emails are matched without regard to case."
+2. **How a person is shown.** "Shows who created it" doesn't say by what;
+   accounts have only an email. *Built:* the email ("Created by
+   sam@example.com"). *Proposed wording* (Show who did what): "People are
+   shown by their email."
+3. **Is adding a change?** For a todo nobody has touched since it was added,
+   is there a "last changed by"? *Built:* yes, the creator. *Proposed
+   wording:* "Adding a todo counts as its first change."
+4. **Signing out has no scenario.** *Built and tested* as "signing out ends
+   the session: the list and API refuse until I sign in again". *Proposed
+   scenario:* "WHEN I sign out THEN I see the sign-in form, and reloading
+   doesn't show the list."
+5. **How long a sign-in lasts.** Not specified. *Built:* 30 days, then sign in
+   again. *Proposed wording:* "I stay signed in on this browser for 30 days
+   unless I sign out."
+
+### Change 03 — priority and API contracts
+
+1. **Where the document lives.** Not specified. *Built:* `/api/openapi/json`
+   (and a browsable `/api/openapi`). *Proposed wording* (A published API
+   contract): "…served at a documented address under `/api`, named in the
+   README."
+2. **"A bug makes the server produce a todo without a title"** can't be
+   caused from outside a correct server. *Built:* the test makes the title
+   column nullable in its own throwaway database and blanks a title, so the
+   real query returns a todo without one. *Proposed wording:* add "(tests may
+   inject the fault)" to the scenario.
+3. **Choosing a priority when adding.** The requirement says "a todo I add
+   without choosing one is normal", implying you can choose one when adding,
+   but no sentence says so. *Built:* a "New todo priority" select next to the
+   title field, starting at Normal. *Proposed wording:* "I can choose a
+   priority when I add a todo; if I don't, it is normal."
+4. **Does priority change the order?** Not said beyond "keeps its place in
+   the list". *Built:* no; the list stays newest first. *Proposed wording:*
+   "Priority never reorders the list."
+5. **Two migration runs at once.** "Running it again changes nothing"
+   doesn't cover simultaneous runs (two deploys). *Built:* a lock makes the
+   second wait; tested. *Proposed wording:* "…even if two runs start at the
+   same time."
+
+### Change 04 — projects and reliable editing
+
+1. **What counts as a character.** "1 to 200 characters" and "emoji count as
+   characters" don't say how an emoji built from several code points counts
+   (👨‍👩‍👧 is five). *Built:* user-perceived characters (grapheme clusters), so
+   every emoji is one. *Proposed wording:* "…characters as people see them:
+   each emoji counts as one."
+2. **Which line breaks.** *Built:* LF, CR, VT, FF, NEL, U+2028, U+2029 inside
+   a title are refused; any Unicode whitespace at the ends is trimmed.
+   *Proposed wording:* "no line breaks of any kind inside".
+3. **How existing bad titles are "listed".** *Built:* a "Titles to fix"
+   section above the list, each with its reason, and the reason on the row;
+   the API carries `titleProblem` on every todo. Changing only done, priority
+   or project doesn't re-check the title. *Proposed wording:* "…listed with
+   the reason, and stay usable until renamed."
+4. **Which edits count as competing.** The scenario is two renames. *Built:*
+   a rename is refused if the todo changed in any way since the rename
+   started; done / priority / project clicks are last-write-wins (a quick
+   double click must not conflict with itself). *Proposed wording:* "When
+   someone else changed a todo after I started renaming it…"
+5. **Project names: unique? competing renames?** Not specified. *Built:*
+   names may repeat; project renames are last-write-wins. *Proposed wording:*
+   "Two projects may have the same name." / add a scenario if competing
+   project renames matter.
+6. **Where a new todo goes while a project is chosen.** *Built:* into that
+   project. *Proposed wording:* "A todo I add while viewing a project goes
+   into it."
+7. **Readiness address and access.** *Built:* `GET /api/health/ready`, no
+   sign-in, 200 `{ready: true}` or 503 `{ready: false, reason}`. *Proposed
+   wording:* name the address in the README requirement.
+8. **Deleting a todo someone just changed.** Not covered. *Built:* delete
+   isn't version-checked. *Proposed wording:* "Deleting always deletes; only
+   saves are checked for competing edits."
+
+### Change 05 — everyday usability
+
+1. **"Saved" and "Saving" messages.** The requirement speaks of them as if
+   they existed; no earlier change asked for them. *Built:* one status line
+   that says "Saving…" / "Adding…" / "Deleting…" and then "Saved “…”",
+   "Added “…”" or "Deleted “…”". *Proposed wording:* "The app says when a
+   change is being saved and when it has been saved; …".
+2. **Errors that aren't about a field.** A failed Done, priority or project
+   change, or a failed delete, has no text field. *Built:* the message
+   appears in the todo's row and is tied to that row's controls. *Proposed
+   wording:* "…errors appear next to the field or control they're about."
+3. **Where focus goes after a delete.** "A sensible, enabled control".
+   *Built:* the next todo's Done checkbox, else the previous one's, else the
+   new todo field. *Proposed wording:* state it.
+4. **200% zoom.** *Built and tested* as the equivalent halved width (1440 px
+   at 200% lays out like 720 px); real browser zoom not tested. *Proposed
+   wording:* "…at 200% zoom (equivalently, half the width)".
+5. **"Announced once".** *Interpreted* as: each message is in exactly one
+   live region, so it is read once when it appears. Real screen readers
+   weren't used. *Proposed wording:* "…each error or outcome is announced
+   once when it appears."
+
+## Verifier findings on changes 03–04 (2026-09-29) — questions decided without the owner
+
+1. **Change 01 — typing while an add saves.** *Add a todo* doesn't say what
+   happens to the field if I start typing the next todo before the first
+   add's reply arrives. *Built:* what I typed since is kept (the reply clears
+   the field only if it still holds what was sent). *Proposed wording:* "After
+   an add, the field is cleared unless I've already started typing the next
+   todo."
+2. **Change 04 — opening the app during an outage.** *An unavailable
+   database is never hidden* has one scenario, where the database stops
+   *while I use the app*. Opening or reloading the app during the outage
+   showed the sign-in form, as if I had been signed out. *Built:* the page
+   says the database is unavailable, with Try again. *Proposed scenario:*
+   "WHEN I open the app while the database is unavailable THEN I'm told so,
+   not asked to sign in, and it loads once the database is back."
+3. **Change 03/04 — what an id is.** No requirement says ids are whole
+   numbers; `2.6` was silently rounded into another project. *Built:* ids are
+   whole numbers from 1 to 9007199254740991 and versions from 1; anything
+   else is 422 and changes nothing. In a path, Elysia reads numeric text the
+   way JavaScript's `Number()` does, so `/api/todos/1e3` names todo 1000 and
+   `0x10` names 16 (a whole number either way, never a 500). *Proposed
+   wording* (The contract is enforced both ways): "Ids are whole numbers; an
+   id that can't exist is a bad request, not a server error."
+4. **Change 03 — "valid" OpenAPI 3.1.** The requirement names OpenAPI 3.1
+   but not how validity is judged. *Built:* the served document passes the
+   official 3.1 `schema-base` schema (Hyperjump) and a `$ref`-resolving
+   parser (`@readme/openapi-parser`), checked in the tests. *Proposed
+   wording:* "…an OpenAPI 3.1 document that a standard 3.1 validator
+   accepts."

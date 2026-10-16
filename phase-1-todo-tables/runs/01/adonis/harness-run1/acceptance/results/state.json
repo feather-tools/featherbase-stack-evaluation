@@ -1,0 +1,5 @@
+{
+  "database": "todo_adonis_t_1790590229093",
+  "databaseUrl": "postgres://todo_adonis:<redacted>@localhost:5432/todo_adonis_t_1790590229093",
+  "starts": 3
+}

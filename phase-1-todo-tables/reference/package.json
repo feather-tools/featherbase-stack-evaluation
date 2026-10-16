@@ -1,0 +1,12 @@
+{
+  "name": "todo-reference",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "migrate": "node migrate.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "postgres": "3.4.7"
+  }
+}

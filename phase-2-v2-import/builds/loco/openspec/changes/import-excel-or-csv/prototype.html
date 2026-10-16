@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Import prototype</title>
+<style>
+:root{--s0:#f7f7f5;--s1:#efefec;--s2:#fff;--b:#e3e2de;--bs:#cfcdc7;--t:#1f1f1d;--t2:#5f5e5a;--tm:#8a8984;--p:#1f1f1d;--op:#fff;--r:8px;
+--dbg:#fcebeb;--dt:#a32d2d;--abg:#e6f1fb;--at:#185fa5;--wbg:#faeeda;--wt:#854f0b;--gbg:#eaf3de;--gt:#3b6d11}
+*{box-sizing:border-box}
+body{margin:0;background:var(--s0);color:var(--t);font:14px/1.5 system-ui,-apple-system,sans-serif}
+button,input,select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--bs);border-radius:var(--r);background:var(--s2);color:var(--t)}
+button{cursor:pointer}.bp{background:var(--p);color:var(--op);border-color:var(--p)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--at);outline-offset:1px}
+.wrap{max-width:1040px;margin:0 auto;padding:16px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}.steps span{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--s1);color:var(--t2)}
+.steps span.on{background:var(--p);color:var(--op)}.steps span.done{background:var(--gbg);color:var(--gt)}
+.card{background:var(--s2);border:1px solid var(--b);border-radius:12px;padding:16px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}.muted{color:var(--t2);font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--s1);color:var(--t2)}
+.warn{background:var(--wbg);color:var(--wt)}.ok{background:var(--gbg);color:var(--gt)}.bad{background:var(--dbg);color:var(--dt)}.info{background:var(--abg);color:var(--at)}
+.nav{display:flex;gap:8px;justify-content:space-between;margin-top:16px;flex-wrap:wrap}
+table.g{border-collapse:collapse;width:100%;font-size:13px}
+.g td,.g th{border:1px solid var(--b);padding:5px 8px;white-space:nowrap;text-align:left}
+.g th{background:var(--s0);font-weight:500}.g td.rn{color:var(--tm);background:var(--s0);width:44px;text-align:center}
+.g tr.hdr td{background:var(--abg);font-weight:600}.g tr.skip td:not(.rn){color:var(--tm);text-decoration:line-through}
+.g tr.pick{cursor:pointer}.g tr.pick:hover td{background:var(--s1)}.g td.prob{background:var(--dbg);color:var(--dt)}
+.scroll{overflow-x:auto;border-radius:var(--r)}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:12px}
+.col{border:1px solid var(--b);border-radius:var(--r);padding:10px;display:grid;gap:6px}.col.off{opacity:.5}
+.col input[type=text]{width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--b);border-radius:var(--r);margin-top:8px;cursor:pointer}
+.opt.on{border-color:var(--at);background:var(--abg)}
+.big{font-size:22px;font-weight:600}
+.note{font-size:12px;color:var(--t2);background:var(--s1);border-radius:var(--r);padding:8px 10px;margin-top:10px}
+.fixes{display:grid;gap:8px;margin:12px 0}.fix{display:flex;justify-content:space-between;gap:8px;align-items:center;border:1px solid var(--b);border-radius:var(--r);padding:8px 10px;flex-wrap:wrap}
+</style></head><body><div class="wrap">
+<p class="muted">Prototype of the import steps for review. Illustrative only: data is made up and nothing is saved. Click through with Next, or change the choices to see each case. Only the specs' scenarios are built.</p>
+<div class="steps" id="steps"></div>
+<div id="screen"></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const RAW=[
+ ["Supplier list 2026","","","","","",""],
+ ["","","","","","",""],
+ ["Supplier name","Code","City","Active","Phone","Rating","Since"],
+ ["Acme Traders","00042","Chennai","Yes","+91 98000 40001","4","03/04/2021"],
+ ["Bharat Metals","SUP-007","Mumbai","No","044-2345 6789","n/a","25/12/2020"],
+ ["Kovai Tools","00105","chennai","Yes","+91 98000 40003","5","14/06/2019"],
+ ["","Delta","Pune","Yes","+91 98000 40004","3","02/02/2020"],
+ ["Eastern Wire","SUP-020","Delhi","Yes","+91 98000 40005","4","01/08/2022"],
+ ["Fine Fasteners","SUP-021","Bengaluru","No","+91 98000 40006","2","09/11/2018"],
+ ["Gupta & Sons","SUP-022","Mumbai","Yes","+91 98000 40007","n/a","17/05/2023"]];
+const TYPES=["Text","Long text","Number","Whole number","Currency","Percent","Yes/No","Date","Date & time","Single choice","Multiple choice","Email","URL","Phone"];
+let S={step:0,sheet:"Suppliers",header:3,noHeader:false,dest:"new",name:"Suppliers",mode:"update",autoOff:false,
+ cols:[{h:"Supplier name",t:"Text",why:"Text",s:["Acme Traders","Bharat Metals","Kovai Tools"],bad:0,req:true,blank:1},
+       {h:"Code",t:"Text",why:"Leading zeros, so Text",s:["00042","SUP-007","00105"],bad:0,key:true},
+       {h:"City",t:"Single choice",why:"5 different values · chennai and Chennai merged as Chennai",s:["Chennai","Mumbai","Pune"],bad:0},
+       {h:"Active",t:"Yes/No",why:"Only Yes and No",s:["Yes","No","Yes"],bad:0},
+       {h:"Phone",t:"Phone",why:"Phone numbers · 1 tidied to +91 44 2345 6789",s:["+91 98000 40001","+91 44 2345 6789","+91 98000 40003"],bad:0},
+       {h:"Rating",t:"Whole number",why:"Whole numbers",s:["4","5","3"],bad:2},
+       {h:"Since",t:"Date",why:"Dates · day/month, because 25/12 can only be day first",s:["03/04/2021","25/12/2020","14/06/2019"],bad:0,order:"day/month"}],
+ fix:[{row:5,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"},{row:7,col:"Supplier name",val:"",why:"is blank",st:"open"},{row:10,col:"Rating",val:"n/a",why:"isn't a whole number",st:"open"}],
+ undone:false};
+const TITLES=["File","Header row","Destination","Columns","Preview","Done","Rows to fix"];
+function steps(){$("#steps").innerHTML=TITLES.map((t,i)=>`<span class="${i===S.step?"on":i<S.step?"done":""}">${i+1} · ${i===3&&S.dest==="existing"?"Map and mode":t}</span>`).join("")}
+function nav(next,label){return `<div class="nav"><button data-go="${S.step-1}" ${S.step===0?"hidden":""}>Back</button>${next===null?"":`<button class="bp" data-go="${next}">${label||"Next"}</button>`}</div>`}
+function file(){return `<div class="card"><h2>suppliers-2026.xlsx</h2><p class="muted">Excel workbook · 3 sheets. Also accepted: .csv (and .xls where supported).</p>
+<p><b>Which sheet?</b> <span class="muted">The first visible sheet with data is chosen. Choose another if you need to.</span></p>
+${[["Read me","2 rows"],["Suppliers","40 rows"],["Archive","12,004 rows"]].map(([n,d])=>`<div class="opt ${S.sheet===n?"on":""}" data-sheet="${n}"><input type="radio" name="sheet" ${S.sheet===n?"checked":""} aria-label="${n}"><div><b>${n}</b>${n==="Archive"?' <span class="chip">hidden</span>':""}<div class="muted">${d}</div></div></div>`).join("")}
+${S.sheet?nav(1):`<div class="note">Choose a sheet to continue.</div>`}</div>`}
+function header(){const h=S.noHeader?0:S.header;return `<div class="card"><h2>Which row holds the column names?</h2><p class="muted">Row 3 is the first row with at least two filled cells. Click another row to use it instead.</p>
+<label class="row" style="margin:8px 0"><input type="checkbox" id="nohdr" ${S.noHeader?"checked":""}> My file has no header row</label>
+<div class="scroll"><table class="g"><tbody>${RAW.map((r,i)=>{const n=i+1;const cls=n===h?"hdr":n<h?"skip":"";return `<tr class="pick ${cls}" data-hdr="${n}"><td class="rn">${n}</td>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>
+<p class="muted">The first 10 rows. ${S.noHeader?"Columns will be named Column 1, Column 2…; row 1 is imported as data.":`Rows 1–${h-1} above the header are not imported.`}</p>${nav(2)}</div>`}
+function dest(){const taken=S.name.trim().toLowerCase()==="vendors";return `<div class="card"><h2>Where should the rows go?</h2>
+<div class="opt ${S.dest==="new"?"on":""}" data-dest="new"><input type="radio" ${S.dest==="new"?"checked":""} aria-label="A new table"><div style="flex:1"><b>A new table</b>
+<div class="row" style="margin-top:6px"><input type="text" id="tname" value="${esc(S.name)}" aria-label="Table name"> in <select aria-label="Module"><option>Purchasing</option><option>Sales</option><option>+ New module…</option></select></div>
+${taken?'<div class="chip bad" style="margin-top:6px">Purchasing already has a table called Vendors.</div> <button data-dest="existing">Import into Vendors</button>':'<div class="muted">Named from the file; in Purchasing, where you started.</div>'}</div></div>
+<div class="opt ${S.dest==="existing"?"on":""}" data-dest="existing"><input type="radio" ${S.dest==="existing"?"checked":""} aria-label="An existing table"><div><b>An existing table</b>
+<div class="muted">Best matches: <b>Vendors</b> (Purchasing, 5 of 7 columns match) · Spare parts (Stores, 2 of 7)</div><input type="text" placeholder="Search all tables" aria-label="Search tables" style="margin-top:6px"></div></div>${taken?nav(null):nav(3)}</div>`}
+function columns(){return `<div class="card"><h2>Columns of the new table "${esc(S.name)}"</h2><p class="muted">Each type is chosen for you, with the reason. Change any of them.</p><div class="note">1 value had spaces around it; trimmed. <button>Keep them</button></div><div class="cols">${S.cols.map((c,i)=>`<div class="col ${c.skip?"off":""}">
+<input type="text" value="${esc(c.h)}" aria-label="Column name">
+<div class="row"><select data-type="${i}" aria-label="Type of ${esc(c.h)}">${TYPES.map(t=>`<option ${t===c.t?"selected":""}>${t}</option>`).join("")}</select>
+${c.skip?'<span class="chip">skipped</span>':c.bad?`<span class="chip warn">${c.bad} of 7 don't fit</span>`:'<span class="chip ok">all 7 fit</span>'}</div>
+<div class="muted">${esc(c.why)}</div>
+${c.order?`<div class="row muted">Date order <select data-order="${i}" aria-label="Date order"><option>day/month</option><option>month/day</option></select></div>`:""}
+<div class="muted">${c.s.map(esc).join(" · ")}</div>
+${c.blank?`<span class="chip warn">${c.blank} blank in a required column</span>`:""}
+<div class="row muted"><label><input type="checkbox" ${c.req?"checked":""}> Required</label><label><input type="checkbox"> Unique</label><label><input type="checkbox" ${c.key?"checked":""}> Key</label><button data-skip="${i}">${c.skip?"Include":"Skip"}</button></div></div>`).join("")}</div>${nav(4,"Preview import")}</div>`}
+function mapping(){const m=[["Supplier name","Supplier Name"],["Code","Code (key column)"],["City","City"],["Active","Active"],["Phone","Phone"],["Rating","Skip"],["Since","Add as a new column"]];
+return `<div class="card"><h2>Map the columns to "Vendors"</h2><p class="muted">Mapped by name, ignoring letter case and spaces. Change any mapping.</p>
+<div class="scroll"><table class="g"><thead><tr><th>File column</th><th>Goes to</th><th>First values</th></tr></thead><tbody>${m.map(([f,t],i)=>`<tr><td>${f}</td><td><select aria-label="${f} goes to"><option>${t}</option><option>Skip</option><option>Add as a new column</option></select></td><td class="muted">${S.cols[i].s.map(esc).join(" · ")}</td></tr>`).join("")}</tbody></table></div>
+<p style="margin-top:14px"><b>How should rows be applied?</b> <span class="muted">Chosen because Code is the key column.</span></p>
+${[["add","Add every row"],["update","Update matching rows"],["both","Update matching rows and add the rest"]].map(([v,t])=>`<div class="opt ${S.mode===v?"on":""}" data-mode="${v}"><input type="radio" ${S.mode===v?"checked":""} aria-label="${t}"><div><b>${t}</b>${v!=="add"?' <span class="muted">on Code</span>':""}</div></div>`).join("")}
+${nav(4,"Preview import")}</div>`}
+function preview(){const n=S.fix.length,good=7-n,upd=S.dest==="existing"&&S.mode!=="add";
+return `<div class="card"><h2>Preview</h2><p class="muted">Nothing has been saved yet.</p>
+<div class="row" style="margin:10px 0"><span class="chip ok">${upd?`${good-2} will be updated · 2 unchanged`:`${good} will be added`}</span><span class="chip warn">${n} will go to Rows to fix</span></div>
+<div class="note">Rating: isn't a whole number (2) · Supplier name: is blank (1)<br>Rows 1–2 above the header are not imported.</div>
+${upd?'<div class="note">5 rows will be updated. Undo can\'t restore their old values.</div>':""}
+<div class="note">This table sends an email for each new record — ${good} will be sent. <label><input type="checkbox" id="autooff" ${S.autoOff?"checked":""}> Don't run automations for this import (admins)</label></div>
+${nav(5,`Import ${good} rows`)}</div>`}
+function done(){const n=S.fix.filter(f=>f.st==="open").length,good=7-S.fix.length;
+if(S.undone)return `<div class="card"><h2>Import undone</h2><p>${S.dest==="new"?`"${esc(S.name)}" is in the trash; you can restore it from there.`:`The added rows are removed. Updated rows keep their new values.`}</p><p class="muted">The import stays in the history, marked undone.</p><div class="nav"><button data-go="0">Start again</button></div></div>`;
+return `<div class="card"><h2>Imported</h2><div class="row" style="margin:8px 0"><span class="big">${good}</span><span>added to “${esc(S.dest==="new"?S.name:"Vendors")}”</span><span class="chip warn">${S.fix.length} sent to Rows to fix</span></div>
+<div class="row"><button>Open table</button><button class="bp" data-go="6">Rows to fix (${n})</button><button data-undo="1">Undo this import</button></div>
+<div class="note">History: suppliers-2026.xlsx · you · just now · ${good} added · ${n} of ${S.fix.length} left to fix · <a href="#" onclick="return false">Download file</a>${S.autoOff?" · automations off":""}</div>
+${S.confirm?`<div class="note"><b>This removes ${esc(S.name)} and its ${good} rows.</b> Sam changed 1 row since. <button class="bp" data-undo="2">Remove anyway</button> <button data-undo="0">Cancel</button></div>`:""}</div>`}
+function needs(){const open=S.fix.filter(f=>f.st==="open");
+return `<div class="card"><h2>Rows to fix · ${esc(S.dest==="new"?S.name:"Vendors")}</h2><p class="muted">Rows wait here until they're fixed, by people who can edit this table, a few at a time. Fixed rows join the table.</p>
+<div class="row" style="margin:8px 0"><select aria-label="Filter by import"><option>From suppliers-2026.xlsx</option><option>All imports</option></select><select aria-label="Filter by problem"><option>All problems</option><option>isn't a whole number</option><option>is required</option></select><select aria-label="Assigned to"><option>Anyone</option><option>Assigned to me</option></select></div>
+<div class="fixes">${open.some(f=>f.col==="Supplier name")?`<div class="fix"><span>Supplier name: is blank (1)</span><span class="row"><input type="text" id="fillv" placeholder="Fill all with…" aria-label="Fill all with"><button data-fill="1">Fill all</button></span></div>`:""}</div>
+<div class="scroll"><table class="g"><thead><tr><th>Row</th><th>Problem</th><th>Supplier name</th><th>Rating</th><th>Status</th><th></th></tr></thead><tbody>${S.fix.map((f,i)=>`<tr><td>${f.row}</td><td>${f.st==="open"?(f.val?`${f.col}: “${esc(f.val)}” ${f.why}`:`${f.col}: ${f.why}`):"—"}</td>
+<td class="${f.st==="open"&&f.col==="Supplier name"?"prob":""}">${f.col==="Supplier name"?(f.st==="open"?"":esc(f.val)):esc(RAW[f.row-1][0])}</td>
+<td class="${f.st==="open"&&f.col==="Rating"?"prob":""}">${f.st==="open"&&f.col==="Rating"?`<input type="text" data-fixval="${i}" value="${esc(f.val)}" aria-label="Fix row ${f.row} Rating" style="width:70px">`:esc(f.col==="Rating"?f.val:RAW[f.row-1][5])}</td>
+<td><span class="chip ${f.st==="added"?"ok":f.st==="discarded"?"":"warn"}">${f.st}</span></td>
+<td>${f.st==="open"?`${f.col==="Rating"?`<button data-fix="${i}">Save</button> `:""}<button data-discard="${i}">Discard</button> <button>Assign</button>`:""}</td></tr>`).join("")}</tbody></table></div>
+<div class="nav"><button data-go="5">Back to summary</button><button>Export these rows</button></div></div>`}
+function render(){steps();$("#screen").innerHTML=[file,header,dest,S.dest==="existing"?mapping:columns,preview,done,needs][S.step]()}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-go],[data-sheet],[data-hdr],[data-dest],[data-mode],[data-skip],[data-fix],[data-undo],[data-discard],[data-fill]");if(!t)return;
+ if(t.dataset.go!==undefined){S.step=+t.dataset.go;if(S.step===0){S.undone=false;S.confirm=false;S.fix.forEach(f=>{f.st="open"})}}
+ else if(t.dataset.sheet)S.sheet=t.dataset.sheet;
+ else if(t.dataset.hdr){S.header=+t.dataset.hdr;S.noHeader=false}
+ else if(t.dataset.dest)S.dest=t.dataset.dest;
+ else if(t.dataset.mode)S.mode=t.dataset.mode;
+ else if(t.dataset.skip){const c=S.cols[+t.dataset.skip];c.skip=!c.skip}
+ else if(t.dataset.fix){const i=+t.dataset.fix,f=S.fix[i],v=document.querySelector(`[data-fixval="${i}"]`).value.trim();if(/^\d+$/.test(v)){f.val=v;f.st="added"}else{f.val=v;f.why="isn't a whole number"}}
+ else if(t.dataset.discard)S.fix[+t.dataset.discard].st="discarded";
+ else if(t.dataset.fill){const v=$("#fillv").value.trim();if(v)S.fix.forEach(f=>{if(f.st==="open"&&f.col==="Supplier name"){f.val=v;f.st="added"}})}
+ else if(t.dataset.undo){if(t.dataset.undo==="1")S.confirm=true;else if(t.dataset.undo==="2"){S.undone=true;S.confirm=false}else S.confirm=false}
+ render()});
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.id==="nohdr"){S.noHeader=t.checked;render()}
+ if(t.id==="autooff"){S.autoOff=t.checked}
+ if(t.dataset.type){const c=S.cols[+t.dataset.type];c.t=t.value;c.bad=["Text","Long text"].includes(c.t)?0:c.h==="Rating"?2:c.bad;render()}});
+document.addEventListener("input",e=>{if(e.target.id==="tname"){S.name=e.target.value;const pos=e.target.selectionStart;render();const el=$("#tname");el.focus();el.setSelectionRange(pos,pos)}});
+render();
+</script></body></html>

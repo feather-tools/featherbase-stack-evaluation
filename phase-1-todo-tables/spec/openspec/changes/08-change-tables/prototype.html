@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Change a table — prototype</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<style>
+:root{--s0:#f7f7f5;--s1:#efefec;--s2:#fff;--b:#e3e2de;--bs:#cfcdc7;--t:#1f1f1d;--t2:#5f5e5a;--tm:#8a8984;--p:#1f1f1d;--op:#fff;--dbg:#fcebeb;--dt:#a32d2d;--abg:#e6f1fb;--at:#185fa5;--wbg:#faeeda;--wt:#854f0b;--gbg:#eaf3de;--gt:#3b6d11;--r:8px;font-family:system-ui,sans-serif;font-size:14px}
+body{margin:0;background:var(--s0);color:var(--t)}
+button,input,select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--bs);border-radius:var(--r);background:var(--s2);color:var(--t)}
+button{cursor:pointer}.bp{background:var(--p);color:var(--op);border-color:var(--p)}.bd{background:var(--dt);color:#fff;border-color:var(--dt)}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.steps button.on{background:var(--p);color:var(--op);border-color:var(--p)}
+.card{background:var(--s2);border:1px solid var(--b);border-radius:12px;padding:16px;max-width:620px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--s1);color:var(--t2)}
+.warn{background:var(--wbg);color:var(--wt)}.ok{background:var(--gbg);color:var(--gt)}.bad{background:var(--dbg);color:var(--dt)}.info{background:var(--abg);color:var(--at)}
+.muted{color:var(--t2);font-size:12px}
+.fl{display:block;font-size:12px;color:var(--t2);margin:12px 0 4px}
+.opt{display:block;border:1px solid var(--b);border-radius:var(--r);padding:10px;margin:6px 0;cursor:pointer}
+.opt:has(input:checked){border-color:var(--at);background:var(--abg)}
+.opt input{margin-right:6px}.opt .sub{margin:6px 0 0 22px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.box{border:1px solid var(--b);border-radius:var(--r);padding:10px;background:var(--s0);margin-top:10px}
+.h{font-size:16px;font-weight:600;margin:0 0 4px}
+.ent{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--b);align-items:flex-start}
+.ent i.k{font-size:18px;color:var(--t2);margin-top:2px}.ent .grow{flex:1}
+table.s{border-collapse:collapse;font-size:13px;margin-top:6px}.s td{padding:3px 10px 3px 0}
+.hide{display:none}
+</style></head><body><div class="wrap">
+<p class="muted" style="max-width:760px">Prototype of changes 08 and 09 — a guide for builders, not a pixel spec (the real build uses shadcn/ui + Tailwind in the change-06 shell). Each screen is a dialog opened from a column header's menu (<i class="ti ti-dots"></i>) in the Suppliers grid, or from the table's "Changes" tab.</p>
+<div class="steps" id="steps">
+<button data-s="add" class="on">1 · Add a column</button><button data-s="req">2 · Make required</button><button data-s="type">3 · Change type</button><button data-s="rename">4 · Rename</button><button data-s="remove">5 · Remove + trash</button><button data-s="opts">6 · Choice options</button><button data-s="stale">7 · Design changed under me</button><button data-s="hist">8 · History (09)</button></div>
+
+<!-- 1 add -->
+<section data-p="add" class="card">
+<p class="h">Add a column to Suppliers</p><p class="muted">120 rows</p>
+<label class="fl">Name</label><input id="an" value="Payment terms" style="width:100%;box-sizing:border-box">
+<div class="row" style="margin-top:10px"><select aria-label="Type"><option>Single choice</option><option>Text</option><option>Date</option></select><span class="muted">Options: 30 days · 60 days · Advance</span></div>
+<div class="row" style="margin-top:10px"><label><input type="checkbox" id="areq" checked> Required</label><label><input type="checkbox"> Unique</label></div>
+<label class="fl">Default for new rows</label>
+<select><option>None</option><option>A value…</option><option>Today / now</option><option>Current user</option></select>
+<div id="aopt" class="hide"><label class="fl">Existing 120 rows</label>
+<label class="opt"><input type="radio" name="ao" checked>Fill them with the default</label>
+<label class="opt"><input type="radio" name="ao">Leave them blank</label></div>
+<div id="areqbox"><label class="fl">It's required — what do the 120 existing rows get?</label>
+<label class="opt"><input type="radio" name="fill" checked>One value for every row<div class="sub"><select><option>30 days</option><option>60 days</option><option>Advance</option></select></div></label>
+<label class="opt"><input type="radio" name="fill">Copy from another column<div class="sub"><select><option>Terms (old notes, Text)</option></select> <span class="chip warn">112 fit · 8 don't — kept flagged</span></div></label>
+<label class="opt"><input type="radio" name="fill">Required from now on<div class="sub muted">Existing rows stay blank until someone fills them; new and edited rows must have it. The table shows "120 rows still need Payment terms".</div></label></div>
+<div class="foot"><button>Cancel</button><button class="bp">Add column</button></div>
+</section>
+
+<!-- 2 required -->
+<section data-p="req" class="card hide">
+<p class="h">Make "Phone" required</p>
+<div class="box"><span class="chip warn"><i class="ti ti-alert-triangle"></i>12 of 120 rows have no Phone</span> <a href="#" class="muted">Show them in the grid</a></div>
+<label class="fl">What do those 12 rows get?</label>
+<label class="opt"><input type="radio" name="rf">One value for every row<div class="sub"><input placeholder="Value"></div></label>
+<label class="opt"><input type="radio" name="rf">Copy from another column<div class="sub"><select><option>Mobile</option></select></div></label>
+<label class="opt"><input type="radio" name="rf" checked>Required from now on<div class="sub muted">The 12 stay blank and are listed until filled.</div></label>
+<div class="foot"><button>Cancel</button><button class="bp">Make required</button></div>
+<p class="muted" style="margin-top:16px">After applying — above the grid:</p>
+<div class="box"><span class="chip warn"><i class="ti ti-alert-triangle"></i>12 rows still need a Phone</span> <a href="#" class="muted">Show them</a></div>
+<p class="muted" style="margin-top:16px">Also here: <b>Change default</b> → "Also fill the 37 blank rows with 'North'?" · <b>Make unique</b> → duplicate groups listed, "Show in grid", applies when none are left.</p>
+</section>
+
+<!-- 3 type -->
+<section data-p="type" class="card hide">
+<p class="h">Change "Since" from Text to Date</p>
+<label class="fl">Read dates as</label><select><option>Day/Month/Year (12/03/2019 = 12 March)</option><option>Month/Day/Year</option><option>Year-Month-Day</option></select>
+<div class="box"><b>Rehearsal</b> <span class="chip ok">117 convert</span> <span class="chip bad">3 don't</span>
+<table class="s"><tr><td class="muted">Row 18</td><td>"since 2019"</td><td class="muted">not a date</td></tr><tr><td class="muted">Row 42</td><td>"31/02/2020"</td><td class="muted">no such day</td></tr><tr><td class="muted">Row 77</td><td>"TBD"</td><td class="muted">not a date</td></tr></table></div>
+<label class="fl">Values that don't convert</label>
+<label class="opt"><input type="radio" name="tf" checked>Keep them, flagged — fix later</label>
+<label class="opt"><input type="radio" name="tf">Clear them (3 values will be lost)</label>
+<label class="opt" style="margin-top:10px"><input type="checkbox">Keep the original column (hidden) until I remove it<div class="sub muted">Creates "Since (original)" with the text as it is now — compare, and undo cleanly.</div></label>
+<div class="foot"><button>Cancel</button><button class="bp">Change type</button></div>
+<p class="muted">Safe widenings (Whole number → Number, Text → Long text, Single → Multiple choice, Email → Text) skip all this and apply at once.</p>
+</section>
+
+<!-- 4 rename -->
+<section data-p="rename" class="card hide">
+<p class="h">Column settings — Rating</p>
+<label class="fl">Label</label><input value="Score" style="width:100%;box-sizing:border-box">
+<p class="muted">Changes the name everywhere in the app. Views, filters, links and imports keep working.</p>
+<div class="box"><div class="row" style="justify-content:space-between"><div><span class="muted">Database and API name</span><br><code>rating</code></div><button id="rdb">Rename in database and API…</button></div>
+<div id="rdbbox" class="hide" style="margin-top:10px"><input value="score"> <p class="muted"><i class="ti ti-alert-triangle" style="color:var(--wt)"></i> API clients, reports and SQL that use <code>rating</code> will stop working. Inside the app nothing breaks.</p><button class="bp">Rename to score</button></div></div>
+<p class="muted" style="margin-top:14px">Tables work the same way (label vs database name), plus <b>Move to module…</b> and <b>Display column</b> in the table's menu.</p>
+</section>
+
+<!-- 5 remove -->
+<section data-p="remove" class="card hide">
+<p class="h">Remove "Fax"?</p>
+<div class="box"><b>Used by</b><ul style="margin:6px 0 0 18px;padding:0"><li>Saved view "Old contacts" (sorts by Fax) — will sort by Name instead</li><li>Import mapping "Supplier list" — will skip Fax</li></ul></div>
+<p>It moves to this table's <b>trash</b>: hidden from grid, form and API, data kept. Restore any time in the next 30 days.</p>
+<div class="foot"><button>Cancel</button><button class="bp">Move to trash</button></div>
+<p class="h" style="margin-top:24px">Trash — Suppliers</p>
+<div class="ent"><i class="ti ti-columns k"></i><div class="grow"><b>Fax</b> <span class="muted">column · removed by Siraj today · clears 29 Oct</span></div><button>Restore</button><button id="dp" class="bd">Delete permanently…</button></div>
+<div id="dpbox" class="box hide"><b>214 values will be deleted.</b> This can't be undone. <div class="foot"><button>Export Fax first</button><button class="bd">Delete 214 values</button></div></div>
+<p class="muted" style="margin-top:14px">Removing "Name" (the display column) asks you to pick another display column first.</p>
+</section>
+
+<!-- 6 options -->
+<section data-p="opts" class="card hide">
+<p class="h">Options — City</p>
+<div class="ent"><span class="chip info">Chennai</span><span class="muted grow">48 rows</span><button>Rename</button><button>Remove…</button></div>
+<div class="ent"><span class="chip info">Chennai␠</span><span class="muted grow">3 rows</span><button class="bp">Merge into Chennai</button></div>
+<div class="ent"><span class="chip ok">Coimbatore</span><span class="muted grow">31 rows</span><button>Rename</button><button>Remove…</button></div>
+<div class="box"><b>Remove "Salem"?</b> 9 rows use it. They become: <select><option>Another option…</option><option>Blank</option><option>Kept, flagged</option></select></div>
+</section>
+
+<!-- 7 stale -->
+<section data-p="stale" class="card hide">
+<p class="h">Suppliers grid — Sam just changed Rating to Whole number</p>
+<div class="box" style="background:var(--wbg);color:var(--wt)"><i class="ti ti-info-circle"></i> <b>This table's design changed</b> — Sam changed Rating from Text to Whole number just now. The grid has been updated; your entry is kept.</div>
+<table class="s" style="margin-top:10px"><tr><td class="muted">Kovai Pumps</td><td style="background:var(--dbg);color:var(--dt);padding:4px 8px">four <i class="ti ti-flag"></i></td><td class="muted">"four" isn't a whole number — kept, fix it when you can</td></tr></table>
+</section>
+
+<!-- 8 history -->
+<section data-p="hist" class="card hide" style="max-width:760px">
+<div class="row" style="justify-content:space-between"><p class="h">Suppliers · Changes</p><div class="row"><select><option>All people</option><option>Sam</option></select><select><option>All kinds</option><option>Type changes</option><option>Renames</option><option>Removals</option></select><select><option>Newest first</option><option>Oldest first</option></select></div></div>
+<p class="muted">Also: Purchasing (module) · All tables — same view with a Table filter.</p>
+<div class="ent"><i class="ti ti-arrows-exchange k"></i><div class="grow"><b>Sam</b> changed <b>Rating</b> from Text to Whole number<br><span class="muted">today 14:05 · 118 converted, 2 kept flagged · kept original column</span></div><button>Undo</button></div>
+<div class="ent"><i class="ti ti-pencil k"></i><div class="grow"><b>Siraj</b> renamed <b>Rating</b> → <b>Score</b> <span class="chip">undone</span><br><span class="muted">today 13:50 · label only</span></div></div>
+<div class="ent"><i class="ti ti-arrow-back-up k"></i><div class="grow"><b>Siraj</b> undid "renamed Rating → Score"<br><span class="muted">today 13:52</span></div></div>
+<div class="ent"><i class="ti ti-trash k"></i><div class="grow"><b>Siraj</b> deleted <b>Fax</b> permanently<br><span class="muted">yesterday · 214 values deleted · can't be undone — the values are gone</span></div></div>
+<div class="ent"><i class="ti ti-asterisk k"></i><div class="grow"><b>Siraj</b> made <b>Phone</b> required from now on<br><span class="muted">yesterday · 12 rows were blank</span></div><button>Undo</button></div>
+<div class="ent"><i class="ti ti-column-insert-right k"></i><div class="grow"><b>Siraj</b> added <b>Payment terms</b> (Single choice, required)<br><span class="muted">2 days ago · 120 rows filled with "30 days"</span></div><button disabled title="Remove the column instead">Undo</button></div>
+<div class="ent"><i class="ti ti-file-spreadsheet k"></i><div class="grow"><b>Siraj</b> created <b>Suppliers</b> from suppliers-2026.xlsx<br><span class="muted">3 days ago · 7 columns · 116 rows imported, 4 failed</span></div></div>
+<p class="h" style="margin-top:20px;font-size:14px">In a record's history (Kovai Pumps)</p>
+<div class="ent"><i class="ti ti-flag k"></i><div class="grow">Rating changed Text → Whole number; <b>"n/a" kept flagged</b><br><span class="muted">Sam · today 14:05</span></div></div>
+</section>
+</div>
+<script>
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+$('#steps').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#steps button').forEach(x=>x.classList.toggle('on',x===b));$$('section[data-p]').forEach(p=>p.classList.toggle('hide',p.dataset.p!==b.dataset.s))};
+const syncAdd=()=>{const r=$('#areq').checked;$('#areqbox').classList.toggle('hide',!r);$('#aopt').classList.toggle('hide',r)};$('#areq').onchange=syncAdd;syncAdd();
+$('#rdb').onclick=()=>$('#rdbbox').classList.toggle('hide');$('#dp').onclick=()=>$('#dpbox').classList.toggle('hide');
+document.addEventListener('click',e=>{if(e.target.closest('a[href="#"]'))e.preventDefault()});
+</script></body></html>

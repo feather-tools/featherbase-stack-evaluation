@@ -1,0 +1,22 @@
+[tools]
+erlang = "28.0"
+elixir = "1.18.4-otp-28"
+postgres = "17"
+[hooks]
+# path needs to the postgres bin dir and PGDATA env has to be set
+
+# on mac
+# export PATH=$PATH:/Users/siraj/.local/share/mise/installs/postgres/16.2/bin
+# export PGDATA=/Users/siraj/.local/share/mise/installs/postgres/16.2/data
+
+# on windows
+# add_fish_path (mise where postgres)/bin
+# set -Ux PGDATA (mise where postgres)/data
+# mise settings experimental=true has to be set for hooks to work
+# enter = "pg_ctl status || pg_ctl start"
+# leave = "pg_ctl stop"
+
+[tasks.backup]
+run = '''
+pg_dump "$(neonctl connection-string production)" > backups/prod_data_$(date +%F).sql
+'''
