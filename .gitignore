@@ -25,8 +25,8 @@ build/
 
 # Harness output
 *.log
-validation/**/artifacts/
-acceptance/results/
+**/validation/**/artifacts/
+
 **/acceptance/results/
 
 # OS
