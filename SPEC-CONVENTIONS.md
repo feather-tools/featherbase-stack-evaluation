@@ -8,7 +8,7 @@ traditional terms, where shared parts go, and a worked example.
 
 | Traditional | Becomes | Example |
 |---|---|---|
-| Subsystem | Area | `tables/` |
+| Subsystem | Domain (also called area or module) | `tables/` |
 | A job a user does | Feature | `tables/import`: one feature for .csv and .xlsx, because it is one job; format differences are requirements inside it |
 | Screen, or a step of a wizard | Requirement | "Find the header row" |
 | Action on a screen | A scenario of that screen's requirement; a requirement of its own when it is big | "I skip a column"; "Update rows that match" |
@@ -22,12 +22,12 @@ traditional terms, where shared parts go, and a worked example.
 |---|---|---|
 | Scenarios of one requirement | A scenario of its own; the requirement text may summarise it | "Values that don't fit are counted" |
 | Requirements of one feature | A business-rule requirement | "Good rows import even when others fail" |
-| Features | A shared feature in the same area | `tables/values`: how each type reads and writes a value, used by import, paste, the form and export |
+| Features | A shared feature in the same domain | `tables/values`: how each type reads and writes a value, used by import, paste, the form and export |
 
 ## 3. What lasts
 
 On archive, a change's specs merge into `openspec/specs/`, the current truth.
-A current copy of each area's data model is kept beside its specs. Proposal,
+A current copy of each domain's data model is kept beside its specs. Proposal,
 design, tasks, research and prototypes stay with the archived change.
 
 ## 4. Worked example: Import

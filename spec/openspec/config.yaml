@@ -4,8 +4,8 @@ schema: spec-driven
 # evaluation repo, maps this to traditional terms and gives a worked example.
 
 context: |
-  Levels: area -> feature -> requirement -> scenario.
-    Area: a folder under specs/ (tables/). Feature: one capability, a job a user
+  Levels: domain -> feature -> requirement -> scenario.
+    Domain (also called area or module): a folder under specs/ (tables/). Feature: one capability, a job a user
     would name (tables/import). Requirement: a screen or wizard step, a big
     action, a report, or a business rule. Scenario: one step, the happy path, or
     an edge case. Requirement text is a summary for people; scenarios are what is

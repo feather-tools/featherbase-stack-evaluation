@@ -662,6 +662,30 @@ Never shown to implementation workers.
   Opus choice. The running agents are already Opus builders and finish as
   they are.
 
+- **D87: Loco (Rust) joins the v2 builds (owner, 2026-10-03).** A third
+  builder builds the same Import change on Loco 1.2.0, in parallel with the
+  other two:
+  - the checkout is featherbase-stack-implementations/v2-loco (branch
+    v2/loco), from the v2-rewrite commit that folds in the build decisions,
+    with push disabled;
+  - its database is fb2_loco, with test prefix fb2_loco_t_;
+  - the front end is Loco's own client-side option (React + Vite in
+    frontend/, types from ts-rs) with shadcn added;
+  - it is an Opus builder, with the same brief, design review and
+    checkpoints.
+
+  Fairness note: Loco starts from a spec already refined by the other two
+  builds' questions. Rust 1.99 was installed with Homebrew rustup, and
+  ~/.zshrc puts rustup and ~/.cargo/bin on PATH.
+
+- **D88: Django (Python) joins the v2 builds (owner, 2026-10-13).** "We have not considered any Python stack." A fourth builder builds the same Import change on Django with a React front end, set up exactly as Loco was (D87):
+  - the checkout is featherbase-stack-implementations/v2-django (branch v2/django), from v2-rewrite 2c1d679, with push disabled;
+  - its database is fb2_django, with test prefix fb2_django_t_;
+  - it is an Opus builder, with the same brief and checkpoints;
+  - the design review draws on the other three builds' reports.
+
+  Fairness note: Django starts from the final spec (V1–V16), as Loco did, and its design review knows every earlier build's bugs.
+
 ## Shared prerequisites (pinned)
 
 - Node v24.12.0, npm 11.6.2, pnpm 10.33.0, Bun 1.3.9

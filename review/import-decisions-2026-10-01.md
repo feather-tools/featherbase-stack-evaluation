@@ -77,3 +77,58 @@ V7. Coordinator, under D85 (Elysia F25):
 - An update never rewrites the match column when the file differs only in letter case or spaces; the stored spelling stays.
 - Such rows count as unchanged if nothing else differs.
 - In update mode, rows that match nothing say "matches no row in <table>".
+V8. Coordinator, under D85 (spec fold, 2026-10-03):
+- Owner decision 1f stands: a date's display, including its order (day/month or month/day), comes from the cell's format, not the viewer's own date order. Both builders had decided on the viewer's order; that is overruled, because it re-argues an owner decision.
+- The viewer's own date order is still used where 1g says: reading ambiguous text dates.
+- The spec already said this, so it is unchanged. The builders are told to align, and verifiers check it.
+- Spec folded into v2-rewrite 1e3e66e (V1–V7 plus the builders' decided answers).
+V9. Owner, 2026-10-03: .xls is not an import format.
+- Only .xlsx and .csv are accepted. Everyone uses .xlsx now, and a client can re-save an .xls file.
+- An .xls upload is refused with "suppliers.xls is in the old Excel format. Open it in Excel, save it as .xlsx, and upload that." The coordinator wrote the wording.
+- Spec commit dc8d9dc on v2-rewrite. This removes the Loco build's biggest risk, a hand-written BIFF8 reader.
+V9 revised. Owner, 2026-10-03: "keep it as an optional - if the library supports it, why not."
+- .xls is optional. A build accepts it only when its spreadsheet library reads .xls as reliably as .xlsx, including number formats. Otherwise the upload is refused with the message above.
+- The not-a-spreadsheet message lists the types that build accepts.
+- Elysia and AdonisJS (SheetJS) keep .xls. Loco is expected to refuse it, because calamine gives no number formats and a hand-written BIFF8 reader isn't worth it.
+- Spec commit ecb0728 replaces dc8d9dc's wording.
+V10. Coordinator, under D85 (Loco design review, 2026-10-03):
+- L1: the import stores the set of row numbers the preview sent to Rows to fix, not only a count, and "N more rows" is worked out from that set. This matches Adonis.
+- L2: a crashed import says "The server stopped during the import. Nothing was saved."
+- L3: Date & time values are shown in the viewer's time zone, as already written.
+- L4: users are seeded (admin, Asha, Sam, Ravi), with a command-line task to add more. There is no add-users screen and no public sign-up.
+- New: a row can be fixed while an import into its table runs. The fix waits a few seconds; if the import still holds the table, the user sees "An import into <table> is running; try again in a moment." and the edit is kept. Spec commit 80c8cec, scenario "Fixing while an import runs" in task 4.4.
+V11. Coordinator, under D85 (AdonisJS final report, 2026-10-03):
+- Adonis Q26 accepted. When two fixes give the same key at the same moment, the second is answered normally: its row stays waiting with "<column>: “<value>” already exists", and the typed value is kept. That is what the fixer would see a second later, and nothing is lost. It isn't a 409, because the edit is saved on the waiting row. A version conflict on the same row is still "Someone else changed the row".
+- Adonis Q27 accepted: rows can be assigned to people with the right to add or edit records in the table, owners included, and to admins.
+V12. Coordinator, under D85 (Elysia spec-sync report, 2026-10-03):
+- V10-L1 (storing the previewed row numbers) is a design answer to a Loco question, not a requirement. A build that gets "N more rows went to Rows to fix" right from a stored count meets the spec. Elysia doesn't have to change.
+V13. Coordinator, under D85 (Loco VERIFY-1 K2, 2026-10-03):
+- When someone proposes a new table whose name is already taken in the module, the review may say "Purchasing already has a table called Suppliers.", because they typed the name and names are unique per module. Only people who can view that table are offered "Import into Suppliers". Nothing else about the table is revealed.
+V14. Coordinator, under D85 (Adonis VERIFY-4 H16, 2026-10-03):
+- Undoing an import that created a table is refused while other tables' rows link to that table's rows, even though the undo only sends the table to the trash. The message is the same sentence, "<n> rows of <table> link to rows this import added.", and the table stays where it is. This follows owner decision R2: links block undo.
+- Spec commit 2c1d679, new scenario "Other rows link to a table the import created". It applies to all three builds.
+V15. Coordinator, under D85 (Loco VERIFY-3 K25 / L17, 2026-10-03):
+- In "Update matching rows", a second file row with the same key keeps its reason "<column>: “<value>” is also in row <n>" after the import, so it never shows as fitting with no reason. Its options are to change it or discard it. Once its key is changed, it is checked again like any other row. This matches the spec's preview wording and stops a hidden second update of the same record.
+V16. Coordinator, under D85 (Loco L24/L25, 2026-10-03):
+- Waiting rows keep the owner's four statuses: open, added, updated, discarded. A fix that leaves its record's values unchanged is marked updated. Undo's "<n> rows were updated" counts only records whose values the import or its fixes actually changed. There is no fifth "unchanged" status.
+- An undo while an import into the same table runs keeps the spec's exact sentence, "An import into <table> is running; try again in a moment." Only when the running import merely links to the table, a case the spec doesn't cover, may the build say "An import linking to <table> is running; try again in a moment."
+V17. Coordinator, under D85 (Django design review, 2026-10-13):
+- Q2 (.xls via xlrd): refused under V9. xlrd reads a formula saved without a value as a blank cell instead of "No saved value", which is a silent loss. That isn't "as reliable as .xlsx", and xlrd is unmaintained. Django refuses .xls with the V9 sentence, as Loco does.
+- Q4 (restoring a table whose name has since been taken): restore it as "<name> (2)" and say so. Refusing would be a dead end, because there is no rename screen.
+- Q7 (phones when neither the profile nor the browser gives a country): default to "Keep as written", shown with Change, following the defaults policy P. The rows are not sent to Rows to fix.
+- Q8: the builder is right. The undo warning counts rows that later imports added as changes made by others.
+V18. Owner, 2026-10-13: the Django builder picked up the owner's new global rule (a Codex review after every non-trivial change, looped until no blocker) and ran 12 Codex rounds on slice 1, about 1.5 hours. The owner then turned Codex reviews off for this build entirely, to match the other three builds; the independent verifiers stay the quality gate. The 12 rounds already run on slice 1 stay in the history, and the comparison notes them.
+V19. Coordinator, under D85 (Django checkpoint 1, Q10–Q16, 2026-10-13):
+- Q10: the key rule lives once, in Python, and fills hidden normalised-key columns that the unique index sits on. Accepted, as Loco does.
+- Q11: wording the spec doesn't give is the builder's, recorded in spec-questions.
+- Q12: General shows scientific notation at 1E15 and above, or below 1E-9, up to 15 significant digits. Accepted.
+- Q13: a time that doesn't exist because of a daylight-saving gap doesn't fit. A time that exists twice is read as its first occurrence. Accepted.
+- Q14–Q16: the hardening limits are accepted as sensible defaults: 5,000,000 cells per sheet, 10,000,000 per workbook, 1,000 columns, 1,000 MB uncompressed, 200,000,000 characters of text, and 100-character table names. So are refusing damaged workbooks, refusing a header row beyond the rows kept, and 29 Feb 1900 not fitting. None changes a spec scenario. They were found by the 23 Codex rounds (V18), which the other builds didn't have.
+V20. Coordinator, under D85 (Django checkpoint 2, Q17–Q19, 2026-10-14):
+- Q17: the builder's wording for override notes the spec doesn't word ("Spellings kept apart" / "Merge them", "Text dates read as …") is accepted.
+- Q18: until slice 5, choosing an existing table is refused with "Importing into an existing table isn't available yet; choose A new table." This is interim, like Loco's L8.
+- Q19: a Link column with no target table chosen blocks the import with "Choose the table <column> links to." Accepted.
+V21. Coordinator, under D85 (Django final, Q21–Q23, 2026-10-14):
+- Q21: accepted. The undo warning leaves out the person undoing; a removed table's original files stay downloadable by whoever can restore it.
+- Q22: accepted as interim stand-ins, since rights and column screens are outside Import's scope. `manage.py grant` stands in for a rights screen; "Add column" is a minimal text-column form; removing a column has no screen. This matches Loco's interim column API (L20).
+- Q23: 7.3 waits for automations, as in the other three builds.
