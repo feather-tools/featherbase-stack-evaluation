@@ -1,17 +1,18 @@
 # How the v2 builds were run
 
-Three builders built the same OpenSpec change, Import from Excel or CSV,
-from scratch: one on Elysia, one on AdonisJS, one on Loco. A coordinating
+Four builders built the same OpenSpec change, Import from Excel or CSV,
+from scratch: on Elysia, AdonisJS, Loco and Django. A coordinating
 agent ran them, decided spec questions and accepted the results. The owner
 tested only at the end.
 
 ## Files here
 
 - [`V2-BUILD-PROMPT.md`](V2-BUILD-PROMPT.md): the brief every builder got.
-  Loco's builder got the same brief, with its stack, checkout and database
-  filled in.
-- [`coordinator-log.md`](coordinator-log.md): the coordinator's raw log of
-  the builds, in IST, written as things happened.
+  Loco's and Django's builders got the same brief, with their stack,
+  checkout and database filled in.
+- The coordinator's raw log of the builds, in IST, written as things
+  happened, is in [`../../coordination/LOG.md`](../../coordination/LOG.md)
+  (from 2 October).
 
 ## The setup
 
@@ -23,7 +24,8 @@ tested only at the end.
   shares no history with the first Featherbase.
 - Elysia and AdonisJS started on 2 October from the early spec. Loco
   started a day later, on 3 October, from a spec already refined by the
-  other two builds' questions (D87).
+  other two builds' questions (D87). Django started on 13 October (D88),
+  from the same final spec the other three were accepted against.
 - Scope: the Import change plus a thin foundation (sign-in, per-table
   rights, runtime tables and columns, records with versions and history, a
   trash, profile settings, a read-only table view). No grid editing.
@@ -36,9 +38,9 @@ tested only at the end.
    stopped there.
 2. **Design review.** An independent reviewer read the design against the
    spec and the earlier builds' failures, and returned "approve with
-   changes" with a numbered list. All three designs got that verdict. The
+   changes" with a numbered list. All four designs got that verdict. The
    Elysia and AdonisJS reviews ran on Fable; from 2 October every agent ran
-   on Opus (D86), so Loco's review did too.
+   on Opus (D86), so Loco's and Django's reviews did too.
 3. **Test-first vertical slices.** The spec's `tasks.md` has seven slices.
    For each task the builder wrote the scenario's test, saw it fail, made it
    pass, and committed. Each slice ended with its "Try it" done in a real
@@ -66,9 +68,25 @@ tested only at the end.
    - AdonisJS: lint, typecheck, `node ace test`, the trace script, a clean
      tree;
    - Loco: `scripts/test.sh` (unit and integration), `cargo clippy -D
-     warnings`, the browser suite, `openspec validate`, a clean tree.
+     warnings`, the browser suite, `openspec validate`, a clean tree;
+   - Django: `scripts/check.sh` (`openspec validate`, the trace script, a
+     missing-migration check, pytest, the generated API client, `tsc`, the
+     browser suite). Its acceptance entry rests on the VERIFY-4 rerun at
+     460b4d1, which ran these from a fresh clone; the log doesn't record a
+     separate coordinator run.
 
    The results are in the log entries marked ACCEPTED.
+
+## Codex review rounds on the Django build (V18)
+
+The Django builder picked up the owner's new global rule, a Codex review
+after every non-trivial change looped until no blocker, and ran 23 rounds
+on slice 1 (about 2.5 hours, about 2,070 lines added, mostly tests and
+Excel-format hardening). The owner then turned Codex off for the build, to
+match the other three. No other build had Codex rounds. The rounds
+hardened slice 1, which never failed a check, but didn't reach the
+concurrency, Start defaults and client state that decided the later checks
+(LOG, 14 October).
 
 ## Spec questions under delegation (D85)
 
@@ -76,15 +94,17 @@ On 2 October the owner delegated every spec question to the coordinator, so
 the builds would not stop for approvals. The coordinator:
 
 - decided each question a builder raised, with its reason;
-- recorded it as a numbered decision (V1 to V16) in
+- recorded it as a numbered decision (V1 to V21) in
   [`../decisions/import-decisions-2026-10-01.md`](../decisions/import-decisions-2026-10-01.md);
 - amended the spec on the `v2-rewrite` branch;
-- told every builder, so all three were held to the same final spec.
+- told every builder, so all of them were held to the same final spec.
 
 Elysia and AdonisJS had started from the early spec, so each had a spec
 sync round near the end: tests retagged to the final scenario names and
-the missing scenarios built. All three were accepted against the same final
-spec, commit 2c1d679, which is the copy in [`../spec/`](../spec/).
+the missing scenarios built. Loco started from a refined spec and caught
+up through V16; Django started from the final one. All four were accepted
+against the same final spec, commit 2c1d679, which is the copy in
+[`../spec/`](../spec/).
 
 ## Safety rules the builders worked under
 

@@ -1,18 +1,20 @@
-# Phase 2 results: one feature, three stacks
+# 4d results: one feature, four stacks
 
-In early October 2026 three AI builders each built the same feature from
-scratch: importing an Excel or CSV file into Featherbase. Each worked on a
-different backend stack:
+In October 2026 four AI builders each built the same feature from scratch:
+importing an Excel or CSV file into Featherbase. Each worked on a different
+backend stack:
 
 - Elysia 1.4 on Bun, with Drizzle, Better Auth and pg-boss;
 - AdonisJS 7.5 on Node, with its React starter kit (Inertia), Lucid,
   Bouncer, Drive and its own queue;
 - Loco 1.2 on Rust, with SeaORM, Axum underneath and Loco's Postgres
-  queue.
+  queue;
+- Django 6.1 on Python 3.14, with Django Ninja for the API, Procrastinate
+  for jobs and psycopg 3 (added on 13 October, D88).
 
-All three used React, Vite, Tailwind CSS and shadcn/ui in the browser, and
+All four used React, Vite, Tailwind CSS and shadcn/ui in the browser, and
 Postgres 17. The spec, the brief, the review process and the acceptance bar
-were the same for all three. How the builds were run is in
+were the same for all four. How the builds were run is in
 [`method/`](method/README.md).
 
 ## The feature
@@ -33,33 +35,63 @@ The spec is the OpenSpec change in
 
 ## At a glance
 
-| | Elysia | AdonisJS | Loco |
-|---|---|---|---|
-| Builder time | about 6½ h | about 7 h, plus a night lost to a hung test | about 7 h (measured) |
-| Spec it started from | early spec | early spec | refined spec |
-| Independent checks | design review + 5 | design review + 4 | design review + 4 |
-| NOT YET verdicts | 3 | 3 | 2 |
-| Findings | 38 (F1–F38) | about 30 (R/G/H) | 31 (K1–K31) |
-| Worst finding | 500s on link columns, bad ids and undo | a lost right silently changed the plan | Rows to fix changed values on Save; a race added rows twice |
-| Spec questions | 33 | 28 | 25 |
-| Test-first | almost always | almost always | often not (admitted) |
-| Code quality (verifier) | 8/10 | 8/10 | 7.5/10 |
-| Accepted at | fcab5be | 2d16731b | 9e8bf01 |
+| | Elysia | AdonisJS | Loco | Django |
+|---|---|---|---|---|
+| Builder time | about 6½ h | about 7 h, plus a night lost to a hung test | about 7 h (measured) | about two days elapsed (13–14 Oct), including about 2½ h of Codex rounds and several hours lost to network dropouts |
+| Spec it started from | early spec | early spec | refined spec | final spec |
+| Independent checks | design review + 5 | design review + 4 | design review + 4 | design review + 4 |
+| NOT YET verdicts | 3 | 3 | 2 | 3 |
+| Findings | 38 (F1–F38) | about 30 (R/G/H) | 31 (K1–K31) | 37 (D1–D37) |
+| Worst finding | 500s on link columns, bad ids and undo | a lost right silently changed the plan | Rows to fix changed values on Save; a race added rows twice | rows went into another person's table (D24) |
+| Spec questions | 33 | 28 | 25 | 23 |
+| Test-first | almost always | almost always | often not (admitted) | yes, each fix's test seen failing first |
+| Codex review rounds | none | none | none | 23, on slice 1 (V18) |
+| Code quality (verifier) | 8/10 | 8/10 | 7.5/10 | 8/10 (7, 7, 7.5 at earlier checks) |
+| Accepted at | fcab5be | 2d16731b | 9e8bf01 | 460b4d1 |
 
 At acceptance, against the same final spec (195 scenarios):
 
-| | Elysia | AdonisJS | Loco |
-|---|---|---|---|
-| Scenarios with a test | 191 of 195 (1 not applicable) | 192 of 195 | 191 of 195 |
-| Tests | 329 + 13 browser end-to-end | 372 | 49 unit + 241 integration + 12 browser end-to-end |
+| | Elysia | AdonisJS | Loco | Django |
+|---|---|---|---|---|
+| Scenarios with a test | 191 of 195 (1 not applicable) | 192 of 195 | 191 of 195 | 191 of 195 (1 not applicable) |
+| Tests | 329 + 13 browser end-to-end | 372 | 49 unit + 241 integration + 12 browser end-to-end | 510 pytest + 30 browser end-to-end |
+| Full check | about 80 s | about 3 min | 30–45 s per incremental test build, before the tests run | about 7 min (`scripts/check.sh`) |
 
 The scenarios without a test are the three about automations, which don't
 exist yet. Elysia's one "not applicable" scenario describes refusing `.xls`
 files, and that build reads them.
 
-All three were accepted. Every finding of every check was fixed before
-acceptance, and the coordinator ran each build's own test commands before
-accepting it.
+All four were accepted. Every finding of every check was fixed before
+acceptance.
+
+## Every check, with its worst finding
+
+Severity is the verifier's own: High, Medium or Low. The design reviews
+returned "approve with changes" with a numbered list, not graded findings.
+
+| Stack | Check | Commit | Verdict | Worst finding |
+|---|---|---|---|---|
+| Elysia | Design review | | Approve with changes | |
+| | [VERIFY-1](reports/elysia/VERIFY-1.md), slice 1 | 1c58e8d | NOT YET | Medium: 500s and SQL leaks on bad input (F1–F4); a repeated header name kills the job (F6) |
+| | [VERIFY-2](reports/elysia/VERIFY-2.md), slices 1–4 | 662755a | NOT YET | Medium: a bad profile time zone turns every plan into a 500 (F15); a formula with no saved value read as blank (F16) |
+| | [VERIFY-3](reports/elysia/VERIFY-3.md), slices 1–7 | f525ed4 | NOT YET | Medium: 500s on a table with a link column (F22), on a non-numeric id (F23) and on undo (F24); no data lost |
+| | [VERIFY-4](reports/elysia/VERIFY-4.md), the fixes | 3f616d3 | ACCEPT | Low: Run again sits in Queued for a minute after `kill -9` (F32) |
+| | [VERIFY-5](reports/elysia/VERIFY-5.md), spec sync | 486b12e | ACCEPT | Low: over 128 MB says "Failed to fetch" (F35); test gaps |
+| AdonisJS | Design review | | Approve with changes | |
+| | [VERIFY-1](reports/adonis/VERIFY-1.md), slice 1 | 54984b4 | NOT YET | High: the spec's upload errors hidden behind a 500 (F1); leading zeros lost (F2); key, unique and required not enforced (F3) |
+| | [VERIFY-2](reports/adonis/VERIFY-2.md), slices 1–4 | e6e587d | PASS | Medium: a choice suggested that its own values don't fit (G1); a NUL fails the whole import (G2) |
+| | [VERIFY-3](reports/adonis/VERIFY-3.md), slices 1–7 | 1608773 | NOT YET | Medium: losing a right silently changes the plan instead of refusing (H1) |
+| | [VERIFY-4](reports/adonis/VERIFY-4.md), fixes and spec sync | e7bf21f4 | NOT YET | Medium: a refused Run again or Restore shows Inertia's developer overlay (H13); accepted after a limited re-check of H13–H15 |
+| Loco | Design review | | Approve with changes | |
+| | [VERIFY-1](reports/loco/VERIFY-1.md), slice 1 | fa2482d | ACCEPT | Medium: the preview offers an import the run refuses (K1); CSV promised but not read (K3) |
+| | [VERIFY-2](reports/loco/VERIFY-2.md), slices 1–4 | c831680 | NOT YET | High: Rows to fix changes values on Save (K12); "Link to…" lost at import (K15) |
+| | [VERIFY-3](reports/loco/VERIFY-3.md), slices 1–7 | 83e7336 | NOT YET | High: a fix and a Save on the same row add it twice (K19) |
+| | [VERIFY-4](reports/loco/VERIFY-4.md), the fixes | 5d38383 | ACCEPT | Medium: each fix re-checks the whole table (K26); queue order lost (K27); one editor's cell edits refused as a conflict (K29); fixed before acceptance |
+| Django | [Design review](reports/django/DESIGN-REVIEW.md) | 77d25cf | Approve with changes | It caught repeats of earlier builds' bugs (K19, K12, K26, R2, K22, H1) before any code |
+| | [VERIFY-1](reports/django/VERIFY-1.md), slice 1 | f296458 | NOT YET | High: rows that didn't fit were reported as sent to Rows to fix but not stored (D1); after a worker crash, a dead job's lock kept later imports into that table queued for good (D2) |
+| | [VERIFY-2](reports/django/VERIFY-2.md), slices 1–4 | 8821b10 | NOT YET | High: Rows to fix didn't scale with one large import (D16); a refetch under an open editor defeated the version check (D18) |
+| | [VERIFY-3](reports/django/VERIFY-3.md), slices 1–7 | b48fb73 | NOT YET | High: Start decided the destination again, so rows could go into another person's table (D24) |
+| | [VERIFY-4](reports/django/VERIFY-4.md), the fixes | 460b4d1 | ACCEPT | Low: a few milliseconds of Importing before the table is held (D34), and three more lows |
 
 ## Elysia
 
@@ -112,7 +144,7 @@ behind 500s and key and unique rules not enforced; the second passed. A
 test that died with a transaction open hung the suite overnight, which cost
 a night. The final check found the worst problem: when a person lost a
 right during an import, the plan silently changed instead of refusing.
-The suite was the slowest of the three, about 3 minutes.
+The suite was the slowest of the first three, about 3 minutes.
 
 **What the agent ran into:**
 
@@ -144,7 +176,7 @@ three times.
 
 ## Loco
 
-**How the build went.** The surprise of the phase. Loco started a day late,
+**How the build went.** The surprise of the first three. Loco started a day late,
 from a spec already refined by the other two builds' questions, and with a
 design review informed by their bugs. Its first check passed outright. The
 second and third each found serious first-pass bugs:
@@ -190,10 +222,71 @@ second check forced them. Rights sit in one `access` module. The verifier
 scored it 7.5/10, docked for a whole-table re-check after each fix and a
 hand-rolled queue order.
 
+## Django
+
+**How the build went.** The last to start, on 13 October, from the final
+spec and with a design review that checked for every earlier build's bugs.
+The review caught repeats of six of them before any code was written. The
+builder then picked up the owner's new global rule, a Codex review after
+every non-trivial change, and ran 23 Codex rounds on slice 1 (about 2½
+hours and 2,070 added lines, mostly tests and Excel-format hardening)
+before the owner turned Codex off for this build, to match the others
+(V18). No other build had Codex rounds.
+
+Those rounds hardened the cell reading, which never failed a check, but
+not the parts that decided the checks. Every one of the first three checks
+found a High:
+
+- rows that didn't fit were reported as sent to Rows to fix and lost (D1);
+- a dead worker's lock blocked the table for good (D2);
+- Rows to fix didn't scale to one large import, and a refetch under an
+  open editor defeated the version check (D16, D18);
+- Start chose the destination again, so rows could go into another
+  person's table (D24).
+
+Each was fixed structurally, and the fourth check accepted it with four
+lows. Network dropouts stopped the builder four times, once overnight, and
+one verifier died with no report and had to be rerun. That cost several
+hours, and none of it was Django's fault.
+
+**What the agent ran into** (from its `FRAMEWORK-USAGE.md`,
+`docs/progress.md` and the reports):
+
+- Django models are fixed at start-up, so runtime tables are hand-written
+  SQL composed with psycopg; Django has no advisory-lock API.
+- `bulk_update` builds a CASE per field and row (2.5 s per 2,000 rows), so
+  waiting rows are written with one `UPDATE … FROM unnest(…)`.
+- No maintained Python library renders Excel number formats; the Python
+  port of SheetJS's formatter fails to start on Python 3.14. openpyxl's
+  read-only reader failed on valid files (sparse rows expanded to full
+  width, cells out of order dropped, escaped text mangled, Excel's serial
+  60 collapsed), so the sheet reader was written over the OOXML parts.
+- Procrastinate tasks must be registered through a Blueprint in
+  `PROCRASTINATE_ON_APP_READY`. A dead worker's job keeps its lock until
+  application code frees it.
+- shadcn's CLI rewrote imports to an unrelated npm package, `cn`.
+  openapi-typescript needed `--default-non-nullable false`. Babel names
+  Asia/Kolkata "GMT+05:30" unless looked up through its old name. Sign-in
+  through the Vite proxy failed Django's CSRF origin check.
+- None of Django, Django Ninja or Procrastinate publishes an `llms.txt` or
+  agent skills.
+- No Python type checker is configured; an ad hoc mypy run reported 23
+  errors, mostly missing Django stubs.
+- The full check grew to about 7 minutes, the slowest of the four. A
+  `timeout` around it killed only the shell and left pytest running.
+
+**Strongest at:** the background job. The final check called it "still
+the strongest of the four builds": an attempt guard, a session run lock,
+a stall rule that ends a frozen worker's sessions, and Run again leaving
+Queued in 0.3 s after `kill -9`. Django's own facilities carried auth,
+object rights (`has_perm`), file storage, signing of the preview snapshot
+and transactions. Its weak spots: the Rows-to-fix service is 756 lines and
+mixes concerns, and reason text still drives some behaviour.
+
 ## The owner's hands-on verdict
 
-The owner tried all three builds after acceptance, with the same sample
-files (in [`try-files/`](try-files/)).
+The owner tried Elysia, AdonisJS and Loco after acceptance, with the same
+sample files (in [`try-files/`](try-files/)).
 
 - All three felt very similar in use. None stood out on UX.
 - Loco was the surprise: it was neither buggy nor sluggish.
@@ -201,12 +294,23 @@ files (in [`try-files/`](try-files/)).
   fault, not Elysia's: it gave Bun's API and Vite the same port, so each API
   call took about 5 seconds. On the production build in one process, the
   same call took 2 ms.
+- Django was accepted on 16 October and started for the owner to try that
+  day. His verdict on it is not recorded yet.
 
 ## The recommendation
 
-**Elysia**, to be confirmed against AdonisJS in a grid round next: the same
-two stacks build Excel-like grid editing, the part where both phase 1
-builds had their worst bugs.
+**Elysia is recommended.** Its builder was the fastest, its loop is by far
+the quickest, its quality score matched the best, and no check found a High
+in it.
+
+**Elysia, AdonisJS and Django go to a grid tie-break:** the three build
+Excel-like grid editing, the part where both 4b builds had their worst
+bugs. The Import result between them is close:
+
+- AdonisJS brings the most first-party pieces and a steady ecosystem, and
+  the strongest concurrency handling of the first three.
+- Django brings a mature framework and the strongest background job of the
+  four, but needed three NOT YETs with Highs and has the slowest loop.
 
 **Loco is dropped**, mainly for the cost of the agent loop:
 
@@ -217,33 +321,32 @@ builds had their worst bugs.
   tables are created at run time, so the types that matter are not known
   at compile time.
 
-Between Elysia and AdonisJS the import result is close. Elysia's builder
-was faster, its loop is much quicker, and its quality score was the same.
-AdonisJS brings more first-party pieces and a steadier ecosystem. The grid
-round is meant to settle it on the harder feature.
-
 ## Caveats
 
 - **One feature only.** Import is a large feature, but it is one. The grid
   has its own failure modes.
-- **Loco had a head start.** It started from a refined spec, and its design
-  review was informed by the bugs the other two had already hit. Its
-  results flatter it a little.
-- **Builder times are partly self-reported.** Loco's was measured; the
-  others combine progress logs and commit times. AdonisJS's includes a
-  night-long hang that was not work.
+- **Loco and Django had a head start.** Loco started from a refined spec;
+  Django from the final one, ten days later. Both design reviews were
+  informed by the bugs the earlier builds had hit. Their results flatter
+  them a little.
+- **Django also had 23 Codex rounds** on slice 1, which no other build had.
+- **Builder times are not comparable across all four.** Loco's was
+  measured; Elysia's and AdonisJS's combine progress logs and commit times,
+  and AdonisJS's includes a night-long hang. Django's is elapsed time over
+  two days, broken by network dropouts and the Codex rounds.
 - **The Elysia slowness seen in hands-on testing was the launcher's port
   clash**, not Elysia.
 - Elysia's and AdonisJS's design reviews ran on Fable; every other agent
   ran on Opus.
+- The owner has not yet tried Django by hand.
 
 ## Where to look
 
 | Folder | What |
 |---|---|
-| [`spec/`](spec/) | The final spec all three were held to (Featherbase `v2-rewrite` at 2c1d679). |
-| [`decisions/`](decisions/) | The import decisions V1 to V16 and the evaluation decisions D81 to D87. |
-| [`method/`](method/) | The build brief, how builders and verifiers were run, and the coordinator's log. |
+| [`spec/`](spec/) | The final spec all four were held to (Featherbase `v2-rewrite` at 2c1d679). |
+| [`decisions/`](decisions/) | The import decisions V1 to V21. The evaluation decisions D81 onward are in [`../coordination/DECISIONS.md`](../coordination/DECISIONS.md). |
+| [`method/`](method/) | The build brief and how builders and verifiers were run. The coordinator's log is [`../coordination/LOG.md`](../coordination/LOG.md). |
 | [`reports/`](reports/) | Every design review and verification report, per stack. |
 | [`try-files/`](try-files/) | The sample workbooks used for testing by hand. |
-| [`builds/`](builds/) | The three accepted builds, with full commit history. |
+| [`builds/`](builds/) | The four accepted builds, with full commit history. |

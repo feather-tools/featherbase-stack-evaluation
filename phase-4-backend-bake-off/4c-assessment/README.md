@@ -1,12 +1,12 @@
-# The paper assessment (1 October 2026)
+# 4c: the paper assessment (1 October 2026)
 
-Between phase 1 and phase 2 the coordinating agent wrote a paper assessment
+Between 4b and 4d the coordinating agent wrote a paper assessment
 of the two stacks still running, AdonisJS and Elysia. It is
 [`stack-assessment.md`](stack-assessment.md), as committed on 1 October.
 
 ## What it said
 
-- It scored ten dimensions with evidence from the phase 1 reports and a
+- It scored ten dimensions with evidence from the 4b reports and a
   read of both codebases. Elysia came out ahead, 50 to 44.5 out of 75, with
   moderate confidence.
 - The deciding dimension was fit for a metadata engine. Elysia had built
@@ -16,8 +16,10 @@ of the two stacks still running, AdonisJS and Elysia. It is
   track record, against Elysia's single maintainer, a breaking 2.0 in beta
   and a Bun runtime fresh from a rewrite.
 
-The links in the file point into `../phase-1-todo-tables/runs/`. They were
-adjusted from the original `../runs/` so they work in this repository.
+The links in the file point into [`../4b-todo-to-tables/runs/`](../4b-todo-to-tables/runs/).
+They were adjusted from the original `../runs/` so they work in this
+repository. The `runs/`, `LOG.md` and `DECISIONS.md` it names as evidence
+are now in `../4b-todo-to-tables/runs/` and `../coordination/`.
 Commit ids in it refer to unaccepted branches that are not included here.
 
 ## What happened next
@@ -39,7 +41,7 @@ transcript.
 - Elysia 2.0 beta was ruled out for a fresh build: no release date, and
   its docs and agent material still taught 1.x.
 - The owner chose to settle it by building rather than by judgement. That
-  is phase 2: both stacks build the same v2 Import change from scratch
+  is [4d](../4d-v2-import/): both stacks build the same v2 Import change from scratch
   (D84), and Loco was added two days later (D87).
 
 ## Rust, on paper only
@@ -57,6 +59,6 @@ now for the core":
   plausible load.
 
 Leptos, Dioxus and Axum were never built. A search of the session
-transcripts found only mentions. Loco was built later, in phase 2. The
+transcripts found only mentions. Loco was built later, in 4d. The
 owner had also tried Loco and one or two other Rust frameworks informally
 before the evaluation; nothing of that attempt survives.

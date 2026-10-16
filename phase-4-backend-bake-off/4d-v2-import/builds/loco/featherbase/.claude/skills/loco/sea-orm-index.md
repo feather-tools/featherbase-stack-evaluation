@@ -1472,7 +1472,7 @@ since they restate the trait's own API.
 - `struct` **DebugQuery**` { query: &Q, value: T }` — Glue type used by the [`debug_query!`](crate::debug_query) /
 - `struct` **Delete** — Type-level entry point for `DELETE` builders, e.g
 - `struct` **DeleteMany** — Multi-row `DELETE` builder, returned by
-- `struct` **DeleteOne** — A request to delete an [`ActiveModel`](ActiveModelTrait)
+- `struct` **DeleteOne** — A request to delete an [`ActiveModel`](https://docs.rs/sea-orm/latest/sea_orm/trait.ActiveModelTrait.html)
 - `trait` **EntityOrSelect** — Either an `Entity` or a `Select<Entity>`; accepted by [`LoaderTrait`] so
 - `struct` **Insert** — Single-row `INSERT` builder, returned by
 - `struct` **InsertMany** — Multi-row `INSERT` builder, returned by
@@ -1501,7 +1501,7 @@ since they restate the trait's own API.
 - `struct` **TryInsert** — Wrapper of [`Insert`] / [`InsertMany`], treats "no row inserted/id returned" as a normal outcome
 - `struct` **Update** — Type-level entry point for `UPDATE` builders, e.g
 - `struct` **UpdateMany** — Multi-row `UPDATE` builder, returned by
-- `struct` **UpdateOne** — A request to update an [`ActiveModel`](ActiveModelTrait)
+- `struct` **UpdateOne** — A request to update an [`ActiveModel`](https://docs.rs/sea-orm/latest/sea_orm/trait.ActiveModelTrait.html)
 - `struct` **ValidatedDeleteOne** — A validated [`DeleteOne`] request, where the primary key is set
 - `struct` **ValidatedUpdateOne** — A validated [`UpdateOne`] request, where the primary key is set
 
@@ -1670,7 +1670,7 @@ since they restate the trait's own API.
 - `fn` **find_also_related**`(self: Self, r: R) -> SelectTwo<E, R> where R: EntityTrait, E: Related<R>` — Left Join with a Related Entity and select both Entity
 - `fn` **find_with_related**`(self: Self, r: R) -> SelectTwoMany<E, R> where R: EntityTrait, E: Related<R>` — Left Join with a Related Entity and select the related Entity as a `Vec`
 - `fn` **into_model**`(self: Self) -> Selector<SelectModel<M>> where M: FromQueryResult` — Return a [Selector] from `Self` that wraps a [SelectModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectModel<M>> where M: PartialModelTrait` — Return a [Selector] from `Self` that wraps a [SelectModel] with a [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectModel<M>> where M: PartialModelTrait` — Return a [Selector] from `Self` that wraps a [SelectModel] with a [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<E::Model>, DbErr> where C: ConnectionTrait` — Get one Model from the SELECT query
 
 ### `Select<E>`
@@ -1688,7 +1688,7 @@ since they restate the trait's own API.
 - `fn` **inner_join**`(self: Self, _: R) -> Self where R: EntityTrait, E: Related<R>` — Inner Join with a Related Entity
 - `fn` **into_json**`(self: Self) -> Selector<SelectModel<JsonValue>>` — Get a selectable Model as a [JsonValue] for SQL JSON operations
 - `fn` **into_model**`(self: Self) -> Selector<SelectModel<M>> where M: FromQueryResult` — Return a [Selector] from `Self` that wraps a [SelectModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectModel<M>> where M: PartialModelTrait` — Return a [Selector] from `Self` that wraps a [SelectModel] with a [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectModel<M>> where M: PartialModelTrait` — Return a [Selector] from `Self` that wraps a [SelectModel] with a [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **into_tuple**`(self: Self) -> Selector<SelectGetableTuple<T>> where T: TryGetableMany` — ```
 - `fn` **into_values**`(self: Self) -> Selector<SelectGetableValue<T, C>> where T: TryGetableMany, C: IntoEnumIterator + Iden` — ```
 - `fn` **left_join**`(self: Self, _: R) -> Self where R: EntityTrait, E: Related<R>` — Left Join with a Related Entity
@@ -1713,7 +1713,7 @@ since they restate the trait's own API.
 - `fn` **find_also**`(self: Self, _: T, _: J) -> SelectSix<E, F, G, H, I, J, TopologyStar> where J: EntityTrait, T: EntityTrait + Related<J>` — Left Join with a Related Entity and select all Entities
 - `fn` **into_json**`(self: Self) -> Selector<SelectFiveModel<JsonValue, JsonValue, JsonValue, JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectFiveModel<M, N, O, P, Q>> where M: FromQueryResult, N: FromQueryResult, O: FromQueryResult, P: FromQueryResult, Q: FromQueryResult` — Perform a conversion into a [SelectFiveModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectFiveModel<M, N, O, P, Q>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait, Q: PartialModelTrait` — Perform a conversion into a [SelectFiveModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectFiveModel<M, N, O, P, Q>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait, Q: PartialModelTrait` — Perform a conversion into a [SelectFiveModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, Option<F::Model>, Option<G::Model>, Option<H::Model>, Option<I::Model>)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model
 
@@ -1724,7 +1724,7 @@ since they restate the trait's own API.
 - `fn` **find_also**`(self: Self, _: T, _: I) -> SelectFive<E, F, G, H, I, TopologyStar> where I: EntityTrait, T: EntityTrait + Related<I>` — Left Join with a Related Entity and select all Entities
 - `fn` **into_json**`(self: Self) -> Selector<SelectFourModel<JsonValue, JsonValue, JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectFourModel<M, N, O, P>> where M: FromQueryResult, N: FromQueryResult, O: FromQueryResult, P: FromQueryResult` — Perform a conversion into a [SelectFourModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectFourModel<M, N, O, P>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait` — Perform a conversion into a [SelectFourModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectFourModel<M, N, O, P>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait` — Perform a conversion into a [SelectFourModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, Option<F::Model>, Option<G::Model>, Option<H::Model>)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model
 - `fn` **stream_partial_model**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send, M: PartialModelTrait + Send, N: PartialModelTrait + Send, O: PartialModelTrait + Send, P: PartialModelTrait + Send` — Stream the result of the operation with PartialModel
@@ -1738,7 +1738,7 @@ since they restate the trait's own API.
 - `fn` **all**`(self: Self, db: &C) -> Result<Vec<(E::Model, Option<F::Model>, Option<G::Model>, Option<H::Model>, Option<I::Model>, Option<J::Model>)>, DbErr> where C: ConnectionTrait` — Get all Models from the Select query
 - `fn` **into_json**`(self: Self) -> Selector<SelectSixModel<JsonValue, JsonValue, JsonValue, JsonValue, JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectSixModel<M, N, O, P, Q, R>> where M: FromQueryResult, N: FromQueryResult, O: FromQueryResult, P: FromQueryResult, Q: FromQueryResult, R: FromQueryResult` — Perform a conversion into a [SelectSixModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectSixModel<M, N, O, P, Q, R>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait, Q: PartialModelTrait, R: PartialModelTrait` — Perform a conversion into a [SelectSixModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectSixModel<M, N, O, P, Q, R>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait, P: PartialModelTrait, Q: PartialModelTrait, R: PartialModelTrait` — Perform a conversion into a [SelectSixModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, Option<F::Model>, Option<G::Model>, Option<H::Model>, Option<I::Model>, Option<J::Model>)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model
 
@@ -1750,7 +1750,7 @@ since they restate the trait's own API.
 - `fn` **find_also**`(self: Self, _: T, _: H) -> SelectFour<E, F, G, H, TopologyStar> where H: EntityTrait, T: EntityTrait + Related<H>` — Left Join with a Related Entity and select all Entities
 - `fn` **into_json**`(self: Self) -> Selector<SelectThreeModel<JsonValue, JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectThreeModel<M, N, O>> where M: FromQueryResult, N: FromQueryResult, O: FromQueryResult` — Perform a conversion into a [SelectThreeModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectThreeModel<M, N, O>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait` — Perform a conversion into a [SelectThreeModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectThreeModel<M, N, O>> where M: PartialModelTrait, N: PartialModelTrait, O: PartialModelTrait` — Perform a conversion into a [SelectThreeModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, Option<F::Model>, Option<G::Model>)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model
 - `fn` **stream_partial_model**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send, M: PartialModelTrait + Send, N: PartialModelTrait + Send, O: PartialModelTrait + Send` — Stream the result of the operation with PartialModel
@@ -1777,7 +1777,7 @@ since they restate the trait's own API.
 - `fn` **find_also_related**`(self: Self, _: R) -> SelectThree<E, F, R, TopologyStar> where R: EntityTrait, E: Related<R>` — Left Join with an Entity Related to the first Entity
 - `fn` **into_json**`(self: Self) -> Selector<SelectTwoModel<JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectTwoModel<M, N>> where M: FromQueryResult, N: FromQueryResult` — Perform a conversion into a [SelectTwoModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectTwoModel<M, N>> where M: PartialModelTrait, N: PartialModelTrait` — Perform a conversion into a [SelectTwoModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectTwoModel<M, N>> where M: PartialModelTrait, N: PartialModelTrait` — Perform a conversion into a [SelectTwoModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, Option<F::Model>)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **require_one**`(self: Self, db: &C) -> Result<(E::Model, Option<F::Model>), DbErr> where C: ConnectionTrait` — Get exactly one row from the Select query, returning
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model
@@ -1796,7 +1796,7 @@ since they restate the trait's own API.
 - `fn` **all**`(self: Self, db: &C) -> Result<Vec<(E::Model, F::Model)>, DbErr> where C: ConnectionTrait` — Get all Models from the Select query
 - `fn` **into_json**`(self: Self) -> Selector<SelectTwoRequiredModel<JsonValue, JsonValue>>` — Convert the Models into JsonValue
 - `fn` **into_model**`(self: Self) -> Selector<SelectTwoRequiredModel<M, N>> where M: FromQueryResult, N: FromQueryResult` — Perform a conversion into a [SelectTwoRequiredModel]
-- `fn` **into_partial_model**`(self: Self) -> Selector<SelectTwoRequiredModel<M, N>> where M: PartialModelTrait, N: PartialModelTrait` — Perform a conversion into a [SelectTwoRequiredModel] with [PartialModel](PartialModelTrait)
+- `fn` **into_partial_model**`(self: Self) -> Selector<SelectTwoRequiredModel<M, N>> where M: PartialModelTrait, N: PartialModelTrait` — Perform a conversion into a [SelectTwoRequiredModel] with [PartialModel](https://docs.rs/sea-orm/latest/sea_orm/trait.PartialModelTrait.html)
 - `fn` **one**`(self: Self, db: &C) -> Result<Option<(E::Model, F::Model)>, DbErr> where C: ConnectionTrait` — Get one Model from the Select query
 - `fn` **require_one**`(self: Self, db: &C) -> Result<(E::Model, F::Model), DbErr> where C: ConnectionTrait` — Get exactly one row from the Select query, returning
 - `fn` **stream**`(self: Self, db: &C) -> Result<impl Trait, DbErr> where C: ConnectionTrait + StreamTrait + Send` — Stream the results of a Select operation on a Model

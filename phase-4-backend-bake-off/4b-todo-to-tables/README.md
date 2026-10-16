@@ -1,4 +1,4 @@
-# Phase 1: from to-dos to tables (September 2026)
+# 4b: from to-dos to tables (28 September to 1 October 2026)
 
 The same product was built on three backend stacks, one change at a time,
 with an independent check after each change. The stacks were AdonisJS 7
@@ -40,7 +40,7 @@ fresh clone, found no blocking failure. "Checks" counts verification rounds.
 | 07 | Not accepted after 8 checks | Accepted after 5 checks | Not attempted (stopped, see below) |
 | 08 | Not started | Built; not accepted after 2 checks | Not attempted |
 
-Where the phase stopped:
+Where this step stopped:
 
 - AdonisJS 07 was still open after its eighth check. The worst open
   failure: keys typed while the grid reloaded went into a different record
@@ -49,10 +49,11 @@ Where the phase stopped:
   second check found seven new ones, mostly stale data in the grid's
   editors ([`runs/08/elysia/VERIFY-2.md`](runs/08/elysia/VERIFY-2.md)).
   The owner then paused builder work until the spec was finalised.
-- That spec work became the v2 rewrite, which is phase 2.
+- That spec work became the v2 rewrite, which is
+  [4d](../4d-v2-import/).
 
 The paper assessment written at this point is in
-[`../assessment/`](../assessment/). It recommended Elysia, with moderate
+[`../4c-assessment/`](../4c-assessment/). It recommended Elysia, with moderate
 confidence.
 
 ## Why Encore stopped (D70)
@@ -73,7 +74,7 @@ the decision log records none. What the record showed by then:
 Encore's record for changes 01 to 06 stands. Its build is in
 [`builds/encore`](builds/encore).
 
-## What the phase taught
+## What this step taught
 
 - The spec style changed the most. Long, machine-like specs caused
   friction. Plain, user-facing specs plus a design conversation surfaced
@@ -106,24 +107,24 @@ Encore's record for changes 01 to 06 stands. Its build is in
 3. Unsupervised runs for 02 to 05, then builder sub-agents managed by a
    coordinating session for 06 onward.
 
-The decisions behind each step are in [`DECISIONS.md`](DECISIONS.md)
-(D1 to D80; later ones supersede earlier ones).
+The decisions behind each step are in
+[`../coordination/DECISIONS.md`](../coordination/DECISIONS.md) (D1 to D80
+for this step; later ones supersede earlier ones).
 
 ## What is in this folder
 
 | Path | What |
 |---|---|
-| `DECISIONS.md` | The decision log, D1 to D80, with dates and who decided. D81 onward is in phase 2. |
-| `STATE.md` | The coordinator's handoff snapshot of 29 September. It reads as a working note: session ids, ports, next steps. |
-| `LOG.md` | The coordinator's raw log until the v2 builds started. |
-| `SPEC-CONVENTIONS.md`, `ROUND-CHECKLIST.md`, `VERIFY-CHECKLIST.md` | The spec standard and the checklists the coordinator and verifiers followed. |
 | `spec/` | The canonical spec: README, ENGINEERING.md, CHANGELOG.md and the ten change folders. |
-| `templates/` | The prompts and harness notes given to builders. |
 | `runs/` | Every verification report, per change and stack (`VERIFY*.md`), plus prompts, spec-gap lists and traceability records. |
-| `review/` | The owner's change-07 walkthrough script and the source of the review board page. |
-| `research/` | The research briefs for the CRUD generator (07) and schema changes (08). |
 | `acceptance/`, `reference/`, `validation/` | The retired strict harness, kept as history. |
 | `builds/` | The three builds, with history (see below). |
+
+The coordinator's record for this step (decisions, log, the 29 September
+`STATE.md`, checklists, spec conventions, prompt templates, the change-07
+walkthrough, the review board page's source and the research briefs for
+changes 07 and 08) is in [`../coordination/`](../coordination/), shared
+with the rest of phase 4.
 
 ## The builds
 
@@ -153,15 +154,15 @@ Notes:
   user seeded into a local throwaway database. That is a local-only
   development seed, not a real account.
 
-## Changes made for publication
+## Paths and passwords in the harness files
 
-- Local database passwords that appeared in connection strings in harness
-  state files (`runs/01/adonis/**/state.json`, `validation/*/state.json`)
-  are replaced with `<redacted>`.
-- Absolute local paths in the copied documents are replaced with
-  `<local path>`. Paths inside the imported build histories are left as
-  they were.
-- `review/stack-review.html` is the source of a private review page.
-  `STATE.md` and `LOG.md` link to that page, and they mention local files
-  such as `secrets/…` and `previews/…` that were never part of this
-  repository. Those links will not open for outside readers.
+These files are the working record's originals, not cleaned copies:
+
+- the retired harness's state files (`runs/01/adonis/**/state.json`,
+  `validation/*/state.json`) hold connection strings with the passwords of
+  two local throwaway Postgres logins, `todo_reference` and `todo_adonis`,
+  on localhost only;
+- documents and scripts hold absolute local paths, for example
+  `runs/launch.sh`.
+
+See [`../../SECURITY-REVIEW.md`](../../SECURITY-REVIEW.md).
