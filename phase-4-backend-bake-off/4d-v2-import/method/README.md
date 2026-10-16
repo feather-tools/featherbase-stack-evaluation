@@ -71,9 +71,10 @@ tested only at the end.
      warnings`, the browser suite, `openspec validate`, a clean tree;
    - Django: `scripts/check.sh` (`openspec validate`, the trace script, a
      missing-migration check, pytest, the generated API client, `tsc`, the
-     browser suite). Its acceptance entry rests on the VERIFY-4 rerun at
-     460b4d1, which ran these from a fresh clone; the log doesn't record a
-     separate coordinator run.
+     browser suite). The VERIFY-4 rerun at 460b4d1 ran these from a fresh
+     clone. The coordinator then ran `./scripts/check.sh` in the builder's
+     checkout on 2026-10-16: 510 pytest, 30 Playwright, trace 191/195 with 1
+     not applicable, all checks passed.
 
    The results are in the log entries marked ACCEPTED.
 

@@ -179,3 +179,4 @@ Elysia 01–06 accepted, 07 built (verifying). AdonisJS 01–06 accepted, 07 bui
 - 2026-10-16 11:07 IST: DJANGO ACCEPTED at 460b4d1. VERIFY-4 rerun ACCEPT: D24–D33 and F32 fixed; sabotage 15/16; 510 pytest, 30 e2e, trace 191/195; quality 8/10; D34–D37 low. All four v2 builds accepted. Dev DB recreated, then migrate + seed; running for the owner at http://127.0.0.1:5206 (API 8106) via start-v2.sh django.
 - 2026-10-16 11:58 IST: D89: one private repo for everything; secrets/ committed on purpose (local test credentials only, checked). Merge agent told.
 - 2026-10-16 11:59 IST: Owner: "all approved" (HISTORY.md as is, Zaseem OK, private repo with secrets/, four-phase layout). The coordinator will push once the checks pass.
+- 2026-10-16 12:21 IST: Coordinator acceptance run for Django at 460b4d1: ./scripts/check.sh all passed (openspec ok; trace 191/195, 1 n/a; pytest 510 passed in 430 s; Playwright 30 passed).
