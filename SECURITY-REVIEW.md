@@ -68,11 +68,20 @@ localhost. Nothing in this project was ever deployed with them.
   deployment, before an email provider was set up. They contain no
   addresses or credentials.
 
+## Local test credentials, committed on purpose (owner decision, 2026-10-16)
+
+`secrets/` is committed so anyone with access can run and test the builds (D89). The coordinator checked every file before it was committed:
+- every connection string points at `localhost:5432`;
+- every user is a seeded test user at `@example.com`;
+- `docker-anon/` is an empty Docker config with no tokens.
+
+What each file is for is in [`secrets/README.md`](secrets/README.md).
+
+gitleaks flags four of them, the `fb2_*` database passwords in `fb2-*.env`. They're listed in `.gitleaksignore`, so a real secret added later still shows up.
+
 ## Not included
 
 - `previews/`: local build copies (about 3 GB), ignored.
-- `secrets/`: ignored in this commit. The owner decided on 16 October (D89)
-  to commit it, as local-only test credentials; that is done separately.
 - Every `.env` file other than `.env.example` and the `.env.test` files
   above.
 - Anything from Dropbox, and `calmdo_deployment.txt`.

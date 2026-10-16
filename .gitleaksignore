@@ -25,3 +25,13 @@ phase-2-react-and-convex/builds/calmdo_phoenix/config/dev.exs:generic-api-key:26
 phase-2-react-and-convex/builds/calmdo_phoenix/config/test.exs:generic-api-key:23
 phase-1-calmdo-phoenix/calmdo-old/config/test.exs:generic-api-key:23
 phase-1-calmdo-phoenix/calmdo-old/config/dev.exs:generic-api-key:26
+
+# Local-only test database passwords in secrets/, committed on purpose (owner decision D89, 2026-10-16). See secrets/README.md.
+31d885ed004c0b126ab6c065bce28114095de9ab:secrets/fb2-adonis.env:generic-api-key:5
+31d885ed004c0b126ab6c065bce28114095de9ab:secrets/fb2-elysia.env:generic-api-key:5
+31d885ed004c0b126ab6c065bce28114095de9ab:secrets/fb2-loco.env:generic-api-key:5
+31d885ed004c0b126ab6c065bce28114095de9ab:secrets/fb2-django.env:generic-api-key:5
+secrets/fb2-adonis.env:generic-api-key:5
+secrets/fb2-elysia.env:generic-api-key:5
+secrets/fb2-loco.env:generic-api-key:5
+secrets/fb2-django.env:generic-api-key:5
