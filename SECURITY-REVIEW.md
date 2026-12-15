@@ -1,10 +1,18 @@
 # Security review
 
-This repository is private. It was first assembled on 4 October 2026 as a
+This repository is public. It was first assembled on 4 October 2026 as a
 curated copy for outside readers, then merged on 16 October 2026 with the
 evaluation's working record into one repository (D89). Every source and the
 final repository were scanned for secrets, and every secret-like finding is
 either removed or explained here.
+
+It was private until 15 December 2026, when it moved to the `feather-tools`
+organization and was made public. Before that, the full history was scanned
+again: gitleaks found nothing beyond the known local test values listed
+below, no hosted-service tokens were found, and every database connection
+string points at `localhost` or `127.0.0.1`. The owner decided that the
+committed test credentials in `secrets/` can be public, because they only
+work against throwaway databases on the evaluation machine.
 
 ## What was scanned (16 October 2026)
 
